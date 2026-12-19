@@ -12,32 +12,34 @@ import net.minecraft.loot.provider.number.ConstantLootNumberProvider;
 import net.minecraft.registry.RegistryKey;
 
 /**
- * Injects exploration Chronicle Banners AND rare Intertwined Fates, Prototype Billets,
- * Sealed Non-Banner Weapons (3*-4*), Artifact Reliquaries, Talent Books, and Crowns
- * into vanilla Minecraft structure chests!
+ * Injects Individual Character Event Wish Banners (each rolled with 1 regional 5-star character +
+ * 3 random 4-star rate-ups!), Standard & Weapon Banners, AND rare Intertwined Fates, Prototype Billets,
+ * Sealed Non-Banner Weapons (3*-4*), Artifact Reliquaries, Talent Books, and Crowns into structure chests!
  */
 public final class ModLootTables {
     private ModLootTables() {}
 
     public static void init() {
+        RollCharacterBannerLootFunction.init();
+
         LootTableEvents.MODIFY.register((key, tableBuilder, source, registries) -> {
             if (!source.isBuiltin()) return;
 
-            // Standard & Mondstadt: Villages, Dungeons, Pillager Outposts, Ruined Portals
+            // Standard & Mondstadt 5* Character Banners: Villages, Dungeons, Pillager Outposts, Ruined Portals
             if (matches(key, LootTables.VILLAGE_PLAINS_CHEST, LootTables.VILLAGE_TAIGA_HOUSE_CHEST,
                     LootTables.SIMPLE_DUNGEON_CHEST, LootTables.PILLAGER_OUTPOST_CHEST, LootTables.RUINED_PORTAL_CHEST)) {
-                addItemPool(tableBuilder, ModItems.BANNER_STANDARD, 0.25f);
-                addItemPool(tableBuilder, ModItems.BANNER_MONDSTADT, 0.25f);
+                addItemPool(tableBuilder, ModItems.BANNER_STANDARD, 0.22f);
+                addCharacterBannerPool(tableBuilder, "Mondstadt", 0.34f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.06f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.10f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.12f);
                 addItemPool(tableBuilder, ModItems.HERO_WIT, 0.28f);
             }
 
-            // Liyue: Mineshafts, Strongholds, Dungeons
+            // Liyue 5* Character Banners: Mineshafts, Strongholds, Dungeons
             if (matches(key, LootTables.ABANDONED_MINESHAFT_CHEST, LootTables.STRONGHOLD_CORRIDOR_CHEST,
                     LootTables.STRONGHOLD_LIBRARY_CHEST, LootTables.SIMPLE_DUNGEON_CHEST)) {
-                addItemPool(tableBuilder, ModItems.BANNER_LIYUE, 0.26f);
+                addCharacterBannerPool(tableBuilder, "Liyue", 0.34f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.08f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.10f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.12f);
@@ -45,19 +47,19 @@ public final class ModLootTables {
                 addRandomBilletPool(tableBuilder, 0.05f);
             }
 
-            // Inazuma: Shipwrecks, Ruined Portals, Underwater Ruins
+            // Inazuma 5* Character Banners: Shipwrecks, Ruined Portals, Underwater Ruins
             if (matches(key, LootTables.SHIPWRECK_TREASURE_CHEST, LootTables.RUINED_PORTAL_CHEST,
                     LootTables.UNDERWATER_RUIN_BIG_CHEST)) {
-                addItemPool(tableBuilder, ModItems.BANNER_INAZUMA, 0.28f);
+                addCharacterBannerPool(tableBuilder, "Inazuma", 0.35f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.08f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.10f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.12f);
             }
 
-            // Sumeru: Jungle Temples, Desert Pyramids, Woodland Mansions
+            // Sumeru 5* Character Banners: Jungle Temples, Desert Pyramids, Woodland Mansions
             if (matches(key, LootTables.JUNGLE_TEMPLE_CHEST, LootTables.DESERT_PYRAMID_CHEST,
                     LootTables.WOODLAND_MANSION_CHEST)) {
-                addItemPool(tableBuilder, ModItems.BANNER_SUMERU, 0.30f);
+                addCharacterBannerPool(tableBuilder, "Sumeru", 0.36f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.10f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.12f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.14f);
@@ -65,20 +67,20 @@ public final class ModLootTables {
                 addRandomBilletPool(tableBuilder, 0.06f);
             }
 
-            // Fontaine: Buried Treasure, Underwater Ruins, Trial Chambers
+            // Fontaine 5* Character Banners: Buried Treasure, Underwater Ruins, Trial Chambers
             if (matches(key, LootTables.BURIED_TREASURE_CHEST, LootTables.UNDERWATER_RUIN_BIG_CHEST,
                     LootTables.TRIAL_CHAMBERS_REWARD_RARE_CHEST)) {
-                addItemPool(tableBuilder, ModItems.BANNER_FONTAINE, 0.30f);
+                addCharacterBannerPool(tableBuilder, "Fontaine", 0.36f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.10f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.12f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.14f);
                 addRandomBilletPool(tableBuilder, 0.07f);
             }
 
-            // Natlan: Nether Fortresses, Bastion Remnants, Ancient Cities
+            // Natlan 5* Character Banners: Nether Fortresses, Bastion Remnants, Ancient Cities
             if (matches(key, LootTables.NETHER_BRIDGE_CHEST, LootTables.BASTION_TREASURE_CHEST,
                     LootTables.BASTION_OTHER_CHEST, LootTables.ANCIENT_CITY_CHEST)) {
-                addItemPool(tableBuilder, ModItems.BANNER_NATLAN, 0.30f);
+                addCharacterBannerPool(tableBuilder, "Natlan", 0.36f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.12f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.12f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.16f);
@@ -86,10 +88,11 @@ public final class ModLootTables {
                 addRandomBilletPool(tableBuilder, 0.08f);
             }
 
-            // End Cities, Bastion Treasure, Ancient Cities, Stronghold Libraries
+            // End Cities, Bastion Treasure, Ancient Cities, Stronghold Libraries: Weapons + Any 5* Character Banner!
             if (matches(key, LootTables.END_CITY_TREASURE_CHEST, LootTables.BASTION_TREASURE_CHEST,
                     LootTables.ANCIENT_CITY_CHEST, LootTables.STRONGHOLD_LIBRARY_CHEST)) {
                 addItemPool(tableBuilder, ModItems.BANNER_WEAPONS, 0.30f);
+                addCharacterBannerPool(tableBuilder, "", 0.30f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.14f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.18f);
                 addItemPool(tableBuilder, ModItems.CROWN_OF_INSIGHT, 0.14f);
@@ -111,6 +114,15 @@ public final class ModLootTables {
                 .rolls(ConstantLootNumberProvider.create(1))
                 .conditionally(RandomChanceLootCondition.builder(chance))
                 .with(ItemEntry.builder(item));
+        builder.pool(pool);
+    }
+
+    private static void addCharacterBannerPool(LootTable.Builder builder, String region, float chance) {
+        LootPool.Builder pool = LootPool.builder()
+                .rolls(ConstantLootNumberProvider.create(1))
+                .conditionally(RandomChanceLootCondition.builder(chance))
+                .with(ItemEntry.builder(ModItems.CHARACTER_BANNER)
+                        .apply(() -> new RollCharacterBannerLootFunction(region)));
         builder.pool(pool);
     }
 

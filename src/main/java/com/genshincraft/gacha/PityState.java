@@ -3,7 +3,8 @@ package com.genshincraft.gacha;
 import net.minecraft.nbt.NbtCompound;
 
 /**
- * Tracks authentic Genshin Impact pity & 50/50 guarantee counters across banner pools.
+ * Tracks per-player Genshin Impact pity & 50/50 guarantee counters SHARED across ALL banners
+ * (every individual Character Event Banner, Weapon Banner, and Standard Banner) for that player!
  */
 public class PityState {
     public static final class PoolPity {
@@ -34,25 +35,18 @@ public class PityState {
         }
     }
 
-    public PoolPity characterEvent = new PoolPity();
-    public PoolPity weaponEvent = new PoolPity();
-    public PoolPity standard = new PoolPity();
+    /** Single per-player pity pool shared across ALL banners (Character, Weapon & Standard). */
+    public PoolPity shared = new PoolPity();
     public int starglitter = 0;
     public int stardust = 0;
 
     public PoolPity forKind(BannerDef.BannerKind kind) {
-        return switch (kind) {
-            case CHARACTER_EVENT -> characterEvent;
-            case WEAPON_EVENT -> weaponEvent;
-            case STANDARD -> standard;
-        };
+        return shared;
     }
 
     public NbtCompound toNbt() {
         NbtCompound nbt = new NbtCompound();
-        nbt.put("charEv", characterEvent.toNbt());
-        nbt.put("weapEv", weaponEvent.toNbt());
-        nbt.put("std", standard.toNbt());
+        nbt.put("shared", shared.toNbt());
         nbt.putInt("glitter", starglitter);
         nbt.putInt("dust", stardust);
         return nbt;
@@ -60,9 +54,21 @@ public class PityState {
 
     public static PityState fromNbt(NbtCompound nbt) {
         PityState s = new PityState();
-        if (nbt.contains("charEv")) s.characterEvent = PoolPity.fromNbt(nbt.getCompound("charEv"));
-        if (nbt.contains("weapEv")) s.weaponEvent = PoolPity.fromNbt(nbt.getCompound("weapEv"));
-        if (nbt.contains("std")) s.standard = PoolPity.fromNbt(nbt.getCompound("std"));
+        if (nbt.contains("shared")) {
+            s.shared = PoolPity.fromNbt(nbt.getCompound("shared"));
+        } else {
+            // Backwards-compatible migration from older split-pool saves: keep highest pity & guarantees!
+            for (String key : new String[]{"charEv", "weapEv", "std"}) {
+                if (nbt.contains(key)) {
+                    PoolPity old = PoolPity.fromNbt(nbt.getCompound(key));
+                    s.shared.fiveStarPity = Math.max(s.shared.fiveStarPity, old.fiveStarPity);
+                    s.shared.fourStarPity = Math.max(s.shared.fourStarPity, old.fourStarPity);
+                    s.shared.fiveStarGuaranteed |= old.fiveStarGuaranteed;
+                    s.shared.fourStarGuaranteed |= old.fourStarGuaranteed;
+                    s.shared.totalPulls += old.totalPulls;
+                }
+            }
+        }
         s.starglitter = nbt.getInt("glitter");
         s.stardust = nbt.getInt("dust");
         return s;

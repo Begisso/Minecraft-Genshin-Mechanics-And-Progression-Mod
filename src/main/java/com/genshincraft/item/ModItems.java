@@ -73,17 +73,21 @@ public final class ModItems {
         return all[rng.nextInt(all.length)];
     }
 
-    // 8 Exploration Chronicle & Specialty Banner Items covering ALL 104 Characters & 60 Weapons!
+    // Dynamic Individual Character Event Banner item (stores featured 5* + 3 random 4* rate-ups!)
+    public static final CharacterBannerItem CHARACTER_BANNER = register("character_banner",
+            new CharacterBannerItem(new Item.Settings().maxCount(1).rarity(Rarity.EPIC)));
+
+    // Static Wish Banners + legacy regional item registrations (so older worlds never lose items)
     public static final Map<String, BannerItem> BANNER_ITEMS = new LinkedHashMap<>();
 
     public static final BannerItem BANNER_STANDARD = registerBanner("standard", "banner_standard");
+    public static final BannerItem BANNER_WEAPONS = registerBanner("banner_weapons", "banner_weapons");
     public static final BannerItem BANNER_MONDSTADT = registerBanner("banner_mondstadt", "banner_mondstadt");
     public static final BannerItem BANNER_LIYUE = registerBanner("banner_liyue", "banner_liyue");
     public static final BannerItem BANNER_INAZUMA = registerBanner("banner_inazuma", "banner_inazuma");
     public static final BannerItem BANNER_SUMERU = registerBanner("banner_sumeru", "banner_sumeru");
     public static final BannerItem BANNER_FONTAINE = registerBanner("banner_fontaine", "banner_fontaine");
     public static final BannerItem BANNER_NATLAN = registerBanner("banner_natlan", "banner_natlan");
-    public static final BannerItem BANNER_WEAPONS = registerBanner("banner_weapons", "banner_weapons");
 
     public static final ItemGroup GENSHIN_TAB = Registry.register(
             Registries.ITEM_GROUP,
@@ -111,8 +115,12 @@ public final class ModItems {
                         entries.add(NORTHLANDER_BILLET);
                         entries.add(SEALED_WEAPON);
                         entries.add(ARTIFACT_RELIQUARY);
-                        for (BannerItem bi : BANNER_ITEMS.values()) {
-                            entries.add(bi);
+                        entries.add(BANNER_STANDARD);
+                        entries.add(BANNER_WEAPONS);
+                        for (String charId : com.genshincraft.character.CharacterRegistry.allPullableFiveStars()) {
+                            var rolled = com.genshincraft.gacha.BannerRegistry.rollCharacterBanner(
+                                    charId, new java.util.Random(charId.hashCode() * 9973L + 17L));
+                            entries.add(CharacterBannerItem.createStack(rolled));
                         }
                     })
                     .build()

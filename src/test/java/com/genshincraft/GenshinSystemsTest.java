@@ -113,20 +113,56 @@ public class GenshinSystemsTest {
         assertEquals(0.561, GachaEngine.fourStarRate(9), 1e-6);
         assertEquals(1.0, GachaEngine.fourStarRate(10), 1e-6);
 
-        // Simulate 180 pulls on Natlan Chronicle targeting Mavuika: MUST guarantee Mavuika at least once by pull 180!
+        // Simulate 180 pulls on Mavuika's individual Event Wish Banner: MUST guarantee Mavuika at least once by pull 180!
         PlayerGenshinData data = new PlayerGenshinData();
-        BannerDef natlanBanner = BannerRegistry.get("banner_natlan");
         Random rng = new Random(42L);
+        BannerDef mavuikaBanner = BannerRegistry.rollCharacterBanner("mavuika", rng);
+        assertEquals(1, mavuikaBanner.featuredFiveStars().size());
+        assertEquals("mavuika", mavuikaBanner.featuredFiveStars().get(0));
+        assertEquals(3, mavuikaBanner.featuredFourStars().size());
+
         boolean gotMavuika = false;
         int fourStarPlusCount = 0;
 
         for (int i = 0; i < 180; i++) {
-            GachaEngine.PullOutcome out = GachaEngine.rollOnce(natlanBanner, "mavuika", data.pity, rng, data::applyGachaReward);
+            GachaEngine.PullOutcome out = GachaEngine.rollOnce(mavuikaBanner, data.pity, rng, data::applyGachaReward);
             if (out.rarity() >= 4) fourStarPlusCount++;
             if (out.isCharacter() && "mavuika".equals(out.rewardId())) gotMavuika = true;
         }
-        assertTrue(gotMavuika, "180 pulls targeting Mavuika on Natlan Chronicle must guarantee Mavuika!");
+        assertTrue(gotMavuika, "180 pulls on Mavuika's individual banner must guarantee Mavuika!");
         assertTrue(fourStarPlusCount >= 18, "10-pull 4* pity guarantees at least 18 four-star+ drops in 180 pulls!");
+
+        // Verify duplicate character banners with DIFFERENT 3x 4-star rate-ups are stored as distinct collectible editions,
+        // while identical 4-star trios (even in different order!) produce the exact same canonical banner ID!
+        BannerDef furinaA = BannerRegistry.createCharacterBanner("furina", List.of("bennett", "fischl", "xingqiu"));
+        BannerDef furinaASameOrder = BannerRegistry.createCharacterBanner("furina", List.of("xingqiu", "bennett", "fischl"));
+        BannerDef furinaB = BannerRegistry.createCharacterBanner("furina", List.of("sucrose", "kuki_shinobu", "gaming"));
+        assertEquals(furinaA.id(), furinaASameOrder.id(), "Same 4* trio in different order should deduplicate!");
+        assertNotEquals(furinaA.id(), furinaB.id(), "Same character with different 4* trio MUST create a separate banner!");
+
+        data.unlockedBanners.add(furinaA.id());
+        data.unlockedBanners.add(furinaB.id());
+        assertEquals(2, data.unlockedBanners.size(), "Player can hold BOTH Furina banner editions simultaneously!");
+        assertEquals(List.of("bennett", "fischl", "xingqiu"), BannerRegistry.get(furinaA.id()).featuredFourStars());
+        assertEquals(List.of("gaming", "kuki_shinobu", "sucrose"), BannerRegistry.get(furinaB.id()).featuredFourStars());
+
+        // Verify per-player shared pity across ALL banners (Character A -> Character B -> Standard -> Weapon),
+        // while remaining completely isolated between separate players!
+        PlayerGenshinData p1 = new PlayerGenshinData();
+        PlayerGenshinData p2 = new PlayerGenshinData();
+        assertSame(p1.pity.forKind(BannerDef.BannerKind.CHARACTER_EVENT), p1.pity.forKind(BannerDef.BannerKind.WEAPON_EVENT));
+        assertSame(p1.pity.forKind(BannerDef.BannerKind.CHARACTER_EVENT), p1.pity.forKind(BannerDef.BannerKind.STANDARD));
+        assertNotSame(p1.pity.shared, p2.pity.shared);
+
+        p1.pity.shared.fiveStarPity = 89;
+        GachaEngine.PullOutcome guaranteedHit = GachaEngine.rollOnce(furinaB, p1.pity, new Random(7L), p1::applyGachaReward);
+        assertEquals(5, guaranteedHit.rarity(), "89 shared pity carried to Furina Banner #2 must hit 5* on pull 90!");
+        assertEquals(0, p2.pity.shared.fiveStarPity, "Player 2 pity must remain unaffected!");
+
+        // Verify legacy regional Chronicle IDs migrate cleanly to individual character banners
+        String migratedSumeru = BannerRegistry.migrateLegacyBannerId("banner_sumeru");
+        assertTrue(BannerRegistry.isCharacterBannerId(migratedSumeru));
+        assertEquals(3, BannerRegistry.get(migratedSumeru).featuredFourStars().size());
 
         // Verify C6 overflow refunds Intertwined Fates!
         CharacterInstance barbara = data.roster.get("barbara");
@@ -137,11 +173,12 @@ public class GenshinSystemsTest {
 
     @Test
     void testFullRosterArtifactSetsAndWeaponsCoverage() {
-        // Verify full 104 characters, 42 artifact sets, 60 weapons, and 8 regional banners!
+        // Verify full 104 characters, 42 artifact sets, 60 weapons, and individual 5* banners + Standard & Weapons!
         assertEquals(104, CharacterRegistry.count(), "Expected all 104 playable characters!");
         assertEquals(42, ArtifactSet.values().length, "Expected all 42 Genshin artifact sets!");
         assertEquals(60, com.genshincraft.weapon.WeaponRegistry.all().size(), "Expected all 60 weapons!");
-        assertEquals(8, BannerRegistry.all().size(), "Expected all 8 exploration banners!");
+        assertEquals(2 + CharacterRegistry.allPullableFiveStars().size(), BannerRegistry.all().size(),
+                "Expected Standard + Weapons + 1 individual banner per pullable 5* character!");
 
         // Verify EVERY SINGLE character's skin & portrait exists and obeys anti-powercreep bounds!
         for (CharacterDef def : CharacterRegistry.all()) {

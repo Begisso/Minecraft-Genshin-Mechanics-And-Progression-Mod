@@ -109,16 +109,37 @@ public final class GenshinCommands {
                             .then(CommandManager.argument("id", StringArgumentType.word())
                                     .executes(ctx -> {
                                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                                        String id = StringArgumentType.getString(ctx, "id");
-                                        if ("all".equalsIgnoreCase(id)) {
-                                            for (BannerItem item : ModItems.BANNER_ITEMS.values()) {
-                                                p.getInventory().insertStack(new ItemStack(item));
+                                        String id = StringArgumentType.getString(ctx, "id").toLowerCase();
+                                        if ("standard".equals(id)) {
+                                            p.getInventory().insertStack(new ItemStack(ModItems.BANNER_STANDARD));
+                                        } else if ("weapons".equals(id) || "banner_weapons".equals(id)) {
+                                            p.getInventory().insertStack(new ItemStack(ModItems.BANNER_WEAPONS));
+                                        } else if ("random".equals(id)) {
+                                            BannerDef rolled = BannerRegistry.rollRandomCharacterBanner("", RNG);
+                                            p.getInventory().insertStack(com.genshincraft.item.CharacterBannerItem.createStack(rolled));
+                                            p.sendMessage(Text.literal("★ Rolled " + rolled.displayName() + " [4★: "
+                                                    + com.genshincraft.item.CharacterBannerItem.formatFourStarNames(rolled.featuredFourStars()) + "]")
+                                                    .styled(s -> s.withColor(rolled.themeColor() & 0xFFFFFF)), false);
+                                        } else if ("all".equals(id)) {
+                                            PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
+                                            data.unlockedBanners.add(BannerRegistry.STANDARD_ID);
+                                            data.unlockedBanners.add(BannerRegistry.WEAPONS_ID);
+                                            for (String cid : CharacterRegistry.allPullableFiveStars()) {
+                                                data.unlockedBanners.add(BannerRegistry.rollCharacterBanner(cid, RNG).id());
                                             }
-                                            p.sendMessage(Text.literal("Granted all exploration Banner items!").styled(s -> s.withColor(0xFFD740)), false);
-                                        } else if (ModItems.BANNER_ITEMS.containsKey(id)) {
-                                            p.getInventory().insertStack(new ItemStack(ModItems.BANNER_ITEMS.get(id)));
+                                            PartyManager.syncToClient(p);
+                                            p.sendMessage(Text.literal("★ Unlocked Standard, Weapon & all "
+                                                    + CharacterRegistry.allPullableFiveStars().size() + " individual 5★ Character Banners!")
+                                                    .styled(s -> s.withColor(0xFFD740)), false);
+                                        } else if (CharacterRegistry.exists(id) && CharacterRegistry.get(id).rarity() == 5 && !id.startsWith("traveler_")) {
+                                            // Rolls a fresh set of 3 random 4* rate-ups every time!
+                                            BannerDef rolled = BannerRegistry.rollCharacterBanner(id, RNG);
+                                            p.getInventory().insertStack(com.genshincraft.item.CharacterBannerItem.createStack(rolled));
+                                            p.sendMessage(Text.literal("★ Created " + rolled.displayName() + " [4★: "
+                                                    + com.genshincraft.item.CharacterBannerItem.formatFourStarNames(rolled.featuredFourStars()) + "]")
+                                                    .styled(s -> s.withColor(rolled.themeColor() & 0xFFFFFF)), false);
                                         } else {
-                                            p.sendMessage(Text.literal("Unknown banner ID. Try: all, standard, banner_mondstadt, banner_liyue, banner_inazuma, banner_sumeru, banner_fontaine, banner_natlan, banner_weapons"), false);
+                                            p.sendMessage(Text.literal("Usage: /genshin givebanner <character_id | random | standard | weapons | all> (e.g. furina, hu_tao, mavuika, nahida)"), false);
                                         }
                                         return 1;
                                     })))
@@ -130,8 +151,10 @@ public final class GenshinCommands {
                                 for (CharacterDef def : CharacterRegistry.all()) {
                                     data.unlockOrUpgradeCharacter(def.id(), true);
                                 }
-                                for (BannerDef b : BannerRegistry.all()) {
-                                    data.unlockedBanners.add(b.id());
+                                data.unlockedBanners.add(BannerRegistry.STANDARD_ID);
+                                data.unlockedBanners.add(BannerRegistry.WEAPONS_ID);
+                                for (String cid : CharacterRegistry.allPullableFiveStars()) {
+                                    data.unlockedBanners.add(BannerRegistry.rollCharacterBanner(cid, RNG).id());
                                 }
                                 for (ArtifactSet set : ArtifactSet.values()) {
                                     ArtifactInstance art = ArtifactGenerator.generateRandom(set, 5, RNG);
@@ -147,7 +170,8 @@ public final class GenshinCommands {
                                 }
                                 PartyManager.enforceHotbarSlots(p);
                                 PartyManager.syncToClient(p);
-                                p.sendMessage(Text.literal("★ Unlocked all " + CharacterRegistry.count() + " rebalanced characters, all 8 regional banners, 42 artifact sets & mats!")
+                                p.sendMessage(Text.literal("★ Unlocked all " + CharacterRegistry.count() + " rebalanced characters, all "
+                                                + CharacterRegistry.allPullableFiveStars().size() + " individual 5★ character banners, 42 artifact sets & mats!")
                                         .styled(s -> s.withColor(0xFFD740)), false);
                                 return 1;
                             }))

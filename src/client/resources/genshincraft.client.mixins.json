@@ -5,6 +5,7 @@
   "client": [
     "AbstractClientPlayerEntityMixin",
     "ClientPlayerEntityMixin",
+    "DrawContextMixin",
     "MinecraftClientMixin"
   ],
   "injectors": {

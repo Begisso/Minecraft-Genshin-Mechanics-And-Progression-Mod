@@ -7,6 +7,7 @@ import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -58,6 +59,8 @@ public final class GenshinHudRenderer {
             }
 
             // Portrait (20x20)
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
             Identifier portrait = CharacterSkinManager.getPortraitForCharacter(ci.characterId);
             ctx.drawTexture(portrait, startX + 5, y + 3, 0, 0, 20, 20, 20, 20);
 

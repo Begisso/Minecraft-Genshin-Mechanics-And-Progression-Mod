@@ -487,7 +487,11 @@ public class PlayerGenshinData {
         if (nbt.contains("banners", NbtElement.LIST_TYPE)) {
             NbtList list = nbt.getList("banners", NbtElement.STRING_TYPE);
             for (int i = 0; i < list.size(); i++) {
-                data.unlockedBanners.add(list.getString(i));
+                String raw = list.getString(i);
+                String migrated = com.genshincraft.gacha.BannerRegistry.migrateLegacyBannerId(raw);
+                if (migrated != null && com.genshincraft.gacha.BannerRegistry.exists(migrated)) {
+                    data.unlockedBanners.add(migrated);
+                }
             }
         }
         if (nbt.contains("pity")) {

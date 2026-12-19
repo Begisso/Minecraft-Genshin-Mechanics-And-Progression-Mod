@@ -15,6 +15,7 @@ import com.genshincraft.element.Element;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.weapon.WeaponDef;
 import com.genshincraft.weapon.WeaponInstance;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -315,11 +316,33 @@ public class CharacterMenuScreen extends Screen {
     }
 
     @Override
+    protected void applyBlur(float delta) {
+        // Disable 1.21 Gaussian menu blur so text & portraits stay razor-sharp!
+    }
+
+    @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        // Intentionally no-op: we draw our clean translucent dim BEFORE the panel in render()
+        // so super.render() only draws child buttons on top without re-dimming or blurring!
+    }
+
+    @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        // Intentionally no-op: we draw our clean translucent dim BEFORE the panel in render()
+        // so super.render() only draws child buttons on top without re-dimming or blurring!
+    }
+
+    @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        this.renderBackground(ctx, mouseX, mouseY, delta);
+        ctx.fill(0, 0, this.width, this.height, 0xAA0A0D16);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
 
         PlayerGenshinData data = ClientGenshinState.playerData;
-        if (data == null) return;
+        if (data == null) {
+            super.render(ctx, mouseX, mouseY, delta);
+            return;
+        }
         CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
         CharacterDef def = ci.def();
         ComputedStats stats = data.computeStats(ci);
@@ -329,7 +352,7 @@ public class CharacterMenuScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        ctx.fill(left, top, left + panelW, top + panelH, 0xEE141824);
+        ctx.fill(left, top, left + panelW, top + panelH, 0xF2141824);
         ctx.drawBorder(left, top, panelW, panelH, def.element().argbColor());
         ctx.fill(left + 104, top, left + 105, top + panelH, 0x66FFFFFF);
         ctx.drawText(textRenderer, "Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ")",
@@ -351,6 +374,8 @@ public class CharacterMenuScreen extends Screen {
             case CONSTELLATIONS -> renderConstellations(ctx, contentX, bodyY, ci, def);
         }
 
+        // Renders buttons cleanly ON TOP of our panel (renderBackground is a no-op so zero blur!)
+        // Renders buttons cleanly ON TOP of our panel (renderBackground is a no-op so zero blur!)
         super.render(ctx, mouseX, mouseY, delta);
     }
 
