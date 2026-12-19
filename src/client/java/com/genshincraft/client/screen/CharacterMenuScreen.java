@@ -175,12 +175,15 @@ public class CharacterMenuScreen extends Screen {
             case WEAPONS -> {
                 WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
                 if (eq != null) {
-                    addDrawableChild(ButtonWidget.builder(Text.literal("Lv+5 (8 Glow)"),
+                    addDrawableChild(ButtonWidget.builder(Text.literal("+5 (8 Glow)"),
                                     b -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5))
-                            .dimensions(contentX + 170, bodyY + 6, 86, 18).build());
-                    addDrawableChild(ButtonWidget.builder(Text.literal("Refine R" + eq.refinement),
+                            .dimensions(contentX + 148, bodyY + 6, 62, 18).build());
+                    addDrawableChild(ButtonWidget.builder(Text.literal("+6 (1 Ameth)"),
+                                    b -> sendAction("LEVEL_WEAPON_AMETHYST", selectedCharId, eq.uuid.toString(), 6))
+                            .dimensions(contentX + 212, bodyY + 6, 64, 18).build());
+                    addDrawableChild(ButtonWidget.builder(Text.literal("R" + eq.refinement + "+"),
                                     b -> sendAction("REFINE_WEAPON", selectedCharId, eq.uuid.toString(), 1))
-                            .dimensions(contentX + 258, bodyY + 6, 56, 18).build());
+                            .dimensions(contentX + 278, bodyY + 6, 36, 18).build());
                 }
                 List<WeaponInstance> compatible = new ArrayList<>();
                 for (WeaponInstance w : data.weapons.values()) {
@@ -223,18 +226,21 @@ public class CharacterMenuScreen extends Screen {
                         }).dimensions(contentX + 114, bodyY + 4 + s * 22, 34, 18).build());
                     }
                 }
-                // Feed Fodder & Redstone EXP buttons for selected equipped artifact!
+                // Feed Fodder, Redstone EXP & Amethyst 10x EXP buttons!
                 UUID targetUuid = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
                 if (targetUuid != null && data.artifacts.containsKey(targetUuid)) {
-                    addDrawableChild(ButtonWidget.builder(Text.literal("Feed 1-3★"),
+                    addDrawableChild(ButtonWidget.builder(Text.literal("1-3★"),
                                     b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, targetUuid.toString(), 3))
-                            .dimensions(contentX, bodyY + 116, 50, 16).build());
-                    addDrawableChild(ButtonWidget.builder(Text.literal("Feed 4★"),
+                            .dimensions(contentX, bodyY + 116, 32, 16).build());
+                    addDrawableChild(ButtonWidget.builder(Text.literal("4★"),
                                     b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, targetUuid.toString(), 4))
-                            .dimensions(contentX + 51, bodyY + 116, 46, 16).build());
-                    addDrawableChild(ButtonWidget.builder(Text.literal("+Redstone"),
+                            .dimensions(contentX + 33, bodyY + 116, 26, 16).build());
+                    addDrawableChild(ButtonWidget.builder(Text.literal("+Red"),
                                     b -> sendAction("FEED_REDSTONE_ARTIFACT", selectedCharId, targetUuid.toString(), 16))
-                            .dimensions(contentX + 98, bodyY + 116, 55, 16).build());
+                            .dimensions(contentX + 60, bodyY + 116, 44, 16).build());
+                    addDrawableChild(ButtonWidget.builder(Text.literal("+Ameth"),
+                                    b -> sendAction("FEED_AMETHYST_ARTIFACT", selectedCharId, targetUuid.toString(), 4))
+                            .dimensions(contentX + 105, bodyY + 116, 48, 16).build());
                 }
                 addDrawableChild(ButtonWidget.builder(Text.literal(feedMode ? "Bag: FEED" : "Bag: EQUIP"), b -> {
                     feedMode = !feedMode;
@@ -404,7 +410,9 @@ public class CharacterMenuScreen extends Screen {
         }
         int glowCount = (this.client != null && this.client.player != null)
                 ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), net.minecraft.item.Items.GLOWSTONE_DUST) : 0;
-        ctx.drawText(textRenderer, "Compatible " + def.weaponType().displayName() + "s (Glowstone: " + glowCount + " | Ore: " + data.weaponOre + "):", x, y + 42, 0xFFFFD966, false);
+        int amCount = (this.client != null && this.client.player != null)
+                ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD) : 0;
+        ctx.drawText(textRenderer, "Compatible " + def.weaponType().displayName() + "s (Glow:" + glowCount + " | Ameth:" + amCount + "):", x, y + 42, 0xFFFFD966, false);
 
         // Real Weapon PNG icons beside each visible compatible weapon row!
         List<WeaponInstance> compatible = new ArrayList<>();
@@ -470,8 +478,10 @@ public class CharacterMenuScreen extends Screen {
 
         int redCount = (this.client != null && this.client.player != null)
                 ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), net.minecraft.item.Items.REDSTONE) : 0;
+        int amCount = (this.client != null && this.client.player != null)
+                ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD) : 0;
         String setsTxt = "2pc:" + stats.activeTwoPieceSets().size() + " 4pc:" + stats.activeFourPieceSets().size()
-                + " | Bag:" + data.artifacts.size() + " | Redstone:" + redCount;
+                + " | Bag:" + data.artifacts.size() + " | Red:" + redCount + " Ameth:" + amCount;
         ctx.drawText(textRenderer, trim(setsTxt, 52), x, y + 154, 0xFFFFD966, false);
     }
 

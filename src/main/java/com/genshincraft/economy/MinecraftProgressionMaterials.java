@@ -11,7 +11,9 @@ import net.minecraft.item.Items;
  */
 public final class MinecraftProgressionMaterials {
     public static final int REDSTONE_EXP_PER_DUST = 250;
-    public static final int GLOWSTONE_PER_WEAPON_UPGRADE = 8;
+    public static final int AMETHYST_ARTIFACT_EXP_PER_SHARD = 2500; // 10x pure EXP!
+    public static final int GLOWSTONE_PER_WEAPON_UPGRADE = 8;       // 8 Glowstone -> +5 levels (0.625 lv/dust)
+    public static final int AMETHYST_WEAPON_LEVELS_PER_SHARD = 6;   // 1 Amethyst -> +6 levels (~10x Glowstone!)
     public static final int PROTOTYPE_IRON_BLOCKS = 50;
     public static final int PROTOTYPE_COAL_BLOCKS = 50;
 

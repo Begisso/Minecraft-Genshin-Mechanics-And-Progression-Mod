@@ -306,6 +306,30 @@ public final class GenshinServerHandler {
                     }
                 } catch (IllegalArgumentException ignored) {}
             }
+            case "LEVEL_WEAPON_AMETHYST" -> {
+                // 1 Amethyst Shard = +6 Weapon Levels (~10x Glowstone Dust!) + 20k Mora
+                try {
+                    UUID wId = UUID.fromString(payload.extraId());
+                    WeaponInstance w = data.weapons.get(wId);
+                    if (w == null) return;
+                    int ownedAm = countItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD);
+                    if (!player.isCreative() && ownedAm < 1) {
+                        player.sendMessage(Text.literal("Need 1 Amethyst Shard (10× Weapon EXP)!").styled(s -> s.withColor(0xD499FF)), true);
+                        return;
+                    }
+                    if (!GoldMoraEconomy.spendMora(player, 20_000L)) {
+                        player.sendMessage(Text.literal("Need 20,000 Mora (2 Gold Nuggets) to level weapon!").styled(s -> s.withColor(0xFFD740)), true);
+                        return;
+                    }
+                    int lvDelta = com.genshincraft.economy.MinecraftProgressionMaterials.AMETHYST_WEAPON_LEVELS_PER_SHARD;
+                    if (w.levelUp(lvDelta)) {
+                        if (!player.isCreative()) consumeItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD, 1);
+                        player.sendMessage(Text.literal("★ Infused 1 Amethyst Shard (10× EXP!) -> "
+                                + w.def().displayName() + " Lv." + w.level + "!").styled(s -> s.withColor(0xD499FF)), true);
+                        PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
             case "REFINE_WEAPON" -> {
                 try {
                     UUID targetUuid = UUID.fromString(payload.extraId());
@@ -412,6 +436,35 @@ public final class GenshinServerHandler {
                     String bonus = mult > 1 ? " (★ ×" + mult + "!)" : "";
                     player.sendMessage(Text.literal("Infused " + spendRed + " Redstone -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
                             .styled(s -> s.withColor(0xFF6666)), true);
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "FEED_AMETHYST_ARTIFACT" -> {
+                // Amethyst Shard = 10x pure Artifact EXP (2,500 EXP per shard, up to 4 shards = +10,000 EXP + 10k Mora!)
+                try {
+                    UUID targetUuid = UUID.fromString(payload.extraId());
+                    ArtifactInstance target = data.artifacts.get(targetUuid);
+                    if (target == null || target.level >= target.maxLevel()) return;
+                    int availAm = countItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD);
+                    int spendAm = player.isCreative() ? 4 : Math.min(4, availAm);
+                    if (spendAm <= 0) {
+                        player.sendMessage(Text.literal("Need Amethyst Shards for 10× pure Artifact EXP!").styled(s -> s.withColor(0xD499FF)), true);
+                        return;
+                    }
+                    if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
+                        player.sendMessage(Text.literal("Need 10,000 Mora (1 Gold Nugget) to infuse Amethyst!").styled(s -> s.withColor(0xFFD740)), true);
+                        return;
+                    }
+                    if (!player.isCreative()) {
+                        consumeItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD, spendAm);
+                    }
+                    double r = RNG.nextDouble();
+                    int mult = r < 0.01 ? 5 : (r < 0.10 ? 2 : 1);
+                    int expGain = spendAm * com.genshincraft.economy.MinecraftProgressionMaterials.AMETHYST_ARTIFACT_EXP_PER_SHARD * mult;
+                    target.addExp(expGain, mult, RNG);
+                    String bonus = mult > 1 ? " (★ ×" + mult + "!)" : "";
+                    player.sendMessage(Text.literal("★ Infused " + spendAm + " Amethyst -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
+                            .styled(s -> s.withColor(0xD499FF)), true);
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                 } catch (IllegalArgumentException ignored) {}
             }
