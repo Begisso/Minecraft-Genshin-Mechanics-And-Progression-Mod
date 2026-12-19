@@ -50,6 +50,29 @@ public final class ModItems {
     public static final Item NORTHLANDER_BILLET = register("northlander_billet",
             new ResourceConsumableItem(ResourceConsumableItem.Kind.WEAPON_BILLET, new Item.Settings().maxCount(16).rarity(Rarity.RARE)));
 
+    public static final Item SEALED_WEAPON = register("sealed_weapon",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.SEALED_WEAPON, new Item.Settings().maxCount(16).rarity(Rarity.RARE)));
+
+    public static final Item ARTIFACT_RELIQUARY = register("artifact_reliquary",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.ARTIFACT_RELIQUARY, new Item.Settings().maxCount(16).rarity(Rarity.RARE)));
+
+    // 5 Specific Prototype Billets (guaranteed random drop from Wither & Ender Dragon!)
+    public static final PrototypeBilletItem SWORD_BILLET = register("sword_billet",
+            new PrototypeBilletItem(com.genshincraft.character.WeaponType.SWORD, new Item.Settings().maxCount(16).rarity(Rarity.EPIC)));
+    public static final PrototypeBilletItem CLAYMORE_BILLET = register("claymore_billet",
+            new PrototypeBilletItem(com.genshincraft.character.WeaponType.CLAYMORE, new Item.Settings().maxCount(16).rarity(Rarity.EPIC)));
+    public static final PrototypeBilletItem POLEARM_BILLET = register("polearm_billet",
+            new PrototypeBilletItem(com.genshincraft.character.WeaponType.POLEARM, new Item.Settings().maxCount(16).rarity(Rarity.EPIC)));
+    public static final PrototypeBilletItem BOW_BILLET = register("bow_billet",
+            new PrototypeBilletItem(com.genshincraft.character.WeaponType.BOW, new Item.Settings().maxCount(16).rarity(Rarity.EPIC)));
+    public static final PrototypeBilletItem CATALYST_BILLET = register("catalyst_billet",
+            new PrototypeBilletItem(com.genshincraft.character.WeaponType.CATALYST, new Item.Settings().maxCount(16).rarity(Rarity.EPIC)));
+
+    public static PrototypeBilletItem randomBillet(java.util.Random rng) {
+        PrototypeBilletItem[] all = {SWORD_BILLET, CLAYMORE_BILLET, POLEARM_BILLET, BOW_BILLET, CATALYST_BILLET};
+        return all[rng.nextInt(all.length)];
+    }
+
     // 8 Exploration Chronicle & Specialty Banner Items covering ALL 104 Characters & 60 Weapons!
     public static final Map<String, BannerItem> BANNER_ITEMS = new LinkedHashMap<>();
 
@@ -80,7 +103,14 @@ public final class ModItems {
                         entries.add(ARTIFACT_ESSENCE);
                         entries.add(WEAPON_ORE);
                         entries.add(ELEMENTAL_GEM_BUNDLE);
+                        entries.add(SWORD_BILLET);
+                        entries.add(CLAYMORE_BILLET);
+                        entries.add(POLEARM_BILLET);
+                        entries.add(BOW_BILLET);
+                        entries.add(CATALYST_BILLET);
                         entries.add(NORTHLANDER_BILLET);
+                        entries.add(SEALED_WEAPON);
+                        entries.add(ARTIFACT_RELIQUARY);
                         for (BannerItem bi : BANNER_ITEMS.values()) {
                             entries.add(bi);
                         }

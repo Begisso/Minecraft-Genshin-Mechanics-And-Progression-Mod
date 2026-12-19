@@ -38,4 +38,8 @@ public final class CharacterSkinManager {
     public static Identifier getArtifactIcon(com.genshincraft.artifact.ArtifactSet set) {
         return Identifier.of(GenshinCraftMod.MOD_ID, "textures/artifacts/" + set.id() + ".png");
     }
+
+    public static Identifier getWeaponIcon(String weaponId) {
+        return Identifier.of(GenshinCraftMod.MOD_ID, "textures/weapons/" + weaponId + ".png");
+    }
 }

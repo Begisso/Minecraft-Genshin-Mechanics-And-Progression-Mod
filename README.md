@@ -25,7 +25,10 @@ A Fabric 1.21.1 mod implementing authentic Genshin Impact combat, elemental reac
   - **Resin Ore → Resin Grains:** `Resin Ore` & `Deepslate Resin Ore` generate across the Overworld with **Coal Ore rarity**, spread uniformly from world bottom (`-64`) to top (`+320`). Smelt or Blast Resin Ore into **Resin Grains** (`20 Resin Grains` opens a Night Ley Line or Petrified Artifact Tree!).
   - **Nighttime Ley Line Outcrops:** Glowing blue Ley Lines spawn randomly during the night — open with **20 Resin Grains** to fight element-infused waves for **Leveling Materials** (Character EXP, Elemental Gems, Talent Books, Weapon Ore — no Mora!).
   - **Nighttime Petrified Artifact Trees:** Glowing golden starlight trees sprout randomly during the night — open with **20 Resin Grains** to clear guardians and claim **4★–5★ Artifacts + 3★ fodder**!
-  - **Mob Artifact Drops & Artifact Feeding:** Regular mobs randomly drop **1★, 2★, 3★, and 4★ Artifacts**. Feed unwanted artifacts directly into your equipped pieces in the Character Menu (`C` → Artifacts tab) with authentic **80% EXP carryover** and **2×/5× bonus procs**!
+  - **Mob Artifact Drops & Artifact Feeding:** Regular mobs randomly drop **1★, 2★, 3★, and 4★ Artifacts**. Feed unwanted artifacts OR **Redstone Dust** (pure Artifact EXP!) into your equipped pieces in `C` → Artifacts with authentic **80% EXP carryover** and **2×/5× bonus procs**!
+  - **Glowstone Weapon EXP & Boss Prototype Billets:** Use **Glowstone Dust** ("nether yellow dust") to level weapons! Defeating the **Wither** or **Ender Dragon** guarantees a random **Prototype Billet** (`Sword / Claymore / Polearm / Bow / Catalyst`) — right-click a Billet with **50 Iron Blocks + 50 Coal Blocks** to forge a refinable 4★ Prototype Weapon!
+  - **Minecraft Monster Materials (No Boss Mats!):** Character Ascensions & Talents use native Minecraft monster drops (**Pyro:** Blaze Powder, **Hydro:** Slimeball, **Cryo:** Bone, **Electro:** Gunpowder, **Anemo:** String, **Geo:** Rotten Flesh, **Dendro:** Spider Eye) — ZERO boss mats required!
+  - **Rare Chest Finds:** Intertwined Fates, Prototype Billets, Sealed Weapons (3★–4★ non-banner), and Artifact Reliquaries can also rarely appear in Minecraft chests!
 
 ## Controls
 | Input | Action |

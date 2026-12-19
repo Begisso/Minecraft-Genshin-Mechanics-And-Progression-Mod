@@ -103,8 +103,20 @@ public class GenshinCraftMod implements ModInitializer {
                             .styled(s -> s.withColor(col)), true);
                 }
 
+                if (mob instanceof net.minecraft.entity.boss.WitherEntity || mob instanceof net.minecraft.entity.boss.dragon.EnderDragonEntity) {
+                    // Guaranteed random Prototype Billet from Wither & Ender Dragon!
+                    com.genshincraft.item.PrototypeBilletItem billet = ModItems.randomBillet(RNG);
+                    net.minecraft.item.ItemStack billetStack = new net.minecraft.item.ItemStack(billet, 1);
+                    if (!player.getInventory().insertStack(billetStack)) {
+                        player.dropItem(billetStack, false);
+                    }
+                    player.sendMessage(Text.literal("★ BOSS DROP: Guaranteed Prototype "
+                            + billet.getWeaponType().displayName() + " Billet! (Forge with 50 Iron Blocks + 50 Coal Blocks)")
+                            .styled(s -> s.withColor(0xFFD740)), false);
+                }
+
                 if (maxHp >= 100f) {
-                    // Boss bonus!
+                    // Boss Crown & EXP bonus (NO boss materials needed for Ascension/Talents!)
                     data.crowns += 1;
                     data.talentBooks += 4;
                     data.characterExpPool += 2000;

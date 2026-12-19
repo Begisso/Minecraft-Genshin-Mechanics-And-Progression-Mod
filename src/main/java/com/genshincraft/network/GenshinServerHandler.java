@@ -178,12 +178,24 @@ public final class GenshinServerHandler {
                 if (ci == null || !ci.canAscend()) return;
                 Element el = ci.def().element();
                 int gemCost = ci.ascension + 1;
-                long moraCost = (ci.ascension + 1) * 20_000L; // 20k -> 120k Mora (2 -> 12 Gold Nuggets!)
-                int owned = data.elementalGems.getOrDefault(el, 0);
-                if (!player.isCreative() && owned < gemCost) {
-                    player.sendMessage(Text.literal("Need " + gemCost + " " + el.displayName() + " Gems (have " + owned + ")!")
-                            .styled(s -> s.withColor(0xFF7766)), true);
-                    return;
+                long moraCost = (ci.ascension + 1) * 20_000L;
+                net.minecraft.item.Item mobDrop = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropFor(el);
+                String mobDropName = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropNameFor(el);
+                int mobDropCost = com.genshincraft.economy.MinecraftProgressionMaterials.ascensionMonsterDropCost(ci.ascension);
+
+                int ownedGems = data.elementalGems.getOrDefault(el, 0);
+                int ownedDrops = countItem(player.getInventory(), mobDrop);
+                if (!player.isCreative()) {
+                    if (ownedGems < gemCost) {
+                        player.sendMessage(Text.literal("Need " + gemCost + " " + el.displayName() + " Gems (have " + ownedGems + ")!")
+                                .styled(s -> s.withColor(0xFF7766)), true);
+                        return;
+                    }
+                    if (ownedDrops < mobDropCost) {
+                        player.sendMessage(Text.literal("Need " + mobDropCost + " " + mobDropName + " (have " + ownedDrops + ") to Ascend!")
+                                .styled(s -> s.withColor(0xFF7766)), true);
+                        return;
+                    }
                 }
                 if (!GoldMoraEconomy.spendMora(player, moraCost)) {
                     player.sendMessage(Text.literal("Need " + GoldMoraEconomy.formatMora(moraCost) + " Mora ("
@@ -191,7 +203,10 @@ public final class GenshinServerHandler {
                             .styled(s -> s.withColor(0xFFD740)), true);
                     return;
                 }
-                if (!player.isCreative()) data.elementalGems.put(el, owned - gemCost);
+                if (!player.isCreative()) {
+                    data.elementalGems.put(el, ownedGems - gemCost);
+                    consumeItem(player.getInventory(), mobDrop, mobDropCost);
+                }
                 ci.ascension++;
                 if (ci.ascension == 1) {
                     player.sendMessage(Text.literal("★ Unlocked A1 Passive: " + ci.def().a1Name() + "!")
@@ -212,12 +227,21 @@ public final class GenshinServerHandler {
                     default -> ci.burstTalent;
                 };
                 if (cur >= 10) return;
+                Element el = ci.def().element();
                 int bookCost = Math.max(1, cur / 2);
                 long moraCost = cur * 10_000L;
+                net.minecraft.item.Item mobDrop = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropFor(el);
+                String mobDropName = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropNameFor(el);
+                int mobDropCost = com.genshincraft.economy.MinecraftProgressionMaterials.talentMonsterDropCost(cur);
                 boolean needsCrown = (cur == 9);
                 if (!player.isCreative()) {
                     if (data.talentBooks < bookCost) {
                         player.sendMessage(Text.literal("Need " + bookCost + " Talent Books (farm Night Ley Lines)!").styled(s -> s.withColor(0xFF7766)), true);
+                        return;
+                    }
+                    int ownedDrops = countItem(player.getInventory(), mobDrop);
+                    if (ownedDrops < mobDropCost) {
+                        player.sendMessage(Text.literal("Need " + mobDropCost + " " + mobDropName + " (have " + ownedDrops + ")!").styled(s -> s.withColor(0xFF7766)), true);
                         return;
                     }
                     if (needsCrown && data.crowns < 1) {
@@ -230,6 +254,7 @@ public final class GenshinServerHandler {
                         return;
                     }
                     data.talentBooks -= bookCost;
+                    consumeItem(player.getInventory(), mobDrop, mobDropCost);
                     if (needsCrown) data.crowns -= 1;
                 }
                 switch (action) {
@@ -260,8 +285,12 @@ public final class GenshinServerHandler {
                     UUID wId = UUID.fromString(payload.extraId());
                     WeaponInstance w = data.weapons.get(wId);
                     if (w == null) return;
-                    if (!player.isCreative() && data.weaponOre < 3) {
-                        player.sendMessage(Text.literal("Need 3 Mystic Enhancement Ore!").styled(s -> s.withColor(0xFF7766)), true);
+                    int glowCost = com.genshincraft.economy.MinecraftProgressionMaterials.GLOWSTONE_PER_WEAPON_UPGRADE;
+                    int ownedGlow = countItem(player.getInventory(), net.minecraft.item.Items.GLOWSTONE_DUST);
+                    boolean useGlow = ownedGlow >= glowCost;
+                    if (!player.isCreative() && !useGlow && data.weaponOre < 3) {
+                        player.sendMessage(Text.literal("Need " + glowCost + " Glowstone Dust (have " + ownedGlow
+                                + ") or 3 Weapon Ore to level weapon!").styled(s -> s.withColor(0xFF7766)), true);
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, 20_000L)) {
@@ -269,7 +298,10 @@ public final class GenshinServerHandler {
                         return;
                     }
                     if (w.levelUp(5)) {
-                        if (!player.isCreative()) data.weaponOre -= 3;
+                        if (!player.isCreative()) {
+                            if (useGlow) consumeItem(player.getInventory(), net.minecraft.item.Items.GLOWSTONE_DUST, glowCost);
+                            else data.weaponOre -= 3;
+                        }
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                     }
                 } catch (IllegalArgumentException ignored) {}
@@ -352,6 +384,35 @@ public final class GenshinServerHandler {
                         player.sendMessage(Text.literal("No unequipped 1★-" + maxRar + "★ fodder artifacts! Kill mobs or farm Night Trees!")
                                 .styled(s -> s.withColor(0xFF7766)), true);
                     }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "FEED_REDSTONE_ARTIFACT" -> {
+                // Redstone Dust = pure Artifact EXP! (Up to 16 Redstone Dust * 250 = +4,000 EXP + 10k Mora)
+                try {
+                    UUID targetUuid = UUID.fromString(payload.extraId());
+                    ArtifactInstance target = data.artifacts.get(targetUuid);
+                    if (target == null || target.level >= target.maxLevel()) return;
+                    int availRed = countItem(player.getInventory(), net.minecraft.item.Items.REDSTONE);
+                    int spendRed = player.isCreative() ? 16 : Math.min(16, availRed);
+                    if (spendRed <= 0) {
+                        player.sendMessage(Text.literal("Need Redstone Dust for pure Artifact EXP!").styled(s -> s.withColor(0xFF5555)), true);
+                        return;
+                    }
+                    if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
+                        player.sendMessage(Text.literal("Need 10,000 Mora (1 Gold Nugget) to infuse Redstone!").styled(s -> s.withColor(0xFFD740)), true);
+                        return;
+                    }
+                    if (!player.isCreative()) {
+                        consumeItem(player.getInventory(), net.minecraft.item.Items.REDSTONE, spendRed);
+                    }
+                    double r = RNG.nextDouble();
+                    int mult = r < 0.01 ? 5 : (r < 0.10 ? 2 : 1);
+                    int expGain = spendRed * com.genshincraft.economy.MinecraftProgressionMaterials.REDSTONE_EXP_PER_DUST * mult;
+                    target.addExp(expGain, mult, RNG);
+                    String bonus = mult > 1 ? " (★ ×" + mult + "!)" : "";
+                    player.sendMessage(Text.literal("Infused " + spendRed + " Redstone -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
+                            .styled(s -> s.withColor(0xFF6666)), true);
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                 } catch (IllegalArgumentException ignored) {}
             }
             case "STRONGBOX" -> {

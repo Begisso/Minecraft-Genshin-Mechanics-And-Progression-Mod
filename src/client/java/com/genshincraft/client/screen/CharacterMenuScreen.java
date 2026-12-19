@@ -175,7 +175,7 @@ public class CharacterMenuScreen extends Screen {
             case WEAPONS -> {
                 WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
                 if (eq != null) {
-                    addDrawableChild(ButtonWidget.builder(Text.literal("Lv +5 (3 Ore)"),
+                    addDrawableChild(ButtonWidget.builder(Text.literal("Lv+5 (8 Glow)"),
                                     b -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5))
                             .dimensions(contentX + 170, bodyY + 6, 86, 18).build());
                     addDrawableChild(ButtonWidget.builder(Text.literal("Refine R" + eq.refinement),
@@ -197,7 +197,7 @@ public class CharacterMenuScreen extends Screen {
                             + " Lv." + w.level + " R" + w.refinement;
                     addDrawableChild(ButtonWidget.builder(Text.literal(btnTxt),
                                     b -> sendAction("EQUIP_WEAPON", selectedCharId, w.uuid.toString(), 0))
-                            .dimensions(contentX, rowY + i * 21, 295, 19).build());
+                            .dimensions(contentX + 20, rowY + i * 21, 275, 19).build());
                 }
                 if (compatible.size() > 5) {
                     addDrawableChild(ButtonWidget.builder(Text.literal("^"), b -> {
@@ -223,15 +223,18 @@ public class CharacterMenuScreen extends Screen {
                         }).dimensions(contentX + 114, bodyY + 4 + s * 22, 34, 18).build());
                     }
                 }
-                // Feed Fodder & Mode toggle buttons for selected equipped artifact!
+                // Feed Fodder & Redstone EXP buttons for selected equipped artifact!
                 UUID targetUuid = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
                 if (targetUuid != null && data.artifacts.containsKey(targetUuid)) {
                     addDrawableChild(ButtonWidget.builder(Text.literal("Feed 1-3★"),
                                     b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, targetUuid.toString(), 3))
-                            .dimensions(contentX, bodyY + 116, 60, 16).build());
-                    addDrawableChild(ButtonWidget.builder(Text.literal("Feed 1-4★"),
+                            .dimensions(contentX, bodyY + 116, 50, 16).build());
+                    addDrawableChild(ButtonWidget.builder(Text.literal("Feed 4★"),
                                     b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, targetUuid.toString(), 4))
-                            .dimensions(contentX + 62, bodyY + 116, 60, 16).build());
+                            .dimensions(contentX + 51, bodyY + 116, 46, 16).build());
+                    addDrawableChild(ButtonWidget.builder(Text.literal("+Redstone"),
+                                    b -> sendAction("FEED_REDSTONE_ARTIFACT", selectedCharId, targetUuid.toString(), 16))
+                            .dimensions(contentX + 98, bodyY + 116, 55, 16).build());
                 }
                 addDrawableChild(ButtonWidget.builder(Text.literal(feedMode ? "Bag: FEED" : "Bag: EQUIP"), b -> {
                     feedMode = !feedMode;
@@ -369,10 +372,14 @@ public class CharacterMenuScreen extends Screen {
         int gems = data.elementalGems.getOrDefault(def.element(), 0);
         long goldMora = (this.client != null && this.client.player != null)
                 ? com.genshincraft.economy.GoldMoraEconomy.getTotalMora(this.client.player.getInventory()) : 0L;
-        ctx.drawText(textRenderer, "EXP: " + data.characterExpPool + " | " + def.element().displayName() + " Gems: " + gems + " | Mora: " + com.genshincraft.economy.GoldMoraEconomy.formatMora(goldMora),
+        net.minecraft.item.Item mDrop = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropFor(def.element());
+        String mDropName = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropNameFor(def.element());
+        int mDropCount = (this.client != null && this.client.player != null)
+                ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), mDrop) : 0;
+        ctx.drawText(textRenderer, "EXP: " + data.characterExpPool + " | Gems: " + gems + " | Mora: " + com.genshincraft.economy.GoldMoraEconomy.formatMora(goldMora),
                 x, sy + 68, 0xFFFFE066, false);
-        ctx.drawText(textRenderer, "Books: " + data.talentBooks + " | Crowns: " + data.crowns + " | Ore: " + data.weaponOre + " (1 Gold Nugget = 10k Mora)",
-                x, sy + 80, 0xFFAAAAAA, false);
+        ctx.drawText(textRenderer, "Books: " + data.talentBooks + " | Crowns: " + data.crowns + " | " + mDropName + ": " + mDropCount,
+                x, sy + 80, 0xFFBBBBFF, false);
 
         String resLine = stats.activeResonances().isEmpty() ? "Resonance: None" : "Resonance: " + String.join(", ", stats.activeResonances());
         ctx.drawText(textRenderer, trim(resLine, 52), x, sy + 96, 0xFFFFD966, false);
@@ -382,17 +389,35 @@ public class CharacterMenuScreen extends Screen {
         WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
         if (eq != null) {
             WeaponDef wDef = eq.def();
-            ctx.drawText(textRenderer, "Equipped: " + wDef.displayName() + " (" + wDef.rarity() + "★)", x, y + 2, 0xFFFFD740, true);
-            ctx.drawText(textRenderer, String.format("Lv.%d/%d  R%d  ATK +%.1f  %s %s",
+            int rarCol = wDef.rarity() == 5 ? 0xFFFFD740 : (wDef.rarity() == 4 ? 0xFFC074FF : 0xFF55BBFF);
+            ctx.drawTexture(CharacterSkinManager.getWeaponIcon(wDef.id()), x, y + 1, 0, 0, 34, 34, 34, 34);
+            ctx.drawBorder(x - 1, y, 36, 36, rarCol);
+
+            ctx.drawText(textRenderer, trim(wDef.displayName() + " (" + wDef.rarity() + "★)", 26), x + 39, y + 2, rarCol & 0xFFFFFF, true);
+            ctx.drawText(textRenderer, String.format("Lv.%d/%d R%d ATK+%.1f",
                     eq.level, eq.maxLevelForAscension(), eq.refinement,
-                    wDef.baseAtkAt(eq.level, eq.ascension),
-                    wDef.secondaryStat().label(), wDef.secondaryStat().formatValue(wDef.secondaryAt(eq.level))),
-                    x, y + 14, 0xFFCCEEFF, false);
-            ctx.drawText(textRenderer, trim(wDef.passiveName() + ": " + wDef.passiveDesc(), 52), x, y + 28, 0xFFAAAAAA, false);
+                    wDef.baseAtkAt(eq.level, eq.ascension)), x + 39, y + 14, 0xFFCCEEFF, false);
+            ctx.drawText(textRenderer, trim(wDef.secondaryStat().label() + " " + wDef.secondaryStat().formatValue(wDef.secondaryAt(eq.level))
+                    + " · " + wDef.passiveDesc(), 44), x + 39, y + 26, 0xFFAAAAAA, false);
         } else {
             ctx.drawText(textRenderer, "No weapon equipped!", x, y + 8, 0xFFFF7777, true);
         }
-        ctx.drawText(textRenderer, "Compatible " + def.weaponType().displayName() + "s (Ore: " + data.weaponOre + "):", x, y + 42, 0xFFFFD966, false);
+        int glowCount = (this.client != null && this.client.player != null)
+                ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), net.minecraft.item.Items.GLOWSTONE_DUST) : 0;
+        ctx.drawText(textRenderer, "Compatible " + def.weaponType().displayName() + "s (Glowstone: " + glowCount + " | Ore: " + data.weaponOre + "):", x, y + 42, 0xFFFFD966, false);
+
+        // Real Weapon PNG icons beside each visible compatible weapon row!
+        List<WeaponInstance> compatible = new ArrayList<>();
+        for (WeaponInstance w : data.weapons.values()) {
+            if (w.def().weaponType() == def.weaponType()) compatible.add(w);
+        }
+        int maxShow = Math.min(5, compatible.size());
+        int start = Math.max(0, Math.min(listScroll, Math.max(0, compatible.size() - 5)));
+        int rowY = y + 54;
+        for (int i = 0; i < maxShow; i++) {
+            WeaponInstance w = compatible.get(start + i);
+            ctx.drawTexture(CharacterSkinManager.getWeaponIcon(w.weaponId), x, rowY + i * 21 + 1, 0, 0, 17, 17, 17, 17);
+        }
     }
 
     private void renderArtifacts(DrawContext ctx, int x, int y, PlayerGenshinData data, CharacterInstance ci, ComputedStats stats) {
@@ -443,8 +468,10 @@ public class CharacterMenuScreen extends Screen {
         ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
         ctx.drawTexture(CharacterSkinManager.getArtifactIcon(sbSet), x + 193, y + 135, 0, 0, 16, 16, 16, 16);
 
-        String setsTxt = "2pc: " + stats.activeTwoPieceSets().size() + " | 4pc: " + stats.activeFourPieceSets().size()
-                + " | Bag: " + data.artifacts.size() + " (Feed = 10k Mora)";
+        int redCount = (this.client != null && this.client.player != null)
+                ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), net.minecraft.item.Items.REDSTONE) : 0;
+        String setsTxt = "2pc:" + stats.activeTwoPieceSets().size() + " 4pc:" + stats.activeFourPieceSets().size()
+                + " | Bag:" + data.artifacts.size() + " | Redstone:" + redCount;
         ctx.drawText(textRenderer, trim(setsTxt, 52), x, y + 154, 0xFFFFD966, false);
     }
 
@@ -461,7 +488,11 @@ public class CharacterMenuScreen extends Screen {
         ctx.drawText(textRenderer, trim(def.a1Desc(), 52), x, y + 103, 0xFFCCCCCC, false);
         ctx.drawText(textRenderer, "A4 [" + (ci.hasA4Passive() ? "ACTIVE" : "Asc 4") + "] " + def.a4Name(), x, y + 118, a4Col, true);
         ctx.drawText(textRenderer, trim(def.a4Desc(), 52), x, y + 129, 0xFFCCCCCC, false);
-        ctx.drawText(textRenderer, "Talent Books: " + data.talentBooks + "   Crowns of Insight: " + data.crowns, x, y + 146, 0xFFFFD966, false);
+        net.minecraft.item.Item tDrop = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropFor(def.element());
+        String tDropName = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropNameFor(def.element());
+        int tDropCnt = (this.client != null && this.client.player != null)
+                ? com.genshincraft.network.GenshinServerHandler.countItem(this.client.player.getInventory(), tDrop) : 0;
+        ctx.drawText(textRenderer, "Books: " + data.talentBooks + " | Crowns: " + data.crowns + " | " + tDropName + ": " + tDropCnt, x, y + 146, 0xFFFFD966, false);
     }
 
     private void renderConstellations(DrawContext ctx, int x, int y, CharacterInstance ci, CharacterDef def) {

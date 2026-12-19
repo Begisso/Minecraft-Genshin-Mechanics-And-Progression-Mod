@@ -162,16 +162,20 @@ public class WishScreen extends Screen {
             ctx.drawBorder(left + 8, contentY, panelW - 16, 62, banner.themeColor());
             ctx.drawText(textRenderer, banner.displayName(), left + 16, contentY + 6, banner.themeColor() & 0xFFFFFF, true);
 
-            // Chosen 5* Target display!
+            // Chosen 5* Target display + real Weapon Icon / Character Portrait preview!
             String targetId = currentTargetId(banner);
             String targetDisplay;
             if (banner.kind() == BannerDef.BannerKind.STANDARD) {
                 targetDisplay = "All Standard 5★ Characters & Weapons";
             } else if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
+                ctx.drawTexture(com.genshincraft.client.skin.CharacterSkinManager.getWeaponIcon(targetId),
+                        left + panelW - 112, contentY + 6, 0, 0, 26, 26, 26, 26);
                 targetDisplay = "Target 5★: " + WeaponRegistry.get(targetId).displayName()
                         + " (" + (Math.floorMod(targetIndex, banner.featuredFiveStars().size()) + 1) + "/" + banner.featuredFiveStars().size() + ")";
             } else {
                 CharacterDef tDef = CharacterRegistry.get(targetId);
+                ctx.drawTexture(com.genshincraft.client.skin.CharacterSkinManager.getPortraitForCharacter(targetId),
+                        left + panelW - 112, contentY + 6, 0, 0, 26, 26, 26, 26);
                 targetDisplay = "★ Target 5★: " + tDef.displayName() + " (" + tDef.element().displayName() + " " + tDef.weaponType().displayName() + ")";
             }
             int tw = textRenderer.getWidth(targetDisplay);

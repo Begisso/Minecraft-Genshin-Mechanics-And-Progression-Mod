@@ -29,7 +29,9 @@ public class ResourceConsumableItem extends Item {
         ARTIFACT_ESSENCE("Grants +10 Sanctifying Unction (Artifact EXP)", 0xFFFF9966),
         WEAPON_ORE("Grants +10 Mystic Enhancement Ore (Weapon EXP)", 0xFF70D6FF),
         ELEMENTAL_GEMS("Grants +3 of ALL 7 Elemental Ascension Gems", 0xFF88FF99),
-        WEAPON_BILLET("Forges a random 4★ Craftable Weapon!", 0xFFF2C94C);
+        WEAPON_BILLET("Forges a random 4★ Craftable Weapon!", 0xFFF2C94C),
+        SEALED_WEAPON("Unseals a random 3★ or 4★ Weapon (non-banner)!", 0xFF70D6FF),
+        ARTIFACT_RELIQUARY("Unseals a rolled 3★-5★ Artifact (any of 42 sets)!", 0xFFFFB25E);
 
         public final String desc;
         public final int color;
@@ -70,6 +72,28 @@ public class ResourceConsumableItem extends Item {
                     data.weapons.put(inst.uuid, inst);
                     sp.sendMessage(Text.literal("★ Forged 4★ Weapon: " + forged.displayName() + "!")
                             .styled(s -> s.withColor(0xC074FF)), false);
+                }
+                case SEALED_WEAPON -> {
+                    // Non-banner chest weapon: 75% 3*, 25% 4* (never 5* banner exclusives!)
+                    int rar = world.random.nextFloat() < 0.25f ? 4 : 3;
+                    var pool = com.genshincraft.weapon.WeaponRegistry.byRarity(rar);
+                    String wId = pool.get(world.random.nextInt(pool.size()));
+                    com.genshincraft.weapon.WeaponInstance inst = com.genshincraft.weapon.WeaponInstance.createNew(wId);
+                    data.weapons.put(inst.uuid, inst);
+                    int col = rar == 4 ? 0xC074FF : 0x55BBFF;
+                    sp.sendMessage(Text.literal("★ Unsealed " + rar + "★ Weapon: " + inst.def().displayName() + "!")
+                            .styled(s -> s.withColor(col)), false);
+                }
+                case ARTIFACT_RELIQUARY -> {
+                    float roll = world.random.nextFloat();
+                    int rar = roll < 0.15f ? 5 : (roll < 0.55f ? 4 : 3);
+                    com.genshincraft.artifact.ArtifactSet[] sets = com.genshincraft.artifact.ArtifactSet.values();
+                    com.genshincraft.artifact.ArtifactSet set = sets[world.random.nextInt(sets.length)];
+                    com.genshincraft.artifact.ArtifactInstance art = com.genshincraft.artifact.ArtifactGenerator.generateRandom(set, rar, new java.util.Random());
+                    data.artifacts.put(art.uuid, art);
+                    int col = rar == 5 ? 0xFFD740 : (rar == 4 ? 0xC074FF : 0x55BBFF);
+                    sp.sendMessage(Text.literal("★ Unsealed " + rar + "★ " + set.displayName() + " "
+                            + art.slot.name() + " (" + art.mainStat.label() + ")!").styled(s -> s.withColor(col)), false);
                 }
             }
             if (!sp.isCreative()) {
