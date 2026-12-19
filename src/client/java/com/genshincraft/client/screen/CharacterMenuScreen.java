@@ -273,7 +273,7 @@ public class CharacterMenuScreen extends Screen {
                         } else {
                             sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0);
                         }
-                    }).dimensions(contentX + 156, bodyY + 4 + i * 21, 160, 19).build());
+                    }).dimensions(contentX + 174, bodyY + 4 + i * 21, 144, 19).build());
                 }
                 if (invArts.size() > 5) {
                     addDrawableChild(ButtonWidget.builder(Text.literal("^"), b -> {
@@ -396,27 +396,55 @@ public class CharacterMenuScreen extends Screen {
     }
 
     private void renderArtifacts(DrawContext ctx, int x, int y, PlayerGenshinData data, CharacterInstance ci, ComputedStats stats) {
+        // 5 Equipped Artifact Slots with real Genshin Artifact PNG icons!
         for (int s = 0; s < 5; s++) {
             ArtifactSlot slot = ArtifactSlot.byIndex(s);
             UUID id = ci.equippedArtifactUuids[s];
             ArtifactInstance art = id == null ? null : data.artifacts.get(id);
-            int rowY = y + 6 + s * 22;
+            int rowY = y + 5 + s * 22;
             if (art != null) {
-                String line = slot.name().substring(0, 3) + ": " + art.rarity + "★ +" + art.level + " " + trim(art.mainStat.label(), 8);
-                ctx.drawText(textRenderer, line, x, rowY, art.set.color() & 0xFFFFFF, false);
+                Identifier icon = CharacterSkinManager.getArtifactIcon(art.set);
+                ctx.drawTexture(icon, x, rowY, 0, 0, 18, 18, 18, 18);
+                if (selectedEnhanceSlot == s) {
+                    ctx.drawBorder(x - 1, rowY - 1, 20, 20, 0xFFFFD740);
+                }
+                String line = art.rarity + "★ +" + art.level + " " + trim(art.mainStat.label(), 8);
+                ctx.drawText(textRenderer, line, x + 21, rowY + 1, art.set.color() & 0xFFFFFF, false);
                 StringBuilder sub = new StringBuilder();
                 for (Map.Entry<StatType, Double> e : art.substats.entrySet()) {
                     if (!sub.isEmpty()) sub.append(" ");
                     sub.append(e.getKey().label().substring(0, Math.min(4, e.getKey().label().length())))
                             .append("+").append(e.getKey().formatValue(e.getValue()));
                 }
-                ctx.drawText(textRenderer, trim(sub.toString(), 22), x, rowY + 9, 0xFF99AABB, false);
+                ctx.drawText(textRenderer, trim(sub.toString(), 17), x + 21, rowY + 10, 0xFF99AABB, false);
             } else {
-                ctx.drawText(textRenderer, slot.name() + ": [Empty]", x, rowY + 3, 0xFF666677, false);
+                ctx.fill(x, rowY, x + 18, rowY + 18, 0x55222634);
+                ctx.drawText(textRenderer, slot.name() + ": [Empty]", x + 21, rowY + 4, 0xFF666677, false);
             }
         }
+
+        // Real Artifact PNG icons beside each visible bag artifact row!
+        var equippedSet = data.getAllEquippedArtifactUuids();
+        List<ArtifactInstance> invArts = new ArrayList<>();
+        for (ArtifactInstance a : data.artifacts.values()) {
+            if (!feedMode || !equippedSet.contains(a.uuid)) invArts.add(a);
+        }
+        invArts.sort((a, b) -> feedMode ? Integer.compare(a.rarity, b.rarity) : Integer.compare(b.rarity, a.rarity));
+        int maxShow = Math.min(5, invArts.size());
+        int start = Math.max(0, Math.min(listScroll, Math.max(0, invArts.size() - 5)));
+        for (int i = 0; i < maxShow; i++) {
+            ArtifactInstance art = invArts.get(start + i);
+            Identifier icon = CharacterSkinManager.getArtifactIcon(art.set);
+            ctx.drawTexture(icon, x + 155, y + 5 + i * 21, 0, 0, 17, 17, 17, 17);
+        }
+
+        // Strongbox preview icon
+        ArtifactSet[] sets = ArtifactSet.values();
+        ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
+        ctx.drawTexture(CharacterSkinManager.getArtifactIcon(sbSet), x + 193, y + 135, 0, 0, 16, 16, 16, 16);
+
         String setsTxt = "2pc: " + stats.activeTwoPieceSets().size() + " | 4pc: " + stats.activeFourPieceSets().size()
-                + " | Bag: " + data.artifacts.size() + " (Feed costs 10k Mora / 1 Nugget)";
+                + " | Bag: " + data.artifacts.size() + " (Feed = 10k Mora)";
         ctx.drawText(textRenderer, trim(setsTxt, 52), x, y + 154, 0xFFFFD966, false);
     }
 

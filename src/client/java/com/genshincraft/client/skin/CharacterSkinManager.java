@@ -34,4 +34,8 @@ public final class CharacterSkinManager {
             return Identifier.of(GenshinCraftMod.MOD_ID, "textures/portraits/" + def.id() + ".png");
         });
     }
+
+    public static Identifier getArtifactIcon(com.genshincraft.artifact.ArtifactSet set) {
+        return Identifier.of(GenshinCraftMod.MOD_ID, "textures/artifacts/" + set.id() + ".png");
+    }
 }
