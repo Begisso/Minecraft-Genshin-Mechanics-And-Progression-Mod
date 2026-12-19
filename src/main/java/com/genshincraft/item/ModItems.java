@@ -1,0 +1,102 @@
+package com.genshincraft.item;
+
+import com.genshincraft.GenshinCraftMod;
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemGroup;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.Rarity;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class ModItems {
+    private ModItems() {}
+
+    public static final Item CHARACTER_SLOT = register("character_slot",
+            new CharacterSlotItem(new Item.Settings().maxCount(1).rarity(Rarity.EPIC).fireproof()));
+
+    public static final Item INTERTWINED_FATE = register("intertwined_fate",
+            new Item(new Item.Settings().maxCount(64).rarity(Rarity.RARE)));
+
+    public static final Item RESIN_GRAIN = register("resin_grain",
+            new Item(new Item.Settings().maxCount(64).rarity(Rarity.UNCOMMON)));
+
+    public static final Item DOMAIN_SEAL = register("domain_seal",
+            new DomainSealItem(new Item.Settings().maxCount(16).rarity(Rarity.UNCOMMON)));
+
+    public static final Item HERO_WIT = register("hero_wit",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.HERO_WIT, new Item.Settings().maxCount(64).rarity(Rarity.UNCOMMON)));
+
+    public static final Item TALENT_BOOK = register("talent_book",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.TALENT_BOOK, new Item.Settings().maxCount(64).rarity(Rarity.UNCOMMON)));
+
+    public static final Item CROWN_OF_INSIGHT = register("crown_of_insight",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.CROWN_OF_INSIGHT, new Item.Settings().maxCount(16).rarity(Rarity.EPIC)));
+
+    public static final Item ARTIFACT_ESSENCE = register("artifact_essence",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.ARTIFACT_ESSENCE, new Item.Settings().maxCount(64).rarity(Rarity.UNCOMMON)));
+
+    public static final Item WEAPON_ORE = register("weapon_ore",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.WEAPON_ORE, new Item.Settings().maxCount(64).rarity(Rarity.UNCOMMON)));
+
+    public static final Item ELEMENTAL_GEM_BUNDLE = register("elemental_gem_bundle",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.ELEMENTAL_GEMS, new Item.Settings().maxCount(64).rarity(Rarity.RARE)));
+
+    public static final Item NORTHLANDER_BILLET = register("northlander_billet",
+            new ResourceConsumableItem(ResourceConsumableItem.Kind.WEAPON_BILLET, new Item.Settings().maxCount(16).rarity(Rarity.RARE)));
+
+    // 8 Exploration Chronicle & Specialty Banner Items covering ALL 104 Characters & 60 Weapons!
+    public static final Map<String, BannerItem> BANNER_ITEMS = new LinkedHashMap<>();
+
+    public static final BannerItem BANNER_STANDARD = registerBanner("standard", "banner_standard");
+    public static final BannerItem BANNER_MONDSTADT = registerBanner("banner_mondstadt", "banner_mondstadt");
+    public static final BannerItem BANNER_LIYUE = registerBanner("banner_liyue", "banner_liyue");
+    public static final BannerItem BANNER_INAZUMA = registerBanner("banner_inazuma", "banner_inazuma");
+    public static final BannerItem BANNER_SUMERU = registerBanner("banner_sumeru", "banner_sumeru");
+    public static final BannerItem BANNER_FONTAINE = registerBanner("banner_fontaine", "banner_fontaine");
+    public static final BannerItem BANNER_NATLAN = registerBanner("banner_natlan", "banner_natlan");
+    public static final BannerItem BANNER_WEAPONS = registerBanner("banner_weapons", "banner_weapons");
+
+    public static final ItemGroup GENSHIN_TAB = Registry.register(
+            Registries.ITEM_GROUP,
+            Identifier.of(GenshinCraftMod.MOD_ID, "genshin_tab"),
+            FabricItemGroup.builder()
+                    .displayName(Text.literal("GenshinCraft"))
+                    .icon(() -> new ItemStack(INTERTWINED_FATE))
+                    .entries((ctx, entries) -> {
+                        entries.add(INTERTWINED_FATE);
+                        entries.add(com.genshincraft.block.ModBlocks.RESIN_ORE);
+                        entries.add(com.genshincraft.block.ModBlocks.DEEPSLATE_RESIN_ORE);
+                        entries.add(RESIN_GRAIN);
+                        entries.add(DOMAIN_SEAL);
+                        entries.add(HERO_WIT);
+                        entries.add(TALENT_BOOK);
+                        entries.add(CROWN_OF_INSIGHT);
+                        entries.add(ARTIFACT_ESSENCE);
+                        entries.add(WEAPON_ORE);
+                        entries.add(ELEMENTAL_GEM_BUNDLE);
+                        entries.add(NORTHLANDER_BILLET);
+                        for (BannerItem bi : BANNER_ITEMS.values()) {
+                            entries.add(bi);
+                        }
+                    })
+                    .build()
+    );
+
+    private static <T extends Item> T register(String path, T item) {
+        return Registry.register(Registries.ITEM, Identifier.of(GenshinCraftMod.MOD_ID, path), item);
+    }
+
+    private static BannerItem registerBanner(String bannerId, String itemId) {
+        BannerItem item = register(itemId, new BannerItem(bannerId, new Item.Settings().maxCount(1).rarity(Rarity.EPIC)));
+        BANNER_ITEMS.put(bannerId, item);
+        return item;
+    }
+
+    public static void init() {}
+}

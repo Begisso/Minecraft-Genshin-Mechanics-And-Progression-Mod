@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "genshincraft",
+  "version": "${version}",
+  "name": "GenshinCraft",
+  "description": "Authentic Genshin Impact mechanics adapted for Minecraft: 7-element Gauge Unit reactions, rebalanced characters with live skin swapping on hotbar slots 1-4, exploration banners, Intertwined Fate wishing, artifacts, weapons, and talent progression.",
+  "authors": [
+    "GenshinCraft"
+  ],
+  "license": "MIT",
+  "icon": "assets/genshincraft/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.genshincraft.GenshinCraftMod"
+    ],
+    "client": [
+      "com.genshincraft.client.GenshinCraftClient"
+    ]
+  },
+  "mixins": [
+    "genshincraft.mixins.json",
+    {
+      "config": "genshincraft.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

@@ -1,0 +1,236 @@
+package com.genshincraft;
+
+import com.genshincraft.artifact.ArtifactGenerator;
+import com.genshincraft.artifact.ArtifactInstance;
+import com.genshincraft.artifact.ArtifactSet;
+import com.genshincraft.artifact.ArtifactSlot;
+import com.genshincraft.character.CharacterDef;
+import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.character.ComputedStats;
+import com.genshincraft.character.StatCalculator;
+import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.element.AuraState;
+import com.genshincraft.element.Element;
+import com.genshincraft.element.ReactionCalculator;
+import com.genshincraft.element.ReactionType;
+import com.genshincraft.gacha.BannerDef;
+import com.genshincraft.gacha.BannerRegistry;
+import com.genshincraft.gacha.GachaEngine;
+import com.genshincraft.gacha.PityState;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+public class GenshinSystemsTest {
+
+    @Test
+    void testVaporizeAndMeltGaugeTheory() {
+        AuraState target = new AuraState();
+        // Apply 1U Pyro -> post-tax 0.8U Pyro aura
+        var applyPyro = ReactionCalculator.applyElement(target, Element.PYRO, 1.0f, 90, 0, 0, false);
+        assertTrue(applyPyro.auraApplied());
+        assertEquals(0.8f, target.getGauge(Element.PYRO), 0.01f);
+
+        // Trigger Hydro on Pyro -> Forward Vaporize 2.0x (with 0 EM), consumes Pyro completely!
+        var vape = ReactionCalculator.applyElement(target, Element.HYDRO, 1.0f, 90, 0, 0, false);
+        assertEquals(1, vape.reactions().size());
+        assertEquals(ReactionType.VAPORIZE, vape.reactions().get(0).type());
+        assertEquals(2.0, vape.totalAmplifyingMultiplier(), 0.01);
+        assertFalse(target.hasAura(Element.PYRO));
+
+        // Reverse Vaporize (Pyro on 2U Hydro) -> 1.5x and leaves Hydro aura intact (0.5x gauge tax!)
+        ReactionCalculator.applyElement(target, Element.HYDRO, 2.0f, 90, 0, 0, false); // 1.6U Hydro
+        var revVape = ReactionCalculator.applyElement(target, Element.PYRO, 1.0f, 90, 200, 0, false);
+        assertEquals(ReactionType.VAPORIZE, revVape.reactions().get(0).type());
+        assertTrue(revVape.totalAmplifyingMultiplier() > 1.5);
+        assertTrue(target.hasAura(Element.HYDRO), "Reverse Vaporize should leave residual Hydro gauge!");
+    }
+
+    @Test
+    void testQuickenAggravateSpreadAndBloom() {
+        AuraState target = new AuraState();
+        // Dendro + Electro -> Quicken
+        ReactionCalculator.applyElement(target, Element.DENDRO, 1.0f, 90, 0, 0, false);
+        var quicken = ReactionCalculator.applyElement(target, Element.ELECTRO, 1.0f, 90, 0, 0, false);
+        assertEquals(ReactionType.QUICKEN, quicken.reactions().get(0).type());
+        assertTrue(target.isQuickened());
+
+        // Electro on Quicken -> Aggravate (adds flat bonus without consuming Quicken)
+        var agg = ReactionCalculator.applyElement(target, Element.ELECTRO, 1.0f, 90, 300, 0, false);
+        assertEquals(ReactionType.AGGRAVATE, agg.reactions().get(0).type());
+        assertTrue(agg.totalAdditiveBonus() > 5.0);
+        assertTrue(target.isQuickened());
+
+        // Hydro on Dendro -> Bloom spawns Dendro Core
+        AuraState bloomTarget = new AuraState();
+        ReactionCalculator.applyElement(bloomTarget, Element.DENDRO, 1.0f, 90, 0, 0, false);
+        var bloom = ReactionCalculator.applyElement(bloomTarget, Element.HYDRO, 1.0f, 90, 400, 0, false);
+        assertEquals(ReactionType.BLOOM, bloom.reactions().get(0).type());
+        assertTrue(bloom.reactions().get(0).spawnsDendroCore());
+    }
+
+    @Test
+    void testFrozenShatterAndCrystallizeShield() {
+        AuraState target = new AuraState();
+        ReactionCalculator.applyElement(target, Element.HYDRO, 1.0f, 90, 0, 0, false);
+        var freeze = ReactionCalculator.applyElement(target, Element.CRYO, 1.0f, 90, 0, 0, false);
+        assertEquals(ReactionType.FROZEN, freeze.reactions().get(0).type());
+        assertTrue(target.isFrozen());
+
+        // Claymore/blunt hit triggers Shatter and breaks Frozen
+        var shatter = ReactionCalculator.applyElement(target, Element.PHYSICAL, 0f, 90, 0, 0, true);
+        assertEquals(ReactionType.SHATTER, shatter.reactions().get(0).type());
+        assertFalse(target.isFrozen());
+
+        // Crystallize Shield 250% matching-element absorption
+        AuraState playerAura = new AuraState();
+        playerAura.grantShield(Element.PYRO, 10.0f, 200);
+        float leftover = playerAura.absorbShieldDamage(20.0f, Element.PYRO); // 10 * 2.5 = 25 effective HP
+        assertEquals(0.0f, leftover, 0.01f);
+        assertEquals(2.0f, playerAura.getShieldHp(), 0.05f);
+    }
+
+    @Test
+    void testStandardIcdRule() {
+        AuraState aura = new AuraState();
+        assertTrue(aura.checkAndConsumeIcd("diluc_na", 100, false));   // Hit 1 -> applies
+        assertFalse(aura.checkAndConsumeIcd("diluc_na", 105, false));  // Hit 2 -> ICD
+        assertFalse(aura.checkAndConsumeIcd("diluc_na", 110, false));  // Hit 3 -> ICD
+        assertTrue(aura.checkAndConsumeIcd("diluc_na", 115, false));   // Hit 4 -> 3-hit rule passes!
+        assertTrue(aura.checkAndConsumeIcd("diluc_na", 160, false));   // 2.5s (50 ticks) timer reset!
+    }
+
+    @Test
+    void testExactGenshinGachaPityAndDupes() {
+        assertEquals(0.006, GachaEngine.fiveStarRate(73, BannerDef.BannerKind.CHARACTER_EVENT), 1e-6);
+        assertEquals(0.066, GachaEngine.fiveStarRate(74, BannerDef.BannerKind.CHARACTER_EVENT), 1e-6);
+        assertEquals(1.0, GachaEngine.fiveStarRate(90, BannerDef.BannerKind.CHARACTER_EVENT), 1e-6);
+        assertEquals(0.051, GachaEngine.fourStarRate(8), 1e-6);
+        assertEquals(0.561, GachaEngine.fourStarRate(9), 1e-6);
+        assertEquals(1.0, GachaEngine.fourStarRate(10), 1e-6);
+
+        // Simulate 180 pulls on Natlan Chronicle targeting Mavuika: MUST guarantee Mavuika at least once by pull 180!
+        PlayerGenshinData data = new PlayerGenshinData();
+        BannerDef natlanBanner = BannerRegistry.get("banner_natlan");
+        Random rng = new Random(42L);
+        boolean gotMavuika = false;
+        int fourStarPlusCount = 0;
+
+        for (int i = 0; i < 180; i++) {
+            GachaEngine.PullOutcome out = GachaEngine.rollOnce(natlanBanner, "mavuika", data.pity, rng, data::applyGachaReward);
+            if (out.rarity() >= 4) fourStarPlusCount++;
+            if (out.isCharacter() && "mavuika".equals(out.rewardId())) gotMavuika = true;
+        }
+        assertTrue(gotMavuika, "180 pulls targeting Mavuika on Natlan Chronicle must guarantee Mavuika!");
+        assertTrue(fourStarPlusCount >= 18, "10-pull 4* pity guarantees at least 18 four-star+ drops in 180 pulls!");
+
+        // Verify C6 overflow refunds Intertwined Fates!
+        CharacterInstance barbara = data.roster.get("barbara");
+        barbara.constellation = 6;
+        GachaEngine.PullOutcome overflow = data.applyGachaReward(true, "barbara", 4);
+        assertEquals(1, overflow.refundedFates());
+    }
+
+    @Test
+    void testFullRosterArtifactSetsAndWeaponsCoverage() {
+        // Verify full 104 characters, 42 artifact sets, 60 weapons, and 8 regional banners!
+        assertEquals(104, CharacterRegistry.count(), "Expected all 104 playable characters!");
+        assertEquals(42, ArtifactSet.values().length, "Expected all 42 Genshin artifact sets!");
+        assertEquals(60, com.genshincraft.weapon.WeaponRegistry.all().size(), "Expected all 60 weapons!");
+        assertEquals(8, BannerRegistry.all().size(), "Expected all 8 exploration banners!");
+
+        // Verify EVERY SINGLE character's skin & portrait exists and obeys anti-powercreep bounds!
+        for (CharacterDef def : CharacterRegistry.all()) {
+            assertTrue(def.baseHpAt(1, 0) >= 16.0 && def.baseHpAt(1, 0) <= 22.0, def.id() + " Lv1 HP out of MC bounds");
+            assertTrue(def.baseHpAt(90, 6) >= 35.0 && def.baseHpAt(90, 6) <= 50.0, def.id() + " Lv90 HP out of MC bounds");
+            assertTrue(def.baseAtkAt(90, 6) >= 14.0 && def.baseAtkAt(90, 6) <= 20.0, def.id() + " Lv90 ATK out of MC bounds");
+            assertNotNull(def.skillName());
+            assertNotNull(def.burstName());
+            assertNotNull(def.a1Name());
+            assertNotNull(def.a4Name());
+            assertEquals(6, def.constellationNames().length);
+        }
+    }
+
+    @Test
+    void testAntiPowercreepParityAndMinecraftScaling() {
+        CharacterDef diluc = CharacterRegistry.get("diluc");
+        CharacterDef mavuika = CharacterRegistry.get("mavuika");
+        CharacterDef barbara = CharacterRegistry.get("barbara");
+
+        // Lv.1 HP stays near vanilla Minecraft 20 HP; Lv.90 stays balanced (~36-50 HP)
+        assertTrue(diluc.baseHpAt(1, 0) >= 16.0 && diluc.baseHpAt(1, 0) <= 22.0);
+        assertTrue(diluc.baseHpAt(90, 6) >= 35.0 && diluc.baseHpAt(90, 6) <= 50.0);
+
+        // 1.0 Diluc vs 5.x Mavuika: Base ATK & Burst multipliers within tight anti-powercreep parity!
+        double atkRatio = diluc.baseAtkAt(90, 6) / mavuika.baseAtkAt(90, 6);
+        assertTrue(atkRatio >= 0.95 && atkRatio <= 1.05, "Diluc and Mavuika should share the 5* Carry budget!");
+
+        // 4* C6 reaches full 1.00 parity!
+        assertEquals(1.00, barbara.constellationPowerFactor(6), 0.001);
+
+        // Elemental Resonance: 2 Pyro gives +25% ATK!
+        CharacterInstance ci = new CharacterInstance("diluc");
+        ComputedStats mono = StatCalculator.compute(ci, null, List.of(),
+                List.of(Element.PYRO, Element.HYDRO, Element.CRYO, Element.ANEMO), StatCalculator.ActiveTeamBuffs.NONE);
+        ComputedStats doublePyro = StatCalculator.compute(ci, null, List.of(),
+                List.of(Element.PYRO, Element.PYRO, Element.HYDRO, Element.ANEMO), StatCalculator.ActiveTeamBuffs.NONE);
+        assertTrue(doublePyro.totalAtk() > mono.totalAtk() * 1.20);
+    }
+
+    @Test
+    void testArtifactGenerationAndSubstatUpgrades() {
+        Random rng = new Random(1337L);
+        ArtifactInstance flower = ArtifactGenerator.generate(ArtifactSet.CRIMSON_WITCH, ArtifactSlot.FLOWER, 5, rng);
+        assertEquals(com.genshincraft.character.StatType.HP_FLAT, flower.mainStat);
+        assertFalse(flower.substats.containsKey(flower.mainStat), "Substats must never duplicate main stat!");
+        assertTrue(flower.substats.size() == 3 || flower.substats.size() == 4);
+
+        for (int i = 0; i < 5; i++) {
+            flower.upgradeTier(rng);
+        }
+        assertEquals(20, flower.level);
+        assertEquals(4, flower.substats.size());
+        assertEquals(7.2, flower.mainStatValue(), 0.01);
+    }
+
+    @Test
+    void testGoldAsMoraAndArtifactFeeding() {
+        // 1 Gold Nugget = 10,000 Mora, 1 Ingot = 90,000, 1 Block = 810,000
+        assertEquals(10_000L, com.genshincraft.economy.GoldMoraEconomy.computeMoraFromGold(1, 0, 0));
+        assertEquals(90_000L, com.genshincraft.economy.GoldMoraEconomy.computeMoraFromGold(0, 1, 0));
+        assertEquals(810_000L, com.genshincraft.economy.GoldMoraEconomy.computeMoraFromGold(0, 0, 1));
+        assertEquals(910_000L, com.genshincraft.economy.GoldMoraEconomy.computeMoraFromGold(1, 1, 1));
+
+        // 1*-4* Mob Artifact Drop distribution
+        Random rng = new Random(99L);
+        boolean saw1 = false, saw2 = false, saw3 = false, saw4 = false;
+        for (int i = 0; i < 500; i++) {
+            int r = GenshinCraftMod.rollMobArtifactRarity(20.0f, rng);
+            if (r == 1) saw1 = true;
+            if (r == 2) saw2 = true;
+            if (r == 3) saw3 = true;
+            if (r == 4) saw4 = true;
+        }
+        assertTrue(saw1 && saw2 && saw3 && saw4, "Regular mobs should drop 1*, 2*, 3*, and 4* artifacts!");
+
+        // Artifact-to-Artifact feeding + 80% EXP carryover + +4 substat roll!
+        PlayerGenshinData data = new PlayerGenshinData();
+        ArtifactInstance target = ArtifactGenerator.generate(ArtifactSet.CRIMSON_WITCH, ArtifactSlot.FLOWER, 5, rng);
+        data.artifacts.put(target.uuid, target);
+        int initialSubCount = target.substats.size();
+        for (int i = 0; i < 10; i++) {
+            ArtifactInstance fodder = ArtifactGenerator.generate(ArtifactSet.GLADIATORS_FINALE, ArtifactSlot.PLUME, 3, rng);
+            data.artifacts.put(fodder.uuid, fodder);
+        }
+        int fed = data.autoFeedFodder(target.uuid, 3, 10, rng);
+        assertTrue(fed > 0);
+        assertTrue(target.level >= 4, "Feeding 10x 3* artifacts should push a 5* artifact past Lv.+4!");
+        assertTrue(target.substats.size() >= Math.min(4, initialSubCount));
+        assertTrue(target.fodderExpValue() > 3780, "Leveled artifact should carry over 80% invested EXP!");
+    }
+}

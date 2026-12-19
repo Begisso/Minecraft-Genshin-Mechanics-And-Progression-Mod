@@ -1,0 +1,512 @@
+package com.genshincraft.data;
+
+import com.genshincraft.artifact.ArtifactGenerator;
+import com.genshincraft.artifact.ArtifactInstance;
+import com.genshincraft.artifact.ArtifactSet;
+import com.genshincraft.artifact.ArtifactSlot;
+import com.genshincraft.character.CharacterDef;
+import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.character.ComputedStats;
+import com.genshincraft.character.StatCalculator;
+import com.genshincraft.element.Element;
+import com.genshincraft.gacha.GachaEngine;
+import com.genshincraft.gacha.PityState;
+import com.genshincraft.weapon.WeaponDef;
+import com.genshincraft.weapon.WeaponInstance;
+import com.genshincraft.weapon.WeaponRegistry;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtString;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Server-authoritative per-player Genshin progression & live combat state.
+ * Persisted via Fabric Attachment API with copyOnDeath() so party characters,
+ * weapons, artifacts, materials, unlocked banners, and gacha pity are NEVER lost on death.
+ */
+public class PlayerGenshinData {
+    public final Map<String, CharacterInstance> roster = new LinkedHashMap<>();
+    public final String[] party = new String[4];
+    public int activePartyIndex = 0;
+    public int swapCooldownTicks = 0;
+
+    public final Map<UUID, WeaponInstance> weapons = new LinkedHashMap<>();
+    public final Map<UUID, ArtifactInstance> artifacts = new LinkedHashMap<>();
+
+    // Banners discovered through exploration
+    public final Set<String> unlockedBanners = new LinkedHashSet<>();
+    public PityState pity = new PityState();
+
+    // Upgrade materials (Minecraft-native pools)
+    public int characterExpPool = 1500;
+    public int talentBooks = 6;
+    public int crowns = 0;
+    public int weaponOre = 20;
+    public int artifactEssence = 15;
+    public int mora = 5000;
+    public final EnumMap<Element, Integer> elementalGems = new EnumMap<>(Element.class);
+
+    // Transient active combat deployables / team buffs (not persisted across restarts)
+    public final List<ActiveDeployable> deployables = new ArrayList<>();
+    public int bennettFieldTicks = 0;
+    public double bennettBaseAtkBuff = 0.0;
+    public int barbaraLoopTicks = 0;
+    public boolean barbaraHasA4 = false;
+    public int furinaBurstTicks = 0;
+    public boolean furinaHasC1 = false;
+    public int xilonenSampleTicks = 0;
+    public int nahidaShrineTicks = 0;
+    public double nahidaEmShare = 0.0;
+    public int mavuikaBuffTicks = 0;
+    public int xingqiuRaincutterTicks = 0;
+    public int raidenEyeTicks = 0;
+    public int travelerEmBuffTicks = 0;
+    public int normalComboStep = 0;
+    public int comboResetTicks = 0;
+    public int normalAttackCooldownTicks = 0;
+
+    public static final class ActiveDeployable {
+        public final String kind;         // "oz", "kaeya_icicles", "collei_zone", "barbara_ring", "mavuika_ring", "furina_salon", "bennett_field", "xilonen_heal"
+        public final String ownerCharId;
+        public final Element element;
+        public double x, y, z;
+        public final boolean followsPlayer;
+        public int remainingTicks;
+        public final int intervalTicks;
+        public int tickAccum;
+        public final double powerStat;
+        public final double multiplier;
+
+        public ActiveDeployable(String kind, String ownerCharId, Element element, double x, double y, double z,
+                                boolean followsPlayer, int durationTicks, int intervalTicks, double powerStat, double multiplier) {
+            this.kind = kind;
+            this.ownerCharId = ownerCharId;
+            this.element = element;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.followsPlayer = followsPlayer;
+            this.remainingTicks = durationTicks;
+            this.intervalTicks = intervalTicks;
+            this.tickAccum = 0;
+            this.powerStat = powerStat;
+            this.multiplier = multiplier;
+        }
+    }
+
+    public PlayerGenshinData() {
+        for (Element el : Element.sevenElements()) {
+            elementalGems.put(el, 3);
+        }
+        ensureInitialized();
+    }
+
+    /**
+     * Guarantees every player starts with the 4 starter characters filling hotbar slots 1-4,
+     * each equipped with a starter 3* weapon and valid HP.
+     */
+    public void ensureInitialized() {
+        if (roster.isEmpty()) {
+            for (int i = 0; i < 4; i++) {
+                String charId = CharacterRegistry.STARTER_PARTY[i];
+                CharacterInstance inst = unlockOrUpgradeCharacter(charId, false);
+                party[i] = charId;
+                // Equip starter 3* weapon matching class
+                WeaponDef starterWeap = WeaponRegistry.defaultStarterFor(inst.def().weaponType());
+                WeaponInstance w = WeaponInstance.createNew(starterWeap.id());
+                weapons.put(w.uuid, w);
+                inst.equippedWeaponUuid = w.uuid;
+            }
+            activePartyIndex = 0;
+        }
+        // Validate party slots 0..3 are always occupied
+        List<String> owned = new ArrayList<>(roster.keySet());
+        for (int i = 0; i < 4; i++) {
+            if (party[i] == null || !roster.containsKey(party[i])) {
+                party[i] = owned.get(Math.min(i, owned.size() - 1));
+            }
+        }
+        if (activePartyIndex < 0 || activePartyIndex >= 4) {
+            activePartyIndex = 0;
+        }
+    }
+
+    public CharacterInstance getActiveCharacter() {
+        ensureInitialized();
+        return roster.get(party[activePartyIndex]);
+    }
+
+    public CharacterInstance getPartyCharacter(int slot) {
+        ensureInitialized();
+        if (slot < 0 || slot >= 4) return getActiveCharacter();
+        return roster.get(party[slot]);
+    }
+
+    public List<Element> getPartyElements() {
+        ensureInitialized();
+        List<Element> list = new ArrayList<>(4);
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance ci = roster.get(party[i]);
+            list.add(ci != null ? ci.def().element() : Element.ANEMO);
+        }
+        return list;
+    }
+
+    public StatCalculator.ActiveTeamBuffs getActiveTeamBuffs() {
+        double atkPct = mavuikaBuffTicks > 0 ? 0.18 : 0.0;
+        double flatAtk = bennettFieldTicks > 0 ? bennettBaseAtkBuff : 0.0;
+        double em = (barbaraLoopTicks > 0 && barbaraHasA4 ? 120.0 : 0.0)
+                + (nahidaShrineTicks > 0 ? nahidaEmShare : 0.0)
+                + (travelerEmBuffTicks > 0 ? 80.0 : 0.0);
+        double allDmg = (furinaBurstTicks > 0 ? (furinaHasC1 ? 0.35 : 0.25) : 0.0)
+                + (mavuikaBuffTicks > 0 ? 0.20 : 0.0)
+                + (barbaraLoopTicks > 0 && barbaraHasA4 ? 0.15 : 0.0);
+        double heal = furinaBurstTicks > 0 ? 0.15 : 0.0;
+        return new StatCalculator.ActiveTeamBuffs(atkPct, flatAtk, em, allDmg, 0.0, 0.0, heal);
+    }
+
+    public ComputedStats computeStats(CharacterInstance inst) {
+        if (inst == null) inst = getActiveCharacter();
+        WeaponInstance w = inst.equippedWeaponUuid == null ? null : weapons.get(inst.equippedWeaponUuid);
+        List<ArtifactInstance> arts = new ArrayList<>(5);
+        for (UUID id : inst.equippedArtifactUuids) {
+            if (id != null && artifacts.containsKey(id)) {
+                arts.add(artifacts.get(id));
+            }
+        }
+        return StatCalculator.compute(inst, w, arts, getPartyElements(), getActiveTeamBuffs());
+    }
+
+    public CharacterInstance unlockOrUpgradeCharacter(String charId, boolean grantStarterWeapon) {
+        if (!CharacterRegistry.exists(charId)) {
+            charId = "traveler_anemo";
+        }
+        CharacterInstance existing = roster.get(charId);
+        if (existing != null) {
+            if (existing.constellation < 6) {
+                existing.constellation++;
+            }
+            return existing;
+        }
+        CharacterInstance fresh = new CharacterInstance(charId);
+        roster.put(charId, fresh);
+        if (grantStarterWeapon) {
+            WeaponDef starterWeap = WeaponRegistry.defaultStarterFor(fresh.def().weaponType());
+            WeaponInstance w = WeaponInstance.createNew(starterWeap.id());
+            weapons.put(w.uuid, w);
+            fresh.equippedWeaponUuid = w.uuid;
+        }
+        return fresh;
+    }
+
+    /**
+     * Grants a Gacha pull reward, applying exact Genshin dupe rules:
+     * - New character -> unlocked at C0 + starter weapon
+     * - Existing character (< C6) -> Constellation +1 (Stella Fortuna) + Starglitter
+     * - Existing character (already C6) -> refunds 1 Intertwined Fate (4*) or 5 Intertwined Fates (5*)!
+     * - Weapon -> added to weapon inventory + Starglitter/Stardust
+     */
+    public GachaEngine.PullOutcome applyGachaReward(boolean isCharacter, String rewardId, int rarity) {
+        if (isCharacter) {
+            CharacterDef def = CharacterRegistry.get(rewardId);
+            CharacterInstance existing = roster.get(rewardId);
+            if (existing == null) {
+                CharacterInstance created = unlockOrUpgradeCharacter(rewardId, true);
+                return new GachaEngine.PullOutcome(true, rewardId, def.displayName(), rarity, true, created.constellation, 0, 0, 0);
+            }
+            if (existing.constellation < 6) {
+                existing.constellation++;
+                int glitter = rarity == 5 ? 10 : 2;
+                return new GachaEngine.PullOutcome(true, rewardId, def.displayName(), rarity, false, existing.constellation, 0, glitter, 0);
+            }
+            // C6 overflow -> Fate refund!
+            int refundedFates = rarity == 5 ? 5 : 1;
+            int glitter = rarity == 5 ? 25 : 5;
+            return new GachaEngine.PullOutcome(true, rewardId, def.displayName(), rarity, false, 6, refundedFates, glitter, 0);
+        } else {
+            WeaponDef def = WeaponRegistry.get(rewardId);
+            WeaponInstance w = WeaponInstance.createNew(rewardId);
+            weapons.put(w.uuid, w);
+            int glitter = rarity == 5 ? 10 : (rarity == 4 ? 2 : 0);
+            int dust = rarity == 3 ? 15 : 0;
+            return new GachaEngine.PullOutcome(false, rewardId, def.displayName(), rarity, true, 0, 0, glitter, dust);
+        }
+    }
+
+    public boolean assignPartySlot(int slot, String charId) {
+        if (slot < 0 || slot >= 4 || !roster.containsKey(charId)) return false;
+        // If charId is already in another slot, swap the two slots!
+        for (int i = 0; i < 4; i++) {
+            if (charId.equals(party[i])) {
+                party[i] = party[slot];
+                party[slot] = charId;
+                return true;
+            }
+        }
+        party[slot] = charId;
+        return true;
+    }
+
+    public boolean equipWeapon(String charId, UUID weaponUuid) {
+        CharacterInstance inst = roster.get(charId);
+        WeaponInstance w = weapons.get(weaponUuid);
+        if (inst == null || w == null) return false;
+        if (w.def().weaponType() != inst.def().weaponType()) return false;
+        // Unequip from any other character wearing this weapon
+        for (CharacterInstance other : roster.values()) {
+            if (weaponUuid.equals(other.equippedWeaponUuid)) {
+                other.equippedWeaponUuid = inst.equippedWeaponUuid;
+            }
+        }
+        inst.equippedWeaponUuid = weaponUuid;
+        return true;
+    }
+
+    public boolean equipArtifact(String charId, UUID artifactUuid) {
+        CharacterInstance inst = roster.get(charId);
+        ArtifactInstance art = artifacts.get(artifactUuid);
+        if (inst == null || art == null) return false;
+        int slotIdx = art.slot.index();
+        for (CharacterInstance other : roster.values()) {
+            if (artifactUuid.equals(other.equippedArtifactUuids[slotIdx])) {
+                other.equippedArtifactUuids[slotIdx] = null;
+            }
+        }
+        inst.equippedArtifactUuids[slotIdx] = artifactUuid;
+        return true;
+    }
+
+    /**
+     * Strongbox: Recycles 3 unequipped 5* artifacts into 1 fresh 5* artifact of the chosen set!
+     */
+    public ArtifactInstance strongboxRecycle(ArtifactSet targetSet, Random rng) {
+        Set<UUID> equipped = getAllEquippedArtifactUuids();
+        List<UUID> fodder = new ArrayList<>();
+        for (ArtifactInstance art : artifacts.values()) {
+            if (art.rarity == 5 && art.level == 0 && !equipped.contains(art.uuid)) {
+                fodder.add(art.uuid);
+                if (fodder.size() == 3) break;
+            }
+        }
+        if (fodder.size() < 3) return null;
+        for (UUID id : fodder) artifacts.remove(id);
+        ArtifactInstance fresh = ArtifactGenerator.generateRandom(targetSet, 5, rng);
+        artifacts.put(fresh.uuid, fresh);
+        return fresh;
+    }
+
+    public Set<UUID> getAllEquippedArtifactUuids() {
+        Set<UUID> equipped = new LinkedHashSet<>();
+        for (CharacterInstance ci : roster.values()) {
+            for (UUID id : ci.equippedArtifactUuids) {
+                if (id != null) equipped.add(id);
+            }
+        }
+        return equipped;
+    }
+
+    /**
+     * Feeds a specific unequipped fodder artifact into a target artifact, removing the consumed fodder.
+     */
+    public ArtifactInstance.FeedResult feedArtifactToTarget(UUID targetUuid, UUID fodderUuid, Random rng) {
+        if (targetUuid == null || fodderUuid == null || targetUuid.equals(fodderUuid)) return null;
+        ArtifactInstance target = artifacts.get(targetUuid);
+        ArtifactInstance fodder = artifacts.get(fodderUuid);
+        if (target == null || fodder == null || target.level >= target.maxLevel()) return null;
+        if (getAllEquippedArtifactUuids().contains(fodderUuid)) return null; // never eat equipped artifacts!
+        ArtifactInstance.FeedResult result = target.feedArtifact(fodder, rng);
+        artifacts.remove(fodderUuid);
+        return result;
+    }
+
+    /**
+     * Auto-feeds up to {@code maxCount} unequipped fodder artifacts of rarity <= {@code maxFodderRarity}
+     * (lowest rarity first!) into {@code targetUuid}.
+     */
+    public int autoFeedFodder(UUID targetUuid, int maxFodderRarity, int maxCount, Random rng) {
+        ArtifactInstance target = artifacts.get(targetUuid);
+        if (target == null || target.level >= target.maxLevel()) return 0;
+        Set<UUID> equipped = getAllEquippedArtifactUuids();
+        List<ArtifactInstance> candidates = new ArrayList<>();
+        for (ArtifactInstance a : artifacts.values()) {
+            if (!a.uuid.equals(targetUuid) && !equipped.contains(a.uuid) && a.rarity <= maxFodderRarity) {
+                candidates.add(a);
+            }
+        }
+        candidates.sort((a, b) -> Integer.compare(a.rarity, b.rarity));
+        int consumed = 0;
+        for (ArtifactInstance f : candidates) {
+            if (consumed >= maxCount || target.level >= target.maxLevel()) break;
+            target.feedArtifact(f, rng);
+            artifacts.remove(f.uuid);
+            consumed++;
+        }
+        return consumed;
+    }
+
+    public void healEntirePartyFull() {
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance ci = getPartyCharacter(i);
+            ComputedStats st = computeStats(ci);
+            ci.ko = false;
+            ci.currentHp = (float) st.maxHp();
+        }
+    }
+
+    public int findNextAlivePartySlot(int excludingSlot) {
+        for (int i = 0; i < 4; i++) {
+            if (i == excludingSlot) continue;
+            CharacterInstance ci = getPartyCharacter(i);
+            if (!ci.ko && ci.currentHp > 0.1f) return i;
+        }
+        return -1;
+    }
+
+    public void tickTimers() {
+        if (swapCooldownTicks > 0) swapCooldownTicks--;
+        if (normalAttackCooldownTicks > 0) normalAttackCooldownTicks--;
+        if (comboResetTicks > 0) {
+            comboResetTicks--;
+            if (comboResetTicks == 0) normalComboStep = 0;
+        }
+        if (bennettFieldTicks > 0) bennettFieldTicks--;
+        if (barbaraLoopTicks > 0) barbaraLoopTicks--;
+        if (furinaBurstTicks > 0) furinaBurstTicks--;
+        if (xilonenSampleTicks > 0) xilonenSampleTicks--;
+        if (nahidaShrineTicks > 0) nahidaShrineTicks--;
+        if (mavuikaBuffTicks > 0) mavuikaBuffTicks--;
+        if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
+        if (raidenEyeTicks > 0) raidenEyeTicks--;
+        if (travelerEmBuffTicks > 0) travelerEmBuffTicks--;
+
+        for (CharacterInstance ci : roster.values()) {
+            ci.tickCooldowns();
+        }
+    }
+
+    public NbtCompound toNbt() {
+        ensureInitialized();
+        NbtCompound nbt = new NbtCompound();
+
+        NbtList rosterList = new NbtList();
+        for (CharacterInstance ci : roster.values()) {
+            rosterList.add(ci.toNbt());
+        }
+        nbt.put("roster", rosterList);
+
+        NbtList partyList = new NbtList();
+        for (int i = 0; i < 4; i++) {
+            partyList.add(NbtString.of(party[i] == null ? CharacterRegistry.STARTER_PARTY[i] : party[i]));
+        }
+        nbt.put("party", partyList);
+        nbt.putInt("activeIdx", activePartyIndex);
+
+        NbtList weapList = new NbtList();
+        for (WeaponInstance w : weapons.values()) {
+            weapList.add(w.toNbt());
+        }
+        nbt.put("weapons", weapList);
+
+        NbtList artList = new NbtList();
+        for (ArtifactInstance a : artifacts.values()) {
+            artList.add(a.toNbt());
+        }
+        nbt.put("artifacts", artList);
+
+        NbtList bannerList = new NbtList();
+        for (String b : unlockedBanners) {
+            bannerList.add(NbtString.of(b));
+        }
+        nbt.put("banners", bannerList);
+        nbt.put("pity", pity.toNbt());
+
+        nbt.putInt("expPool", characterExpPool);
+        nbt.putInt("tBooks", talentBooks);
+        nbt.putInt("crowns", crowns);
+        nbt.putInt("wOre", weaponOre);
+        nbt.putInt("aEss", artifactEssence);
+        nbt.putInt("mora", mora);
+
+        NbtCompound gemsTag = new NbtCompound();
+        for (Element el : Element.sevenElements()) {
+            gemsTag.putInt(el.id(), elementalGems.getOrDefault(el, 0));
+        }
+        nbt.put("gems", gemsTag);
+        return nbt;
+    }
+
+    public static PlayerGenshinData fromNbt(NbtCompound nbt) {
+        PlayerGenshinData data = new PlayerGenshinData();
+        data.roster.clear();
+        data.weapons.clear();
+        data.artifacts.clear();
+        data.unlockedBanners.clear();
+
+        if (nbt.contains("roster", NbtElement.LIST_TYPE)) {
+            NbtList list = nbt.getList("roster", NbtElement.COMPOUND_TYPE);
+            for (int i = 0; i < list.size(); i++) {
+                CharacterInstance ci = CharacterInstance.fromNbt(list.getCompound(i));
+                if (CharacterRegistry.exists(ci.characterId)) {
+                    data.roster.put(ci.characterId, ci);
+                }
+            }
+        }
+        if (nbt.contains("party", NbtElement.LIST_TYPE)) {
+            NbtList list = nbt.getList("party", NbtElement.STRING_TYPE);
+            for (int i = 0; i < Math.min(4, list.size()); i++) {
+                data.party[i] = list.getString(i);
+            }
+        }
+        data.activePartyIndex = nbt.getInt("activeIdx");
+
+        if (nbt.contains("weapons", NbtElement.LIST_TYPE)) {
+            NbtList list = nbt.getList("weapons", NbtElement.COMPOUND_TYPE);
+            for (int i = 0; i < list.size(); i++) {
+                WeaponInstance w = WeaponInstance.fromNbt(list.getCompound(i));
+                data.weapons.put(w.uuid, w);
+            }
+        }
+        if (nbt.contains("artifacts", NbtElement.LIST_TYPE)) {
+            NbtList list = nbt.getList("artifacts", NbtElement.COMPOUND_TYPE);
+            for (int i = 0; i < list.size(); i++) {
+                ArtifactInstance a = ArtifactInstance.fromNbt(list.getCompound(i));
+                data.artifacts.put(a.uuid, a);
+            }
+        }
+        if (nbt.contains("banners", NbtElement.LIST_TYPE)) {
+            NbtList list = nbt.getList("banners", NbtElement.STRING_TYPE);
+            for (int i = 0; i < list.size(); i++) {
+                data.unlockedBanners.add(list.getString(i));
+            }
+        }
+        if (nbt.contains("pity")) {
+            data.pity = PityState.fromNbt(nbt.getCompound("pity"));
+        }
+        if (nbt.contains("expPool")) data.characterExpPool = nbt.getInt("expPool");
+        if (nbt.contains("tBooks")) data.talentBooks = nbt.getInt("tBooks");
+        if (nbt.contains("crowns")) data.crowns = nbt.getInt("crowns");
+        if (nbt.contains("wOre")) data.weaponOre = nbt.getInt("wOre");
+        if (nbt.contains("aEss")) data.artifactEssence = nbt.getInt("aEss");
+        if (nbt.contains("mora")) data.mora = nbt.getInt("mora");
+        if (nbt.contains("gems")) {
+            NbtCompound gemsTag = nbt.getCompound("gems");
+            for (Element el : Element.sevenElements()) {
+                data.elementalGems.put(el, gemsTag.getInt(el.id()));
+            }
+        }
+
+        data.ensureInitialized();
+        return data;
+    }
+}

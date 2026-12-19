@@ -1,0 +1,160 @@
+package com.genshincraft.client.hud;
+
+import com.genshincraft.character.CharacterDef;
+import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.ComputedStats;
+import com.genshincraft.client.ClientGenshinState;
+import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.element.Element;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.util.Identifier;
+
+/**
+ * Renders the Genshin Impact HUD overlay:
+ * - Right side: 4-slot Party roster (key [1-4], portrait, live HP bar, Element badge, Burst Ready glow)
+ * - Bottom-right: Active character Skill [RMB/R] & Burst [Q/G] cooldown + Energy gauges
+ * - Center-bottom: Active Elemental Shield bar (Crystallize / Noelle / Xingqiu)
+ */
+public final class GenshinHudRenderer {
+    private GenshinHudRenderer() {}
+
+    public static void render(DrawContext ctx, RenderTickCounter tickCounter) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.options.hudHidden) return;
+
+        PlayerGenshinData data = ClientGenshinState.playerData;
+        if (data == null) return;
+
+        TextRenderer tr = client.textRenderer;
+        int w = ctx.getScaledWindowWidth();
+        int h = ctx.getScaledWindowHeight();
+
+        // === 1. RIGHT-SIDE 4-CHARACTER PARTY SIDEBAR ===
+        int cardW = 114;
+        int cardH = 26;
+        int startX = w - cardW - 6;
+        int startY = h / 2 - 58;
+
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance ci = data.getPartyCharacter(i);
+            if (ci == null) continue;
+            CharacterDef def = ci.def();
+            ComputedStats stats = data.computeStats(ci);
+            boolean active = (i == data.activePartyIndex);
+            int y = startY + i * (cardH + 4);
+
+            int bgColor = active ? 0xCC222633 : 0x9912151E;
+            int borderColor = ci.ko ? 0xFF883333 : (active ? def.element().argbColor() : 0x66556078);
+
+            // Card background & left elemental accent strip
+            ctx.fill(startX, y, startX + cardW, y + cardH, bgColor);
+            ctx.fill(startX, y, startX + 3, y + cardH, borderColor);
+            if (active) {
+                ctx.drawBorder(startX, y, cardW, cardH, borderColor);
+            }
+
+            // Portrait (20x20)
+            Identifier portrait = CharacterSkinManager.getPortraitForCharacter(ci.characterId);
+            ctx.drawTexture(portrait, startX + 5, y + 3, 0, 0, 20, 20, 20, 20);
+
+            // Key number badge [1..4]
+            String keyLabel = "[" + (i + 1) + "]";
+            ctx.drawText(tr, keyLabel, startX - 18, y + 8, active ? 0xFFFFD966 : 0xFFCCCCCC, true);
+
+            // Character name + Level
+            String nameStr = def.displayName();
+            if (nameStr.length() > 11) nameStr = nameStr.substring(0, 11);
+            int nameColor = ci.ko ? 0xFF995555 : (active ? 0xFFFFFFFF : 0xFFD0D8E8);
+            ctx.drawText(tr, nameStr, startX + 28, y + 3, nameColor, true);
+
+            // HP Bar
+            int barX = startX + 28;
+            int barY = y + 15;
+            int barW = 64;
+            int barH = 5;
+            float maxHp = Math.max(1f, (float) stats.maxHp());
+            float hp = ci.ko ? 0f : (active ? client.player.getHealth() : ci.currentHp);
+            float ratio = Math.max(0f, Math.min(1f, hp / maxHp));
+            ctx.fill(barX, barY, barX + barW, barY + barH, 0xFF22222A);
+            int hpColor = ratio > 0.5f ? 0xFF66E070 : (ratio > 0.25f ? 0xFFFFCC44 : 0xFFFF4D4D);
+            ctx.fill(barX, barY, barX + (int) (barW * ratio), barY + barH, hpColor);
+
+            // Burst Ready indicator circle/square on right edge
+            boolean burstReady = !ci.ko && ci.currentEnergy >= def.burstEnergyCost();
+            int bX = startX + cardW - 18;
+            int bY = y + 5;
+            int burstBg = burstReady ? def.element().argbColor() : 0x66222836;
+            ctx.fill(bX, bY, bX + 14, bY + 14, burstBg);
+            ctx.drawBorder(bX, bY, 14, 14, burstReady ? 0xFFFFFFFF : 0x888899AA);
+            String qIcon = ci.ko ? "X" : (burstReady ? "Q" : String.valueOf((int) ((ci.currentEnergy / def.burstEnergyCost()) * 9)));
+            ctx.drawText(tr, qIcon, bX + 4, bY + 3, burstReady ? 0xFF111111 : 0xFFCCCCCC, false);
+        }
+
+        // === 2. BOTTOM-RIGHT SKILL & BURST ABILITY WIDGET ===
+        CharacterInstance active = data.getActiveCharacter();
+        if (active != null) {
+            CharacterDef def = active.def();
+            Element el = def.element();
+
+            int boxSize = 30;
+            int burstX = w - boxSize - 10;
+            int skillX = burstX - boxSize - 8;
+            int boxY = h - boxSize - 16;
+
+            // Elemental Skill box [RMB / R]
+            boolean skillReady = active.skillCooldownTicks <= 0;
+            ctx.fill(skillX, boxY, skillX + boxSize, boxY + boxSize, skillReady ? 0xCC1E2638 : 0xCC10131C);
+            ctx.drawBorder(skillX, boxY, boxSize, boxSize, skillReady ? el.argbColor() : 0xFF555566);
+            String skillCenter = skillReady ? "E" : String.format("%.1f", active.skillCooldownTicks / 20.0);
+            ctx.drawText(tr, skillCenter, skillX + (boxSize - tr.getWidth(skillCenter)) / 2, boxY + 11,
+                    skillReady ? el.rgbColor() : 0xFFFF8866, true);
+            ctx.drawText(tr, "  E  ", skillX + 2, boxY + boxSize + 2, 0xFFCCCCCC, true);
+
+            // Elemental Burst box [Q]
+            float energyRatio = Math.min(1f, active.currentEnergy / Math.max(1f, def.burstEnergyCost()));
+            boolean burstReady = active.burstCooldownTicks <= 0 && energyRatio >= 1f;
+            ctx.fill(burstX, boxY, burstX + boxSize, boxY + boxSize, 0xCC141824);
+            int fillH = (int) (boxSize * energyRatio);
+            int fillCol = (el.rgbColor() & 0xFFFFFF) | (burstReady ? 0xDD000000 : 0x77000000);
+            ctx.fill(burstX, boxY + boxSize - fillH, burstX + boxSize, boxY + boxSize, fillCol);
+            ctx.drawBorder(burstX, boxY, boxSize, boxSize, burstReady ? 0xFFFFE066 : 0xFF667088);
+
+            String burstCenter = active.burstCooldownTicks > 0
+                    ? String.format("%.1f", active.burstCooldownTicks / 20.0)
+                    : (burstReady ? "★Q★" : (int) (energyRatio * 100) + "%");
+            ctx.drawText(tr, burstCenter, burstX + (boxSize - tr.getWidth(burstCenter)) / 2, boxY + 11,
+                    burstReady ? 0xFFFFFFFF : 0xFFE0E0E0, true);
+            ctx.drawText(tr, "  Q  ", burstX + 2, boxY + boxSize + 2, 0xFFFFD966, true);
+
+            // Active Infusion badge (Diluc/Mavuika/Noelle/Raiden!)
+            if (active.infusionTicks > 0) {
+                String infText = "✦ " + el.displayName() + " Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")";
+                ctx.drawText(tr, infText, skillX - 24, boxY - 12, el.rgbColor(), true);
+            }
+        }
+
+        // === 3. ELEMENTAL SHIELD BAR (ABOVE HOTBAR) ===
+        if (ClientGenshinState.shieldHp > 0.05f && ClientGenshinState.shieldMaxHp > 0.05f) {
+            int sw = 120;
+            int sh = 6;
+            int sx = (w - sw) / 2;
+            int sy = h - 52;
+            float ratio = Math.min(1f, ClientGenshinState.shieldHp / ClientGenshinState.shieldMaxHp);
+            int col = ClientGenshinState.shieldElement.argbColor();
+            ctx.fill(sx - 1, sy - 1, sx + sw + 1, sy + sh + 1, 0xCC111118);
+            ctx.fill(sx, sy, sx + (int) (sw * ratio), sy + sh, col);
+            String label = ClientGenshinState.shieldElement.displayName() + " Shield " + String.format("%.1f", ClientGenshinState.shieldHp);
+            ctx.drawText(tr, label, sx + (sw - tr.getWidth(label)) / 2, sy - 10, col & 0xFFFFFF, true);
+        }
+
+        // === 4. COMPACT KEYBIND & GOLD MORA / RESIN HEADER ===
+        long mora = com.genshincraft.economy.GoldMoraEconomy.getTotalMora(client.player.getInventory());
+        int grains = com.genshincraft.network.GenshinServerHandler.countItem(client.player.getInventory(), com.genshincraft.item.ModItems.RESIN_GRAIN);
+        String topHint = "[C] Chars  [J] Wish  [B] Bag  |  Mora: " + com.genshincraft.economy.GoldMoraEconomy.formatMora(mora) + "  Resin: " + grains;
+        ctx.drawText(tr, topHint, w - tr.getWidth(topHint) - 6, 6, 0xDDEEEEEE, true);
+    }
+}

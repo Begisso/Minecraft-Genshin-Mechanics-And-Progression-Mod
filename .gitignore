@@ -1,0 +1,21 @@
+# Gradle
+.gradle/
+build/
+out/
+
+# Local portable JDK toolchain
+.toolchain/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# Minecraft run dir
+run/
+*.log
