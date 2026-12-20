@@ -57,6 +57,9 @@ public final class ElementalCombatEngine {
             boolean isBlunt
     ) {
         if (target == null || !target.isAlive()) return 0.0;
+        if (attacker != null) {
+            GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
+        }
 
         AuraState aura = GenshinAttachments.getAura(target);
         long nowTick = world.getGameTime();
@@ -326,6 +329,9 @@ public final class ElementalCombatEngine {
     public static void dealRawReactionDamage(ServerLevel world, ServerPlayer attacker, LivingEntity target,
                                              double rawDamage, Element element, ReactionType reactionType) {
         if (!target.isAlive() || rawDamage <= 0.05) return;
+        if (attacker != null) {
+            GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
+        }
         AuraState aura = GenshinAttachments.getAura(target);
         double netRes = 0.10 - aura.getTotalResShred(element);
         double resMult = netRes < 0 ? (1.0 - netRes / 2.0) : (1.0 - Math.min(0.75, netRes));

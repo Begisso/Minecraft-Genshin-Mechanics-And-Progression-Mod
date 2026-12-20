@@ -439,4 +439,30 @@ public class GenshinSystemsTest {
         assertEquals(com.genshincraft.food.FoodRegistry.baseCount(), learned.size(),
                 "Picker should exhaust all 120 base dishes then return null (stop spawning!)");
     }
+
+    @Test
+    void testVanillaHpBalancedDamageAndCombatSwapLock() {
+        // 1. Vanilla-Minecraft damage balance curve:
+        //    - Lv.1 hits stay crisp (raw <= 6 untouched)
+        //    - Full-built Lv.90 Melt Burst (~3000 raw RPG) compresses cleanly to ~110-145 DMG (never 1-shotting 300 HP Wither / 500 HP Warden!)
+        assertEquals(4.0, StatCalculator.scaleToVanillaMinecraft(4.0), 0.01);
+        double lv90Melt = StatCalculator.scaleToVanillaMinecraft(3049.0);
+        assertTrue(lv90Melt >= 100.0 && lv90Melt <= 150.0, "Lv.90 full-build Melt Burst should sit in 100-150 DMG range, got " + lv90Melt);
+        assertTrue(StatCalculator.scaleToVanillaMinecraft(4301.0) > lv90Melt, "C6 must strictly out-damage C0!");
+
+        // 2. 20-second (400 tick) combat swap lock + all-4-KO triggers death (no alive slot left)
+        PlayerGenshinData data = new PlayerGenshinData();
+        assertEquals(0, data.combatSwapLockTicks);
+        data.triggerCombatSwapLock();
+        assertEquals(400, data.combatSwapLockTicks);
+        for (int t = 0; t < 400; t++) data.tickTimers();
+        assertEquals(0, data.combatSwapLockTicks);
+
+        // KO all 4 teammates -> findNextAlivePartySlot returns -1 (so player dies!)
+        for (int i = 0; i < 4; i++) {
+            data.getPartyCharacter(i).ko = true;
+            data.getPartyCharacter(i).currentHp = 0f;
+        }
+        assertEquals(-1, data.findNextAlivePartySlot(0), "When all 4 teammates are down, no alive slot remains (player dies)!");
+    }
 }

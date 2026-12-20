@@ -45,6 +45,16 @@ public final class GenshinHudRenderer {
         int startX = w - cardW - 6;
         int startY = h / 2 - 58;
 
+        if (data.combatSwapLockTicks > 0) {
+            String lockTxt = "⚔ Swap Lock: " + String.format("%.1fs", data.combatSwapLockTicks / 20.0);
+            int lw = font.width(lockTxt) + 8;
+            int lx = startX + cardW - lw;
+            int ly = startY - 14;
+            g.fill(lx, ly, lx + lw, ly + 11, 0xCC3A1210);
+            g.outline(lx, ly, lw, 11, 0xFFFF6644);
+            g.text(font, lockTxt, lx + 4, ly + 2, 0xFFFF9977, true);
+        }
+
         for (int i = 0; i < 4; i++) {
             CharacterInstance ci = data.getPartyCharacter(i);
             if (ci == null) continue;

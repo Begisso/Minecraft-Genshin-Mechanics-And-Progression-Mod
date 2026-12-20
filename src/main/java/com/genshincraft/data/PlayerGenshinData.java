@@ -38,7 +38,10 @@ public class PlayerGenshinData {
     public final Map<String, CharacterInstance> roster = new LinkedHashMap<>();
     public final String[] party = new String[4];
     public int activePartyIndex = 0;
+    public static final int COMBAT_SWAP_LOCK_TICKS = 400; // 20 seconds after taking or dealing damage
+
     public int swapCooldownTicks = 0;
+    public int combatSwapLockTicks = 0;
 
     public final Map<UUID, WeaponInstance> weapons = new LinkedHashMap<>();
     public final Map<UUID, ArtifactInstance> artifacts = new LinkedHashMap<>();
@@ -398,8 +401,13 @@ public class PlayerGenshinData {
         return -1;
     }
 
+    public void triggerCombatSwapLock() {
+        this.combatSwapLockTicks = COMBAT_SWAP_LOCK_TICKS;
+    }
+
     public void tickTimers() {
         if (swapCooldownTicks > 0) swapCooldownTicks--;
+        if (combatSwapLockTicks > 0) combatSwapLockTicks--;
         if (normalAttackCooldownTicks > 0) normalAttackCooldownTicks--;
         if (comboResetTicks > 0) {
             comboResetTicks--;
@@ -475,6 +483,7 @@ public class PlayerGenshinData {
         nbt.putInt("wOre", weaponOre);
         nbt.putInt("aEss", artifactEssence);
         nbt.putInt("mora", mora);
+        nbt.putInt("swapLock", combatSwapLockTicks);
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
@@ -541,6 +550,7 @@ public class PlayerGenshinData {
         data.weaponOre = nbt.getIntOr("wOre", data.weaponOre);
         data.artifactEssence = nbt.getIntOr("aEss", data.artifactEssence);
         data.mora = nbt.getIntOr("mora", data.mora);
+        data.combatSwapLockTicks = Math.max(0, nbt.getIntOr("swapLock", 0));
         if (nbt.contains("gems")) {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gems");
             for (Element el : Element.sevenElements()) {

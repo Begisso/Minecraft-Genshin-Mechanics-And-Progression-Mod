@@ -30,6 +30,14 @@ public abstract class LivingEntityMixin {
         if (amount <= 0f) return amount;
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return amount;
 
+        // 20-second combat swap lock whenever a player TAKES or DEALS damage!
+        if (self instanceof ServerPlayer sp) {
+            GenshinAttachments.getPlayerData(sp).triggerCombatSwapLock();
+        }
+        if (source.getEntity() instanceof ServerPlayer attacker && attacker != self) {
+            GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
+        }
+
         // Player blocking with ANY of the 7 Elemental Shields (vanilla Shield = Dendro!):
         // Applies 1U elemental aura onto melee attackers + grants 250% resistance against matching elemental damage!
         if (self instanceof ServerPlayer sp && self.isBlocking()) {

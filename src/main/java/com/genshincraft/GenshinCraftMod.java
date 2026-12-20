@@ -75,6 +75,7 @@ public class GenshinCraftMod implements ModInitializer {
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             PlayerGenshinData data = GenshinAttachments.getPlayerData(newPlayer);
             data.healEntirePartyFull();
+            data.combatSwapLockTicks = 0;
             PartyManager.applyActiveCharacterStatsToPlayer(newPlayer, data, data.getActiveCharacter());
             PartyManager.enforceHotbarSlots(newPlayer);
             PartyManager.syncToClient(newPlayer);
@@ -153,7 +154,9 @@ public class GenshinCraftMod implements ModInitializer {
 
                 int selected = player.getInventory().getSelectedSlot();
                 if (selected >= 0 && selected < 4 && selected != data.activePartyIndex) {
-                    if (!data.getPartyCharacter(selected).ko && data.swapCooldownTicks == 0) {
+                    if (data.combatSwapLockTicks > 0) {
+                        player.getInventory().setSelectedSlot(data.activePartyIndex);
+                    } else if (!data.getPartyCharacter(selected).ko && data.swapCooldownTicks == 0) {
                         PartyManager.switchActiveSlot(player, selected, false);
                     }
                 }

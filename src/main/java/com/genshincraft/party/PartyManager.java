@@ -95,6 +95,12 @@ public final class PartyManager {
         if (targetSlot < 0 || targetSlot >= 4) return false;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         if (!force && targetSlot == data.activePartyIndex) return false;
+        if (!force && data.combatSwapLockTicks > 0) {
+            player.sendOverlayMessage(Component.literal("⚔ In combat! Cannot swap units for "
+                    + String.format("%.1fs", data.combatSwapLockTicks / 20.0))
+                    .withStyle(s -> s.withColor(0xFF7755)));
+            return false;
+        }
         if (!force && data.swapCooldownTicks > 0) return false;
 
         CharacterInstance target = data.getPartyCharacter(targetSlot);
@@ -169,6 +175,10 @@ public final class PartyManager {
             player.getInventory().setSelectedSlot(nextSlot);
             return true;
         }
+        // All 4 teammates are down -> player dies!
+        player.sendSystemMessage(Component.literal("✖ All 4 teammates are down!")
+                .withStyle(s -> s.withColor(0xFF4444)));
+        syncToClient(player);
         return false;
     }
 

@@ -345,6 +345,12 @@ public final class GenshinServerHandler {
             }
             case "ASSIGN_PARTY" -> {
                 if (ci == null) return;
+                if (data.combatSwapLockTicks > 0) {
+                    player.sendOverlayMessage(Component.literal("⚔ In combat! Cannot change party for "
+                            + String.format("%.1fs", data.combatSwapLockTicks / 20.0))
+                            .withStyle(s -> s.withColor(0xFF7755)));
+                    return;
+                }
                 int slot = Math.max(0, Math.min(3, payload.value()));
                 if (data.assignPartySlot(slot, ci.characterId)) {
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
