@@ -164,14 +164,14 @@ public final class ElementalCombatEngine {
             for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
                 handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r);
             }
-            if (aura.hasSeedOfSkandha() && attacker != null && pData != null && pData.roster.containsKey("nahida")) {
+            if (aura.hasSeedOfSkandha() && attacker != null && pData != null && pData.isInParty("nahida")) {
                 CharacterInstance nahida = pData.roster.get("nahida");
                 ComputedStats nStats = pData.computeStats(nahida);
                 double triKarma = (nStats.totalAtk() * 1.50 + nStats.em() * 0.025) * 0.7;
                 dealRawReactionDamage(world, attacker, target, triKarma, Element.DENDRO, ReactionType.SPREAD);
                 spawnElementParticles(world, target.getX(), target.getY() + 1.0, target.getZ(), Element.DENDRO, 10);
             }
-            if (pData != null && element == Element.PYRO && pData.roster.containsKey("mavuika") && pData.roster.get("mavuika").hasA1Passive()) {
+            if (pData != null && element == Element.PYRO && pData.isInParty("mavuika") && pData.roster.get("mavuika").hasA1Passive()) {
                 pData.mavuikaBuffTicks = Math.max(pData.mavuikaBuffTicks, 200);
             }
         }
@@ -264,14 +264,14 @@ public final class ElementalCombatEngine {
                 double lunarCritRate = 0.0;
                 double lunarCritDmg = 1.0;
 
-                if (variant == DendroCoreEntity.BloomVariant.BOUNTIFUL && pData != null && pData.roster.containsKey("nilou")) {
+                if (variant == DendroCoreEntity.BloomVariant.BOUNTIFUL && pData != null && pData.isInParty("nilou")) {
                     ComputedStats nilouStats = pData.computeStats(pData.roster.get("nilou"));
                     // Nilou A4: scales Bountiful Core DMG up to +150% based on Max HP!
                     bonus += Math.min(1.50, Math.max(0.30, (nilouStats.maxHp() - 20.0) * 0.03));
                 } else if (variant == DendroCoreEntity.BloomVariant.LUNAR_BLOOM) {
                     lunarCritRate = 0.25;
                     lunarCritDmg = 1.00;
-                    if (pData != null && pData.roster.containsKey("lauma")) {
+                    if (pData != null && pData.isInParty("lauma")) {
                         ComputedStats laumaStats = pData.computeStats(pData.roster.get("lauma"));
                         lunarCritRate = Math.min(0.60, 0.25 + laumaStats.em() * 0.0003);
                         bonus += Math.min(0.80, laumaStats.em() * 0.0008);
@@ -309,7 +309,7 @@ public final class ElementalCombatEngine {
             default -> {}
         }
 
-        if (pData != null && attacker != null && isElectroReaction(r.type()) && pData.roster.containsKey("fischl")) {
+        if (pData != null && attacker != null && isElectroReaction(r.type()) && pData.isInParty("fischl")) {
             CharacterInstance fischl = pData.roster.get("fischl");
             boolean ozActive = pData.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
             if (ozActive && fischl.hasA4Passive()) {

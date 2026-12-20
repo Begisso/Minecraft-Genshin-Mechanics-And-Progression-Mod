@@ -21,6 +21,9 @@ public abstract class PlayerInventoryMixin {
     @Shadow
     public abstract void setItem(int slot, ItemStack stack);
 
+    @Shadow
+    public abstract int getContainerSize();
+
     @Inject(method = "removeFromSelected", at = @At("HEAD"), cancellable = true)
     private void genshincraft$preventDroppingCharacterSlot(boolean entireStack, CallbackInfoReturnable<ItemStack> cir) {
         int sel = this.getSelectedSlot();
@@ -34,7 +37,7 @@ public abstract class PlayerInventoryMixin {
 
     @Inject(method = "dropAll", at = @At("HEAD"))
     private void genshincraft$preserveCharacterSlotsBeforeDropAll(CallbackInfo ci) {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < this.getContainerSize(); i++) {
             if (this.getItem(i).getItem() instanceof CharacterSlotItem) {
                 this.setItem(i, ItemStack.EMPTY);
             }

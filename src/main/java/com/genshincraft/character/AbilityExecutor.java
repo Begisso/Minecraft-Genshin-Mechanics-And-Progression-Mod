@@ -121,7 +121,7 @@ public final class AbilityExecutor {
 
     private static void triggerCoordinatedNormalAttacks(ServerLevel world, ServerPlayer player,
                                                         PlayerGenshinData data, LivingEntity target) {
-        if (data.raidenEyeTicks > 0 && data.roster.containsKey("raiden")) {
+        if (data.raidenEyeTicks > 0 && data.isInParty("raiden")) {
             CharacterInstance r = data.roster.get("raiden");
             ComputedStats st = data.computeStats(r);
             ElementalCombatEngine.dealElementalHit(world, player, target, r, st,
@@ -131,6 +131,7 @@ public final class AbilityExecutor {
         }
         for (PlayerGenshinData.ActiveDeployable dep : data.deployables) {
             if ("coordinated".equals(dep.kind)) {
+                if (!data.isInParty(dep.ownerCharId)) continue;
                 CharacterInstance owner = data.roster.get(dep.ownerCharId);
                 if (owner == null) continue;
                 ComputedStats st = data.computeStats(owner);
@@ -258,7 +259,7 @@ public final class AbilityExecutor {
                         for (Element allEl : Element.values()) ma.applyResShred(allEl, 0.20, 320);
                     }
                 }
-                GenshinAttachments.getAura(player).grantShield(el, shieldBase, 300);
+                GenshinAttachments.getAura(player).grantShield(el, shieldBase, 300, ci.characterId);
                 for (LivingEntity mob : aoeTargets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier(), talentFactor, 2.0f,
@@ -412,7 +413,7 @@ public final class AbilityExecutor {
                         "coordinated", ci.characterId, el, pos.x, pos.y, pos.z,
                         true, 300, 9999, scaling, 1.25 * talentFactor));
                 if ("beidou".equals(ci.characterId) || "thoma".equals(ci.characterId)) {
-                    GenshinAttachments.getAura(player).grantShield(el, (float) (5.0 + stats.maxHp() * 0.22), 300);
+                    GenshinAttachments.getAura(player).grantShield(el, (float) (5.0 + stats.maxHp() * 0.22), 300, ci.characterId);
                 }
                 for (LivingEntity mob : targets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
@@ -436,6 +437,7 @@ public final class AbilityExecutor {
                 if ("bennett".equals(ci.characterId) || "iansan".equals(ci.characterId)) {
                     data.bennettFieldTicks = 240;
                     data.bennettBaseAtkBuff = stats.baseAtk() * (ci.constellation >= 1 ? 0.45 : 0.35);
+                    data.bennettFieldOwnerCharId = ci.characterId;
                 }
                 if ("furina".equals(ci.characterId)) {
                     data.furinaBurstTicks = 300;
@@ -503,6 +505,10 @@ public final class AbilityExecutor {
         Iterator<PlayerGenshinData.ActiveDeployable> it = data.deployables.iterator();
         while (it.hasNext()) {
             PlayerGenshinData.ActiveDeployable dep = it.next();
+            if (!data.isInParty(dep.ownerCharId)) {
+                it.remove();
+                continue;
+            }
             dep.remainingTicks--;
             if (dep.remainingTicks <= 0) {
                 it.remove();

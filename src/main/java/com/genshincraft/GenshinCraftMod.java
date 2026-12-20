@@ -76,6 +76,7 @@ public class GenshinCraftMod implements ModInitializer {
             PlayerGenshinData data = GenshinAttachments.getPlayerData(newPlayer);
             data.healEntirePartyFull();
             data.combatSwapLockTicks = 0;
+            data.barbaraC6CooldownTicks = 0;
             PartyManager.applyActiveCharacterStatsToPlayer(newPlayer, data, data.getActiveCharacter());
             PartyManager.enforceHotbarSlots(newPlayer);
             PartyManager.syncToClient(newPlayer);

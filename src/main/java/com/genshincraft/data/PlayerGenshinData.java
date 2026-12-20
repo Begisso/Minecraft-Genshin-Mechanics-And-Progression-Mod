@@ -39,9 +39,11 @@ public class PlayerGenshinData {
     public final String[] party = new String[4];
     public int activePartyIndex = 0;
     public static final int COMBAT_SWAP_LOCK_TICKS = 400; // 20 seconds after taking or dealing damage
+    public static final int BARBARA_C6_COOLDOWN_TICKS = 15 * 60 * 20; // 15 minutes (18,000 ticks) authentic Barbara C6 CD
 
     public int swapCooldownTicks = 0;
     public int combatSwapLockTicks = 0;
+    public int barbaraC6CooldownTicks = 0;
 
     public final Map<UUID, WeaponInstance> weapons = new LinkedHashMap<>();
     public final Map<UUID, ArtifactInstance> artifacts = new LinkedHashMap<>();
@@ -69,6 +71,7 @@ public class PlayerGenshinData {
     public double foodDefPct = 0.0;
     public int bennettFieldTicks = 0;
     public double bennettBaseAtkBuff = 0.0;
+    public String bennettFieldOwnerCharId = "";
     public int barbaraLoopTicks = 0;
     public boolean barbaraHasA4 = false;
     public int furinaBurstTicks = 0;
@@ -272,18 +275,128 @@ public class PlayerGenshinData {
         return false;
     }
 
+    public Set<String> getPartyMemberIds() {
+        ensureInitialized();
+        Set<String> ids = new LinkedHashSet<>(4);
+        for (int i = 0; i < 4; i++) {
+            if (party[i] != null && !party[i].isEmpty()) {
+                ids.add(party[i]);
+            }
+        }
+        return ids;
+    }
+
+    public boolean isInParty(String charId) {
+        if (charId == null || charId.isEmpty()) return false;
+        for (int i = 0; i < 4; i++) {
+            if (charId.equals(party[i])) return true;
+        }
+        return false;
+    }
+
     public boolean assignPartySlot(int slot, String charId) {
-        if (slot < 0 || slot >= 4 || !roster.containsKey(charId)) return false;
-        // If charId is already in another slot, swap the two slots!
+        return assignPartySlotWithPurgeCount(slot, charId) >= 0;
+    }
+
+    /**
+     * Assigns {@code charId} into party slot 0..3 (swapping slots if already in party).
+     * Automatically purges active buffs, deployables, and infusions belonging to any
+     * character who left the 4-slot party to prevent out-of-combat buff stacking.
+     *
+     * @return number of removed-character effects purged (>= 0), or -1 if invalid.
+     */
+    public int assignPartySlotWithPurgeCount(int slot, String charId) {
+        if (slot < 0 || slot >= 4 || !roster.containsKey(charId)) return -1;
+        // If charId is already in another slot, swap the two slots (nobody left the team)
         for (int i = 0; i < 4; i++) {
             if (charId.equals(party[i])) {
                 party[i] = party[slot];
                 party[slot] = charId;
-                return true;
+                return purgeEffectsOfNonPartyMembers();
             }
         }
         party[slot] = charId;
-        return true;
+        return purgeEffectsOfNonPartyMembers();
+    }
+
+    /**
+     * Purges all active character buffs, deployables, and personal infusions belonging to
+     * characters NOT currently in the 4-slot party. Food buffs are player-owned and remain untouched.
+     *
+     * @return number of active character effects/buffs/deployables/infusions cleared.
+     */
+    public int purgeEffectsOfNonPartyMembers() {
+        Set<String> inParty = getPartyMemberIds();
+        int cleared = 0;
+
+        int beforeDeployables = deployables.size();
+        deployables.removeIf(dep -> dep.ownerCharId == null || !inParty.contains(dep.ownerCharId));
+        cleared += (beforeDeployables - deployables.size());
+
+        if (bennettFieldTicks > 0) {
+            boolean ownerStillInParty = (bennettFieldOwnerCharId != null && !bennettFieldOwnerCharId.isEmpty())
+                    ? inParty.contains(bennettFieldOwnerCharId)
+                    : (inParty.contains("bennett") || inParty.contains("iansan"));
+            if (!ownerStillInParty) {
+                bennettFieldTicks = 0;
+                bennettBaseAtkBuff = 0.0;
+                bennettFieldOwnerCharId = "";
+                cleared++;
+            }
+        }
+        if (barbaraLoopTicks > 0 && !inParty.contains("barbara")) {
+            barbaraLoopTicks = 0;
+            barbaraHasA4 = false;
+            cleared++;
+        }
+        if (furinaBurstTicks > 0 && !inParty.contains("furina")) {
+            furinaBurstTicks = 0;
+            furinaHasC1 = false;
+            cleared++;
+        }
+        if (xilonenSampleTicks > 0 && !inParty.contains("xilonen")) {
+            xilonenSampleTicks = 0;
+            cleared++;
+        }
+        if (nahidaShrineTicks > 0 && !inParty.contains("nahida")) {
+            nahidaShrineTicks = 0;
+            nahidaEmShare = 0.0;
+            cleared++;
+        }
+        if (mavuikaBuffTicks > 0 && !inParty.contains("mavuika")) {
+            mavuikaBuffTicks = 0;
+            cleared++;
+        }
+        if (xingqiuRaincutterTicks > 0 && !inParty.contains("xingqiu")) {
+            xingqiuRaincutterTicks = 0;
+            cleared++;
+        }
+        if (raidenEyeTicks > 0 && !inParty.contains("raiden")) {
+            raidenEyeTicks = 0;
+            cleared++;
+        }
+        if (travelerEmBuffTicks > 0) {
+            boolean hasTraveler = false;
+            for (String id : inParty) {
+                if (id.startsWith("traveler_")) {
+                    hasTraveler = true;
+                    break;
+                }
+            }
+            if (!hasTraveler) {
+                travelerEmBuffTicks = 0;
+                cleared++;
+            }
+        }
+
+        for (CharacterInstance ci : roster.values()) {
+            if (!inParty.contains(ci.characterId) && ci.infusionTicks > 0) {
+                ci.infusionTicks = 0;
+                cleared++;
+            }
+        }
+
+        return cleared;
     }
 
     public boolean equipWeapon(String charId, UUID weaponUuid) {
@@ -392,6 +505,73 @@ public class PlayerGenshinData {
         }
     }
 
+    public enum KoAction {
+        BARBARA_C6_REVIVE,
+        AUTO_SWAP,
+        ALL_DOWN_DEATH
+    }
+
+    public record KoResolution(KoAction action, int targetSlot, String fallenCharId, String helperCharId) {}
+
+    /**
+     * Returns true if an alive C6 Barbara is currently off-field in the 4-slot party.
+     */
+    public boolean hasOffFieldC6Barbara() {
+        ensureInitialized();
+        for (int i = 0; i < 4; i++) {
+            if (i == activePartyIndex) continue;
+            CharacterInstance ally = getPartyCharacter(i);
+            if (ally != null && "barbara".equals(ally.characterId)
+                    && ally.constellation >= 6 && !ally.ko && ally.currentHp > 0.1f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true when Barbara's C6 (Dedicating Everything to You) is armed and ready to intercept a lethal hit.
+     */
+    public boolean isBarbaraC6ReviveReady() {
+        return barbaraC6CooldownTicks <= 0 && hasOffFieldC6Barbara();
+    }
+
+    /**
+     * Resolves a lethal hit against the currently active character, prioritizing:
+     * 1) Barbara's C6 off-field auto-revive to 100% HP (if alive, C6, off-field, and 15-min CD ready) -> NO KO, NO swap!
+     * 2) Marking active character KO'd and auto-swapping to the next alive party member.
+     * 3) If all 4 party members are KO'd -> player death.
+     */
+    public KoResolution resolvePotentialKo() {
+        ensureInitialized();
+        CharacterInstance fallen = getActiveCharacter();
+
+        if (barbaraC6CooldownTicks <= 0) {
+            for (int i = 0; i < 4; i++) {
+                if (i == activePartyIndex) continue; // Barbara must be in party and OFF-FIELD!
+                CharacterInstance ally = getPartyCharacter(i);
+                if (ally != null && "barbara".equals(ally.characterId)
+                        && ally.constellation >= 6 && !ally.ko && ally.currentHp > 0.1f) {
+                    ComputedStats st = computeStats(fallen);
+                    fallen.ko = false;
+                    fallen.currentHp = (float) st.maxHp();
+                    barbaraC6CooldownTicks = BARBARA_C6_COOLDOWN_TICKS;
+                    return new KoResolution(KoAction.BARBARA_C6_REVIVE, activePartyIndex, fallen.characterId, ally.characterId);
+                }
+            }
+        }
+
+        fallen.ko = true;
+        fallen.currentHp = 0f;
+        fallen.infusionTicks = 0;
+
+        int nextSlot = findNextAlivePartySlot(activePartyIndex);
+        if (nextSlot >= 0) {
+            return new KoResolution(KoAction.AUTO_SWAP, nextSlot, fallen.characterId, party[nextSlot]);
+        }
+        return new KoResolution(KoAction.ALL_DOWN_DEATH, -1, fallen.characterId, "");
+    }
+
     public int findNextAlivePartySlot(int excludingSlot) {
         for (int i = 0; i < 4; i++) {
             if (i == excludingSlot) continue;
@@ -408,16 +588,32 @@ public class PlayerGenshinData {
     public void tickTimers() {
         if (swapCooldownTicks > 0) swapCooldownTicks--;
         if (combatSwapLockTicks > 0) combatSwapLockTicks--;
+        if (barbaraC6CooldownTicks > 0) barbaraC6CooldownTicks--;
         if (normalAttackCooldownTicks > 0) normalAttackCooldownTicks--;
         if (comboResetTicks > 0) {
             comboResetTicks--;
             if (comboResetTicks == 0) normalComboStep = 0;
         }
-        if (bennettFieldTicks > 0) bennettFieldTicks--;
-        if (barbaraLoopTicks > 0) barbaraLoopTicks--;
-        if (furinaBurstTicks > 0) furinaBurstTicks--;
+        if (bennettFieldTicks > 0) {
+            bennettFieldTicks--;
+            if (bennettFieldTicks == 0) {
+                bennettBaseAtkBuff = 0.0;
+                bennettFieldOwnerCharId = "";
+            }
+        }
+        if (barbaraLoopTicks > 0) {
+            barbaraLoopTicks--;
+            if (barbaraLoopTicks == 0) barbaraHasA4 = false;
+        }
+        if (furinaBurstTicks > 0) {
+            furinaBurstTicks--;
+            if (furinaBurstTicks == 0) furinaHasC1 = false;
+        }
         if (xilonenSampleTicks > 0) xilonenSampleTicks--;
-        if (nahidaShrineTicks > 0) nahidaShrineTicks--;
+        if (nahidaShrineTicks > 0) {
+            nahidaShrineTicks--;
+            if (nahidaShrineTicks == 0) nahidaEmShare = 0.0;
+        }
         if (mavuikaBuffTicks > 0) mavuikaBuffTicks--;
         if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
         if (raidenEyeTicks > 0) raidenEyeTicks--;
@@ -484,6 +680,7 @@ public class PlayerGenshinData {
         nbt.putInt("aEss", artifactEssence);
         nbt.putInt("mora", mora);
         nbt.putInt("swapLock", combatSwapLockTicks);
+        nbt.putInt("barbC6Cd", barbaraC6CooldownTicks);
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
@@ -551,6 +748,7 @@ public class PlayerGenshinData {
         data.artifactEssence = nbt.getIntOr("aEss", data.artifactEssence);
         data.mora = nbt.getIntOr("mora", data.mora);
         data.combatSwapLockTicks = Math.max(0, nbt.getIntOr("swapLock", 0));
+        data.barbaraC6CooldownTicks = Math.max(0, nbt.getIntOr("barbC6Cd", 0));
         if (nbt.contains("gems")) {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gems");
             for (Element el : Element.sevenElements()) {

@@ -4,6 +4,7 @@ import com.genshincraft.artifact.ArtifactInstance;
 import com.genshincraft.artifact.ArtifactSet;
 import com.genshincraft.character.AbilityExecutor;
 import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
@@ -352,7 +353,22 @@ public final class GenshinServerHandler {
                     return;
                 }
                 int slot = Math.max(0, Math.min(3, payload.value()));
-                if (data.assignPartySlot(slot, ci.characterId)) {
+                CharacterInstance prevActive = data.getActiveCharacter();
+                if (prevActive != null && !prevActive.ko && player.isAlive()) {
+                    prevActive.currentHp = Math.max(0.5f, player.getHealth());
+                }
+                String replacedCharId = data.party[slot];
+                int purgedEffects = data.assignPartySlotWithPurgeCount(slot, ci.characterId);
+                if (purgedEffects >= 0) {
+                    boolean clearedShield = GenshinAttachments.getAura(player)
+                            .clearShieldIfOwnerNotIn(data.getPartyMemberIds());
+                    if (purgedEffects > 0 || clearedShield) {
+                        String removedName = (replacedCharId != null && CharacterRegistry.exists(replacedCharId))
+                                ? CharacterRegistry.get(replacedCharId).displayName()
+                                : "Swapped-out character";
+                        player.sendOverlayMessage(Component.literal("✦ Team changed — " + removedName
+                                + "'s active buffs & effects disappeared.").withStyle(s -> s.withColor(0xC8D4FF)));
+                    }
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                     PartyManager.enforceHotbarSlots(player);
                 }

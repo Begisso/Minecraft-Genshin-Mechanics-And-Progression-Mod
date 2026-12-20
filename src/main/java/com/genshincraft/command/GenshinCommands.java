@@ -67,6 +67,7 @@ public final class GenshinCommands {
                         ServerPlayer p = ctx.getSource().getPlayerOrException();
                         PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
                         data.healEntirePartyFull();
+                        data.barbaraC6CooldownTicks = 0;
                         PartyManager.applyActiveCharacterStatsToPlayer(p, data, data.getActiveCharacter());
                         PartyManager.enforceHotbarSlots(p);
                         PartyManager.syncToClient(p);
@@ -84,7 +85,7 @@ public final class GenshinCommands {
                             .executes(ctx -> {
                                 ServerPlayer p = ctx.getSource().getPlayerOrException();
                                 var look = p.getLookAngle();
-                                var pos = p.blockPosition().offset((int) Math.round(look.x * 7), 0, (int) Math.round(look.z * 7));
+                                var pos = p.blockPosition().offset((int) Math.round(look.x * 11), 0, (int) Math.round(look.z * 11));
                                 NightEventManager.spawnArtifactTreeAt(p.level(), pos, p);
                                 return 1;
                             }))

@@ -19,10 +19,17 @@ public abstract class ScreenHandlerMixin {
     @Final
     public NonNullList<Slot> slots;
 
+    @Shadow
+    public abstract net.minecraft.world.item.ItemStack getCarried();
+
     @Inject(method = "clicked", at = @At("HEAD"), cancellable = true)
     private void genshincraft$lockCharacterSlotsInScreens(int slotIndex, int button, ContainerInput input,
                                                           Player player, CallbackInfo ci) {
         if (input == ContainerInput.SWAP && button >= 0 && button < 4) {
+            ci.cancel();
+            return;
+        }
+        if (this.getCarried().getItem() instanceof CharacterSlotItem) {
             ci.cancel();
             return;
         }

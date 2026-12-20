@@ -69,8 +69,17 @@ public class GenshinCraftClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncPlayerDataPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> {
+                int prevActive = ClientGenshinState.playerData != null ? ClientGenshinState.playerData.activePartyIndex : -1;
                 ClientGenshinState.updatePlayer(payload.data(), payload.activeSlot(),
                         payload.shieldHp(), payload.shieldMaxHp(), payload.shieldEl());
+                if (ctx.client().player != null && payload.activeSlot() != prevActive
+                        && payload.activeSlot() >= 0 && payload.activeSlot() < 4) {
+                    int curSel = ctx.client().player.getInventory().getSelectedSlot();
+                    if (curSel >= 0 && curSel < 4) {
+                        ctx.client().player.getInventory().setSelectedSlot(payload.activeSlot());
+                        lastSelectedHotbarSlot = payload.activeSlot();
+                    }
+                }
                 if (ctx.client().gui.screen() instanceof CharacterMenuScreen screen) {
                     screen.refreshAfterSync();
                 } else if (ctx.client().gui.screen() instanceof WishScreen screen) {

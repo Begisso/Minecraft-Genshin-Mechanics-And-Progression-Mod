@@ -93,6 +93,21 @@ public abstract class LivingEntityMixin {
         }
     }
 
+    @Inject(method = "checkTotemDeathProtection", at = @At("RETURN"))
+    private void genshincraft$syncVanillaTotemRevive(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (Boolean.TRUE.equals(cir.getReturnValue()) && self instanceof ServerPlayer sp) {
+            var data = GenshinAttachments.getPlayerData(sp);
+            var active = data.getActiveCharacter();
+            if (active != null && active.ko) {
+                active.ko = false;
+                active.currentHp = Math.max(1.0f, sp.getHealth());
+                PartyManager.enforceHotbarSlots(sp);
+                PartyManager.syncToClient(sp);
+            }
+        }
+    }
+
     @Inject(method = "aiStep", at = @At("HEAD"))
     private void genshincraft$freezeMovementLock(CallbackInfo ci) {
         LivingEntity self = (LivingEntity) (Object) this;

@@ -465,4 +465,155 @@ public class GenshinSystemsTest {
         }
         assertEquals(-1, data.findNextAlivePartySlot(0), "When all 4 teammates are down, no alive slot remains (player dies)!");
     }
+
+    @Test
+    void testOutOfCombatTeamChangePurgesRemovedCharacterEffects() {
+        PlayerGenshinData data = new PlayerGenshinData();
+        data.unlockOrUpgradeCharacter("bennett", false);
+        data.unlockOrUpgradeCharacter("furina", false);
+        data.unlockOrUpgradeCharacter("nahida", false);
+        data.unlockOrUpgradeCharacter("zhongli", false);
+        data.unlockOrUpgradeCharacter("diluc", false);
+        data.unlockOrUpgradeCharacter("raiden", false);
+        data.unlockOrUpgradeCharacter("mavuika", false);
+        data.unlockOrUpgradeCharacter("amber", false);
+
+        data.assignPartySlot(0, "bennett");
+        data.assignPartySlot(1, "furina");
+        data.assignPartySlot(2, "nahida");
+        data.assignPartySlot(3, "zhongli");
+
+        // Activate buffs, deployables, infusion, character shield, AND player food buff
+        data.bennettFieldTicks = 240;
+        data.bennettBaseAtkBuff = 12.5;
+        data.bennettFieldOwnerCharId = "bennett";
+        data.furinaBurstTicks = 300;
+        data.furinaHasC1 = true;
+        data.nahidaShrineTicks = 300;
+        data.nahidaEmShare = 180.0;
+        data.foodAtkBuffTicks = 2400;
+        data.foodAtkPct = 0.20;
+        data.roster.get("bennett").infusionTicks = 120;
+        data.deployables.add(new PlayerGenshinData.ActiveDeployable("heal_pulse_bennett", "bennett", Element.PYRO, 0, 0, 0, true, 200, 40, 20, 0.08));
+        data.deployables.add(new PlayerGenshinData.ActiveDeployable("turret_furina", "furina", Element.HYDRO, 0, 0, 0, true, 280, 28, 25, 1.25));
+
+        AuraState playerAura = new AuraState();
+        playerAura.grantShield(Element.GEO, 24.0f, 300, "zhongli");
+
+        // 1. Reordering slots 0 <-> 1 (nobody leaves the party) keeps ALL active buffs!
+        assertEquals(0, data.assignPartySlotWithPurgeCount(0, "furina"));
+        assertTrue(data.bennettFieldTicks > 0 && data.furinaBurstTicks > 0 && data.nahidaShrineTicks > 0);
+        assertEquals(2, data.deployables.size());
+        assertFalse(playerAura.clearShieldIfOwnerNotIn(data.getPartyMemberIds()));
+
+        // 2. Swapping Bennett OUT for Diluc immediately wipes ONLY Bennett's field, deployable & infusion!
+        int purgedBennett = data.assignPartySlotWithPurgeCount(1, "diluc");
+        assertTrue(purgedBennett >= 3, "Removing Bennett must purge his field, deployable, and infusion!");
+        assertEquals(0, data.bennettFieldTicks);
+        assertEquals(0.0, data.bennettBaseAtkBuff, 0.001);
+        assertEquals(0, data.roster.get("bennett").infusionTicks);
+        assertEquals(1, data.deployables.size());
+        assertEquals("furina", data.deployables.get(0).ownerCharId);
+        // Furina, Nahida, Zhongli shield, and Food buff stay intact
+        assertTrue(data.furinaBurstTicks > 0 && data.nahidaShrineTicks > 0 && data.foodAtkBuffTicks > 0);
+        assertTrue(playerAura.hasShield());
+
+        // 3. Swapping Furina, Nahida & Zhongli OUT purges all of their effects + Zhongli's shield, while Food remains!
+        assertTrue(data.assignPartySlotWithPurgeCount(0, "mavuika") > 0);
+        assertTrue(data.assignPartySlotWithPurgeCount(2, "raiden") > 0);
+        assertTrue(data.assignPartySlotWithPurgeCount(3, "amber") >= 0);
+        assertEquals(0, data.furinaBurstTicks);
+        assertEquals(0, data.nahidaShrineTicks);
+        assertTrue(data.deployables.isEmpty());
+        assertTrue(playerAura.clearShieldIfOwnerNotIn(data.getPartyMemberIds()), "Zhongli's character shield MUST vanish when Zhongli leaves the team!");
+        assertFalse(playerAura.hasShield());
+        assertTrue(data.foodAtkBuffTicks > 0, "Player food buff should remain intact on party change!");
+
+        // 4. Crystallize shard shields (empty owner) are NOT tied to a single benched character
+        playerAura.grantShield(Element.PYRO, 10.0f, 300);
+        assertFalse(playerAura.clearShieldIfOwnerNotIn(data.getPartyMemberIds()));
+        assertTrue(playerAura.hasShield());
+    }
+
+    @Test
+    void testKoAutoSwapAwareOfBarbaraC6Revive() {
+        PlayerGenshinData data = new PlayerGenshinData();
+        // Starter party: [0: traveler_anemo, 1: barbara, 2: kaeya, 3: bennett]
+        CharacterInstance barbara = data.roster.get("barbara");
+        barbara.constellation = 6;
+        data.activePartyIndex = 0;
+
+        // 1. Off-field C6 Barbara off cooldown intercepts lethal KO BEFORE auto-swap and revives active unit to 100% HP!
+        assertTrue(data.isBarbaraC6ReviveReady());
+        PlayerGenshinData.KoResolution firstHit = data.resolvePotentialKo();
+        assertEquals(PlayerGenshinData.KoAction.BARBARA_C6_REVIVE, firstHit.action());
+        assertEquals(0, firstHit.targetSlot());
+        assertFalse(data.getPartyCharacter(0).ko, "Revived active character must NOT be marked KO!");
+        assertEquals((float) data.computeStats(data.getPartyCharacter(0)).maxHp(), data.getPartyCharacter(0).currentHp, 0.1f);
+        assertEquals(PlayerGenshinData.BARBARA_C6_COOLDOWN_TICKS, data.barbaraC6CooldownTicks);
+        assertFalse(data.isBarbaraC6ReviveReady(), "Barbara C6 must go on 15-minute cooldown after triggering!");
+
+        // 2. While Barbara C6 is on cooldown, next lethal hit marks Traveler KO and auto-swaps to Barbara (slot 1)!
+        PlayerGenshinData.KoResolution secondHit = data.resolvePotentialKo();
+        assertEquals(PlayerGenshinData.KoAction.AUTO_SWAP, secondHit.action());
+        assertEquals(1, secondHit.targetSlot());
+        assertTrue(data.getPartyCharacter(0).ko);
+        data.activePartyIndex = secondHit.targetSlot();
+
+        // 3. Even if cooldown resets, ON-FIELD Barbara CANNOT revive herself -> auto-swaps to Kaeya (slot 2)!
+        data.barbaraC6CooldownTicks = 0;
+        assertFalse(data.isBarbaraC6ReviveReady(), "On-field Barbara cannot trigger her own C6!");
+        PlayerGenshinData.KoResolution barbaraHit = data.resolvePotentialKo();
+        assertEquals(PlayerGenshinData.KoAction.AUTO_SWAP, barbaraHit.action());
+        assertEquals(2, barbaraHit.targetSlot());
+        assertTrue(barbara.ko);
+        data.activePartyIndex = barbaraHit.targetSlot();
+
+        // 4. KO'd Barbara off-field CANNOT revive Kaeya -> auto-swaps to Bennett (slot 3)!
+        assertFalse(data.isBarbaraC6ReviveReady(), "KO'd Barbara cannot revive allies!");
+        PlayerGenshinData.KoResolution kaeyaHit = data.resolvePotentialKo();
+        assertEquals(PlayerGenshinData.KoAction.AUTO_SWAP, kaeyaHit.action());
+        assertEquals(3, kaeyaHit.targetSlot());
+        data.activePartyIndex = kaeyaHit.targetSlot();
+
+        // 5. Final teammate Bennett falls -> ALL_DOWN_DEATH!
+        PlayerGenshinData.KoResolution finalHit = data.resolvePotentialKo();
+        assertEquals(PlayerGenshinData.KoAction.ALL_DOWN_DEATH, finalHit.action());
+        assertEquals(-1, finalHit.targetSlot());
+    }
+
+    @Test
+    void testMonumentalArtifactTreeBlueprintAndWaveCounts() {
+        var layout = com.genshincraft.world.NightEventManager.generateTreeLayout(new Random(42L));
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        java.util.EnumSet<com.genshincraft.world.NightEventManager.TreePart> parts =
+                java.util.EnumSet.noneOf(com.genshincraft.world.NightEventManager.TreePart.class);
+        for (var e : layout.entrySet()) {
+            var off = e.getKey();
+            minX = Math.min(minX, off.dx()); maxX = Math.max(maxX, off.dx());
+            minY = Math.min(minY, off.dy()); maxY = Math.max(maxY, off.dy());
+            minZ = Math.min(minZ, off.dz()); maxZ = Math.max(maxZ, off.dz());
+            parts.add(e.getValue());
+        }
+        assertTrue(layout.size() >= 400, "Monumental Artifact Tree should have >= 400 sculpted blocks, got " + layout.size());
+        assertTrue((maxY - minY + 1) >= 16, "Artifact Tree should be >= 16 blocks tall, got " + (maxY - minY + 1));
+        assertTrue((maxX - minX + 1) >= 13 && (maxZ - minZ + 1) >= 13, "Artifact Tree canopy/roots should span >= 13x13 blocks!");
+        assertEquals(com.genshincraft.world.NightEventManager.TreePart.values().length, parts.size(),
+                "Artifact Tree should include altar, pillars, calcite veins, trunk/roots, luminous canopy & core!");
+        assertEquals(com.genshincraft.world.NightEventManager.TreePart.CORE,
+                layout.get(new com.genshincraft.world.NightEventManager.BlockOffset(0, 1, 0)),
+                "Petrified Tree Core must sit at (0, 1, 0) on the shrine pedestal!");
+        // All 4 cardinal approaches (dy = 1..2) must be unobstructed so players can walk up and right-click the Core!
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : dirs) {
+            assertNull(layout.get(new com.genshincraft.world.NightEventManager.BlockOffset(d[0], 1, d[1])));
+            assertNull(layout.get(new com.genshincraft.world.NightEventManager.BlockOffset(d[0], 2, d[1])));
+        }
+        assertEquals(3, com.genshincraft.world.NightEventManager.TOTAL_WAVES);
+        int totalMobs = 0;
+        for (int c : com.genshincraft.world.NightEventManager.WAVE_MOB_COUNTS) totalMobs += c;
+        assertEquals(30, totalMobs, "3-wave Monumental Artifact Tree should spawn 30 total guardians (8+10+12)!");
+    }
 }

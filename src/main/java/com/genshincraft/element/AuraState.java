@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Tracks elemental auras (Gauge Units + decay), special composite auras (Frozen, Quicken, Burning),
@@ -60,6 +61,7 @@ public class AuraState {
     private float shieldHp = 0f;
     private float shieldMaxHp = 0f;
     private int shieldDurationTicks = 0;
+    private String shieldOwnerCharId = ""; // "" for Crystallize shards; characterId for character-cast shields
 
     // Standard ICD: 2.5s (50 ticks) or every 3 hits per attack source key
     private final Map<String, IcdTracker> icdMap = new HashMap<>();
@@ -212,11 +214,17 @@ public class AuraState {
 
     // Shield management
     public void grantShield(Element element, float amount, int durationTicks) {
+        grantShield(element, amount, durationTicks, "");
+    }
+
+    public void grantShield(Element element, float amount, int durationTicks, String ownerCharId) {
+        String normalizedOwner = ownerCharId == null ? "" : ownerCharId;
         if (amount >= this.shieldHp || this.shieldHp <= 0.01f) {
             this.shieldElement = element;
             this.shieldHp = amount;
             this.shieldMaxHp = Math.max(amount, 1.0f);
             this.shieldDurationTicks = durationTicks;
+            this.shieldOwnerCharId = normalizedOwner;
         } else {
             this.shieldDurationTicks = Math.max(this.shieldDurationTicks, durationTicks);
         }
@@ -236,6 +244,34 @@ public class AuraState {
 
     public float getShieldMaxHp() {
         return shieldMaxHp;
+    }
+
+    public String getShieldOwnerCharId() {
+        return shieldOwnerCharId;
+    }
+
+    public void clearShield() {
+        this.shieldHp = 0f;
+        this.shieldMaxHp = 0f;
+        this.shieldDurationTicks = 0;
+        this.shieldOwnerCharId = "";
+    }
+
+    /**
+     * Clears an active character-cast shield if its caster is no longer in the active 4-slot party.
+     * Crystallize shard shields (empty ownerCharId) are left intact.
+     *
+     * @return true if a character-cast shield was cleared.
+     */
+    public boolean clearShieldIfOwnerNotIn(Set<String> activePartyIds) {
+        if (!hasShield() || shieldOwnerCharId == null || shieldOwnerCharId.isEmpty()) {
+            return false;
+        }
+        if (activePartyIds == null || !activePartyIds.contains(shieldOwnerCharId)) {
+            clearShield();
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -260,8 +296,7 @@ public class AuraState {
             return 0f;
         } else {
             float leftover = incomingDamage - effectiveShield;
-            shieldHp = 0f;
-            shieldDurationTicks = 0;
+            clearShield();
             return leftover;
         }
     }
@@ -363,7 +398,7 @@ public class AuraState {
         if (shieldDurationTicks > 0) {
             shieldDurationTicks--;
             if (shieldDurationTicks == 0) {
-                shieldHp = 0f;
+                clearShield();
             }
         }
 
@@ -389,6 +424,7 @@ public class AuraState {
         nbt.putFloat("shieldHp", shieldHp);
         nbt.putFloat("shieldMax", shieldMaxHp);
         nbt.putInt("shieldDur", shieldDurationTicks);
+        nbt.putString("shieldOwner", shieldOwnerCharId == null ? "" : shieldOwnerCharId);
         return nbt;
     }
 
@@ -409,6 +445,7 @@ public class AuraState {
         state.shieldHp = nbt.getFloatOr("shieldHp", 0f);
         state.shieldMaxHp = nbt.getFloatOr("shieldMax", 0f);
         state.shieldDurationTicks = nbt.getIntOr("shieldDur", 0);
+        state.shieldOwnerCharId = nbt.getStringOr("shieldOwner", "");
         return state;
     }
 }

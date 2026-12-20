@@ -13,6 +13,7 @@ import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Prediction;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
@@ -32,6 +34,19 @@ public final class PartyManager {
     public static void enforceHotbarSlots(ServerPlayer player) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         Inventory inv = player.getInventory();
+
+        // Characters must NEVER occupy the off-hand or any inventory slot outside hotbar 1-4!
+        if (player.getOffhandItem().getItem() instanceof CharacterSlotItem) {
+            player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        }
+        for (int s = 4; s < inv.getContainerSize(); s++) {
+            if (inv.getItem(s).getItem() instanceof CharacterSlotItem) {
+                inv.setItem(s, ItemStack.EMPTY);
+            }
+        }
+        if (player.containerMenu != null && player.containerMenu.getCarried().getItem() instanceof CharacterSlotItem) {
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+        }
 
         for (int slot = 0; slot < 4; slot++) {
             CharacterInstance ci = data.getPartyCharacter(slot);
@@ -148,37 +163,46 @@ public final class PartyManager {
 
     public static boolean handlePotentialKo(ServerPlayer player) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
-        CharacterInstance fallen = data.getActiveCharacter();
+        PlayerGenshinData.KoResolution res = data.resolvePotentialKo();
 
-        for (int i = 0; i < 4; i++) {
-            CharacterInstance ally = data.getPartyCharacter(i);
-            if ("barbara".equals(ally.characterId) && ally.constellation >= 6 && i != data.activePartyIndex && !ally.ko) {
-                ComputedStats st = data.computeStats(fallen);
-                fallen.currentHp = (float) st.maxHp();
-                player.setHealth(fallen.currentHp);
-                player.sendOverlayMessage(Component.literal("Barbara's C6 revived " + fallen.def().displayName() + "!")
+        switch (res.action()) {
+            case BARBARA_C6_REVIVE -> {
+                CharacterInstance revived = data.getActiveCharacter();
+                applyActiveCharacterStatsToPlayer(player, data, revived);
+                player.clearFire();
+                player.setInvulnerableTime(40);
+                ServerLevel sw = player.level();
+                ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(), Element.HYDRO, 24);
+                sw.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.5, player.getZ(), 10, 0.7, 0.5, 0.7, 0.04);
+                sw.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.75f, 1.3f);
+                player.sendOverlayMessage(Component.literal("★ Barbara's C6 revived "
+                        + revived.def().displayName() + " to 100% HP! (15m CD)")
                         .withStyle(s -> s.withColor(Element.HYDRO.rgbColor())));
+                enforceHotbarSlots(player);
                 syncToClient(player);
                 return true;
             }
+            case AUTO_SWAP -> {
+                CharacterInstance fallen = data.roster.get(res.fallenCharId());
+                CharacterInstance next = data.getPartyCharacter(res.targetSlot());
+                String fallenName = fallen != null ? fallen.def().displayName() : "Teammate";
+                player.sendOverlayMessage(Component.literal(fallenName + " fell! Swapping to "
+                        + next.def().displayName() + "!")
+                        .withStyle(s -> s.withColor(0xFF9966)));
+                switchActiveSlot(player, res.targetSlot(), true);
+                player.setInvulnerableTime(20);
+                player.getInventory().setSelectedSlot(res.targetSlot());
+                return true;
+            }
+            case ALL_DOWN_DEATH -> {
+                // All 4 teammates are down -> player dies!
+                player.sendSystemMessage(Component.literal("✖ All 4 teammates are down!")
+                        .withStyle(s -> s.withColor(0xFF4444)));
+                syncToClient(player);
+                return false;
+            }
         }
-
-        fallen.ko = true;
-        fallen.currentHp = 0f;
-
-        int nextSlot = data.findNextAlivePartySlot(data.activePartyIndex);
-        if (nextSlot >= 0) {
-            player.sendOverlayMessage(Component.literal(fallen.def().displayName() + " fell! Swapping to "
-                    + data.getPartyCharacter(nextSlot).def().displayName() + "!")
-                    .withStyle(s -> s.withColor(0xFF9966)));
-            switchActiveSlot(player, nextSlot, true);
-            player.getInventory().setSelectedSlot(nextSlot);
-            return true;
-        }
-        // All 4 teammates are down -> player dies!
-        player.sendSystemMessage(Component.literal("✖ All 4 teammates are down!")
-                .withStyle(s -> s.withColor(0xFF4444)));
-        syncToClient(player);
         return false;
     }
 
@@ -215,7 +239,7 @@ public final class PartyManager {
 
         if (target == data.getActiveCharacter()) {
             player.setHealth(Math.max(0.5f, target.currentHp));
-            if (before + amount > maxHp + 0.25f && data.roster.containsKey("furina") && data.roster.get("furina").hasA1Passive()) {
+            if (before + amount > maxHp + 0.25f && data.isInParty("furina") && data.roster.get("furina").hasA1Passive()) {
                 for (int i = 0; i < 4; i++) {
                     CharacterInstance ally = data.getPartyCharacter(i);
                     if (!ally.ko && ally != target) {

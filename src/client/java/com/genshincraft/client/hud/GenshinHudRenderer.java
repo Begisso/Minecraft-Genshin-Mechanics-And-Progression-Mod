@@ -111,6 +111,21 @@ public final class GenshinHudRenderer {
             }
         }
 
+        // Barbara C6 off-field auto-revive status badge directly beneath the 4 party cards
+        if (data.hasOffFieldC6Barbara()) {
+            boolean ready = data.barbaraC6CooldownTicks <= 0;
+            int totalSec = (data.barbaraC6CooldownTicks + 19) / 20;
+            String c6Txt = ready
+                    ? "✦ Barbara C6 Ready"
+                    : String.format("Barbara C6: %dm %02ds", totalSec / 60, totalSec % 60);
+            int bw = font.width(c6Txt) + 8;
+            int bx = startX + cardW - bw;
+            int by = startY + 4 * (cardH + 4) + 2;
+            g.fill(bx, by, bx + bw, by + 11, ready ? 0xCC102B3A : 0xAA181C26);
+            g.outline(bx, by, bw, 11, ready ? 0xFF55CCFF : 0xFF667788);
+            g.text(font, c6Txt, bx + 4, by + 2, ready ? 0xFF88EEFF : 0xFFAAB8C8, true);
+        }
+
         // === 2. BOTTOM-RIGHT SKILL [R] & BURST [G] WIDGETS WITH OFFICIAL TALENT ICONS ===
         CharacterInstance active = data.getActiveCharacter();
         if (active != null) {
