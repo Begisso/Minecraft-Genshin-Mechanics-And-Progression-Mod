@@ -33,6 +33,19 @@ public final class CharacterSkinManager {
 
     private CharacterSkinManager() {}
 
+    public static Identifier getElementIcon(Element element) {
+        String key = switch (element) {
+            case HYDRO -> "hydro";
+            case CRYO -> "cryo";
+            case ELECTRO -> "electro";
+            case ANEMO -> "anemo";
+            case GEO -> "geo";
+            case DENDRO -> "dendro";
+            default -> "pyro";
+        };
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/element_" + key + ".png");
+    }
+
     public static Identifier getElementGemIcon(Element element) {
         return getElementGemIcon(element, 3);
     }

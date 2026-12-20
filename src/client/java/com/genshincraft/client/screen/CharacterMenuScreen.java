@@ -13,6 +13,7 @@ import com.genshincraft.character.StatType;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.GenshinCraftClient;
 import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.client.ui.InlineIconTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
 import com.genshincraft.economy.MinecraftProgressionMaterials;
@@ -600,12 +601,14 @@ public class CharacterMenuScreen extends Screen {
         int headerMaxW = Math.max(60, w - btnColW - 44);
         g.text(font, fit(def.displayName() + " (" + def.rarity() + "★)", headerMaxW),
                 x + 38, y + 2, def.element().argbColor(), true);
-        g.text(font, fit(def.region() + " · " + def.element().displayName() + " · C" + ci.constellation, headerMaxW),
-                x + 38, y + 13, 0xFFCCCCCC, false);
+        g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getElementIcon(def.element()),
+                x + 38, y + 12, 0f, 0f, 10, 10, 10, 10);
+        g.text(font, fit(def.region() + " · " + def.element().displayName() + " · C" + ci.constellation, headerMaxW - 13),
+                x + 51, y + 13, 0xFFCCCCCC, false);
         g.text(font, fit("Lv." + ci.level + "/" + ci.maxLevelForAscension() + " (Asc " + ci.ascension + ") · " + def.weaponType().displayName(), headerMaxW),
                 x + 38, y + 24, 0xFFFFE088, false);
 
-        // Full-width EXP / Ascension / Level Break status cleanly BELOW portrait & buttons!
+        // Full-width EXP / Ascension / Level Break status cleanly BELOW portrait & buttons — with inline item icons!
         int nextReq = ci.expRequiredForNextLevel();
         String expLine;
         if (nextReq > 0) {
@@ -615,8 +618,9 @@ public class CharacterMenuScreen extends Screen {
             int gTier = MinecraftProgressionMaterials.ascensionGemTier(ci.ascension);
             int gNeed = MinecraftProgressionMaterials.ascensionGemCost(ci.ascension);
             int gHave = data.getGemCount(def.element(), gTier);
+            MinecraftProgressionMaterials.LocalSpecialty sp = MinecraftProgressionMaterials.localSpecialtyFor(ci.characterId);
             expLine = "Ascend: " + gHave + "/" + gNeed + " " + def.element().displayName() + " "
-                    + MinecraftProgressionMaterials.gemTierPlural(gTier) + " · " + lapis + " Lapis Blk · Spec";
+                    + MinecraftProgressionMaterials.gemTierPlural(gTier) + " · " + lapis + " Lapis Blk · " + sp.name();
         } else if (ci.canLevelBreak()) {
             String altHint = com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin(ci.characterId)
                     ? (" · Lv.100 Unlocks " + com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId) + "!")
@@ -631,7 +635,7 @@ public class CharacterMenuScreen extends Screen {
                             : "Default")
                     : "MAX LEVEL (Lv.100)!";
         }
-        g.text(font, fit(expLine, w), x, y + 41, 0xFFB8E8FF, false);
+        InlineIconTextRenderer.draw(g, font, expLine, x, y + 41, w, 0xFFB8E8FF, false, 10);
 
         g.fill(x, y + 52, x + w, y + 53, 0x44FFFFFF);
 
@@ -741,8 +745,8 @@ public class CharacterMenuScreen extends Screen {
                         + MinecraftProgressionMaterials.weaponAscensionMetalName(eq.ascension) + " + "
                         + MinecraftProgressionMaterials.weaponAscensionDropCost(eq.ascension) + " "
                         + MinecraftProgressionMaterials.weaponAscensionDropName(wDef.weaponType()) + " + "
-                        + GoldMoraEconomy.formatMora(MinecraftProgressionMaterials.weaponAscensionMoraCost(eq.ascension));
-                g.text(font, fit(ascReq, textW), x + 43, y + 26, 0xFFFFE066, true);
+                        + GoldMoraEconomy.formatMora(MinecraftProgressionMaterials.weaponAscensionMoraCost(eq.ascension)) + " Mora";
+                InlineIconTextRenderer.draw(g, font, ascReq, x + 43, y + 26, textW, 0xFFFFE066, true, 10);
             } else {
                 g.text(font, fit("Passive: " + wDef.passiveDesc(), textW), x + 43, y + 26, 0xFFB8C4D8, false);
             }

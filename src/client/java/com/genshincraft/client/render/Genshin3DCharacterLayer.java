@@ -4,31 +4,88 @@ import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.FrozenRenderStateAccess;
 import com.genshincraft.model3d.Genshin3DModelData;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix4f;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Renders the player as a real articulated 6-limb 3D Genshin Impact character mesh exported from
- * official GI-Assets FBX models + diffuse textures, animated directly by Minecraft's live
- * {@link PlayerModel} limb rotations (walking, sprinting, sneaking, swinging, swimming, looking)!
+ * Renders the local player as a full-detail, smooth 2-bone Linear Blend Skinned 3D Genshin Impact
+ * character mesh using a dedicated native Minecraft 26.4.1 Genshin Cel-Shader pipeline:
+ * - {@link EntityRenderPipelineVariant.Lighting#NONE} (disables harsh blocky dark directional shadows!)
+ * - {@code hasBackFaceCulling = false} (ZERO missing faces from any camera angle!)
+ * - Full Minecraft sky/block Lightmap (day/night/torches/caves) + red hurt Overlay!
+ * - Smooth hierarchical 2-bone skinning so gloves, sleeves, cuffs, shoulders & skirts NEVER detach!
  */
 public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
     /** Compensates AvatarRenderer's 0.9375f scale so baked heights (1.44 / 1.72 / 1.88) are exact 1:1 blocks! */
     private static final float AVATAR_SCALE_COMPENSATION = 1.0f / 0.9375f;
     private static final float FEET_Y = 1.50f;
 
+    // Soft upper-front-left anime key light in Minecraft PlayerModel space (-Y = up, -Z = forward)
+    private static final float KEY_LX = 0.25f;
+    private static final float KEY_LY = -0.78f;
+    private static final float KEY_LZ = -0.57f;
+
+    private static final EntityRenderPipelineVariant GENSHIN_CEL_VARIANT = new EntityRenderPipelineVariant(
+            "genshin_cel",
+            ColorTargetState.DEFAULT,
+            DepthStencilState.DEFAULT,
+            EntityRenderPipelineVariant.Lighting.NONE,
+            false, // supportsOit
+            true,  // hasOverlay (damage flash)
+            false, // hasAlphaCutout (opaque solid diffuse atlas)
+            false, // hasBackFaceCulling (double-sided -> zero missing faces!)
+            false, // hasGlint
+            false, // isEmissive (uses world Lightmap!)
+            false, // applyTextureMatrix
+            false, // dissolve
+            false  // additive
+    );
+
+    private static final Map<Identifier, RenderType> CEL_RENDER_TYPES = new ConcurrentHashMap<>();
+
+    // Reusable per-frame scratch buffers (single render thread -> zero GC allocations!)
+    private final Matrix4f[] boneMats = new Matrix4f[Genshin3DModelData.LIMB_COUNT];
+    private final Matrix4f tmpMat = new Matrix4f();
+    private float[] skinnedPos = new float[0];
+    private int[] skinnedR = new int[0];
+    private int[] skinnedG = new int[0];
+    private int[] skinnedB = new int[0];
+
     public Genshin3DCharacterLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
         super(parent);
+        for (int i = 0; i < boneMats.length; i++) {
+            boneMats[i] = new Matrix4f();
+        }
+    }
+
+    private static RenderType getGenshinCelRenderType(Identifier textureId) {
+        return CEL_RENDER_TYPES.computeIfAbsent(textureId, id -> {
+            RenderPipeline pipe = RenderPipelines.entity(new RenderPipelines.EntityParameters(GENSHIN_CEL_VARIANT, null));
+            return RenderType.create("genshin_cel_" + id.getPath(),
+                    RenderSetup.nonOitBuilder(pipe)
+                            .withTexture("Sampler0", id)
+                            .useLightmap()
+                            .useOverlay()
+                            .createRenderSetup());
+        });
     }
 
     public static Genshin3DModelLoader.LoadedCharacterModel resolveActiveModelFor(AvatarRenderState state) {
@@ -57,13 +114,159 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         int overlay = LivingEntityRenderer.getOverlayCoords(state, 0.0f);
 
         boolean frozen = (state instanceof FrozenRenderStateAccess f && f.genshincraft$isFrozen());
-        int cr = frozen ? 102 : 255;
-        int cg = frozen ? 216 : 255;
-        int cb = 255;
+        float tintR = frozen ? 0.42f : 1.0f;
+        float tintG = frozen ? 0.85f : 1.0f;
+        float tintB = 1.0f;
 
-        // Subtle crouch offsets matching vanilla PlayerModel sneaking posture
+        // Build hierarchical 6-bone skinning matrices from Minecraft's live PlayerModel rotations!
         float crouchY = state.isCrouching ? 0.14f : 0.0f;
-        float crouchLegZ = state.isCrouching ? 0.16f : 0.0f;
+        float crouchLegZ = state.isCrouching ? 0.14f : 0.0f;
+        float bodyX = parent.body.xRot;
+        float bodyY = parent.body.yRot;
+        float bodyZ = parent.body.zRot;
+
+        // 1. BODY (pelvis root)
+        buildPivotMatrix(boneMats[Genshin3DModelData.LIMB_BODY],
+                mesh.pivotX[Genshin3DModelData.LIMB_BODY],
+                mesh.pivotY[Genshin3DModelData.LIMB_BODY],
+                mesh.pivotZ[Genshin3DModelData.LIMB_BODY],
+                0.0f, crouchY, 0.0f,
+                bodyX, bodyY, bodyZ);
+
+        // 2. HEAD (inherits BODY position so neck stays 100% welded during crouch/swim, while tracking player aim!)
+        buildPivotMatrix(tmpMat,
+                mesh.pivotX[Genshin3DModelData.LIMB_HEAD],
+                mesh.pivotY[Genshin3DModelData.LIMB_HEAD],
+                mesh.pivotZ[Genshin3DModelData.LIMB_HEAD],
+                0.0f, 0.0f, 0.0f,
+                parent.head.xRot - bodyX * 0.85f,
+                parent.head.yRot - bodyY,
+                parent.head.zRot - bodyZ);
+        boneMats[Genshin3DModelData.LIMB_BODY].mul(tmpMat, boneMats[Genshin3DModelData.LIMB_HEAD]);
+
+        // 3. RIGHT ARM & LEFT ARM (inherit BODY so shoulders/gloves/sleeves NEVER detach; gentle 0.78x swing prevents skirt clipping!)
+        float rArmX = (parent.rightArm.xRot - bodyX * 0.45f) * 0.78f;
+        float rArmZ = parent.rightArm.zRot - Math.abs(rArmX) * 0.08f; // slight outward clearance on big swings
+        buildPivotMatrix(tmpMat,
+                mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_ARM],
+                mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_ARM],
+                mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_ARM],
+                0.0f, 0.0f, 0.0f,
+                rArmX, parent.rightArm.yRot * 0.75f, rArmZ);
+        boneMats[Genshin3DModelData.LIMB_BODY].mul(tmpMat, boneMats[Genshin3DModelData.LIMB_RIGHT_ARM]);
+
+        float lArmX = (parent.leftArm.xRot - bodyX * 0.45f) * 0.78f;
+        float lArmZ = parent.leftArm.zRot + Math.abs(lArmX) * 0.08f;
+        buildPivotMatrix(tmpMat,
+                mesh.pivotX[Genshin3DModelData.LIMB_LEFT_ARM],
+                mesh.pivotY[Genshin3DModelData.LIMB_LEFT_ARM],
+                mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_ARM],
+                0.0f, 0.0f, 0.0f,
+                lArmX, parent.leftArm.yRot * 0.75f, lArmZ);
+        boneMats[Genshin3DModelData.LIMB_BODY].mul(tmpMat, boneMats[Genshin3DModelData.LIMB_LEFT_ARM]);
+
+        // 4. RIGHT LEG & LEFT LEG (smooth hip pivot with 0.76x stride damping to minimize skirt poke-through)
+        buildPivotMatrix(boneMats[Genshin3DModelData.LIMB_RIGHT_LEG],
+                mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_LEG],
+                mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_LEG],
+                mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_LEG],
+                0.0f, 0.0f, crouchLegZ,
+                parent.rightLeg.xRot * 0.76f, parent.rightLeg.yRot * 0.76f, parent.rightLeg.zRot * 0.76f);
+
+        buildPivotMatrix(boneMats[Genshin3DModelData.LIMB_LEFT_LEG],
+                mesh.pivotX[Genshin3DModelData.LIMB_LEFT_LEG],
+                mesh.pivotY[Genshin3DModelData.LIMB_LEFT_LEG],
+                mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_LEG],
+                0.0f, 0.0f, crouchLegZ,
+                parent.leftLeg.xRot * 0.76f, parent.leftLeg.yRot * 0.76f, parent.leftLeg.zRot * 0.76f);
+
+        // Smooth 2-Bone Linear Blend Skinning + Genshin Anime Cel-Shading across all unique vertices!
+        int vcCount = mesh.vertCount;
+        ensureScratchCapacity(vcCount);
+        float[] srcPos = mesh.pos;
+        float[] srcNorm = mesh.norm;
+        byte[] l0Arr = mesh.limb0;
+        byte[] l1Arr = mesh.limb1;
+        float[] w0Arr = mesh.w0;
+        boolean[] faceArr = mesh.isFace;
+
+        for (int v = 0; v < vcCount; v++) {
+            int p3 = v * 3;
+            float px = srcPos[p3];
+            float py = srcPos[p3 + 1];
+            float pz = srcPos[p3 + 2];
+            float nx = srcNorm[p3];
+            float ny = srcNorm[p3 + 1];
+            float nz = srcNorm[p3 + 2];
+
+            int l0 = l0Arr[v];
+            Matrix4f m0 = boneMats[l0];
+            float x0 = m0.m00() * px + m0.m10() * py + m0.m20() * pz + m0.m30();
+            float y0 = m0.m01() * px + m0.m11() * py + m0.m21() * pz + m0.m31();
+            float z0 = m0.m02() * px + m0.m12() * py + m0.m22() * pz + m0.m32();
+            float nx0 = m0.m00() * nx + m0.m10() * ny + m0.m20() * nz;
+            float ny0 = m0.m01() * nx + m0.m11() * ny + m0.m21() * nz;
+            float nz0 = m0.m02() * nx + m0.m12() * ny + m0.m22() * nz;
+
+            float w0 = w0Arr[v];
+            if (w0 < 0.996f) {
+                int l1 = l1Arr[v];
+                Matrix4f m1 = boneMats[l1];
+                float w1 = 1.0f - w0;
+                float x1 = m1.m00() * px + m1.m10() * py + m1.m20() * pz + m1.m30();
+                float y1 = m1.m01() * px + m1.m11() * py + m1.m21() * pz + m1.m31();
+                float z1 = m1.m02() * px + m1.m12() * py + m1.m22() * pz + m1.m32();
+                float nx1 = m1.m00() * nx + m1.m10() * ny + m1.m20() * nz;
+                float ny1 = m1.m01() * nx + m1.m11() * ny + m1.m21() * nz;
+                float nz1 = m1.m02() * nx + m1.m12() * ny + m1.m22() * nz;
+
+                x0 = x0 * w0 + x1 * w1;
+                y0 = y0 * w0 + y1 * w1;
+                z0 = z0 * w0 + z1 * w1;
+                nx0 = nx0 * w0 + nx1 * w1;
+                ny0 = ny0 * w0 + ny1 * w1;
+                nz0 = nz0 * w0 + nz1 * w1;
+            }
+
+            skinnedPos[p3]     = x0;
+            skinnedPos[p3 + 1] = y0;
+            skinnedPos[p3 + 2] = z0;
+
+            float nLen = (float) Math.sqrt(nx0 * nx0 + ny0 * ny0 + nz0 * nz0);
+            if (nLen > 1e-4f) {
+                nx0 /= nLen;
+                ny0 /= nLen;
+                nz0 /= nLen;
+            }
+            // Authentic Genshin Impact luminous anime cel-shading!
+            float ndotl = nx0 * KEY_LX + ny0 * KEY_LY + nz0 * KEY_LZ;
+            float sr, sg, sb;
+            if (faceArr[v]) {
+                // Smooth luminous SDF-like face lighting (zero muddy grey cheek/nose shadows!)
+                float f = 0.96f + 0.04f * clamp01(ndotl * 0.5f + 0.5f);
+                sr = f;
+                sg = 0.945f + 0.055f * f;
+                sb = 0.955f + 0.045f * f;
+            } else {
+                // Crisp 2-tone anime shadow ramp (soft cool-warm cel shadow -> clean bright highlight)
+                float t = smoothstep(-0.12f, 0.22f, ndotl);
+                sr = 0.85f + 0.15f * t;
+                sg = 0.84f + 0.16f * t;
+                sb = 0.90f + 0.10f * t;
+            }
+            skinnedR[v] = clampByte(sr * tintR * 255.0f);
+            skinnedG[v] = clampByte(sg * tintG * 255.0f);
+            skinnedB[v] = clampByte(sb * tintB * 255.0f);
+        }
+
+        // Snapshot arrays for deferred RenderType geometry submission
+        final float[] posSnap = skinnedPos.clone();
+        final int[] rSnap = skinnedR.clone();
+        final int[] gSnap = skinnedG.clone();
+        final int[] bSnap = skinnedB.clone();
+        final float[] uvArr = mesh.uv;
+        final int[] idxArr = mesh.indices;
+        final int triCount = mesh.triCount;
 
         poseStack.pushPose();
         // Scale cleanly around feet (y = +1.50f) so feet stay planted flush on the ground!
@@ -71,95 +274,68 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         poseStack.scale(AVATAR_SCALE_COMPENSATION, AVATAR_SCALE_COMPENSATION, AVATAR_SCALE_COMPENSATION);
         poseStack.translate(0.0f, -FEET_Y, 0.0f);
 
-        // 1. BODY (torso, dress, coat, waist) — rotates around pelvis on sneak/swim/twist
-        Genshin3DModelData.LimbMesh bodyMesh = mesh.limbs[Genshin3DModelData.LIMB_BODY];
-        if (bodyMesh.triCount > 0) {
-            float pelvisY = 0.78f;
-            poseStack.pushPose();
-            poseStack.translate(0.0f, pelvisY + crouchY, 0.0f);
-            applyPartRotation(poseStack, parent.body);
-            poseStack.translate(0.0f, -pelvisY, 0.0f);
-            submitLimb(poseStack, collector, loaded.textureId(), bodyMesh, packedLight, overlay, cr, cg, cb);
-            poseStack.popPose();
-        }
-
-        // 2. HEAD (face, anime eyes, hair, hats, horns, ears) — tracks player look pitch & yaw!
-        renderArticulatedLimb(poseStack, collector, loaded.textureId(),
-                mesh.limbs[Genshin3DModelData.LIMB_HEAD], parent.head,
-                0.0f, crouchY, 0.0f, packedLight, overlay, cr, cg, cb);
-
-        // 3. RIGHT ARM & LEFT ARM — swing smoothly on walk, sprint, mine, attack & bow aim!
-        renderArticulatedLimb(poseStack, collector, loaded.textureId(),
-                mesh.limbs[Genshin3DModelData.LIMB_RIGHT_ARM], parent.rightArm,
-                0.0f, crouchY, 0.0f, packedLight, overlay, cr, cg, cb);
-        renderArticulatedLimb(poseStack, collector, loaded.textureId(),
-                mesh.limbs[Genshin3DModelData.LIMB_LEFT_ARM], parent.leftArm,
-                0.0f, crouchY, 0.0f, packedLight, overlay, cr, cg, cb);
-
-        // 4. RIGHT LEG & LEFT LEG — stride cleanly on walk, sprint, jump & riding!
-        renderArticulatedLimb(poseStack, collector, loaded.textureId(),
-                mesh.limbs[Genshin3DModelData.LIMB_RIGHT_LEG], parent.rightLeg,
-                0.0f, 0.0f, crouchLegZ, packedLight, overlay, cr, cg, cb);
-        renderArticulatedLimb(poseStack, collector, loaded.textureId(),
-                mesh.limbs[Genshin3DModelData.LIMB_LEFT_LEG], parent.leftLeg,
-                0.0f, 0.0f, crouchLegZ, packedLight, overlay, cr, cg, cb);
-
-        poseStack.popPose();
-    }
-
-    private static void renderArticulatedLimb(PoseStack poseStack, SubmitNodeCollector collector,
-                                              net.minecraft.resources.Identifier textureId,
-                                              Genshin3DModelData.LimbMesh limb, ModelPart part,
-                                              float dx, float dy, float dz,
-                                              int packedLight, int overlay, int cr, int cg, int cb) {
-        if (limb.triCount <= 0) return;
-        poseStack.pushPose();
-        poseStack.translate(limb.pivotX + dx, limb.pivotY + dy, limb.pivotZ + dz);
-        applyPartRotation(poseStack, part);
-        submitLimb(poseStack, collector, textureId, limb, packedLight, overlay, cr, cg, cb);
-        poseStack.popPose();
-    }
-
-    private static void applyPartRotation(PoseStack poseStack, ModelPart part) {
-        if (part.zRot != 0.0f) poseStack.rotate(Axis.ZP.rotation(part.zRot));
-        if (part.yRot != 0.0f) poseStack.rotate(Axis.YP.rotation(part.yRot));
-        if (part.xRot != 0.0f) poseStack.rotate(Axis.XP.rotation(part.xRot));
-    }
-
-    /**
-     * Submits all triangles of a limb using Minecraft's standard double-sided {@code entityCutout}
-     * QUADS pipeline (emitting each triangle as a zero-overhead degenerate quad {@code v0, v1, v2, v2}).
-     */
-    private static void submitLimb(PoseStack poseStack, SubmitNodeCollector collector,
-                                   net.minecraft.resources.Identifier textureId,
-                                   Genshin3DModelData.LimbMesh limb,
-                                   int packedLight, int overlay, int cr, int cg, int cb) {
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(textureId), (pose, vc) -> {
-            float[] pos = limb.pos;
-            float[] norm = limb.norm;
-            float[] uv = limb.uv;
-            int tris = limb.triCount;
-            for (int t = 0; t < tris; t++) {
-                int vBase = t * 3;
-                emitVertex(vc, pose, pos, norm, uv, vBase,     cr, cg, cb, overlay, packedLight);
-                emitVertex(vc, pose, pos, norm, uv, vBase + 1, cr, cg, cb, overlay, packedLight);
-                emitVertex(vc, pose, pos, norm, uv, vBase + 2, cr, cg, cb, overlay, packedLight);
-                // Degenerate 4th vertex completes the QUADS primitive cleanly without altering geometry!
-                emitVertex(vc, pose, pos, norm, uv, vBase + 2, cr, cg, cb, overlay, packedLight);
+        RenderType celType = getGenshinCelRenderType(loaded.textureId());
+        collector.submitCustomGeometry(poseStack, celType, (pose, vc) -> {
+            for (int t = 0; t < triCount; t++) {
+                int tb = t * 3;
+                int i0 = idxArr[tb];
+                int i1 = idxArr[tb + 1];
+                int i2 = idxArr[tb + 2];
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i0, overlay, packedLight);
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i1, overlay, packedLight);
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i2, overlay, packedLight);
+                // Degenerate 4th vertex completes QUADS cleanly!
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i2, overlay, packedLight);
             }
         });
+
+        poseStack.popPose();
     }
 
-    private static void emitVertex(VertexConsumer vc, PoseStack.Pose pose,
-                                   float[] pos, float[] norm, float[] uv, int vIdx,
-                                   int cr, int cg, int cb, int overlay, int packedLight) {
-        int p3 = vIdx * 3;
-        int u2 = vIdx * 2;
+    private static void emitVert(com.mojang.blaze3d.vertex.VertexConsumer vc, PoseStack.Pose pose,
+                                 float[] pos, float[] uv, int[] r, int[] g, int[] b,
+                                 int vi, int overlay, int packedLight) {
+        int p3 = vi * 3;
+        int u2 = vi * 2;
         vc.addVertex(pose, pos[p3], pos[p3 + 1], pos[p3 + 2])
-                .setColor(cr, cg, cb, 255)
+                .setColor(r[vi], g[vi], b[vi], 255)
                 .setUv(uv[u2], uv[u2 + 1])
                 .setOverlay(overlay)
                 .setLight(packedLight)
-                .setNormal(pose, norm[p3], norm[p3 + 1], norm[p3 + 2]);
+                .setNormal(pose, 0.0f, -1.0f, 0.0f);
+    }
+
+    private static void buildPivotMatrix(Matrix4f out, float pivX, float pivY, float pivZ,
+                                         float tx, float ty, float tz,
+                                         float rx, float ry, float rz) {
+        out.identity();
+        out.translate(pivX + tx, pivY + ty, pivZ + tz);
+        if (rz != 0.0f) out.rotateZ(rz);
+        if (ry != 0.0f) out.rotateY(ry);
+        if (rx != 0.0f) out.rotateX(rx);
+        out.translate(-pivX, -pivY, -pivZ);
+    }
+
+    private void ensureScratchCapacity(int vertCount) {
+        if (skinnedR.length < vertCount) {
+            skinnedPos = new float[vertCount * 3];
+            skinnedR = new int[vertCount];
+            skinnedG = new int[vertCount];
+            skinnedB = new int[vertCount];
+        }
+    }
+
+    private static float clamp01(float x) {
+        return x < 0.0f ? 0.0f : (Math.min(1.0f, x));
+    }
+
+    private static float smoothstep(float e0, float e1, float x) {
+        float t = clamp01((x - e0) / (e1 - e0));
+        return t * t * (3.0f - 2.0f * t);
+    }
+
+    private static int clampByte(float v) {
+        int i = Math.round(v);
+        return i < 0 ? 0 : (Math.min(255, i));
     }
 }

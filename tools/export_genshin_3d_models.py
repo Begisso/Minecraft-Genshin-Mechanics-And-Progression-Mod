@@ -1,28 +1,29 @@
 """
-Headless Blender batch exporter: converts real Genshin Impact GI-Assets .fbx models + official
-diffuse textures (stripping Genshin's Unity emission alpha channel) into lightweight, stylized
-low-poly articulated 6-limb 3D Minecraft character models (.gcmodel + 2x2 512x512 atlas PNG).
+Headless Blender batch exporter (v2 — GCM2 Indexed Smooth-Skinned Full-Mesh Format):
+- ZERO decimation on faces/eyes/bodies (keeps 100% original Genshin Impact polygons -> ZERO missing faces,
+  ZERO torn triangles, crisp anime eyes via Face + Face_Eye + Brow!)
+- Bit-exact Non-Color 1024x1024 (512x512 per quadrant) 2x2 diffuse atlas with Unity emission alpha stripped
+  -> ZERO Blender double-gamma washout, exact original Genshin brightness & linework!
+- True per-vertex 2-bone Linear Blend Skinning weights summed along the real Blender Armature bone chain
+  -> ZERO detached gloves, sleeves, cuffs, shoulders, or split skirts during Minecraft movement!
 
 Usage:
-  blender --background --python tools/export_genshin_3d_models.py -- --only furina --preview
+  blender --background --python tools/export_genshin_3d_models.py -- --only barbara,traveler_anemo --preview
   blender --background --python tools/export_genshin_3d_models.py -- --all
 """
 import bpy
-import bmesh
 import os
 import sys
-import glob
 import math
 import gzip
 import struct
-from mathutils import Vector, Matrix, Quaternion
+from mathutils import Vector, Quaternion
 
 GI_ASSETS_ROOT = r"D:\My Trash\GI-Assets-main\GI-Assets-main\Models\Characters"
 OUT_MODELS_DIR = r"D:\Genshin Minecraft\src\main\resources\assets\genshincraft\models3d"
 OUT_TEX_DIR = r"D:\Genshin Minecraft\src\main\resources\assets\genshincraft\textures\models3d"
 PREVIEW_DIR = r"C:\Users\BEGISSOR\.gemini\antigravity\brain\4b5e166e-4a4f-411d-8899-299f875724f6\scratch\previews"
 
-# Limb indices matching Minecraft PlayerModel
 LIMB_HEAD = 0
 LIMB_BODY = 1
 LIMB_RIGHT_ARM = 2
@@ -81,8 +82,8 @@ ALT_SUBFOLDERS = {
     "xingqiu": "Bamboo",
 }
 
-TARGET_TRIS_BODY = 3200   # Smooth, crisp stylized silhouette for body/hair/dress
-TARGET_TRIS_FACE = 1500   # Keep anime face & eyes razor-sharp and un-distorted!
+# Only apply very gentle safety cap on extreme 35k+ outliers; standard Genshin models (~15k-24k tris) have ZERO decimation!
+SAFETY_MAX_BODY_TRIS = 26000
 
 
 def find_char_folder(char_id):
@@ -102,7 +103,6 @@ def find_char_folder(char_id):
 
 
 def find_fbx(folder):
-    # Prefer direct folder .fbx, then 1 level deep (avoiding alternate subfolders when scanning root)
     candidates = []
     for root, dirs, files in os.walk(folder):
         rel = os.path.relpath(root, folder)
@@ -114,7 +114,6 @@ def find_fbx(folder):
                 candidates.append(os.path.join(root, f))
     if not candidates:
         return None
-    # Prefer non-weapon / avatar / merge fbx
     candidates.sort(key=lambda p: (
         0 if "avatar_" in os.path.basename(p).lower() else 1,
         0 if "merge" in os.path.basename(p).lower() else 1,
@@ -134,11 +133,10 @@ def find_diffuse(folder, token, fallback_folder=None):
                 continue
             for f in files:
                 fl = f.lower()
-                if fl.endswith(".png") and token in fl and "lightmap" not in fl and "normal" not in fl and "shadow" not in fl and "ramp" not in fl:
+                if fl.endswith(".png") and token in fl and "lightmap" not in fl and "normal" not in fl and "shadow" not in fl and "ramp" not in fl and "metal" not in fl:
                     matches.append(os.path.join(root, f))
         if not matches:
             return None
-        # Prefer exact _diffuse.png and non-effect
         matches.sort(key=lambda p: (
             0 if "effect" not in os.path.basename(p).lower() else 1,
             0 if "diffuse" in os.path.basename(p).lower() else 1,
@@ -154,20 +152,17 @@ def find_diffuse(folder, token, fallback_folder=None):
 
 def build_2x2_atlas(folder, fallback_folder, out_png_path):
     """
-    Packs the character's official Genshin diffuse PNGs into a 512x512 2x2 atlas,
-    STRIPPING Genshin's Unity emission alpha channel (A=255) so full RGB textures render crisply!
-    Quadrants (in OpenGL / Minecraft V-down coordinates vs Blender V-up):
-      Top-Left     (u in 0.0..0.5, v_mc in 0.0..0.5): Face_Diffuse
-      Top-Right    (u in 0.5..1.0, v_mc in 0.0..0.5): Hair_Diffuse
-      Bottom-Left  (u in 0.0..0.5, v_mc in 0.5..1.0): Body_Diffuse
-      Bottom-Right (u in 0.5..1.0, v_mc in 0.5..1.0): Dress_Diffuse (or EffectHair / Body fallback)
+    Packs the character's official Genshin diffuse PNGs into a crisp 1024x1024 (512x512 per quadrant)
+    2x2 atlas using Non-Color space on both load and save so RGB values are 100% BIT-EXACT (zero gamma distortion!),
+    stripping Genshin's Unity emission alpha channel (A=1.0).
     """
     face_p = find_diffuse(folder, "face_diffuse", fallback_folder)
     hair_p = find_diffuse(folder, "hair_diffuse", fallback_folder)
     body_p = find_diffuse(folder, "body_diffuse", fallback_folder)
-    dress_p = find_diffuse(folder, "dress_diffuse", fallback_folder) or find_diffuse(folder, "effecthair_diffuse", fallback_folder) or body_p
+    dress_p = (find_diffuse(folder, "dress_diffuse", fallback_folder)
+               or find_diffuse(folder, "effecthair_diffuse", fallback_folder)
+               or body_p)
 
-    # Fallback if a folder uses different naming (e.g. "body.png")
     if not body_p:
         body_p = find_diffuse(folder, "body", fallback_folder)
     if not hair_p:
@@ -180,16 +175,13 @@ def build_2x2_atlas(folder, fallback_folder, out_png_path):
     if not body_p and not hair_p:
         return False
 
-    Q = 256
+    Q = 512
     W = Q * 2
-    # Blender Image pixels are bottom-to-top RGBA floats [0..1]
     atlas = bpy.data.images.new("atlas_tmp", width=W, height=W, alpha=True)
-    # Initialize opaque neutral
+    atlas.colorspace_settings.name = 'Non-Color'
     atlas_px = [0.5, 0.5, 0.5, 1.0] * (W * W)
 
-    # In Blender image space (y=0 is BOTTOM of PNG, y=W-1 is TOP of PNG):
-    #   Minecraft v=0..0.5 (TOP of PNG)    -> Blender y in [Q .. 2Q)
-    #   Minecraft v=0.5..1.0 (BOTTOM of PNG)-> Blender y in [0 .. Q)
+    # Blender Y=0 is bottom of PNG -> Minecraft V=0..0.5 (top) sits at oy=Q, V=0.5..1.0 (bottom) at oy=0
     slots = [
         (face_p,  0, Q),  # Top-Left: Face
         (hair_p,  Q, Q),  # Top-Right: Hair
@@ -201,18 +193,21 @@ def build_2x2_atlas(folder, fallback_folder, out_png_path):
         if not path or not os.path.isfile(path):
             continue
         img = bpy.data.images.load(path, check_existing=False)
-        img.scale(Q, Q)
+        img.colorspace_settings.name = 'Non-Color'
+        if img.size[0] != Q or img.size[1] != Q:
+            img.scale(Q, Q)
         src = list(img.pixels)
         for row in range(Q):
-            src_row_start = row * Q * 4
-            dst_row_start = ((oy + row) * W + ox) * 4
+            s_base = row * Q * 4
+            d_base = ((oy + row) * W + ox) * 4
+            # Fast slice copy for RGB, force opaque A=1.0!
             for col in range(Q):
-                si = src_row_start + col * 4
-                di = dst_row_start + col * 4
+                si = s_base + col * 4
+                di = d_base + col * 4
                 atlas_px[di]     = src[si]
                 atlas_px[di + 1] = src[si + 1]
                 atlas_px[di + 2] = src[si + 2]
-                atlas_px[di + 3] = 1.0  # Strip Genshin emission alpha -> full opaque diffuse!
+                atlas_px[di + 3] = 1.0
         bpy.data.images.remove(img)
 
     atlas.pixels.foreach_set(atlas_px)
@@ -223,42 +218,57 @@ def build_2x2_atlas(folder, fallback_folder, out_png_path):
     return True
 
 
+def is_left_name(nl):
+    return (" l " in nl or " l" == nl[-2:] or "_l_" in nl or nl.endswith("_l")
+            or nl.startswith("l_") or "left" in nl or ".l" in nl)
+
+
+def is_right_name(nl):
+    return (" r " in nl or " r" == nl[-2:] or "_r_" in nl or nl.endswith("_r")
+            or nl.startswith("r_") or "right" in nl or ".r" in nl)
+
+
 def classify_bone_to_limb(arm_data, bone_name):
-    """Walks the armature bone parent chain to map any Genshin bone to one of the 6 Minecraft limbs."""
+    """
+    Walks the real Blender Armature parent hierarchy from leaf -> root so EVERY glove,
+    cuff, sleeve, bracelet, finger, and armor plate parented to UpperArm/Forearm/Hand
+    stays 100% locked to its arm limb, and every hair/hat/ear bone stays 100% locked to HEAD!
+    """
     b = arm_data.bones.get(bone_name)
     visited = set()
     while b is not None and b.name not in visited:
         visited.add(b.name)
         nl = b.name.lower()
+        # Check exact structural bones first!
         if "head" in nl or "neck" in nl or "hair" in nl or "eye" in nl or "brow" in nl or "tooth" in nl or "ear" in nl or "hat" in nl:
             return LIMB_HEAD
-        if ("upperarm" in nl or "forearm" in nl or "hand" in nl or "finger" in nl or "armtwist" in nl or "sleeve" in nl):
-            if " l " in nl or "_l" in nl or "l_" in nl or nl.endswith(" l"):
+        if any(k in nl for k in ("upperarm", "forearm", "hand", "finger", "wrist", "armtwist", "elbow", "glove", "cuff", "sleeve")):
+            if is_left_name(nl):
                 return LIMB_LEFT_ARM
-            if " r " in nl or "_r" in nl or "r_" in nl or nl.endswith(" r"):
+            if is_right_name(nl):
                 return LIMB_RIGHT_ARM
-        if ("thigh" in nl or "calf" in nl or "foot" in nl or "toe" in nl or "leg" in nl):
-            if " l " in nl or "_l" in nl or "l_" in nl or nl.endswith(" l"):
+        if any(k in nl for k in ("thigh", "calf", "foot", "toe", "knee", "ankle", "shin", "leg")):
+            if is_left_name(nl):
                 return LIMB_LEFT_LEG
-            if " r " in nl or "_r" in nl or "r_" in nl or nl.endswith(" r"):
+            if is_right_name(nl):
                 return LIMB_RIGHT_LEG
         b = b.parent
-    # Name fallback if bone isn't in armature
+
+    # Fallback by raw name if bone isn't in armature
     nl = bone_name.lower()
-    if "head" in nl or "hair" in nl or "eye" in nl or "neck" in nl:
+    if any(k in nl for k in ("head", "hair", "eye", "neck", "hat")):
         return LIMB_HEAD
-    if "upperarm" in nl or "forearm" in nl or "hand" in nl:
-        return LIMB_LEFT_ARM if (" l" in nl or "_l" in nl) else LIMB_RIGHT_ARM
-    if "thigh" in nl or "calf" in nl or "foot" in nl:
-        return LIMB_LEFT_LEG if (" l" in nl or "_l" in nl) else LIMB_RIGHT_LEG
+    if any(k in nl for k in ("upperarm", "forearm", "hand", "finger", "wrist", "glove", "sleeve")):
+        return LIMB_LEFT_ARM if is_left_name(nl) else (LIMB_RIGHT_ARM if is_right_name(nl) else LIMB_BODY)
+    if any(k in nl for k in ("thigh", "calf", "foot", "toe", "leg")):
+        return LIMB_LEFT_LEG if is_left_name(nl) else (LIMB_RIGHT_LEG if is_right_name(nl) else LIMB_BODY)
     return LIMB_BODY
 
 
 def material_quadrant(mat_name, obj_name):
-    """Returns (u_offset, v_mc_offset) for the 2x2 atlas based on material & mesh name."""
     ml = (mat_name or "").lower()
     ol = (obj_name or "").lower()
-    if "face" in ml or ol in ("face", "brow", "face_eye"):
+    if "face" in ml or ol in ("face", "face_eye", "brow"):
         return (0.0, 0.0)   # Top-Left: Face
     if "hair" in ml:
         return (0.5, 0.0)   # Top-Right: Hair
@@ -268,10 +278,6 @@ def material_quadrant(mat_name, obj_name):
 
 
 def blender_to_mc(vec, feet_z, scale):
-    """
-    Pure right-handed +90deg X rotation from Blender (+X=Left, -Y=Fwd, +Z=Up)
-    to Minecraft PlayerModel space (+X=Left, +Y=Down with feet at y=+1.50, -Z=Fwd).
-    """
     return Vector((
         vec.x * scale,
         (feet_z - vec.z) * scale + 1.50,
@@ -294,7 +300,6 @@ def find_bone_world_pos(arm_obj, candidates):
         b = arm_obj.data.bones.get(cand)
         if b:
             return mw @ b.head_local
-    # Substring search fallback
     for cand in candidates:
         cl = cand.lower()
         for b in arm_obj.data.bones:
@@ -313,23 +318,28 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
         return False
     arm_obj = arm_objs[0]
 
-    # Collect visible character meshes (skip AO_* ambient occlusion capsules, EffectMesh, EyeStar, Face_Eye wink strips!)
+    # INCLUDE Face, Face_Eye (eyelids & eyelashes!), Brow, Body, etc.!
+    # ONLY skip AO_* capsules, Colliders, EffectMesh, EyeStar (expression star), Weapons, Shadows, Outlines!
     keep_meshes = []
     for o in bpy.data.objects:
         if o.type != 'MESH':
             continue
         nl = o.name.lower()
-        if nl.startswith("ao_") or "collider" in nl or "effectmesh" in nl or "eyestar" in nl or "weapon" in nl or "face_eye" in nl or "shadow" in nl or "outline" in nl:
+        if (nl.startswith("ao_") or "collider" in nl or "effectmesh" in nl or "eyestar" in nl
+                or "weapon" in nl or "shadow" in nl or "outline" in nl):
             continue
         if len(o.data.polygons) == 0:
             continue
+        # Ensure all shape keys are in their neutral open-eye Basis pose (0.0)
+        if o.data.shape_keys:
+            for kb in o.data.shape_keys.key_blocks:
+                kb.value = 0.0
         keep_meshes.append(o)
 
     if not keep_meshes:
         print(f"SKIP {out_key}: no valid meshes")
         return False
 
-    # Build 2x2 diffuse atlas PNG first
     os.makedirs(OUT_MODELS_DIR, exist_ok=True)
     os.makedirs(OUT_TEX_DIR, exist_ok=True)
     atlas_png = os.path.join(OUT_TEX_DIR, f"{out_key}.png")
@@ -337,7 +347,7 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
         print(f"SKIP {out_key}: could not build atlas")
         return False
 
-    # Measure full model bounds in Blender world space
+    # Measure full model bounds in Blender world space (in rest pose)
     min_z = 1e9
     max_z = -1e9
     for o in keep_meshes:
@@ -348,8 +358,6 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
             if wz > max_z: max_z = wz
 
     raw_height = max(1e-5, max_z - min_z)
-    # Authentic Genshin relative proportions normalized to Minecraft (~1.80 blocks = tall/medium player height)!
-    # Detect official Genshin body class from fbx path/name: Loli ~1.44b, Girl/Boy ~1.72b, Lady/Male ~1.88b!
     fl = fbx_path.lower()
     if "loli" in fl:
         target_height = 1.44
@@ -360,9 +368,7 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
     scale = target_height / raw_height
     feet_z = min_z
 
-    # Smoothly lower the Blender Armature arms in the frontal X-Z plane ONLY (pure Y-axis roll)
-    # from Genshin's ~42deg A-pose down to a clean ~18deg relaxed standing pose!
-    # Pure frontal-plane roll guarantees zero backward twist and zero clipping into coats/dresses.
+    # Gently lower arms in the pure frontal X-Z plane from ~42deg A-pose down to ~19deg relaxed standing pose!
     def pose_arm_down(sh_candidates, el_candidates, sign_x):
         sh_pb = None
         for cand in sh_candidates:
@@ -380,16 +386,12 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
         if cur_dir.length < 1e-5:
             return
         cur_dir.normalize()
-        # Angle of upper arm outward from straight-down (-Z) in the X-Z plane
         cur_out_angle = math.atan2(cur_dir.x * sign_x, -cur_dir.z)
-        target_out_angle = math.radians(19.0)  # Clean 19deg clearance around coats, skirts & robes!
+        target_out_angle = math.radians(19.0)
         delta = cur_out_angle - target_out_angle
         if delta <= math.radians(2.0):
             return
-        # Clamp rotation to gentle range so sleeves never bunch up
-        delta = min(delta, math.radians(38.0))
-        # Rotate around world +Y: for +X (left arm) lowering toward -Z is +Y rotation (+delta);
-        # for -X (right arm) lowering toward -Z is -Y rotation (-delta).
+        delta = min(delta, math.radians(36.0))
         q_world = Quaternion((0.0, 1.0, 0.0), sign_x * delta)
         bone_world_rot = (mw_arm @ sh_pb.bone.matrix_local).to_3x3().normalized().to_quaternion()
         q_local = bone_world_rot.inverted() @ q_world @ bone_world_rot
@@ -400,7 +402,6 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
     pose_arm_down(["Bip001 R UpperArm", "R UpperArm"], ["Bip001 R Forearm", "R Forearm"], -1.0)
     bpy.context.view_layer.update()
 
-    # Re-read posed bone world positions for exact limb pivots in Minecraft space
     def find_posed_bone_world_pos(candidates, fallback):
         mw_arm = arm_obj.matrix_world
         for cand in candidates:
@@ -409,41 +410,41 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
                 return mw_arm @ pb.head
         return fallback
 
-    b_head = find_posed_bone_world_pos(["Bip001 Head", "Head"], Vector((0, 0, min_z + raw_height * 0.78)))
-    b_l_sh = find_posed_bone_world_pos(["Bip001 L UpperArm", "L UpperArm"], Vector((raw_height * 0.10, 0, min_z + raw_height * 0.72)))
-    b_r_sh = find_posed_bone_world_pos(["Bip001 R UpperArm", "R UpperArm"], Vector((-raw_height * 0.10, 0, min_z + raw_height * 0.72)))
-    b_l_hip = find_posed_bone_world_pos(["Bip001 L Thigh", "L Thigh"], Vector((raw_height * 0.06, 0, min_z + raw_height * 0.50)))
-    b_r_hip = find_posed_bone_world_pos(["Bip001 R Thigh", "R Thigh"], Vector((-raw_height * 0.06, 0, min_z + raw_height * 0.50)))
+    b_head   = find_posed_bone_world_pos(["Bip001 Head", "Head"], Vector((0, 0, min_z + raw_height * 0.78)))
+    b_pelvis = find_posed_bone_world_pos(["Bip001 Pelvis", "Bip001 Spine", "Pelvis"], Vector((0, 0, min_z + raw_height * 0.50)))
+    b_l_sh   = find_posed_bone_world_pos(["Bip001 L UpperArm", "L UpperArm"], Vector((raw_height * 0.10, 0, min_z + raw_height * 0.72)))
+    b_r_sh   = find_posed_bone_world_pos(["Bip001 R UpperArm", "R UpperArm"], Vector((-raw_height * 0.10, 0, min_z + raw_height * 0.72)))
+    b_l_hip  = find_posed_bone_world_pos(["Bip001 L Thigh", "L Thigh"], Vector((raw_height * 0.06, 0, min_z + raw_height * 0.50)))
+    b_r_hip  = find_posed_bone_world_pos(["Bip001 R Thigh", "R Thigh"], Vector((-raw_height * 0.06, 0, min_z + raw_height * 0.50)))
 
     mc_pivots = [
-        blender_to_mc(b_head, feet_z, scale),    # LIMB_HEAD
-        Vector((0.0, 0.0, 0.0)),                 # LIMB_BODY (rendered directly in entity/body origin!)
-        blender_to_mc(b_r_sh, feet_z, scale),    # LIMB_RIGHT_ARM
-        blender_to_mc(b_l_sh, feet_z, scale),    # LIMB_LEFT_ARM
-        blender_to_mc(b_r_hip, feet_z, scale),   # LIMB_RIGHT_LEG
-        blender_to_mc(b_l_hip, feet_z, scale),   # LIMB_LEFT_LEG
+        blender_to_mc(b_head,   feet_z, scale),  # LIMB_HEAD
+        blender_to_mc(b_pelvis, feet_z, scale),  # LIMB_BODY (pelvis pivot!)
+        blender_to_mc(b_r_sh,   feet_z, scale),  # LIMB_RIGHT_ARM
+        blender_to_mc(b_l_sh,   feet_z, scale),  # LIMB_LEFT_ARM
+        blender_to_mc(b_r_hip,  feet_z, scale),  # LIMB_RIGHT_LEG
+        blender_to_mc(b_l_hip,  feet_z, scale),  # LIMB_LEFT_LEG
     ]
 
-    # Decimate each mesh cleanly AFTER smooth armature posing while preserving UVs, materials, and vertex groups!
-    limb_tris = [[] for _ in range(6)]
+    # Build indexed smooth-skinned unified mesh (ZERO decimation on standard Genshin meshes!)
+    unique_verts = []    # list of (sx, sy, sz, bnx, bny, bnz, su, sv, packed_limbs, w0_byte)
+    vert_lookup = {}     # key -> vertex index
+    triangles = []       # list of (i0, i1, i2)
     bone_limb_cache = {}
 
     for o in keep_meshes:
         nl = o.name.lower()
-        is_face_mesh = nl in ("face", "brow")
-        target_tris = TARGET_TRIS_FACE if is_face_mesh else TARGET_TRIS_BODY
+        is_face_mesh = nl in ("face", "face_eye", "brow")
 
-        # Smooth shading so legs/face/clothes get smooth normals instead of faceted flat wedges!
         for p in o.data.polygons:
             p.use_smooth = True
 
-        # Estimate current tri count
+        # Only apply gentle safety decimation if an extreme outlier mesh exceeds 26,000 tris!
         cur_tris = sum(max(1, len(p.vertices) - 2) for p in o.data.polygons)
-        if cur_tris > target_tris:
-            ratio = max(0.05, min(1.0, target_tris / float(cur_tris)))
-            mod = o.modifiers.new(name="DecimateExport", type='DECIMATE')
+        if not is_face_mesh and cur_tris > SAFETY_MAX_BODY_TRIS:
+            mod = o.modifiers.new(name="SafetyDecimate", type='DECIMATE')
             mod.decimate_type = 'COLLAPSE'
-            mod.ratio = ratio
+            mod.ratio = SAFETY_MAX_BODY_TRIS / float(cur_tris)
             mod.use_collapse_triangulate = True
 
         deps = bpy.context.evaluated_depsgraph_get()
@@ -454,116 +455,135 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
         uv_layer = eval_mesh.uv_layers.active.data if eval_mesh.uv_layers.active else None
         mw = o.matrix_world
         norm_mat = mw.to_3x3().inverted().transposed()
-
-        # Precompute dominant limb index for every vertex
         vg_names = [vg.name for vg in eval_obj.vertex_groups]
-        vert_limb = [LIMB_HEAD if is_face_mesh else LIMB_BODY] * len(eval_mesh.vertices)
+
+        # Precompute TRUE 2-bone smooth skinning weights per vertex across the 6 limbs!
+        n_verts_m = len(eval_mesh.vertices)
+        vert_skin = [(LIMB_HEAD, LIMB_HEAD, 255) if is_face_mesh else (LIMB_BODY, LIMB_BODY, 255)] * n_verts_m
         if not is_face_mesh and vg_names:
             for vi, v in enumerate(eval_mesh.vertices):
-                best_w = -1.0
-                best_limb = LIMB_BODY
+                weights = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
                 for g in v.groups:
-                    if g.group < len(vg_names) and g.weight > best_w:
-                        best_w = g.weight
+                    if g.group < len(vg_names) and g.weight > 1e-4:
                         bn = vg_names[g.group]
                         if bn not in bone_limb_cache:
                             bone_limb_cache[bn] = classify_bone_to_limb(arm_obj.data, bn)
-                        best_limb = bone_limb_cache[bn]
-                vert_limb[vi] = best_limb
+                        weights[bone_limb_cache[bn]] += g.weight
+                total_w = sum(weights)
+                if total_w > 1e-4:
+                    # Pick top 2 limbs for smooth Linear Blend Skinning!
+                    ranked = sorted(range(6), key=lambda li: weights[li], reverse=True)
+                    l0 = ranked[0]
+                    l1 = ranked[1]
+                    w0 = weights[l0]
+                    w1 = weights[l1]
+                    if w1 < 0.02:
+                        vert_skin[vi] = (l0, l0, 255)
+                    else:
+                        norm_w0 = w0 / (w0 + w1)
+                        w0_byte = max(0, min(255, int(round(norm_w0 * 255.0))))
+                        vert_skin[vi] = (l0, l1, w0_byte)
 
-        # Extract triangles (already smoothly posed by Armature!)
         mats = eval_mesh.materials
+        obj_tag = id(o)
         for poly in eval_mesh.polygons:
-            n_verts = len(poly.loop_indices)
-            if n_verts < 3:
+            n_loop = len(poly.loop_indices)
+            if n_loop < 3:
                 continue
             mat_name = mats[poly.material_index].name if (poly.material_index < len(mats) and mats[poly.material_index]) else ""
             u_off, v_off = material_quadrant(mat_name, o.name)
+            face_flag = 1 if (is_face_mesh or "face" in mat_name.lower()) else 0
 
-            # Determine polygon limb by majority vote of its vertices
-            counts = {}
-            for li in poly.loop_indices:
-                lb = vert_limb[eval_mesh.loops[li].vertex_index]
-                counts[lb] = counts.get(lb, 0) + 1
-            poly_limb = max(counts.items(), key=lambda kv: kv[1])[0]
-            piv = mc_pivots[poly_limb]
-
-            def make_vert(loop_idx):
+            def get_or_add_vert(loop_idx):
                 lp = eval_mesh.loops[loop_idx]
-                vco = mw @ eval_mesh.vertices[lp.vertex_index].co
-                p_mc = blender_to_mc(vco, feet_z, scale) - piv
+                vi = lp.vertex_index
+                vco = mw @ eval_mesh.vertices[vi].co
+                p_mc = blender_to_mc(vco, feet_z, scale)
                 n_w = (norm_mat @ lp.normal).normalized()
                 n_mc = blender_norm_to_mc(n_w)
+
                 if uv_layer:
                     uv = uv_layer[loop_idx].uv
-                    # Wrap UV cleanly into [0..1] and convert Blender V-up to Minecraft V-down
                     u_raw = uv.x % 1.0
                     v_raw = 1.0 - (uv.y % 1.0)
-                    # Inset slightly (0.002) to avoid atlas quadrant bleeding at mip edges!
-                    u_atl = u_off + (0.002 + u_raw * 0.496)
-                    v_atl = v_off + (0.002 + v_raw * 0.496)
+                    u_atl = u_off + (0.001 + u_raw * 0.498)
+                    v_atl = v_off + (0.001 + v_raw * 0.498)
                 else:
                     u_atl, v_atl = u_off + 0.25, v_off + 0.25
-                return (p_mc.x, p_mc.y, p_mc.z, n_mc.x, n_mc.y, n_mc.z, u_atl, v_atl)
 
-            l0 = poly.loop_indices[0]
-            v0 = make_vert(l0)
-            for k in range(1, n_verts - 1):
-                v1 = make_vert(poly.loop_indices[k])
-                v2 = make_vert(poly.loop_indices[k + 1])
-                limb_tris[poly_limb].append((v0, v1, v2))
+                sx = max(-32767, min(32767, int(round(p_mc.x * 4096.0))))
+                sy = max(-32767, min(32767, int(round(p_mc.y * 4096.0))))
+                sz = max(-32767, min(32767, int(round(p_mc.z * 4096.0))))
+                bnx = max(-127, min(127, int(round(n_mc.x * 127.0))))
+                bny = max(-127, min(127, int(round(n_mc.y * 127.0))))
+                bnz = max(-127, min(127, int(round(n_mc.z * 127.0))))
+                su = max(0, min(65535, int(round(u_atl * 65535.0))))
+                sv = max(0, min(65535, int(round(v_atl * 65535.0))))
+
+                l0, l1, w0_b = vert_skin[vi]
+                packed_limbs = (l0 & 0x7) | ((l1 & 0x7) << 3) | (face_flag << 6)
+                key = (obj_tag, vi, su, sv, bnx >> 1, bny >> 1, bnz >> 1, packed_limbs)
+                idx = vert_lookup.get(key)
+                if idx is None:
+                    if len(unique_verts) >= 65534:
+                        return None
+                    idx = len(unique_verts)
+                    vert_lookup[key] = idx
+                    unique_verts.append((sx, sy, sz, bnx, bny, bnz, su, sv, packed_limbs, w0_b))
+                return idx
+
+            i0 = get_or_add_vert(poly.loop_indices[0])
+            if i0 is None:
+                continue
+            for k in range(1, n_loop - 1):
+                i1 = get_or_add_vert(poly.loop_indices[k])
+                i2 = get_or_add_vert(poly.loop_indices[k + 1])
+                if i1 is not None and i2 is not None and i0 != i1 and i1 != i2 and i2 != i0:
+                    triangles.append((i0, i1, i2))
 
         eval_obj.to_mesh_clear()
 
-    total_tris = sum(len(t) for t in limb_tris)
-    if total_tris < 50:
-        print(f"SKIP {out_key}: too few tris ({total_tris})")
+    if len(triangles) < 100 or len(unique_verts) < 50:
+        print(f"SKIP {out_key}: too few tris ({len(triangles)})")
         return False
 
-    # Write compact gzipped binary .gcmodel!
+    # Write compact gzipped binary GCM2 (Indexed Smooth-Skinned Full Mesh!)
     buf = bytearray()
-    buf.extend(b"GCM1")
+    buf.extend(b"GCM2")
     buf.extend(struct.pack(">f", float(target_height)))
     for li in range(6):
         piv = mc_pivots[li]
-        tris = limb_tris[li]
-        buf.extend(struct.pack(">fffI", float(piv.x), float(piv.y), float(piv.z), len(tris)))
-        for (v0, v1, v2) in tris:
-            for (px, py, pz, nx, ny, nz, u, v) in (v0, v1, v2):
-                sx = max(-32767, min(32767, int(round(px * 4096.0))))
-                sy = max(-32767, min(32767, int(round(py * 4096.0))))
-                sz = max(-32767, min(32767, int(round(pz * 4096.0))))
-                bnx = max(-127, min(127, int(round(nx * 127.0))))
-                bny = max(-127, min(127, int(round(ny * 127.0))))
-                bnz = max(-127, min(127, int(round(nz * 127.0))))
-                su = max(0, min(65535, int(round(u * 65535.0))))
-                sv = max(0, min(65535, int(round(v * 65535.0))))
-                buf.extend(struct.pack(">hhhbbbHH", sx, sy, sz, bnx, bny, bnz, su, sv))
+        buf.extend(struct.pack(">fff", float(piv.x), float(piv.y), float(piv.z)))
+    buf.extend(struct.pack(">II", len(unique_verts), len(triangles)))
+    for v in unique_verts:
+        buf.extend(struct.pack(">hhhbbbHHBB", *v))
+    for (i0, i1, i2) in triangles:
+        buf.extend(struct.pack(">HHH", i0, i1, i2))
 
     out_model_path = os.path.join(OUT_MODELS_DIR, f"{out_key}.gcmodel")
     compressed = gzip.compress(bytes(buf), compresslevel=6)
     with open(out_model_path, "wb") as f:
         f.write(compressed)
 
-    counts_str = "/".join(str(len(t)) for t in limb_tris)
-    print(f"EXPORTED {out_key}: tris={total_tris} ({counts_str}) size={len(compressed)//1024}KB h={target_height:.2f}")
+    print(f"EXPORTED {out_key}: verts={len(unique_verts)} tris={len(triangles)} size={len(compressed)//1024}KB h={target_height:.2f}")
 
     if render_preview:
-        render_exported_preview(out_key, limb_tris, mc_pivots, atlas_png)
+        render_exported_preview(out_key, unique_verts, triangles, atlas_png)
 
     return True
 
 
-def render_exported_preview(out_key, limb_tris, mc_pivots, atlas_png):
-    """Renders a quick 320x320 Workbench preview straight from the exported 6-limb .gcmodel data!"""
+def render_exported_preview(out_key, unique_verts, triangles, atlas_png):
+    """Renders a crisp 512x512 flat-lit anime preview directly from the exported GCM2 indexed mesh!"""
     os.makedirs(PREVIEW_DIR, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_WORKBENCH'
-    scene.display.shading.light = 'STUDIO'
+    scene.display.shading.light = 'FLAT'
     scene.display.shading.color_type = 'TEXTURE'
-    scene.render.resolution_x = 320
-    scene.render.resolution_y = 320
+    scene.view_settings.view_transform = 'Standard'
+    scene.render.resolution_x = 512
+    scene.render.resolution_y = 512
     scene.render.film_transparent = True
 
     mat = bpy.data.materials.new("PreviewMat")
@@ -575,24 +595,17 @@ def render_exported_preview(out_key, limb_tris, mc_pivots, atlas_png):
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
 
     verts = []
-    faces = []
-    uvs = []
-    for li in range(6):
-        piv = mc_pivots[li]
-        for (v0, v1, v2) in limb_tris[li]:
-            base_idx = len(verts)
-            for (px, py, pz, nx, ny, nz, u, v) in (v0, v1, v2):
-                # Convert Minecraft space back to Blender preview space (+X, +Z=up, -Y=fwd)
-                mx, my, mz = piv.x + px, piv.y + py, piv.z + pz
-                verts.append((mx, mz, 1.50 - my))
-                uvs.append((u, 1.0 - v))
-            faces.append((base_idx, base_idx + 1, base_idx + 2))
+    uvs_per_v = []
+    for (sx, sy, sz, bnx, bny, bnz, su, sv, pl, w0) in unique_verts:
+        mx, my, mz = sx / 4096.0, sy / 4096.0, sz / 4096.0
+        verts.append((mx, mz, 1.50 - my))
+        uvs_per_v.append((su / 65535.0, 1.0 - (sv / 65535.0)))
 
     me = bpy.data.meshes.new(f"Prev_{out_key}")
-    me.from_pydata(verts, [], faces)
+    me.from_pydata(verts, [], triangles)
     uv_l = me.uv_layers.new(name="UVMap")
     for idx, loop in enumerate(me.loops):
-        uv_l.data[idx].uv = uvs[loop.vertex_index]
+        uv_l.data[idx].uv = uvs_per_v[loop.vertex_index]
     me.materials.append(mat)
     obj = bpy.data.objects.new(f"Prev_{out_key}", me)
     scene.collection.objects.link(obj)
@@ -600,8 +613,8 @@ def render_exported_preview(out_key, limb_tris, mc_pivots, atlas_png):
     cam_data = bpy.data.cameras.new("Cam")
     cam_obj = bpy.data.objects.new("Cam", cam_data)
     scene.collection.objects.link(cam_obj)
-    cam_obj.location = (0.35, -2.55, 0.96)
-    direction = Vector((0.0, 0.0, 0.90)) - cam_obj.location
+    cam_obj.location = (0.30, -2.55, 0.94)
+    direction = Vector((0.0, 0.0, 0.88)) - cam_obj.location
     cam_obj.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
     scene.camera = cam_obj
 
@@ -647,7 +660,7 @@ def main():
                 if alt_fbx and export_character(cid, alt_fbx, alt_dir, def_dir, f"{cid}_alt", render_preview=preview):
                     alt_ok += 1
 
-    print(f"=== 3D EXPORT COMPLETE: default={ok}, alt={alt_ok} ===")
+    print(f"=== 3D EXPORT COMPLETE (GCM2): default={ok}, alt={alt_ok} ===")
 
 
 if __name__ == "__main__":

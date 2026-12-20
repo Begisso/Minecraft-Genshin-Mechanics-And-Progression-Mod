@@ -85,6 +85,26 @@ public abstract class ServerPlayerMixin {
         }
     }
 
+    @Inject(method = "stopSleepInBed", at = @At("HEAD"))
+    private void genshincraft$reviveHalfHpAfterSleep(boolean resetSleepTimer, boolean updateSleepingPlayers, CallbackInfo ci) {
+        ServerPlayer self = (ServerPlayer) (Object) this;
+        // Only trigger when the player actually slept through the night (not cancelling immediately)!
+        if (!self.isSleepingLongEnough()) return;
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(self);
+        int revived = data.reviveCharactersHalfHpFromSleep();
+        PartyManager.applyActiveCharacterStatsToPlayer(self, data, data.getActiveCharacter());
+        PartyManager.enforceHotbarSlots(self);
+        PartyManager.syncToClient(self);
+        if (revived > 0) {
+            self.sendOverlayMessage(Component.literal("✦ Rested in Bed — revived " + revived
+                    + " fallen character" + (revived > 1 ? "s" : "") + " at 50% HP!")
+                    .withStyle(s -> s.withColor(0x88FFAA)));
+        } else {
+            self.sendOverlayMessage(Component.literal("✦ Rested in Bed — party restored to at least 50% HP!")
+                    .withStyle(s -> s.withColor(0x99EEFF)));
+        }
+    }
+
     @Unique
     private static void genshincraft$awardPartyCharExpFromMcXp(ServerPlayer player, int mcXpPoints) {
         int charExp = MinecraftProgressionMaterials.charExpFromMinecraftXp(mcXpPoints);

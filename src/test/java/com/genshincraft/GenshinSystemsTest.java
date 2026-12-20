@@ -1021,20 +1021,65 @@ public class GenshinSystemsTest {
     }
 
     @Test
+    void testSleepRevivesFallenCharactersAtHalfHp() {
+        PlayerGenshinData data = new PlayerGenshinData();
+        CharacterInstance c0 = data.getPartyCharacter(0);
+        CharacterInstance c1 = data.getPartyCharacter(1);
+        CharacterInstance c2 = data.getPartyCharacter(2);
+        double max0 = data.computeStats(c0).maxHp();
+        double max1 = data.computeStats(c1).maxHp();
+        double max2 = data.computeStats(c2).maxHp();
+
+        // KO slot 1 & slot 2; leave slot 0 at 1 HP
+        c0.currentHp = 1.0f;
+        c1.ko = true;
+        c1.currentHp = 0.0f;
+        c2.ko = true;
+        c2.currentHp = 0.0f;
+
+        int revived = data.reviveCharactersHalfHpFromSleep();
+        assertEquals(2, revived, "Sleeping must revive all 2 fallen characters!");
+        assertFalse(c1.ko);
+        assertFalse(c2.ko);
+        assertEquals(max1 * 0.50, c1.currentHp, 0.25, "Revived character 1 must have 50% Max HP!");
+        assertEquals(max2 * 0.50, c2.currentHp, 0.25, "Revived character 2 must have 50% Max HP!");
+        assertEquals(max0 * 0.50, c0.currentHp, 0.25, "Low-HP surviving character must rest up to 50% Max HP!");
+    }
+
+    @Test
     void testExported3DCharacterModelsParseCleanly() throws Exception {
-        String[] sampleKeys = {"furina", "furina_alt", "kazuha", "nahida", "barbara", "zhongli"};
+        String[] sampleKeys = {"barbara", "barbara_alt", "traveler_anemo", "bennett"};
         for (String key : sampleKeys) {
             java.nio.file.Path p = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/" + key + ".gcmodel");
-            assertTrue(java.nio.file.Files.exists(p), "Expected exported 3D model: " + p);
+            assertTrue(java.nio.file.Files.exists(p), "Expected exported GCM2 3D model: " + p);
             try (var is = java.nio.file.Files.newInputStream(p)) {
                 var model = com.genshincraft.model3d.Genshin3DModelData.parse(is);
-                assertTrue(model.totalTriangles >= 1500, key + " should have detailed 3D mesh triangles");
-                assertTrue(model.limbs[com.genshincraft.model3d.Genshin3DModelData.LIMB_HEAD].triCount > 200, key + " head limb missing");
-                assertTrue(model.limbs[com.genshincraft.model3d.Genshin3DModelData.LIMB_BODY].triCount > 200, key + " body limb missing");
+                assertTrue(model.vertCount >= 5000, key + " should keep full undecimated vertices");
+                assertTrue(model.triCount >= 10000, key + " should keep full undecimated triangles");
                 assertTrue(model.height >= 1.3f && model.height <= 2.0f, key + " height out of range: " + model.height);
+                boolean hasFaceVerts = false;
+                boolean hasArmVerts = false;
+                for (int v = 0; v < model.vertCount; v++) {
+                    if (model.isFace[v]) hasFaceVerts = true;
+                    if (model.limb0[v] == com.genshincraft.model3d.Genshin3DModelData.LIMB_RIGHT_ARM
+                            || model.limb0[v] == com.genshincraft.model3d.Genshin3DModelData.LIMB_LEFT_ARM) {
+                        hasArmVerts = true;
+                    }
+                }
+                assertTrue(hasFaceVerts, key + " must include Face/Face_Eye vertices!");
+                assertTrue(hasArmVerts, key + " must have smooth arm bone weights!");
             }
             java.nio.file.Path tex = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/" + key + ".png");
             assertTrue(java.nio.file.Files.exists(tex), "Expected 3D diffuse atlas texture: " + tex);
+        }
+        // Verify all 7 official Genshin element icons & 28 tiered gem icons exist!
+        for (Element el : Element.sevenElements()) {
+            assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of(
+                    "src/main/resources/assets/genshincraft/textures/ui/element_" + el.id() + ".png")));
+            for (String tier : new String[]{"grain", "shard", "stone", "gem"}) {
+                assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of(
+                        "src/main/resources/assets/genshincraft/textures/ui/gem_" + el.id() + "_" + tier + ".png")));
+            }
         }
     }
 }

@@ -6,7 +6,9 @@
     "AbstractClientPlayerEntityMixin",
     "AbstractFurnaceScreenMixin",
     "AvatarRendererMixin",
+    "ChatListenerMixin",
     "DrawContextMixin",
+    "HudMixin",
     "LivingEntityRendererMixin",
     "LivingEntityRenderStateMixin",
     "MinecraftClientMixin"

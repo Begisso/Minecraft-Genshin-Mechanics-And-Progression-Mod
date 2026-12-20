@@ -4,6 +4,7 @@ import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.client.ui.InlineIconTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
 import com.genshincraft.gacha.BannerDef;
@@ -324,7 +325,7 @@ public class WishScreen extends Screen {
             int tipY = top + 130;
             tipY = drawWrapped(g, "Duplicate character banners roll DIFFERENT 4★ trios!", cx + 4, tipY, maxW, btnY - 4, 0xFFD499FF, true) + 3;
             tipY = drawWrapped(g, "Pity is SHARED across ALL banners per player!", cx + 4, tipY, maxW, btnY - 4, 0xFF99FFCC, true) + 3;
-            drawWrapped(g, "Craft Fates: 5 Diamonds in a '+' cross!", cx + 4, tipY, maxW, btnY - 4, 0xFF70D6FF, true);
+            InlineIconTextRenderer.draw(g, font, "Craft Intertwined Fate: 5 Diamonds in a '+' cross!", cx + 4, tipY, maxW, 0xFF70D6FF, true, 10);
         } else {
             BannerDef banner = BannerRegistry.get(selectedBannerId);
             PityState.PoolPity pool = data.pity.forKind(banner.kind());
@@ -420,12 +421,13 @@ public class WishScreen extends Screen {
                 g.text(font, fit("+ All 4★ Characters & Weapons (Shared Pity)", poolW), cx + 5, top + 86, 0xFFCCCCCC, false);
             }
 
-            // Currency line with official Fate, Starglitter & Stardust icons!
+            // Currency line with official Fate, Starglitter, Stardust & Dust of Azoth Powder icons!
             int curX = cx + 4;
             int currencyY = top + 100;
-            curX = drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.FATE_ICON, "Fates: " + fates, 0xFF70D6FF, cx + rightW);
-            curX = drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.STARGLITTER_ICON, "Glitter: " + data.pity.starglitter, 0xFFFFD966, cx + rightW);
-            drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.STARDUST_ICON, "Dust: " + data.pity.stardust, 0xFFB8C8FF, cx + rightW);
+            curX = drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.FATE_ICON, String.valueOf(fates), 0xFF70D6FF, cx + rightW);
+            curX = drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.STARGLITTER_ICON, String.valueOf(data.pity.starglitter), 0xFFFFD966, cx + rightW);
+            curX = drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.STARDUST_ICON, String.valueOf(data.pity.stardust), 0xFFB8C8FF, cx + rightW);
+            drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.DUST_OF_AZOTH_ICON, String.valueOf(data.dustOfAzoth), 0xFFD499FF, cx + rightW);
 
             CompoundTag res = ClientGenshinState.lastWishResult;
             if (res != null && res.contains("pulls")) {
@@ -473,8 +475,8 @@ public class WishScreen extends Screen {
                         cx + 4, curY, infoW, maxY, 0xFF99FFCC, false) + 4;
                 curY = drawWrapped(g, "Tip: Finding the same 5★ character banner again rolls a fresh 4★ trio — collect editions & pick your best!",
                         cx + 4, curY, infoW, maxY, 0xFFD499FF, false) + 4;
-                drawWrapped(g, "Dupes unlock Constellations C1-C6; C6+ 5★ dupes grant 1 Nether Star + 5 Fates!",
-                        cx + 4, curY, infoW, maxY, 0xFFFFE088, false);
+                InlineIconTextRenderer.draw(g, font, "C6+ 5★ dupes grant 1 Nether Star + 5 Fates!",
+                        cx + 4, curY, infoW, 0xFFFFE088, false, 10);
             }
         }
 

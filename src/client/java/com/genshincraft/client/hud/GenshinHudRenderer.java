@@ -297,5 +297,8 @@ public final class GenshinHudRenderer {
             String holdTxt = prog >= 1.0f ? "★ HOLD READY!" : "Hold [" + skKey + "]...";
             g.text(font, holdTxt, (w - font.width(holdTxt)) / 2, by + 7, col, true);
         }
+
+        // === 6. RICH INLINE-ICON NOTIFICATION TOAST FEED ===
+        com.genshincraft.client.ui.InlineIconTextRenderer.renderSystemToasts(g, font);
     }
 }

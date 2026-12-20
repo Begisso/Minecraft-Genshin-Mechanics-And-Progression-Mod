@@ -591,6 +591,28 @@ public class PlayerGenshinData {
         }
     }
 
+    /**
+     * Sleeping in a bed revives every fallen (KO'd) character across the roster with 50% Max HP
+     * (and rests any surviving party members below 50% HP up to 50% HP).
+     *
+     * @return count of fallen characters revived by sleeping.
+     */
+    public int reviveCharactersHalfHpFromSleep() {
+        int revived = 0;
+        for (CharacterInstance ci : roster.values()) {
+            ComputedStats st = computeStats(ci);
+            float halfHp = Math.max(1.0f, (float) (st.maxHp() * 0.50));
+            if (ci.ko) {
+                ci.ko = false;
+                ci.currentHp = halfHp;
+                revived++;
+            } else if (ci.currentHp < halfHp) {
+                ci.currentHp = halfHp;
+            }
+        }
+        return revived;
+    }
+
     public enum KoAction {
         BARBARA_C6_REVIVE,
         AUTO_SWAP,

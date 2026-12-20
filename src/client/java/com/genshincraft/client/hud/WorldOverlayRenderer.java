@@ -2,6 +2,7 @@ package com.genshincraft.client.hud;
 
 import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.client.ClientGenshinState;
+import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.element.Element;
 import com.genshincraft.network.GenshinNetworking.SkillVfxPayload;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -19,6 +20,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -47,36 +50,39 @@ public final class WorldOverlayRenderer {
         Font font = client.font;
         long now = System.currentTimeMillis();
 
-        // === 1. FLOATING ELEMENTAL AURA BADGES ===
+        // === 1. FLOATING OFFICIAL GENSHIN ELEMENT AURA ICONS OVER ENTITIES ===
         for (Map.Entry<Integer, ClientGenshinState.EntityAuraSnapshot> entry : ClientGenshinState.ENTITY_AURAS.entrySet()) {
             Entity entity = client.level.getEntity(entry.getKey());
             if (!(entity instanceof LivingEntity mob) || !mob.isAlive() || mob == client.player) continue;
             if (mob.distanceToSqr(client.player) > 36.0 * 36.0) continue;
 
             ClientGenshinState.EntityAuraSnapshot snap = entry.getValue();
-            StringBuilder sb = new StringBuilder();
-            int primaryColor = 0xFFFFFF;
+            List<Element> icons = new ArrayList<>(4);
             for (Element el : snap.auras()) {
-                if (!sb.isEmpty()) sb.append(" ");
-                sb.append("[").append(el.displayName().toUpperCase()).append("]");
-                primaryColor = el.rgbColor();
+                if (el != Element.PHYSICAL && !icons.contains(el)) {
+                    icons.add(el);
+                }
             }
             if (snap.frozen()) {
-                if (!sb.isEmpty()) sb.append(" ");
-                sb.append("*FROZEN*");
-                primaryColor = Element.CRYO.rgbColor();
+                if (!icons.contains(Element.CRYO)) icons.add(Element.CRYO);
                 renderFrozenIceCube(poseStack, collector, camPos, mob);
             }
             if (snap.quickened()) {
-                if (!sb.isEmpty()) sb.append(" ");
-                sb.append("*QUICKEN*");
-                primaryColor = Element.DENDRO.rgbColor();
+                if (!icons.contains(Element.DENDRO)) icons.add(Element.DENDRO);
             }
-            if (sb.isEmpty()) continue;
+            if (icons.isEmpty()) continue;
 
-            submitBillboardText(poseStack, collector, font, camera, camPos,
-                    mob.getX(), mob.getY() + mob.getBbHeight() + 0.55, mob.getZ(),
-                    sb.toString(), primaryColor, 0.024f);
+            float iconHalf = 0.20f;
+            float spacing = 0.44f;
+            double baseY = mob.getY() + mob.getBbHeight() + 0.56;
+            float startOffset = -((icons.size() - 1) * spacing) * 0.5f;
+            for (int i = 0; i < icons.size(); i++) {
+                Element el = icons.get(i);
+                float offsetX = startOffset + i * spacing;
+                renderBillboardElementIcon(poseStack, collector, camera, camPos,
+                        mob.getX(), baseY, mob.getZ(), offsetX, iconHalf,
+                        CharacterSkinManager.getElementIcon(el));
+            }
         }
 
         // === 2. LIVE NAHIDA / CHARLOTTE CAMERA LOCK-ON 3D DIAMONDS WHILE AIMING ===
@@ -368,6 +374,23 @@ public final class WorldOverlayRenderer {
                         ix0, iy0, 0f, p0[0], p0[1], 0f, p1[0], p1[1], 0f, ix1, iy1, 0f,
                         r, g, b, alpha);
             }
+        });
+        poseStack.popPose();
+    }
+
+    private static void renderBillboardElementIcon(PoseStack poseStack, SubmitNodeCollector collector,
+                                                   CameraRenderState camera, Vec3 camPos,
+                                                   double x, double y, double z,
+                                                   float cameraRightOffset, float half, Identifier iconTex) {
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        poseStack.rotate(camera.orientation);
+        poseStack.translate(cameraRightOffset, 0.0f, 0.0f);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(iconTex), (pose, vc) -> {
+            vc.addVertex(pose, -half, -half, 0f).setColor(255, 255, 255, 255).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose,  half, -half, 0f).setColor(255, 255, 255, 255).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose,  half,  half, 0f).setColor(255, 255, 255, 255).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, -half,  half, 0f).setColor(255, 255, 255, 255).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
         });
         poseStack.popPose();
     }
