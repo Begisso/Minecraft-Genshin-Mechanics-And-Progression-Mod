@@ -47,6 +47,20 @@ public final class WeaponRegistry {
         return ids;
     }
 
+    /**
+     * Returns all gacha-pullable weapons of the given rarity, strictly excluding Billet-craftable
+     * Prototype weapons so Prototypes are exclusively forged with Boss Billets + Iron/Coal Blocks!
+     */
+    public static List<String> pullableByRarity(int rarity) {
+        List<String> ids = new ArrayList<>();
+        for (WeaponDef w : REGISTRY.values()) {
+            if (w.rarity() == rarity && !w.craftableWithBillet()) {
+                ids.add(w.id());
+            }
+        }
+        return ids;
+    }
+
     public static WeaponDef defaultStarterFor(WeaponType type) {
         return switch (type) {
             case SWORD -> get("harbinger_of_dawn");

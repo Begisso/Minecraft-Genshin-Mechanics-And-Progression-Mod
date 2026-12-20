@@ -83,7 +83,9 @@ public class WishScreen extends Screen {
             if (filterIdx == 0) {
                 out.add(bid);
             } else if (filterIdx == 8) {
-                if (b.kind() != BannerDef.BannerKind.CHARACTER_EVENT) out.add(bid);
+                if (b.kind() == BannerDef.BannerKind.WEAPON_EVENT) out.add(bid);
+            } else if (filterIdx == 9) {
+                if (b.kind() == BannerDef.BannerKind.STANDARD) out.add(bid);
             } else {
                 Element wanted = seven[(filterIdx - 1) % seven.length];
                 if (b.kind() == BannerDef.BannerKind.CHARACTER_EVENT && !b.featuredFiveStars().isEmpty()) {
@@ -99,24 +101,33 @@ public class WishScreen extends Screen {
     private Map<String, Integer> computeEditionNumbers(PlayerGenshinData data) {
         Map<String, Integer> totals = new HashMap<>();
         for (String bid : data.unlockedBanners) {
-            String cid = BannerRegistry.featuredCharacterId(bid);
-            if (!cid.isEmpty()) totals.merge(cid, 1, Integer::sum);
+            String key = editionKeyFor(bid);
+            if (!key.isEmpty()) totals.merge(key, 1, Integer::sum);
         }
         Map<String, Integer> seen = new HashMap<>();
         Map<String, Integer> editionMap = new HashMap<>();
         for (String bid : data.unlockedBanners) {
-            String cid = BannerRegistry.featuredCharacterId(bid);
-            if (!cid.isEmpty() && totals.getOrDefault(cid, 0) > 1) {
-                int num = seen.merge(cid, 1, Integer::sum);
+            String key = editionKeyFor(bid);
+            if (!key.isEmpty() && totals.getOrDefault(key, 0) > 1) {
+                int num = seen.merge(key, 1, Integer::sum);
                 editionMap.put(bid, num);
             }
         }
         return editionMap;
     }
 
+    private String editionKeyFor(String bid) {
+        String cid = BannerRegistry.featuredCharacterId(bid);
+        if (!cid.isEmpty()) return "c:" + cid;
+        String wid = BannerRegistry.featuredWeaponId(bid);
+        if (!wid.isEmpty()) return "w:" + wid;
+        return "";
+    }
+
     private String filterLabel() {
         if (filterIdx == 0) return "Filter: ALL";
-        if (filterIdx == 8) return "Filter: Std/Wep";
+        if (filterIdx == 8) return "Filter: Weapons";
+        if (filterIdx == 9) return "Filter: Standard";
         return "El: " + Element.sevenElements()[(filterIdx - 1) % 7].displayName();
     }
 
@@ -130,7 +141,7 @@ public class WishScreen extends Screen {
         int top = (this.height - panelH) / 2;
 
         addRenderableWidget(Button.builder(Component.literal(fit(filterLabel(), 106)), b -> {
-            filterIdx = (filterIdx + 1) % 9;
+            filterIdx = (filterIdx + 1) % 10;
             bannerPage = 0;
             refreshAfterSync();
         }).bounds(left + 6, top + 18, 114, 16).build());
@@ -158,8 +169,12 @@ public class WishScreen extends Screen {
                 Integer ed = editions.get(bid);
                 String suffix = ed != null ? " #" + ed : "";
                 rawLabel = fitMiddle(prefix, cDef.displayName(), suffix, 88);
-            } else if (bDef.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
-                rawLabel = fit(prefix + "Weapons", 88);
+            } else if (bDef.kind() == BannerDef.BannerKind.WEAPON_EVENT && !bDef.featuredFiveStars().isEmpty()) {
+                String wid = bDef.featuredFiveStars().get(0);
+                Integer ed = editions.get(bid);
+                String suffix = ed != null ? " #" + ed : "";
+                String name = BannerRegistry.isWeaponBannerId(bid) ? WeaponRegistry.get(wid).displayName() : "Weapons";
+                rawLabel = fitMiddle(prefix, name, suffix, 88);
             } else {
                 rawLabel = fit(prefix + "Standard", 88);
             }
@@ -338,10 +353,13 @@ public class WishScreen extends Screen {
                         cx + 52, top + 38, 0xFFFFE088, false);
             } else if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
                 String wid = currentWeaponTargetId(banner);
+                var wDef = WeaponRegistry.get(wid);
+                Integer ed = editions.get(selectedBannerId);
+                String title = banner.displayName() + (ed != null ? " [#" + ed + "]" : "");
                 g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wid), cx + 6, top + 13, 0f, 0f, 38, 38, 38, 38);
                 g.outline(cx + 5, top + 12, 40, 40, 0xFFEAC85C);
-                g.text(font, fit(banner.displayName(), hdrTextW), cx + 52, top + 11, 0xFFEAC85C, true);
-                g.text(font, fit("Target 5★: " + WeaponRegistry.get(wid).displayName(), hdrTextW),
+                g.text(font, fit(title, hdrTextW), cx + 52, top + 11, 0xFFEAC85C, true);
+                g.text(font, fit("5★: " + wDef.displayName() + " (" + wDef.weaponType().displayName() + " · " + wDef.secondaryStat().label() + ")", hdrTextW),
                         cx + 52, top + 24, 0xFFFFD740, false);
                 String guar = pool.fiveStarGuaranteed ? "★ GUARANTEED" : "75/25";
                 g.text(font, fit("Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10", hdrTextW),
@@ -373,13 +391,28 @@ public class WishScreen extends Screen {
                     g.text(font, fit(fDef.displayName(), slotW - 22), fx + 20, fy + 5, fDef.element().argbColor(), true);
                 }
             } else if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
-                String wid = currentWeaponTargetId(banner);
-                int idx = Math.floorMod(targetWeaponIndex, Math.max(1, banner.featuredFiveStars().size())) + 1;
-                String suffix = " (" + idx + "/" + banner.featuredFiveStars().size() + ")";
-                int centerMaxW = Math.max(60, rightW - 108);
-                String label = fitMiddle("", WeaponRegistry.get(wid).displayName(), suffix, centerMaxW);
-                g.text(font, fit("Choose Featured 5★ Signature Weapon:", rightW - 10), cx + 5, top + 65, 0xFFEAC85C, false);
-                g.text(font, label, cx + (rightW - font.width(label)) / 2, top + 81, 0xFFFFD740, true);
+                if (BannerRegistry.isWeaponBannerId(selectedBannerId)) {
+                    g.text(font, fit("★ 4★ Rate-Up Weapons (75% on 4★ · No Prototypes):", rightW - 10), cx + 5, top + 65, 0xFFD499FF, true);
+                    List<String> fours = banner.featuredFourStars();
+                    int slotW = (rightW - 12) / 3;
+                    for (int i = 0; i < Math.min(3, fours.size()); i++) {
+                        String fwId = fours.get(i);
+                        var fwDef = WeaponRegistry.get(fwId);
+                        int fx = cx + 4 + i * (slotW + 2);
+                        int fy = top + 77;
+                        g.fill(fx, fy, fx + slotW, fy + 18, 0xCC1E2438);
+                        g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(fwId), fx + 1, fy + 1, 0f, 0f, 16, 16, 16, 16);
+                        g.text(font, fit(fwDef.displayName(), slotW - 22), fx + 20, fy + 5, 0xFFEAD0FF, true);
+                    }
+                } else {
+                    String wid = currentWeaponTargetId(banner);
+                    int idx = Math.floorMod(targetWeaponIndex, Math.max(1, banner.featuredFiveStars().size())) + 1;
+                    String suffix = " (" + idx + "/" + banner.featuredFiveStars().size() + ")";
+                    int centerMaxW = Math.max(60, rightW - 108);
+                    String label = fitMiddle("", WeaponRegistry.get(wid).displayName(), suffix, centerMaxW);
+                    g.text(font, fit("Choose Featured 5★ Signature Weapon:", rightW - 10), cx + 5, top + 65, 0xFFEAC85C, false);
+                    g.text(font, label, cx + (rightW - font.width(label)) / 2, top + 81, 0xFFFFD740, true);
+                }
             } else {
                 int poolW = rightW - 10;
                 g.text(font, fit("Standard 5★: Diluc, Jean, Mona, Qiqi, Keqing,", poolW), cx + 5, top + 66, 0xFF99CCFF, false);

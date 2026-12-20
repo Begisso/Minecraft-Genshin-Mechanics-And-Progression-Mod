@@ -28,6 +28,8 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -60,6 +62,7 @@ public final class NightEventManager {
     public static final int COPPER_NUGGET_COST = MinecraftProgressionMaterials.ARTIFACT_TREE_COPPER_NUGGET_COST;
     public static final int TOTAL_WAVES = 3;
     public static final int[] WAVE_MOB_COUNTS = {8, 10, 12};
+    public static final double GUARDIAN_AGGRO_RANGE = 128.0;
     private static final int WAVE_TIMEOUT_TICKS = 4800; // 4 minutes per wave
     private static final Random RNG = new Random();
 
@@ -372,9 +375,22 @@ public final class NightEventManager {
             }
 
             if (site.timeoutTicks % 15 != 0) continue;
+            double treeX = site.corePos.getX() + 0.5;
+            double treeY = site.corePos.getY() + 0.5;
+            double treeZ = site.corePos.getZ() + 0.5;
+            double maxDistSq = GUARDIAN_AGGRO_RANGE * GUARDIAN_AGGRO_RANGE;
+            boolean playerWithinRange = owner.distanceToSqr(treeX, treeY, treeZ) <= maxDistSq;
+
             site.waveMobs.removeIf(id -> {
                 var e = overworld.getEntity(id);
-                return e == null || !e.isAlive() || !(e instanceof LivingEntity);
+                if (e == null || !e.isAlive() || !(e instanceof LivingEntity)) return true;
+                if (e instanceof Mob guardian) {
+                    guardian.setGlowingTag(true);
+                    if (playerWithinRange && guardian.distanceToSqr(treeX, treeY, treeZ) <= maxDistSq) {
+                        enforceGuardianAggro(guardian, owner);
+                    }
+                }
+                return false;
             });
 
             if (site.waveMobs.isEmpty()) {
@@ -556,6 +572,7 @@ public final class NightEventManager {
             }
 
             world.addFreshEntity(mob);
+            enforceGuardianAggro(mob, player);
             GenshinAttachments.getAura(mob).setAura(el, 2.0f, ReactionCalculator.decayRateForGauge(2.0f));
             ElementalCombatEngine.spawnElementParticles(world, sx, sy + 1.0, sz, el, 10);
             site.waveMobs.add(mob.getUUID());
@@ -636,6 +653,23 @@ public final class NightEventManager {
             team.setColor(Optional.of(color));
         }
         scoreboard.addPlayerToTeam(mob.getStringUUID(), team);
+    }
+
+    /**
+     * Permanently locks a guardian onto the challenging player anywhere within 128 blocks of the tree,
+     * expanding follow range to 128 blocks and preventing natural despawn.
+     */
+    public static void enforceGuardianAggro(Mob mob, ServerPlayer player) {
+        if (mob == null || player == null || !player.isAlive() || player.isCreative() || player.isSpectator()) return;
+        AttributeInstance follow = mob.getAttribute(Attributes.FOLLOW_RANGE);
+        if (follow != null && follow.getBaseValue() < GUARDIAN_AGGRO_RANGE) {
+            follow.setBaseValue(GUARDIAN_AGGRO_RANGE);
+        }
+        mob.setPersistenceRequired();
+        mob.setAggressive(true);
+        if (mob.getTarget() != player) {
+            mob.setTarget(player);
+        }
     }
 
     private static void grantTreeRewards(ServerLevel world, ArtifactTreeSite site, ServerPlayer player) {

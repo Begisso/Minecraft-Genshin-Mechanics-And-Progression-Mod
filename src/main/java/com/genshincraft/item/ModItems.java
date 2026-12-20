@@ -103,6 +103,9 @@ public final class ModItems {
     public static final CharacterBannerItem CHARACTER_BANNER = register("character_banner",
             CharacterBannerItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
 
+    public static final WeaponBannerItem WEAPON_BANNER = register("weapon_banner",
+            WeaponBannerItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.EPIC));
+
     public static final Map<String, BannerItem> BANNER_ITEMS = new LinkedHashMap<>();
 
     public static final BannerItem BANNER_STANDARD = registerBanner("standard", "banner_standard");
@@ -153,6 +156,11 @@ public final class ModItems {
                             var rolled = com.genshincraft.gacha.BannerRegistry.rollCharacterBanner(
                                     charId, new java.util.Random(charId.hashCode() * 9973L + 17L));
                             entries.accept(CharacterBannerItem.createStack(rolled));
+                        }
+                        for (String weapId : com.genshincraft.weapon.WeaponRegistry.pullableByRarity(5)) {
+                            var rolled = com.genshincraft.gacha.BannerRegistry.rollWeaponBanner(
+                                    weapId, new java.util.Random(weapId.hashCode() * 7919L + 23L));
+                            entries.accept(WeaponBannerItem.createStack(rolled));
                         }
                     })
                     .build()

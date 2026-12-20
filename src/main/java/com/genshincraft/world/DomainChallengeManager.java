@@ -35,13 +35,17 @@ public final class DomainChallengeManager {
     private static final class ActiveDomain {
         final UUID playerUuid;
         final ArtifactSet rewardSet;
+        final double originX, originY, originZ;
         int wave = 0;
         int ticksRemaining = 2400;
         final List<UUID> waveMobs = new ArrayList<>();
 
-        ActiveDomain(UUID playerUuid, ArtifactSet rewardSet) {
+        ActiveDomain(UUID playerUuid, ArtifactSet rewardSet, double originX, double originY, double originZ) {
             this.playerUuid = playerUuid;
             this.rewardSet = rewardSet;
+            this.originX = originX;
+            this.originY = originY;
+            this.originZ = originZ;
         }
     }
 
@@ -53,7 +57,7 @@ public final class DomainChallengeManager {
                     .withStyle(s -> s.withColor(0xFF8866)));
             return false;
         }
-        ActiveDomain domain = new ActiveDomain(player.getUUID(), rewardSet);
+        ActiveDomain domain = new ActiveDomain(player.getUUID(), rewardSet, player.getX(), player.getY(), player.getZ());
         ACTIVE.put(player.getUUID(), domain);
         player.sendSystemMessage(Component.literal("✦ Artifact Domain Activated: " + rewardSet.displayName() + " (3 Waves)!")
                 .withStyle(s -> s.withColor(rewardSet.color() & 0xFFFFFF)));
@@ -88,6 +92,7 @@ public final class DomainChallengeManager {
             mob.setCustomNameVisible(true);
             NightEventManager.highlightGuardian(world, mob, infused, domain.wave == 3 && i == 0);
             world.addFreshEntity(mob);
+            NightEventManager.enforceGuardianAggro(mob, player);
             GenshinAttachments.getAura(mob).setAura(infused, 2.0f, ReactionCalculator.decayRateForGauge(2.0f));
             ElementalCombatEngine.spawnElementParticles(world, sx, sy + 1.0, sz, infused, 12);
             domain.waveMobs.add(mob.getUUID());
@@ -118,9 +123,18 @@ public final class DomainChallengeManager {
 
             if (domain.ticksRemaining % 15 != 0) continue;
             ServerLevel world = player.level();
+            double maxDistSq = NightEventManager.GUARDIAN_AGGRO_RANGE * NightEventManager.GUARDIAN_AGGRO_RANGE;
+            boolean playerNear = player.distanceToSqr(domain.originX, domain.originY, domain.originZ) <= maxDistSq;
             domain.waveMobs.removeIf(id -> {
                 var e = world.getEntity(id);
-                return e == null || !e.isAlive() || !(e instanceof LivingEntity);
+                if (e == null || !e.isAlive() || !(e instanceof LivingEntity)) return true;
+                if (e instanceof net.minecraft.world.entity.Mob guardian) {
+                    guardian.setGlowingTag(true);
+                    if (playerNear && guardian.distanceToSqr(domain.originX, domain.originY, domain.originZ) <= maxDistSq) {
+                        NightEventManager.enforceGuardianAggro(guardian, player);
+                    }
+                }
+                return false;
             });
 
             if (domain.waveMobs.isEmpty()) {

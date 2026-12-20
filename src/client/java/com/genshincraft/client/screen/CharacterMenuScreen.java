@@ -41,15 +41,17 @@ import java.util.UUID;
  */
 public class CharacterMenuScreen extends Screen {
     private enum Tab { OVERVIEW, WEAPONS, ARTIFACTS, TALENTS, CONSTELLATIONS }
+    private enum ArtifactSubTab { EQUIP, ENHANCE, STRONGBOX }
 
     private String selectedCharId;
     private Tab activeTab = Tab.OVERVIEW;
+    private ArtifactSubTab artifactSubTab = ArtifactSubTab.EQUIP;
     private int rosterPage = 0;
     private int elementFilterIdx = 0;
     private int listScroll = 0;
     private int strongboxSetIdx = 0;
     private int selectedEnhanceSlot = 0;
-    private boolean feedMode = false;
+    private boolean filterBagBySlot = true;
 
     public CharacterMenuScreen() {
         super(Component.literal("GenshinCraft — Characters & Party"));
@@ -224,29 +226,36 @@ public class CharacterMenuScreen extends Screen {
             case WEAPONS -> {
                 WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
                 if (eq != null) {
-                    int btnRowY = bodyY + 40;
+                    int btnRowY = bodyY + 41;
                     int gap = 4;
-                    int w1 = Math.min(104, (contentW - gap * 2) * 36 / 100);
-                    int w2 = Math.min(112, (contentW - gap * 2) * 38 / 100);
+                    int w1 = Math.min(100, (contentW - gap * 2) * 32 / 100);
+                    int w2 = Math.min(108, (contentW - gap * 2) * 35 / 100);
                     int w3 = contentW - w1 - w2 - gap * 2;
-                    addRenderableWidget(Button.builder(Component.literal(fit("+5 Lv (8 Glow)", w1 - 8)),
+                    Button lvGlow = Button.builder(Component.literal(fit("+5 Lv (8 Glow)", w1 - 6)),
                                     b -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5))
-                            .bounds(contentX, btnRowY, w1, 18).build());
-                    addRenderableWidget(Button.builder(Component.literal(fit("+6 Lv (1 Ameth)", w2 - 8)),
+                            .bounds(contentX + 3, btnRowY, w1 - 3, 17).build();
+                    if (eq.level >= 90) lvGlow.active = false;
+                    addRenderableWidget(lvGlow);
+
+                    Button lvAmeth = Button.builder(Component.literal(fit("+6 Lv (1 Ameth)", w2 - 6)),
                                     b -> sendAction("LEVEL_WEAPON_AMETHYST", selectedCharId, eq.uuid.toString(), 6))
-                            .bounds(contentX + w1 + gap, btnRowY, w2, 18).build());
-                    String refLbl = eq.refinement >= 5 ? "Max R5" : ("Refine R" + eq.refinement + "->" + (eq.refinement + 1));
-                    addRenderableWidget(Button.builder(Component.literal(fit(refLbl, w3 - 8)),
+                            .bounds(contentX + w1 + gap, btnRowY, w2, 17).build();
+                    if (eq.level >= 90) lvAmeth.active = false;
+                    addRenderableWidget(lvAmeth);
+
+                    int dupes = countUnequippedWeaponDupes(data, eq);
+                    String refLbl = eq.refinement >= 5 ? "Max R5" : ("Refine R" + eq.refinement + "->" + (eq.refinement + 1) + " (" + dupes + ")");
+                    Button refBtn = Button.builder(Component.literal(fit(refLbl, w3 - 6)),
                                     b -> sendAction("REFINE_WEAPON", selectedCharId, eq.uuid.toString(), 1))
-                            .bounds(contentX + w1 + gap + w2 + gap, btnRowY, w3, 18).build());
+                            .bounds(contentX + w1 + gap + w2 + gap, btnRowY, w3 - 3, 17).build();
+                    if (eq.refinement >= 5) refBtn.active = false;
+                    addRenderableWidget(refBtn);
                 }
 
-                List<WeaponInstance> compatible = new ArrayList<>();
-                for (WeaponInstance w : data.weapons.values()) {
-                    if (w.def().weaponType() == def.weaponType()) compatible.add(w);
-                }
-                int rowY = bodyY + 73;
-                int visibleSlots = Math.max(3, Math.min(5, (assignY - 4 - rowY) / 20));
+                List<WeaponInstance> compatible = sortedCompatibleWeapons(data, ci);
+                int rowY = bodyY + 77;
+                int rowStep = 19;
+                int visibleSlots = Math.max(3, Math.min(6, (assignY - 4 - rowY) / rowStep));
                 int maxShow = Math.min(visibleSlots, compatible.size());
                 int start = Math.max(0, Math.min(listScroll, Math.max(0, compatible.size() - visibleSlots)));
                 boolean needsScroll = compatible.size() > visibleSlots;
@@ -256,120 +265,199 @@ public class CharacterMenuScreen extends Screen {
                     WeaponInstance w = compatible.get(start + i);
                     WeaponDef wDef = w.def();
                     boolean equippedHere = w.uuid.equals(ci.equippedWeaponUuid);
+                    String otherOwner = equippedHere ? "" : ownerNameOfWeapon(data, w.uuid, ci.characterId);
                     String prefix = (equippedHere ? "[EQ] " : "") + wDef.rarity() + "★ ";
-                    String suffix = " Lv." + w.level + " R" + w.refinement;
-                    String btnTxt = fitMiddle(prefix, wDef.displayName(), suffix, listBtnW - 10);
-                    addRenderableWidget(Button.builder(Component.literal(btnTxt),
+                    String suffix = " · " + shortStat(wDef.secondaryStat()) + " Lv." + w.level + " R" + w.refinement
+                            + (otherOwner.isEmpty() ? "" : " [" + otherOwner + "]");
+                    String btnTxt = fitMiddle(prefix, wDef.displayName(), suffix, listBtnW - 8);
+                    Button wBtn = Button.builder(Component.literal(btnTxt),
                                     b -> sendAction("EQUIP_WEAPON", selectedCharId, w.uuid.toString(), 0))
-                            .bounds(contentX + 21, rowY + i * 20, listBtnW, 18).build());
+                            .bounds(contentX + 21, rowY + i * rowStep, listBtnW, 17).build();
+                    if (equippedHere) wBtn.active = false;
+                    addRenderableWidget(wBtn);
                 }
                 if (needsScroll) {
                     int scrollX = contentX + contentW - 20;
                     addRenderableWidget(Button.builder(Component.literal("^"), b -> {
                         listScroll = Math.max(0, listScroll - 3);
                         refreshAfterSync();
-                    }).bounds(scrollX, rowY, 20, 18).build());
+                    }).bounds(scrollX, rowY, 20, 17).build());
                     addRenderableWidget(Button.builder(Component.literal("v"), b -> {
                         listScroll = Math.min(compatible.size() - 1, listScroll + 3);
                         refreshAfterSync();
-                    }).bounds(scrollX, rowY + (visibleSlots - 1) * 20, 20, 18).build());
+                    }).bounds(scrollX, rowY + (visibleSlots - 1) * rowStep, 20, 17).build());
                 }
             }
             case ARTIFACTS -> {
-                int leftColW = (contentW - 8) / 2;
-                int rightColX = contentX + leftColW + 8;
-                int rightColW = contentW - leftColW - 8;
-                int selBtnW = 32;
-
-                for (int s = 0; s < 5; s++) {
-                    int slotIdx = s;
-                    UUID eqId = ci.equippedArtifactUuids[s];
-                    if (eqId != null && data.artifacts.containsKey(eqId)) {
-                        boolean isSel = (selectedEnhanceSlot == slotIdx);
-                        addRenderableWidget(Button.builder(Component.literal(isSel ? "[Sel]" : "Sel"), b -> {
-                            selectedEnhanceSlot = slotIdx;
-                            refreshAfterSync();
-                        }).bounds(contentX + leftColW - selBtnW, bodyY + 1 + s * 21, selBtnW, 18).build());
-                    }
+                // Clean 3-mode sub-tab bar so Equip, Level Up, and Strongbox never collide or confuse!
+                ArtifactSubTab[] subTabs = ArtifactSubTab.values();
+                String[] subNames = {"1. Equip Slots", "2. Level Up", "3. Strongbox (3->1)"};
+                int subGap = 3;
+                int subW = (contentW - subGap * 2) / 3;
+                for (int i = 0; i < 3; i++) {
+                    ArtifactSubTab st = subTabs[i];
+                    int sx = contentX + i * (subW + subGap);
+                    int bw = (i == 2) ? (contentX + contentW - sx) : subW;
+                    Button sb = Button.builder(Component.literal(fit(subNames[i], bw - 6)), b -> {
+                        artifactSubTab = st;
+                        listScroll = 0;
+                        refreshAfterSync();
+                    }).bounds(sx, bodyY, bw, 16).build();
+                    if (st == artifactSubTab) sb.active = false;
+                    addRenderableWidget(sb);
                 }
 
-                var equippedSet = data.getAllEquippedArtifactUuids();
-                List<ArtifactInstance> invArts = new ArrayList<>();
-                for (ArtifactInstance a : data.artifacts.values()) {
-                    if (!feedMode || !equippedSet.contains(a.uuid)) invArts.add(a);
-                }
-                invArts.sort((a, b) -> feedMode ? Integer.compare(a.rarity, b.rarity) : Integer.compare(b.rarity, a.rarity));
+                int subBodyY = bodyY + 21;
+                switch (artifactSubTab) {
+                    case EQUIP -> {
+                        int leftColW = (contentW - 8) * 46 / 100;
+                        int rightColX = contentX + leftColW + 8;
+                        int rightColW = contentW - leftColW - 8;
 
-                int ctrlY = bodyY + 110;
-                boolean hasArtScroll = invArts.size() > 5;
-                int availCtrlW = contentW - (hasArtScroll ? 46 : 0);
-                UUID targetUuid = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
-                int nextBtnX = contentX;
-                if (targetUuid != null && data.artifacts.containsKey(targetUuid)) {
-                    addRenderableWidget(Button.builder(Component.literal("1-3★"),
-                                    b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, targetUuid.toString(), 3))
-                            .bounds(nextBtnX, ctrlY, 32, 16).build());
-                    nextBtnX += 34;
-                    addRenderableWidget(Button.builder(Component.literal("4★"),
-                                    b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, targetUuid.toString(), 4))
-                            .bounds(nextBtnX, ctrlY, 24, 16).build());
-                    nextBtnX += 26;
-                    addRenderableWidget(Button.builder(Component.literal("+Red"),
-                                    b -> sendAction("FEED_REDSTONE_ARTIFACT", selectedCharId, targetUuid.toString(), 16))
-                            .bounds(nextBtnX, ctrlY, 38, 16).build());
-                    nextBtnX += 40;
-                    addRenderableWidget(Button.builder(Component.literal("+Ameth"),
-                                    b -> sendAction("FEED_AMETHYST_ARTIFACT", selectedCharId, targetUuid.toString(), 4))
-                            .bounds(nextBtnX, ctrlY, 48, 16).build());
-                    nextBtnX += 51;
-                }
-                int bagModeW = Math.max(46, Math.min(76, contentX + availCtrlW - nextBtnX));
-                addRenderableWidget(Button.builder(Component.literal(fit(feedMode ? "Bag: FEED" : "Bag: EQUIP", bagModeW - 6)), b -> {
-                    feedMode = !feedMode;
-                    refreshAfterSync();
-                }).bounds(nextBtnX, ctrlY, bagModeW, 16).build());
-
-                int sbY = bodyY + 130;
-                ArtifactSet[] sets = ArtifactSet.values();
-                ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
-                addRenderableWidget(Button.builder(Component.literal("<"), b -> {
-                    strongboxSetIdx = (strongboxSetIdx - 1 + sets.length) % sets.length;
-                    refreshAfterSync();
-                }).bounds(contentX, sbY, 16, 16).build());
-                int sbBtnW = 92;
-                int setBtnW = Math.max(54, Math.min(132, contentW - 18 - 22 - sbBtnW - 4));
-                addRenderableWidget(Button.builder(Component.literal(fit(sbSet.displayName(), setBtnW - 8)), b -> {
-                    strongboxSetIdx = (strongboxSetIdx + 1) % sets.length;
-                    refreshAfterSync();
-                }).bounds(contentX + 18, sbY, setBtnW, 16).build());
-                addRenderableWidget(Button.builder(Component.literal(fit("Strongbox 3->1", sbBtnW - 6)),
-                                b -> sendAction("STRONGBOX", selectedCharId, sbSet.id(), 0))
-                        .bounds(contentX + 18 + setBtnW + 22, sbY, sbBtnW, 16).build());
-
-                int maxShow = Math.min(5, invArts.size());
-                int start = Math.max(0, Math.min(listScroll, Math.max(0, invArts.size() - 5)));
-                int bagBtnW = Math.max(40, rightColW - 20);
-                for (int i = 0; i < maxShow; i++) {
-                    ArtifactInstance art = invArts.get(start + i);
-                    String prefix = (feedMode ? "[F] " : "") + art.rarity + "★ " + art.slot.name().substring(0, 3) + " +" + art.level + " ";
-                    String label = fit(prefix + art.mainStat.label(), bagBtnW - 8);
-                    addRenderableWidget(Button.builder(Component.literal(label), b -> {
-                        if (feedMode && targetUuid != null) {
-                            sendAction("FEED_ARTIFACT", targetUuid.toString(), art.uuid.toString(), 0);
-                        } else {
-                            sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0);
+                        // Left: 5 clickable Artifact Slot cards (selecting a slot filters the Bag!)
+                        for (int s = 0; s < 5; s++) {
+                            int slotIdx = s;
+                            ArtifactSlot slot = ArtifactSlot.byIndex(s);
+                            UUID eqId = ci.equippedArtifactUuids[s];
+                            ArtifactInstance eqArt = eqId == null ? null : data.artifacts.get(eqId);
+                            String btnLbl;
+                            if (eqArt != null) {
+                                btnLbl = fit(slotShort(slot) + " +" + eqArt.level + " " + eqArt.mainStat.label(), leftColW - 26);
+                            } else {
+                                btnLbl = fit(slot.name() + ": Empty", leftColW - 26);
+                            }
+                            Button slotBtn = Button.builder(Component.literal(btnLbl), b -> {
+                                selectedEnhanceSlot = slotIdx;
+                                listScroll = 0;
+                                refreshAfterSync();
+                            }).bounds(contentX + 20, subBodyY + 12 + s * 22, leftColW - 20, 19).build();
+                            if (selectedEnhanceSlot == slotIdx) slotBtn.active = false;
+                            addRenderableWidget(slotBtn);
                         }
-                    }).bounds(rightColX + 20, bodyY + 1 + i * 21, bagBtnW, 18).build());
-                }
-                if (hasArtScroll) {
-                    addRenderableWidget(Button.builder(Component.literal("^"), b -> {
-                        listScroll = Math.max(0, listScroll - 4);
-                        refreshAfterSync();
-                    }).bounds(contentX + contentW - 44, ctrlY, 20, 16).build());
-                    addRenderableWidget(Button.builder(Component.literal("v"), b -> {
-                        listScroll = Math.min(invArts.size() - 1, listScroll + 4);
-                        refreshAfterSync();
-                    }).bounds(contentX + contentW - 22, ctrlY, 20, 16).build());
+
+                        // Right header filter toggle ([Slot] vs [All])
+                        int togW = 54;
+                        addRenderableWidget(Button.builder(Component.literal(filterBagBySlot ? "Slot Only" : "All Slots"), b -> {
+                            filterBagBySlot = !filterBagBySlot;
+                            listScroll = 0;
+                            refreshAfterSync();
+                        }).bounds(contentX + contentW - togW, subBodyY - 1, togW, 12).build());
+
+                        // Right: Bag artifacts (filtered to selected slot by default — click to EQUIP safely!)
+                        ArtifactSlot activeSlot = ArtifactSlot.byIndex(Math.max(0, Math.min(4, selectedEnhanceSlot)));
+                        List<ArtifactInstance> bagArts = filteredBagArtifacts(data, ci, activeSlot, filterBagBySlot);
+                        boolean hasScroll = bagArts.size() > 5;
+                        int start = Math.max(0, Math.min(listScroll, Math.max(0, bagArts.size() - 5)));
+                        int bagBtnW = Math.max(40, rightColW - 20 - (hasScroll ? 18 : 0));
+                        int maxShow = Math.min(5, bagArts.size());
+                        for (int i = 0; i < maxShow; i++) {
+                            ArtifactInstance art = bagArts.get(start + i);
+                            boolean wornHere = art.uuid.equals(ci.equippedArtifactUuids[art.slot.index()]);
+                            String otherOwner = wornHere ? "" : ownerNameOfArtifact(data, art.uuid, ci.characterId);
+                            String prefix = (wornHere ? "[EQ] " : "") + art.rarity + "★ +" + art.level + " ";
+                            String suffix = otherOwner.isEmpty() ? "" : (" [" + otherOwner + "]");
+                            String body = filterBagBySlot
+                                    ? (art.mainStat.label() + " · " + art.set.displayName())
+                                    : (slotShort(art.slot) + " " + art.mainStat.label());
+                            String label = fitMiddle(prefix, body, suffix, bagBtnW - 6);
+                            Button eqBtn = Button.builder(Component.literal(label), b ->
+                                    sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0)
+                            ).bounds(rightColX + 19, subBodyY + 12 + i * 22, bagBtnW, 19).build();
+                            if (wornHere) eqBtn.active = false;
+                            addRenderableWidget(eqBtn);
+                        }
+                        if (hasScroll) {
+                            int sx = contentX + contentW - 16;
+                            addRenderableWidget(Button.builder(Component.literal("^"), b -> {
+                                listScroll = Math.max(0, listScroll - 3);
+                                refreshAfterSync();
+                            }).bounds(sx, subBodyY + 12, 16, 19).build());
+                            addRenderableWidget(Button.builder(Component.literal("v"), b -> {
+                                listScroll = Math.min(bagArts.size() - 1, listScroll + 3);
+                                refreshAfterSync();
+                            }).bounds(sx, subBodyY + 12 + 4 * 22, 16, 19).build());
+                        }
+                    }
+                    case ENHANCE -> {
+                        // Prev / Next equipped slot selector
+                        addRenderableWidget(Button.builder(Component.literal("< Prev Slot"), b -> {
+                            selectedEnhanceSlot = (selectedEnhanceSlot + 4) % 5;
+                            listScroll = 0;
+                            refreshAfterSync();
+                        }).bounds(contentX, subBodyY, 66, 15).build());
+                        addRenderableWidget(Button.builder(Component.literal("Next Slot >"), b -> {
+                            selectedEnhanceSlot = (selectedEnhanceSlot + 1) % 5;
+                            listScroll = 0;
+                            refreshAfterSync();
+                        }).bounds(contentX + contentW - 66, subBodyY, 66, 15).build());
+
+                        UUID targetUuid = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
+                        ArtifactInstance target = targetUuid == null ? null : data.artifacts.get(targetUuid);
+                        if (target != null && target.level < target.maxLevel()) {
+                            int actY = subBodyY + 66;
+                            int gap = 4;
+                            int bw = (contentW - gap * 3) / 4;
+                            addRenderableWidget(Button.builder(Component.literal(fit("Feed 1-3★", bw - 4)),
+                                            b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, target.uuid.toString(), 3))
+                                    .bounds(contentX, actY, bw, 17).build());
+                            addRenderableWidget(Button.builder(Component.literal(fit("Feed 4★", bw - 4)),
+                                            b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, target.uuid.toString(), 4))
+                                    .bounds(contentX + (bw + gap), actY, bw, 17).build());
+                            addRenderableWidget(Button.builder(Component.literal(fit("+Redstone", bw - 4)),
+                                            b -> sendAction("FEED_REDSTONE_ARTIFACT", selectedCharId, target.uuid.toString(), 16))
+                                    .bounds(contentX + (bw + gap) * 2, actY, bw, 17).build());
+                            addRenderableWidget(Button.builder(Component.literal(fit("+Ameth 10×", bw - 4)),
+                                            b -> sendAction("FEED_AMETHYST_ARTIFACT", selectedCharId, target.uuid.toString(), 4))
+                                    .bounds(contentX + (bw + gap) * 3, actY, contentW - (bw + gap) * 3, 17).build());
+
+                            // Single-artifact fodder picker (unequipped only, lowest rarity first!)
+                            List<ArtifactInstance> fodder = unequippedFodderArtifacts(data, target.uuid);
+                            int fRowY = subBodyY + 111;
+                            int maxF = Math.min(3, fodder.size());
+                            boolean fScroll = fodder.size() > 3;
+                            int fStart = Math.max(0, Math.min(listScroll, Math.max(0, fodder.size() - 3)));
+                            int fBtnW = contentW - 20 - (fScroll ? 20 : 0);
+                            for (int i = 0; i < maxF; i++) {
+                                ArtifactInstance f = fodder.get(fStart + i);
+                                String fLbl = fit("Feed -> " + f.rarity + "★ " + slotShort(f.slot) + " +" + f.level
+                                        + " " + f.mainStat.label() + " (" + f.set.displayName() + ")", fBtnW - 6);
+                                addRenderableWidget(Button.builder(Component.literal(fLbl),
+                                                b -> sendAction("FEED_ARTIFACT", target.uuid.toString(), f.uuid.toString(), 0))
+                                        .bounds(contentX + 20, fRowY + i * 19, fBtnW, 17).build());
+                            }
+                            if (fScroll) {
+                                int sx = contentX + contentW - 18;
+                                addRenderableWidget(Button.builder(Component.literal("^"), b -> {
+                                    listScroll = Math.max(0, listScroll - 3);
+                                    refreshAfterSync();
+                                }).bounds(sx, fRowY, 18, 17).build());
+                                addRenderableWidget(Button.builder(Component.literal("v"), b -> {
+                                    listScroll = Math.min(fodder.size() - 1, listScroll + 3);
+                                    refreshAfterSync();
+                                }).bounds(sx, fRowY + 2 * 19, 18, 17).build());
+                            }
+                        }
+                    }
+                    case STRONGBOX -> {
+                        ArtifactSet[] sets = ArtifactSet.values();
+                        ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
+                        int navY = subBodyY + 112;
+                        addRenderableWidget(Button.builder(Component.literal("< Prev Set"), b -> {
+                            strongboxSetIdx = (strongboxSetIdx - 1 + sets.length) % sets.length;
+                            refreshAfterSync();
+                        }).bounds(contentX, navY, 72, 18).build());
+                        addRenderableWidget(Button.builder(Component.literal("Next Set >"), b -> {
+                            strongboxSetIdx = (strongboxSetIdx + 1) % sets.length;
+                            refreshAfterSync();
+                        }).bounds(contentX + 76, navY, 72, 18).build());
+
+                        int eligible = countStrongboxFodder(data);
+                        Button forgeBtn = Button.builder(Component.literal(fit("★ Forge 5★ (3 -> 1)", contentW - 156)),
+                                        b -> sendAction("STRONGBOX", selectedCharId, sbSet.id(), 0))
+                                .bounds(contentX + 154, navY, contentW - 154, 18).build();
+                        if (eligible < 3) forgeBtn.active = false;
+                        addRenderableWidget(forgeBtn);
+                    }
                 }
             }
             case TALENTS -> {
@@ -576,113 +664,358 @@ public class CharacterMenuScreen extends Screen {
     private void renderWeapons(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
                                PlayerGenshinData data, CharacterInstance ci, CharacterDef def) {
         WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
+        int cardH = 60;
+        int rarCol = eq == null ? 0xFF666677
+                : (eq.def().rarity() == 5 ? 0xFFFFD740 : (eq.def().rarity() == 4 ? 0xFFC074FF : 0xFF55BBFF));
+        g.fill(x, y, x + w, y + cardH, 0xCC1A2134);
+        g.outline(x, y, w, cardH, rarCol);
+
         if (eq != null) {
             WeaponDef wDef = eq.def();
-            int rarCol = wDef.rarity() == 5 ? 0xFFFFD740 : (wDef.rarity() == 4 ? 0xFFC074FF : 0xFF55BBFF);
-            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wDef.id()), x, y + 1, 0f, 0f, 34, 34, 34, 34);
-            g.outline(x - 1, y, 36, 36, rarCol);
+            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wDef.id()), x + 4, y + 3, 0f, 0f, 34, 34, 34, 34);
+            g.outline(x + 3, y + 2, 36, 36, rarCol);
 
-            int textW = w - 40;
-            g.text(font, fit(wDef.displayName() + " (" + wDef.rarity() + "★)", textW), x + 40, y + 2, rarCol, true);
-            g.text(font, fit(String.format("Lv.%d/%d · R%d · ATK+%.1f · %s %s",
+            int textW = w - 46;
+            g.text(font, fit(wDef.displayName() + " (" + wDef.rarity() + "★ " + wDef.weaponType().displayName() + ")", textW),
+                    x + 43, y + 4, rarCol, true);
+            g.text(font, fit(String.format("Lv.%d/%d · R%d · ATK +%.1f · %s %s",
                     eq.level, eq.maxLevelForAscension(), eq.refinement,
                     wDef.baseAtkAt(eq.level, eq.ascension),
                     wDef.secondaryStat().label(), wDef.secondaryStat().formatValue(wDef.secondaryAt(eq.level))), textW),
-                    x + 40, y + 14, 0xFFCCEEFF, false);
-            g.text(font, fit(wDef.passiveDesc(), textW), x + 40, y + 26, 0xFFAAAAAA, false);
+                    x + 43, y + 15, 0xFFCCEEFF, false);
+            g.text(font, fit("Passive: " + wDef.passiveDesc(), textW), x + 43, y + 26, 0xFFB8C4D8, false);
         } else {
-            g.text(font, "No weapon equipped!", x, y + 10, 0xFFFF7777, true);
+            g.text(font, "No weapon equipped — click one below to equip!", x + 6, y + 14, 0xFFFF8888, true);
         }
 
         int glowCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.GLOWSTONE_DUST) : 0;
         int amCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.AMETHYST_SHARD) : 0;
-        String wepHdr = fit("Compatible " + def.weaponType().displayName() + "s:", Math.max(80, w - 115));
-        g.text(font, wepHdr, x, y + 61, 0xFFFFD966, false);
-        int matX = x + font.width(wepHdr) + 8;
-        matX = drawItemMatChip(g, matX, y + 59, Items.GLOWSTONE_DUST, String.valueOf(glowCount), 0xFFFFE077, x + w);
-        drawItemMatChip(g, matX, y + 59, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
+        List<WeaponInstance> compatible = sortedCompatibleWeapons(data, ci);
+        String wepHdr = fit("Your " + def.weaponType().displayName() + "s (" + compatible.size() + ") — Click to Equip:", Math.max(100, w - 95));
+        g.text(font, wepHdr, x, y + 65, 0xFFFFD966, true);
+        int matX = x + font.width(wepHdr) + 6;
+        matX = drawItemMatChip(g, matX, y + 63, Items.GLOWSTONE_DUST, String.valueOf(glowCount), 0xFFFFE077, x + w);
+        drawItemMatChip(g, matX, y + 63, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
 
-        List<WeaponInstance> compatible = new ArrayList<>();
-        for (WeaponInstance wep : data.weapons.values()) {
-            if (wep.def().weaponType() == def.weaponType()) compatible.add(wep);
-        }
-        int rowY = y + 73;
-        int visibleSlots = Math.max(3, Math.min(5, (assignY - 4 - rowY) / 20));
+        int rowY = y + 77;
+        int rowStep = 19;
+        int visibleSlots = Math.max(3, Math.min(6, (assignY - 4 - rowY) / rowStep));
         int maxShow = Math.min(visibleSlots, compatible.size());
         int start = Math.max(0, Math.min(listScroll, Math.max(0, compatible.size() - visibleSlots)));
         for (int i = 0; i < maxShow; i++) {
             WeaponInstance wep = compatible.get(start + i);
-            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wep.weaponId), x, rowY + i * 20 + 1, 0f, 0f, 17, 17, 17, 17);
+            int iconY = rowY + i * rowStep;
+            int wCol = wep.def().rarity() == 5 ? 0xFFFFD740 : (wep.def().rarity() == 4 ? 0xFFC074FF : 0xFF55BBFF);
+            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wep.weaponId), x + 1, iconY, 0f, 0f, 17, 17, 17, 17);
+            g.outline(x, iconY - 1, 19, 19, wep.uuid.equals(ci.equippedWeaponUuid) ? 0xFF88FF99 : wCol);
         }
     }
 
     private void renderArtifacts(GuiGraphicsExtractor g, int x, int y, int w,
                                  PlayerGenshinData data, CharacterInstance ci, ComputedStats stats) {
-        int leftColW = (w - 8) / 2;
-        int rightColX = x + leftColW + 8;
-        int selBtnW = 32;
-        int eqTextMaxW = Math.max(40, leftColW - selBtnW - 24);
+        // Underline active artifact sub-tab
+        int subGap = 3;
+        int subW = (w - subGap * 2) / 3;
+        int activeSubIdx = artifactSubTab.ordinal();
+        int subX = x + activeSubIdx * (subW + subGap);
+        int activeSubW = (activeSubIdx == 2) ? (x + w - subX) : subW;
+        g.fill(subX, y + 16, subX + activeSubW, y + 18, 0xFFFFD740);
 
-        for (int s = 0; s < 5; s++) {
-            ArtifactSlot slot = ArtifactSlot.byIndex(s);
-            UUID id = ci.equippedArtifactUuids[s];
-            ArtifactInstance art = id == null ? null : data.artifacts.get(id);
-            int rowY = y + 1 + s * 21;
-            if (art != null) {
-                Identifier icon = CharacterSkinManager.getArtifactIcon(art.set);
-                g.blit(GuiPipeline.TEXTURED, icon, x, rowY, 0f, 0f, 18, 18, 18, 18);
-                if (selectedEnhanceSlot == s) {
-                    g.outline(x - 1, rowY - 1, 20, 20, 0xFFFFD740);
-                }
-                String line = fit(art.rarity + "★ +" + art.level + " " + art.mainStat.label(), eqTextMaxW);
-                g.text(font, line, x + 21, rowY + 1, art.set.color() | 0xFF000000, false);
+        int sy = y + 21;
+        ArtifactSlot selSlot = ArtifactSlot.byIndex(Math.max(0, Math.min(4, selectedEnhanceSlot)));
 
-                StringBuilder sub = new StringBuilder();
-                for (Map.Entry<StatType, Double> e : art.substats.entrySet()) {
-                    if (!sub.isEmpty()) sub.append(" ");
-                    String k = e.getKey().label();
-                    sub.append(k.substring(0, Math.min(4, k.length())))
-                            .append("+").append(e.getKey().formatValue(e.getValue()));
+        switch (artifactSubTab) {
+            case EQUIP -> {
+                int leftColW = (w - 8) * 46 / 100;
+                int rightColX = x + leftColW + 8;
+                int rightColW = w - leftColW - 8;
+
+                g.text(font, fit("Equipped Slots (Click to Filter):", leftColW), x, sy + 1, 0xFFFFD966, true);
+                List<ArtifactInstance> bagArts = filteredBagArtifacts(data, ci, selSlot, filterBagBySlot);
+                String bagTitle = filterBagBySlot
+                        ? (slotDisplay(selSlot) + "s in Bag (" + bagArts.size() + "):")
+                        : ("All Artifacts (" + bagArts.size() + "):");
+                g.text(font, fit(bagTitle, rightColW - 58), rightColX, sy + 1, 0xFF99EEFF, true);
+
+                // Left: 5 Equipped Slot icons
+                for (int s = 0; s < 5; s++) {
+                    UUID id = ci.equippedArtifactUuids[s];
+                    ArtifactInstance art = id == null ? null : data.artifacts.get(id);
+                    int ry = sy + 12 + s * 22;
+                    if (art != null) {
+                        g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(art.set), x + 1, ry + 1, 0f, 0f, 17, 17, 17, 17);
+                    } else {
+                        g.fill(x + 1, ry + 1, x + 18, ry + 18, 0x66222636);
+                    }
+                    int bCol = (selectedEnhanceSlot == s) ? 0xFFFFD740 : (art != null ? (art.set.color() | 0xFF000000) : 0x66556078);
+                    g.outline(x, ry, 19, 19, bCol);
                 }
-                g.text(font, fit(sub.toString(), eqTextMaxW), x + 21, rowY + 10, 0xFF99AABB, false);
-            } else {
-                g.fill(x, rowY, x + 18, rowY + 18, 0x55222634);
-                g.text(font, fit(slot.name() + ": Empty", leftColW - 24), x + 21, rowY + 5, 0xFF777788, false);
+
+                // Right: Bag Artifact icons
+                int start = Math.max(0, Math.min(listScroll, Math.max(0, bagArts.size() - 5)));
+                int maxShow = Math.min(5, bagArts.size());
+                if (maxShow == 0) {
+                    drawWrapped(g, "No " + slotDisplay(selSlot) + "s in bag yet! Kill mobs or farm Night Artifact Trees.",
+                            rightColX + 2, sy + 20, rightColW - 4, 4, 0xFF99AABB);
+                }
+                for (int i = 0; i < maxShow; i++) {
+                    ArtifactInstance art = bagArts.get(start + i);
+                    int ry = sy + 12 + i * 22;
+                    g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(art.set), rightColX + 1, ry + 1, 0f, 0f, 17, 17, 17, 17);
+                    int rCol = art.rarity == 5 ? 0xFFFFD740 : (art.rarity == 4 ? 0xFFC074FF : 0xFF55BBFF);
+                    g.outline(rightColX, ry, 19, 19, rCol);
+                }
+
+                // Bottom Summary Box: Selected Slot's Full Substats + Active Set Names!
+                int infoY = sy + 125;
+                g.fill(x, infoY, x + w, infoY + 34, 0xBB161D2E);
+                g.outline(x, infoY, w, 34, 0x666878AA);
+                UUID selId = ci.equippedArtifactUuids[selSlot.index()];
+                ArtifactInstance selArt = selId == null ? null : data.artifacts.get(selId);
+                if (selArt != null) {
+                    String hdr = selSlot.name() + ": " + selArt.set.displayName() + " (" + selArt.rarity + "★ +" + selArt.level + ") · "
+                            + selArt.mainStat.label() + " " + selArt.mainStat.formatValue(selArt.mainStatValue());
+                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, selArt.set.color() | 0xFF000000, true);
+                    g.text(font, fit("Substats: " + formatSubstatsLine(selArt), w - 8), x + 4, infoY + 13, 0xFFD0DEEE, false);
+                } else {
+                    g.text(font, fit("Selected " + slotDisplay(selSlot) + ": Empty — click an artifact on the right to equip!", w - 8),
+                            x + 4, infoY + 7, 0xFFAAAAAA, false);
+                }
+                g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8), x + 4, infoY + 23, 0xFFFFE066, false);
+            }
+            case ENHANCE -> {
+                String slotHeader = "Enhancing: " + slotDisplay(selSlot) + " (" + (selSlot.index() + 1) + "/5)";
+                g.text(font, slotHeader, x + (w - font.width(slotHeader)) / 2, sy + 4, 0xFFFFD966, true);
+
+                UUID targetId = ci.equippedArtifactUuids[selSlot.index()];
+                ArtifactInstance target = targetId == null ? null : data.artifacts.get(targetId);
+                int cardY = sy + 18;
+                g.fill(x, cardY, x + w, cardY + 44, 0xCC1A2134);
+                if (target != null) {
+                    int rCol = target.rarity == 5 ? 0xFFFFD740 : (target.rarity == 4 ? 0xFFC074FF : 0xFF55BBFF);
+                    g.outline(x, cardY, w, 44, rCol);
+                    g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(target.set), x + 5, cardY + 7, 0f, 0f, 30, 30, 30, 30);
+                    g.outline(x + 4, cardY + 6, 32, 32, rCol);
+
+                    int tx = x + 41;
+                    int tw = w - 45;
+                    String title = target.set.displayName() + " · " + target.rarity + "★ Lv.+" + target.level + "/" + target.maxLevel()
+                            + (target.level >= target.maxLevel() ? " [MAX]" : "");
+                    g.text(font, fit(title, tw), tx, cardY + 4, rCol, true);
+                    String mainTxt = "Main Stat: " + target.mainStat.label() + " +" + target.mainStat.formatValue(target.mainStatValue());
+                    g.text(font, fit(mainTxt, tw), tx, cardY + 15, 0xFF99FFCC, false);
+                    drawWrapped(g, "Substats: " + formatSubstatsLine(target), tx, cardY + 25, tw, 2, 0xFFD0DEEE);
+
+                    // Owned upgrade materials strip
+                    int redCount = (this.minecraft != null && this.minecraft.player != null)
+                            ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.REDSTONE) : 0;
+                    int amCount = (this.minecraft != null && this.minecraft.player != null)
+                            ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.AMETHYST_SHARD) : 0;
+                    List<ArtifactInstance> fodder = unequippedFodderArtifacts(data, target.uuid);
+                    int matY = sy + 86;
+                    int mx = x;
+                    mx = drawItemMatChip(g, mx, matY, Items.REDSTONE, "Redstone " + redCount, 0xFFFF7070, x + w);
+                    mx = drawItemMatChip(g, mx, matY, Items.AMETHYST_SHARD, "Amethyst " + amCount, 0xFFD499FF, x + w);
+                    g.text(font, fit("Fodder in Bag: " + fodder.size(), Math.max(40, x + w - mx)), mx, matY + 2, 0xFFCCCCCC, false);
+
+                    g.text(font, fit("Or click a single unequipped fodder artifact to feed:", w), x, sy + 100, 0xFFFFAA66, true);
+                    int fRowY = sy + 111;
+                    int fStart = Math.max(0, Math.min(listScroll, Math.max(0, fodder.size() - 3)));
+                    int maxF = Math.min(3, fodder.size());
+                    if (target.level >= target.maxLevel()) {
+                        g.text(font, "★ This artifact is already at MAX level!", x + 4, fRowY + 8, 0xFF88FF99, true);
+                    } else if (maxF == 0) {
+                        g.text(font, "No unequipped fodder artifacts in bag.", x + 4, fRowY + 8, 0xFF8899AA, false);
+                    } else {
+                        for (int i = 0; i < maxF; i++) {
+                            ArtifactInstance f = fodder.get(fStart + i);
+                            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(f.set), x + 1, fRowY + i * 19, 0f, 0f, 17, 17, 17, 17);
+                        }
+                    }
+                } else {
+                    g.outline(x, cardY, w, 44, 0x66667788);
+                    drawWrapped(g, "No artifact equipped in " + slotDisplay(selSlot) + "! Switch to [1. Equip Slots] to equip one first.",
+                            x + 8, cardY + 12, w - 16, 2, 0xFFAAAAAA);
+                }
+            }
+            case STRONGBOX -> {
+                ArtifactSet[] sets = ArtifactSet.values();
+                ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
+                int eligible = countStrongboxFodder(data);
+
+                g.text(font, "Artifact Strongbox — Recycle 3 Unequipped +0 5★ -> 1 Chosen 5★", x, sy + 2, 0xFFFFD966, true);
+                g.text(font, "Eligible +0 5★ Fodder in Bag: " + eligible + " / 3",
+                        x, sy + 14, eligible >= 3 ? 0xFF88FF99 : 0xFFFF8866, true);
+
+                int cardY = sy + 28;
+                int cardH = 76;
+                int setCol = sbSet.color() | 0xFF000000;
+                g.fill(x, cardY, x + w, cardY + cardH, 0xCC1A2134);
+                g.outline(x, cardY, w, cardH, setCol);
+                g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(sbSet), x + 8, cardY + 10, 0f, 0f, 36, 36, 36, 36);
+                g.outline(x + 7, cardY + 9, 38, 38, setCol);
+
+                int tx = x + 52;
+                int tw = w - 58;
+                String setIdxLbl = "(" + ((strongboxSetIdx % sets.length) + 1) + "/" + sets.length + ") " + sbSet.displayName();
+                g.text(font, fit(setIdxLbl, tw), tx, cardY + 8, setCol, true);
+                drawWrapped(g, sbSet.twoPieceDesc(), tx, cardY + 22, tw, 2, 0xFFCCEEFF);
+                drawWrapped(g, sbSet.fourPieceDesc(), tx, cardY + 42, tw, 3, 0xFFFFE088);
             }
         }
+    }
 
-        var equippedSet = data.getAllEquippedArtifactUuids();
-        List<ArtifactInstance> invArts = new ArrayList<>();
+    private List<WeaponInstance> sortedCompatibleWeapons(PlayerGenshinData data, CharacterInstance ci) {
+        List<WeaponInstance> list = new ArrayList<>();
+        for (WeaponInstance w : data.weapons.values()) {
+            if (w.def().weaponType() == ci.def().weaponType()) list.add(w);
+        }
+        list.sort((a, b) -> {
+            boolean aEq = a.uuid.equals(ci.equippedWeaponUuid);
+            boolean bEq = b.uuid.equals(ci.equippedWeaponUuid);
+            if (aEq != bEq) return aEq ? -1 : 1;
+            int rCmp = Integer.compare(b.def().rarity(), a.def().rarity());
+            if (rCmp != 0) return rCmp;
+            return Integer.compare(b.level, a.level);
+        });
+        return list;
+    }
+
+    private List<ArtifactInstance> filteredBagArtifacts(PlayerGenshinData data, CharacterInstance ci,
+                                                        ArtifactSlot slot, boolean onlySelectedSlot) {
+        List<ArtifactInstance> list = new ArrayList<>();
         for (ArtifactInstance a : data.artifacts.values()) {
-            if (!feedMode || !equippedSet.contains(a.uuid)) invArts.add(a);
+            if (!onlySelectedSlot || a.slot == slot) list.add(a);
         }
-        invArts.sort((a, b) -> feedMode ? Integer.compare(a.rarity, b.rarity) : Integer.compare(b.rarity, a.rarity));
-        int maxShow = Math.min(5, invArts.size());
-        int start = Math.max(0, Math.min(listScroll, Math.max(0, invArts.size() - 5)));
-        for (int i = 0; i < maxShow; i++) {
-            ArtifactInstance art = invArts.get(start + i);
-            Identifier icon = CharacterSkinManager.getArtifactIcon(art.set);
-            g.blit(GuiPipeline.TEXTURED, icon, rightColX, y + 2 + i * 21, 0f, 0f, 17, 17, 17, 17);
+        list.sort((a, b) -> {
+            boolean aEq = a.uuid.equals(ci.equippedArtifactUuids[a.slot.index()]);
+            boolean bEq = b.uuid.equals(ci.equippedArtifactUuids[b.slot.index()]);
+            if (aEq != bEq) return aEq ? -1 : 1;
+            int rCmp = Integer.compare(b.rarity, a.rarity);
+            if (rCmp != 0) return rCmp;
+            return Integer.compare(b.level, a.level);
+        });
+        return list;
+    }
+
+    private List<ArtifactInstance> unequippedFodderArtifacts(PlayerGenshinData data, UUID excludeUuid) {
+        var equipped = data.getAllEquippedArtifactUuids();
+        List<ArtifactInstance> list = new ArrayList<>();
+        for (ArtifactInstance a : data.artifacts.values()) {
+            if (!a.uuid.equals(excludeUuid) && !equipped.contains(a.uuid)) {
+                list.add(a);
+            }
         }
+        list.sort((a, b) -> {
+            int rCmp = Integer.compare(a.rarity, b.rarity);
+            return rCmp != 0 ? rCmp : Integer.compare(a.level, b.level);
+        });
+        return list;
+    }
 
-        ArtifactSet[] sets = ArtifactSet.values();
-        ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
-        int sbBtnW = 92;
-        int setBtnW = Math.max(54, Math.min(132, w - 18 - 22 - sbBtnW - 4));
-        g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(sbSet), x + 21 + setBtnW, y + 130, 0f, 0f, 16, 16, 16, 16);
+    private int countUnequippedWeaponDupes(PlayerGenshinData data, WeaponInstance target) {
+        int count = 0;
+        for (WeaponInstance other : data.weapons.values()) {
+            if (!other.uuid.equals(target.uuid) && other.weaponId.equals(target.weaponId)) {
+                boolean worn = false;
+                for (CharacterInstance c : data.roster.values()) {
+                    if (other.uuid.equals(c.equippedWeaponUuid)) { worn = true; break; }
+                }
+                if (!worn) count++;
+            }
+        }
+        return count;
+    }
 
-        int redCount = (this.minecraft != null && this.minecraft.player != null)
-                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.REDSTONE) : 0;
-        int amCount = (this.minecraft != null && this.minecraft.player != null)
-                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.AMETHYST_SHARD) : 0;
-        String setsTxt = fit("Sets: " + stats.activeTwoPieceSets().size() + "x2pc " + stats.activeFourPieceSets().size()
-                + "x4pc | Bag: " + data.artifacts.size(), Math.max(90, w - 110));
-        g.text(font, setsTxt, x, y + 151, 0xFFFFD966, false);
-        int artMatX = x + font.width(setsTxt) + 8;
-        artMatX = drawItemMatChip(g, artMatX, y + 149, Items.REDSTONE, String.valueOf(redCount), 0xFFFF7070, x + w);
-        drawItemMatChip(g, artMatX, y + 149, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
+    private int countStrongboxFodder(PlayerGenshinData data) {
+        var equipped = data.getAllEquippedArtifactUuids();
+        int count = 0;
+        for (ArtifactInstance a : data.artifacts.values()) {
+            if (a.rarity == 5 && a.level == 0 && !equipped.contains(a.uuid)) count++;
+        }
+        return count;
+    }
+
+    private String ownerNameOfWeapon(PlayerGenshinData data, UUID weaponUuid, String excludeCharId) {
+        for (CharacterInstance c : data.roster.values()) {
+            if (!c.characterId.equals(excludeCharId) && weaponUuid.equals(c.equippedWeaponUuid)) {
+                return shortCharName(c.def().displayName());
+            }
+        }
+        return "";
+    }
+
+    private String ownerNameOfArtifact(PlayerGenshinData data, UUID artUuid, String excludeCharId) {
+        for (CharacterInstance c : data.roster.values()) {
+            if (c.characterId.equals(excludeCharId)) continue;
+            for (UUID eq : c.equippedArtifactUuids) {
+                if (artUuid.equals(eq)) return shortCharName(c.def().displayName());
+            }
+        }
+        return "";
+    }
+
+    private static String shortCharName(String name) {
+        int space = name.indexOf(' ');
+        return space > 0 ? name.substring(0, space) : name;
+    }
+
+    private static String slotDisplay(ArtifactSlot slot) {
+        return switch (slot) {
+            case FLOWER -> "Flower";
+            case PLUME -> "Plume";
+            case SANDS -> "Sands";
+            case GOBLET -> "Goblet";
+            case CIRCLET -> "Circlet";
+        };
+    }
+
+    private static String slotShort(ArtifactSlot slot) {
+        return switch (slot) {
+            case FLOWER -> "Flw";
+            case PLUME -> "Plm";
+            case SANDS -> "Snd";
+            case GOBLET -> "Gob";
+            case CIRCLET -> "Cir";
+        };
+    }
+
+    private static String shortStat(StatType stat) {
+        return switch (stat) {
+            case CRIT_RATE -> "CR%";
+            case CRIT_DMG -> "CD%";
+            case ATK_PCT -> "ATK%";
+            case HP_PCT -> "HP%";
+            case DEF_PCT -> "DEF%";
+            case ER_PCT -> "ER%";
+            case EM -> "EM";
+            default -> stat.label();
+        };
+    }
+
+    private static String formatSubstatsLine(ArtifactInstance art) {
+        if (art.substats.isEmpty()) return "None";
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<StatType, Double> e : art.substats.entrySet()) {
+            if (!sb.isEmpty()) sb.append(" · ");
+            sb.append(shortStat(e.getKey())).append(" +").append(e.getKey().formatValue(e.getValue()));
+        }
+        return sb.toString();
+    }
+
+    private static String formatActiveSetNames(ComputedStats stats) {
+        List<String> names = new ArrayList<>();
+        for (ArtifactSet s : stats.activeFourPieceSets()) {
+            names.add("4pc " + s.displayName());
+        }
+        for (ArtifactSet s : stats.activeTwoPieceSets()) {
+            if (!stats.activeFourPieceSets().contains(s)) {
+                names.add("2pc " + s.displayName());
+            }
+        }
+        return names.isEmpty() ? "None (equip 2 or 4 matching pieces!)" : String.join(" + ", names);
     }
 
     private void renderTalents(GuiGraphicsExtractor g, int x, int y, int w,

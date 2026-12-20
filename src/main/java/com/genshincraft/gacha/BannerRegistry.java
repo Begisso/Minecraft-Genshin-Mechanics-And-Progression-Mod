@@ -2,6 +2,7 @@ package com.genshincraft.gacha;
 
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.weapon.WeaponDef;
 import com.genshincraft.weapon.WeaponRegistry;
 
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ public final class BannerRegistry {
     public static final String STANDARD_ID = "standard";
     public static final String WEAPONS_ID = "banner_weapons";
     public static final String CHAR_PREFIX = "char:";
+    public static final String WEAP_PREFIX = "weap:";
 
     private static final Map<String, BannerDef> STATIC_BANNERS = new LinkedHashMap<>();
 
@@ -55,9 +57,17 @@ public final class BannerRegistry {
             BannerDef parsed = parseCharacterBanner(id);
             if (parsed != null) return parsed;
         }
+        if (id.startsWith(WEAP_PREFIX)) {
+            BannerDef parsed = parseWeaponBanner(id);
+            if (parsed != null) return parsed;
+        }
         // Bare character ID convenience (e.g. "furina")
         if (CharacterRegistry.exists(id) && CharacterRegistry.get(id).rarity() == 5 && !id.startsWith("traveler_")) {
             return rollCharacterBanner(id, new Random(id.hashCode() * 31L + 7L));
+        }
+        // Bare 5-star weapon ID convenience (e.g. "staff_of_homa")
+        if (WeaponRegistry.exists(id) && WeaponRegistry.get(id).rarity() == 5 && !WeaponRegistry.get(id).craftableWithBillet()) {
+            return rollWeaponBanner(id, new Random(id.hashCode() * 31L + 11L));
         }
         // Legacy Chronicle ID fallback
         String migrated = migrateLegacyBannerId(id);
@@ -70,11 +80,15 @@ public final class BannerRegistry {
     public static boolean exists(String id) {
         if (id == null || id.isBlank()) return false;
         if (STATIC_BANNERS.containsKey(id)) return true;
-        return parseCharacterBanner(id) != null;
+        return parseCharacterBanner(id) != null || parseWeaponBanner(id) != null;
     }
 
     public static boolean isCharacterBannerId(String id) {
         return id != null && id.startsWith(CHAR_PREFIX) && parseCharacterBanner(id) != null;
+    }
+
+    public static boolean isWeaponBannerId(String id) {
+        return id != null && id.startsWith(WEAP_PREFIX) && parseWeaponBanner(id) != null;
     }
 
     /** Extracts the featured 5-star character ID from a character banner ID, or "" if not a character banner. */
@@ -86,17 +100,29 @@ public final class BannerRegistry {
         return CharacterRegistry.exists(cid) ? cid : "";
     }
 
-    /** Returns the static banners (Standard & Weapons). */
+    /** Extracts the featured 5-star weapon ID from an individual weapon banner ID, or "" if not a weapon banner. */
+    public static String featuredWeaponId(String bannerId) {
+        if (bannerId == null || !bannerId.startsWith(WEAP_PREFIX)) return "";
+        String rest = bannerId.substring(WEAP_PREFIX.length());
+        int colon = rest.indexOf(':');
+        String wid = colon >= 0 ? rest.substring(0, colon) : rest;
+        return WeaponRegistry.exists(wid) ? wid : "";
+    }
+
+    /** Returns the static banners (Standard & legacy Weapons). */
     public static Collection<BannerDef> allStatic() {
         return Collections.unmodifiableCollection(STATIC_BANNERS.values());
     }
 
-    /** Returns Standard + Weapons + a deterministic showcase banner for every pullable 5-star character. */
+    /** Returns Standard + deterministic showcase banners for every pullable 5-star character & 5-star weapon. */
     public static List<BannerDef> all() {
         List<BannerDef> out = new ArrayList<>();
         out.addAll(STATIC_BANNERS.values());
         for (String charId : CharacterRegistry.allPullableFiveStars()) {
             out.add(rollCharacterBanner(charId, new Random(charId.hashCode() * 9973L + 17L)));
+        }
+        for (String weapId : WeaponRegistry.pullableByRarity(5)) {
+            out.add(rollWeaponBanner(weapId, new Random(weapId.hashCode() * 7919L + 23L)));
         }
         return Collections.unmodifiableList(out);
     }
@@ -181,6 +207,73 @@ public final class BannerRegistry {
     }
 
     /**
+     * Builds the canonical Individual Weapon Event Banner for {@code weaponId} paired with 3 distinct
+     * non-prototype 4-star rate-up weapons (sorted alphabetically so different 4-star lineups form distinct editions!).
+     */
+    public static BannerDef createWeaponBanner(String weaponId, List<String> rawFourStars) {
+        List<String> pullable5 = WeaponRegistry.pullableByRarity(5);
+        if (weaponId == null || !WeaponRegistry.exists(weaponId)
+                || WeaponRegistry.get(weaponId).rarity() != 5
+                || WeaponRegistry.get(weaponId).craftableWithBillet()) {
+            weaponId = pullable5.get(0);
+        }
+        WeaponDef wDef = WeaponRegistry.get(weaponId);
+
+        List<String> valid4 = new ArrayList<>();
+        if (rawFourStars != null) {
+            for (String f : rawFourStars) {
+                if (f != null && WeaponRegistry.exists(f)
+                        && WeaponRegistry.get(f).rarity() == 4
+                        && !WeaponRegistry.get(f).craftableWithBillet()
+                        && !valid4.contains(f)) {
+                    valid4.add(f);
+                    if (valid4.size() == 3) break;
+                }
+            }
+        }
+        if (valid4.size() < 3) {
+            for (String f : WeaponRegistry.pullableByRarity(4)) {
+                if (!valid4.contains(f)) {
+                    valid4.add(f);
+                    if (valid4.size() == 3) break;
+                }
+            }
+        }
+        Collections.sort(valid4);
+
+        String canonicalId = WEAP_PREFIX + weaponId + ":" + String.join(",", valid4);
+        String fourNames = WeaponRegistry.get(valid4.get(0)).displayName()
+                + " · " + WeaponRegistry.get(valid4.get(1)).displayName()
+                + " · " + WeaponRegistry.get(valid4.get(2)).displayName();
+
+        return new BannerDef(
+                canonicalId,
+                "Weapon Wish: " + wDef.displayName(),
+                "5★ " + wDef.displayName() + " | 4★: " + fourNames,
+                BannerDef.BannerKind.WEAPON_EVENT,
+                0xFFEAC85C,
+                List.of(weaponId),
+                List.copyOf(valid4),
+                "End Cities, Bastions, Ancient Cities, Temples & Strongholds"
+        );
+    }
+
+    /** Rolls an individual 5-star Weapon Event Banner for {@code weaponId} with 3 random non-prototype 4-star weapons! */
+    public static BannerDef rollWeaponBanner(String weaponId, Random rng) {
+        List<String> pool4 = new ArrayList<>(WeaponRegistry.pullableByRarity(4));
+        Collections.shuffle(pool4, rng);
+        List<String> picked = pool4.subList(0, Math.min(3, pool4.size()));
+        return createWeaponBanner(weaponId, picked);
+    }
+
+    /** Rolls a random pullable 5-star Weapon Event Banner paired with 3 random non-prototype 4-star rate-up weapons! */
+    public static BannerDef rollRandomWeaponBanner(Random rng) {
+        List<String> pool5 = WeaponRegistry.pullableByRarity(5);
+        String weapId = pool5.get(rng.nextInt(pool5.size()));
+        return rollWeaponBanner(weapId, rng);
+    }
+
+    /**
      * Migrates legacy regional Chronicle banner IDs from earlier worlds to a real individual
      * character banner from that region so existing saves never lose discovered banners.
      */
@@ -238,6 +331,27 @@ public final class BannerRegistry {
         return createCharacterBanner(charId, fourIds);
     }
 
+    private static BannerDef parseWeaponBanner(String id) {
+        if (id == null || !id.startsWith(WEAP_PREFIX)) return null;
+        String rest = id.substring(WEAP_PREFIX.length());
+        int colon = rest.indexOf(':');
+        if (colon <= 0) return null;
+        String weaponId = rest.substring(0, colon);
+        if (!WeaponRegistry.exists(weaponId) || WeaponRegistry.get(weaponId).rarity() != 5
+                || WeaponRegistry.get(weaponId).craftableWithBillet()) {
+            return null;
+        }
+        String fourPart = rest.substring(colon + 1);
+        List<String> fourIds = new ArrayList<>();
+        if (!fourPart.isBlank()) {
+            for (String token : fourPart.split(",")) {
+                String trimmed = token.trim();
+                if (!trimmed.isEmpty()) fourIds.add(trimmed);
+            }
+        }
+        return createWeaponBanner(weaponId, fourIds);
+    }
+
     private static void registerStaticDefaults() {
         register(new BannerDef(
                 STANDARD_ID, "Wanderlust Invocation", "Standard Wish — All Standard 5★ & 4★",
@@ -248,10 +362,10 @@ public final class BannerRegistry {
         ));
 
         register(new BannerDef(
-                WEAPONS_ID, "Epitome Invocation", "Choose ANY of 25 5★ Signature Weapons",
+                WEAPONS_ID, "Epitome Invocation", "Individual 5★ Weapon Wish (Non-Prototype Pool)",
                 BannerDef.BannerKind.WEAPON_EVENT, 0xFFEAC85C,
-                WeaponRegistry.byRarity(5),
-                WeaponRegistry.byRarity(4),
+                WeaponRegistry.pullableByRarity(5),
+                WeaponRegistry.pullableByRarity(4),
                 "End Cities, Bastion Treasure & Ancient Cities"
         ));
     }

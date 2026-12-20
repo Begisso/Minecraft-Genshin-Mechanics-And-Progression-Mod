@@ -22,6 +22,7 @@ public final class ModLootTables {
 
     public static void init() {
         RollCharacterBannerLootFunction.init();
+        RollWeaponBannerLootFunction.init();
         RollRecipeScrollLootFunction.init();
 
         LootTableEvents.MODIFY.register((key, tableBuilder, source, registries) -> {
@@ -45,10 +46,11 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.ELEMENTAL_GEM_BUNDLE, 0.22f);
             }
 
-            // Liyue 5* Character Banners
+            // Liyue 5* Character Banners + Weapon Banners
             if (matches(key, BuiltInLootTables.ABANDONED_MINESHAFT, BuiltInLootTables.STRONGHOLD_CORRIDOR,
                     BuiltInLootTables.STRONGHOLD_LIBRARY, BuiltInLootTables.SIMPLE_DUNGEON)) {
                 addCharacterBannerPool(tableBuilder, "Liyue", 0.34f);
+                addWeaponBannerPool(tableBuilder, 0.20f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.08f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.10f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.12f);
@@ -67,10 +69,11 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.ELEMENTAL_GEM_BUNDLE, 0.22f);
             }
 
-            // Sumeru 5* Character Banners
+            // Sumeru 5* Character Banners + Weapon Banners
             if (matches(key, BuiltInLootTables.JUNGLE_TEMPLE, BuiltInLootTables.DESERT_PYRAMID,
                     BuiltInLootTables.WOODLAND_MANSION)) {
                 addCharacterBannerPool(tableBuilder, "Sumeru", 0.36f);
+                addWeaponBannerPool(tableBuilder, 0.24f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.10f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.12f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.14f);
@@ -79,10 +82,11 @@ public final class ModLootTables {
                 addRecipeScrollPool(tableBuilder, 2, 4, 0.30f);
             }
 
-            // Fontaine 5* Character Banners
+            // Fontaine 5* Character Banners + Weapon Banners
             if (matches(key, BuiltInLootTables.BURIED_TREASURE, BuiltInLootTables.UNDERWATER_RUIN_BIG,
                     BuiltInLootTables.TRIAL_CHAMBERS_REWARD_RARE)) {
                 addCharacterBannerPool(tableBuilder, "Fontaine", 0.36f);
+                addWeaponBannerPool(tableBuilder, 0.24f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.10f);
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.12f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.14f);
@@ -110,10 +114,10 @@ public final class ModLootTables {
                 addRandomBilletPool(tableBuilder, 0.08f);
             }
 
-            // End Cities, Bastion Treasure, Ancient Cities, Stronghold Libraries: Weapons + Any 5* Character Banner!
+            // End Cities, Bastion Treasure, Ancient Cities, Stronghold Libraries: Individual Weapon & Character Banners!
             if (matches(key, BuiltInLootTables.END_CITY_TREASURE, BuiltInLootTables.BASTION_TREASURE,
                     BuiltInLootTables.ANCIENT_CITY, BuiltInLootTables.STRONGHOLD_LIBRARY)) {
-                addItemPool(tableBuilder, ModItems.BANNER_WEAPONS, 0.30f);
+                addWeaponBannerPool(tableBuilder, 0.42f);
                 addCharacterBannerPool(tableBuilder, "", 0.30f);
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.14f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.18f);
@@ -146,6 +150,15 @@ public final class ModLootTables {
                 .when(LootItemRandomChanceCondition.randomChance(chance))
                 .add(LootItem.lootTableItem(ModItems.CHARACTER_BANNER)
                         .apply(() -> new RollCharacterBannerLootFunction(region)));
+        builder.withPool(pool);
+    }
+
+    private static void addWeaponBannerPool(LootTable.Builder builder, float chance) {
+        LootPool.Builder pool = LootPool.lootPool()
+                .setRolls(Holder.direct(new ConstantValue(1)))
+                .when(LootItemRandomChanceCondition.randomChance(chance))
+                .add(LootItem.lootTableItem(ModItems.WEAPON_BANNER)
+                        .apply(() -> RollWeaponBannerLootFunction.INSTANCE));
         builder.withPool(pool);
     }
 

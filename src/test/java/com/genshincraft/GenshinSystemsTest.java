@@ -18,6 +18,7 @@ import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.gacha.GachaEngine;
 import com.genshincraft.gacha.PityState;
+import com.genshincraft.weapon.WeaponRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -177,8 +178,9 @@ public class GenshinSystemsTest {
         assertEquals(130, CharacterRegistry.count(), "Expected all 130 playable characters including Snezhnaya & Nod-Krai!");
         assertEquals(42, ArtifactSet.values().length, "Expected all 42 Genshin artifact sets!");
         assertEquals(60, com.genshincraft.weapon.WeaponRegistry.all().size(), "Expected all 60 weapons!");
-        assertEquals(2 + CharacterRegistry.allPullableFiveStars().size(), BannerRegistry.all().size(),
-                "Expected Standard + Weapons + 1 individual banner per pullable 5* character!");
+        assertEquals(2 + CharacterRegistry.allPullableFiveStars().size() + WeaponRegistry.pullableByRarity(5).size(),
+                BannerRegistry.all().size(),
+                "Expected static banners + 1 individual banner per pullable 5* character & 5* weapon!");
         assertTrue(CharacterRegistry.byRegionAndRarity("Snezhnaya", 5).size() >= 8, "Snezhnaya 5* characters must be present!");
         assertTrue(CharacterRegistry.byRegionAndRarity("Nod-Krai", 5).size() >= 6, "Nod-Krai 5* characters must be present!");
 
@@ -663,6 +665,54 @@ public class GenshinSystemsTest {
         // 4. Key Hold-E characters properly flagged
         for (String id : new String[]{"zhongli", "kazuha", "venti", "bennett", "diona", "furina", "mavuika", "lisa", "razor"}) {
             assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill(id), id + " should support Hold E!");
+        }
+    }
+
+    @Test
+    void testIndividualWeaponBannersExcludePrototypesAndGuardianAggroRange() {
+        // 1. Guardian aggro range must be 128 blocks
+        assertEquals(128.0, com.genshincraft.world.NightEventManager.GUARDIAN_AGGRO_RANGE, 0.01);
+
+        // 2. Pullable weapon pools strictly exclude Billet-craftable Prototypes!
+        java.util.List<String> pullable5 = WeaponRegistry.pullableByRarity(5);
+        java.util.List<String> pullable4 = WeaponRegistry.pullableByRarity(4);
+        assertEquals(25, pullable5.size());
+        assertTrue(pullable4.size() >= 10, "Should have a healthy pool of non-prototype 4* gacha weapons!");
+        for (String id : pullable5) assertFalse(WeaponRegistry.get(id).craftableWithBillet(), id + " is a prototype!");
+        for (String id : pullable4) assertFalse(WeaponRegistry.get(id).craftableWithBillet(), id + " is a prototype!");
+        assertFalse(pullable4.contains("prototype_archaic"));
+        assertFalse(pullable4.contains("prototype_crescent"));
+        assertFalse(pullable4.contains("prototype_amber"));
+
+        // 3. Individual Weapon Banners mirror Character Banners: 1 featured 5* + 3 distinct randomized non-prototype 4* rate-ups!
+        Random rng = new Random(2026L);
+        BannerDef homa1 = BannerRegistry.rollWeaponBanner("staff_of_homa", rng);
+        assertTrue(BannerRegistry.isWeaponBannerId(homa1.id()));
+        assertEquals("staff_of_homa", BannerRegistry.featuredWeaponId(homa1.id()));
+        assertEquals(1, homa1.featuredFiveStars().size());
+        assertEquals(3, homa1.featuredFourStars().size());
+        for (String fw : homa1.featuredFourStars()) {
+            assertFalse(WeaponRegistry.get(fw).craftableWithBillet(), "Weapon banner 4* rate-up must never be a Prototype!");
+        }
+
+        // Rolling the same 5* weapon banner again yields distinct 4* lineups (collectible editions!)
+        boolean foundDifferentLineup = false;
+        for (int i = 0; i < 20; i++) {
+            BannerDef homa2 = BannerRegistry.rollWeaponBanner("staff_of_homa", rng);
+            if (!homa2.id().equals(homa1.id())) {
+                foundDifferentLineup = true;
+                break;
+            }
+        }
+        assertTrue(foundDifferentLineup, "Same 5* weapon banner should roll different random 4* weapon trios!");
+
+        // 4. Rolling 200 pulls on an individual weapon banner NEVER drops any craftable Prototype!
+        PlayerGenshinData data = new PlayerGenshinData();
+        for (int i = 0; i < 200; i++) {
+            GachaEngine.PullOutcome out = GachaEngine.rollOnce(homa1, data.pity, rng, data::applyGachaReward);
+            assertFalse(out.isCharacter());
+            assertFalse(WeaponRegistry.get(out.rewardId()).craftableWithBillet(),
+                    "Weapon banner pull must NEVER yield a Billet Prototype: " + out.rewardId());
         }
     }
 }

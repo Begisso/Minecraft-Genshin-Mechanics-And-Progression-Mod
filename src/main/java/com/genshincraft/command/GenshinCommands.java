@@ -19,6 +19,8 @@ import com.genshincraft.item.ElementalShieldItem;
 import com.genshincraft.item.GenshinFoodItem;
 import com.genshincraft.item.ModItems;
 import com.genshincraft.item.RecipeScrollItem;
+import com.genshincraft.item.WeaponBannerItem;
+import com.genshincraft.weapon.WeaponRegistry;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.world.DomainChallengeManager;
@@ -199,8 +201,12 @@ public final class GenshinCommands {
                                         String id = StringArgument.getString(ctx, "id").toLowerCase();
                                         if ("standard".equals(id)) {
                                             p.getInventory().add(new ItemStack(ModItems.BANNER_STANDARD));
-                                        } else if ("weapons".equals(id) || "banner_weapons".equals(id)) {
-                                            p.getInventory().add(new ItemStack(ModItems.BANNER_WEAPONS));
+                                        } else if ("weapons".equals(id) || "weapon".equals(id) || "banner_weapons".equals(id)) {
+                                            BannerDef rolled = BannerRegistry.rollRandomWeaponBanner(RNG);
+                                            p.getInventory().add(WeaponBannerItem.createStack(rolled));
+                                            p.sendSystemMessage(Component.literal("★ Rolled " + rolled.displayName() + " [4★: "
+                                                    + WeaponBannerItem.formatFourStarWeaponNames(rolled.featuredFourStars()) + "]")
+                                                    .withStyle(s -> s.withColor(0xEAC85C)));
                                         } else if ("random".equals(id)) {
                                             BannerDef rolled = BannerRegistry.rollRandomCharacterBanner("", RNG);
                                             p.getInventory().add(CharacterBannerItem.createStack(rolled));
@@ -211,13 +217,16 @@ public final class GenshinCommands {
                                         } else if ("all".equals(id)) {
                                             PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
                                             data.unlockedBanners.add(BannerRegistry.STANDARD_ID);
-                                            data.unlockedBanners.add(BannerRegistry.WEAPONS_ID);
                                             for (String cid : CharacterRegistry.allPullableFiveStars()) {
                                                 data.unlockedBanners.add(BannerRegistry.rollCharacterBanner(cid, RNG).id());
                                             }
+                                            for (String wid : WeaponRegistry.pullableByRarity(5)) {
+                                                data.unlockedBanners.add(BannerRegistry.rollWeaponBanner(wid, RNG).id());
+                                            }
                                             PartyManager.syncToClient(p);
-                                            p.sendSystemMessage(Component.literal("★ Unlocked Standard, Weapon & all "
-                                                    + CharacterRegistry.allPullableFiveStars().size() + " individual 5★ Character Banners!")
+                                            p.sendSystemMessage(Component.literal("★ Unlocked Standard, all "
+                                                    + CharacterRegistry.allPullableFiveStars().size() + " 5★ Character Banners & all "
+                                                    + WeaponRegistry.pullableByRarity(5).size() + " 5★ Weapon Banners!")
                                                     .withStyle(s -> s.withColor(0xFFD740)));
                                         } else if (CharacterRegistry.exists(id) && CharacterRegistry.get(id).rarity() == 5 && !id.startsWith("traveler_")) {
                                             BannerDef rolled = BannerRegistry.rollCharacterBanner(id, RNG);
@@ -226,8 +235,14 @@ public final class GenshinCommands {
                                             p.sendSystemMessage(Component.literal("★ Created " + rolled.displayName() + " [4★: "
                                                     + CharacterBannerItem.formatFourStarNames(rolled.featuredFourStars()) + "]")
                                                     .withStyle(s -> s.withColor(col)));
+                                        } else if (WeaponRegistry.exists(id) && WeaponRegistry.get(id).rarity() == 5 && !WeaponRegistry.get(id).craftableWithBillet()) {
+                                            BannerDef rolled = BannerRegistry.rollWeaponBanner(id, RNG);
+                                            p.getInventory().add(WeaponBannerItem.createStack(rolled));
+                                            p.sendSystemMessage(Component.literal("★ Created " + rolled.displayName() + " [4★: "
+                                                    + WeaponBannerItem.formatFourStarWeaponNames(rolled.featuredFourStars()) + "]")
+                                                    .withStyle(s -> s.withColor(0xEAC85C)));
                                         } else {
-                                            p.sendSystemMessage(Component.literal("Usage: /genshin givebanner <character_id | random | standard | weapons | all> (e.g. furina, hu_tao, mavuika, nahida)"));
+                                            p.sendSystemMessage(Component.literal("Usage: /genshin givebanner <char_id | weapon_id | random | weapon | standard | all>"));
                                         }
                                         return 1;
                                     })))
@@ -279,9 +294,11 @@ public final class GenshinCommands {
                                     data.unlockOrUpgradeCharacter(def.id(), true);
                                 }
                                 data.unlockedBanners.add(BannerRegistry.STANDARD_ID);
-                                data.unlockedBanners.add(BannerRegistry.WEAPONS_ID);
                                 for (String cid : CharacterRegistry.allPullableFiveStars()) {
                                     data.unlockedBanners.add(BannerRegistry.rollCharacterBanner(cid, RNG).id());
+                                }
+                                for (String wid : WeaponRegistry.pullableByRarity(5)) {
+                                    data.unlockedBanners.add(BannerRegistry.rollWeaponBanner(wid, RNG).id());
                                 }
                                 for (ArtifactSet set : ArtifactSet.values()) {
                                     ArtifactInstance art = ArtifactGenerator.generateRandom(set, 5, RNG);

@@ -42,9 +42,14 @@ public class BannerItem extends Item {
         if (!level.isClientSide() && user instanceof ServerPlayer sp) {
             PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
             String legacyRegion = BannerRegistry.legacyRegionFor(bannerId);
-            BannerDef banner = (legacyRegion != null)
-                    ? BannerRegistry.rollRandomCharacterBanner(legacyRegion, RNG)
-                    : BannerRegistry.get(bannerId);
+            BannerDef banner;
+            if (legacyRegion != null) {
+                banner = BannerRegistry.rollRandomCharacterBanner(legacyRegion, RNG);
+            } else if (BannerRegistry.WEAPONS_ID.equals(bannerId)) {
+                banner = BannerRegistry.rollRandomWeaponBanner(RNG);
+            } else {
+                banner = BannerRegistry.get(bannerId);
+            }
 
             boolean newlyUnlocked = data.unlockedBanners.add(banner.id());
             int themeRgb = banner.themeColor() & 0xFFFFFF;
@@ -54,7 +59,9 @@ public class BannerItem extends Item {
                 }
                 String extra = banner.kind() == BannerDef.BannerKind.CHARACTER_EVENT
                         ? " [4★: " + CharacterBannerItem.formatFourStarNames(banner.featuredFourStars()) + "]"
-                        : "";
+                        : (BannerRegistry.isWeaponBannerId(banner.id())
+                            ? " [4★: " + WeaponBannerItem.formatFourStarWeaponNames(banner.featuredFourStars()) + "]"
+                            : "");
                 sp.sendSystemMessage(Component.literal("★ Unlocked Wish Banner: " + banner.displayName() + "!" + extra)
                         .withStyle(s -> s.withColor(themeRgb)));
                 level.playSound(null, sp.getX(), sp.getY(), sp.getZ(),

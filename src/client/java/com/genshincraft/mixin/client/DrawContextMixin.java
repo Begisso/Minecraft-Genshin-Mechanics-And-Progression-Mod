@@ -8,6 +8,7 @@ import com.genshincraft.food.FoodRegistry;
 import com.genshincraft.item.CharacterBannerItem;
 import com.genshincraft.item.CharacterSlotItem;
 import com.genshincraft.item.GenshinFoodItem;
+import com.genshincraft.item.WeaponBannerItem;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
@@ -68,6 +69,19 @@ public abstract class DrawContextMixin {
                 g.fill(x, y, x + 16, y + 16, 0xFFFFD740);
                 g.blit(GuiPipeline.TEXTURED, portrait, x + 1, y + 1, 0f, 0f, 14, 14, 14, 14);
                 g.fill(x + 1, y + 14, x + 15, y + 15, def.element().argbColor());
+                ci.cancel();
+                return;
+            }
+        }
+
+        if (stack.getItem() instanceof WeaponBannerItem) {
+            String weapId = WeaponBannerItem.getFeaturedWeaponId(stack);
+            if (!weapId.isEmpty()) {
+                GuiGraphicsExtractor g = (GuiGraphicsExtractor) (Object) this;
+                Identifier icon = CharacterSkinManager.getWeaponIcon(weapId);
+                g.fill(x, y, x + 16, y + 16, 0xFFEAC85C);
+                g.blit(GuiPipeline.TEXTURED, icon, x + 1, y + 1, 0f, 0f, 14, 14, 14, 14);
+                g.fill(x + 1, y + 14, x + 15, y + 15, 0xFFFFD740);
                 ci.cancel();
                 return;
             }

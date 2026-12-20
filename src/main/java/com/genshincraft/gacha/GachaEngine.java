@@ -108,18 +108,22 @@ public final class GachaEngine {
                     rewardId = targetFeatured;
                 } else {
                     pool.fiveStarGuaranteed = true;
-                    List<String> list = banner.featuredFiveStars();
-                    rewardId = list.get(rng.nextInt(list.size()));
+                    List<String> offBanner = new ArrayList<>(WeaponRegistry.pullableByRarity(5));
+                    offBanner.remove(targetFeatured);
+                    if (offBanner.isEmpty()) offBanner = WeaponRegistry.pullableByRarity(5);
+                    rewardId = offBanner.get(rng.nextInt(offBanner.size()));
                 }
             } else if (rarity == 4) {
                 isCharacter = false;
                 boolean winFeatured = pool.fourStarGuaranteed || rng.nextDouble() < 0.75;
                 pool.fourStarGuaranteed = !winFeatured;
-                List<String> pool4 = winFeatured ? banner.featuredFourStars() : WeaponRegistry.byRarity(4);
+                List<String> pool4 = (winFeatured && !banner.featuredFourStars().isEmpty())
+                        ? banner.featuredFourStars()
+                        : WeaponRegistry.pullableByRarity(4);
                 rewardId = pool4.get(rng.nextInt(pool4.size()));
             } else {
                 isCharacter = false;
-                List<String> pool3 = WeaponRegistry.byRarity(3);
+                List<String> pool3 = WeaponRegistry.pullableByRarity(3);
                 rewardId = pool3.get(rng.nextInt(pool3.size()));
             }
         } else if (banner.kind() == BannerDef.BannerKind.CHARACTER_EVENT) {
@@ -150,17 +154,17 @@ public final class GachaEngine {
                         rewardId = chars.get(rng.nextInt(chars.size()));
                     } else {
                         isCharacter = false;
-                        List<String> weaps = WeaponRegistry.byRarity(4);
+                        List<String> weaps = WeaponRegistry.pullableByRarity(4);
                         rewardId = weaps.get(rng.nextInt(weaps.size()));
                     }
                 }
             } else {
                 isCharacter = false;
-                List<String> pool3 = WeaponRegistry.byRarity(3);
+                List<String> pool3 = WeaponRegistry.pullableByRarity(3);
                 rewardId = pool3.get(rng.nextInt(pool3.size()));
             }
         } else {
-            // Standard Banner (Wanderlust Invocation)
+            // Standard Banner (Wanderlust Invocation — never drops Billet Prototypes!)
             if (rarity == 5) {
                 if (rng.nextDouble() < 0.75) {
                     isCharacter = true;
@@ -168,7 +172,7 @@ public final class GachaEngine {
                     rewardId = chars.get(rng.nextInt(chars.size()));
                 } else {
                     isCharacter = false;
-                    List<String> weaps = WeaponRegistry.byRarity(5);
+                    List<String> weaps = WeaponRegistry.pullableByRarity(5);
                     rewardId = weaps.get(rng.nextInt(weaps.size()));
                 }
             } else if (rarity == 4) {
@@ -178,12 +182,12 @@ public final class GachaEngine {
                     rewardId = chars.get(rng.nextInt(chars.size()));
                 } else {
                     isCharacter = false;
-                    List<String> weaps = WeaponRegistry.byRarity(4);
+                    List<String> weaps = WeaponRegistry.pullableByRarity(4);
                     rewardId = weaps.get(rng.nextInt(weaps.size()));
                 }
             } else {
                 isCharacter = false;
-                List<String> pool3 = WeaponRegistry.byRarity(3);
+                List<String> pool3 = WeaponRegistry.pullableByRarity(3);
                 rewardId = pool3.get(rng.nextInt(pool3.size()));
             }
         }
