@@ -109,6 +109,14 @@ public final class InlineIconTextRenderer {
         list.add(new Rule("artifact essence", IconRef.ofItem(ModItems.ARTIFACT_ESSENCE)));
         list.add(new Rule("sanctifying unction", IconRef.ofItem(ModItems.ARTIFACT_ESSENCE)));
         list.add(new Rule("domain seal", IconRef.ofItem(ModItems.DOMAIN_SEAL)));
+        list.add(new Rule("statue of the seven", IconRef.ofTex(CharacterSkinManager.STATUE_OF_THE_SEVEN_ICON)));
+        list.add(new Rule("statue blessing", IconRef.ofTex(CharacterSkinManager.STATUE_OF_THE_SEVEN_ICON)));
+        list.add(new Rule("oculi compass", IconRef.ofTex(CharacterSkinManager.OCULI_COMPASS_ICON)));
+        list.add(new Rule("oculi resonance compass", IconRef.ofTex(CharacterSkinManager.OCULI_COMPASS_ICON)));
+        for (Element el : Element.sevenElements()) {
+            String ocName = com.genshincraft.progression.TravelerOculiProgression.oculusName(el).toLowerCase(Locale.ROOT);
+            list.add(new Rule(ocName, IconRef.ofTex(CharacterSkinManager.getOculusIcon(el))));
+        }
 
         // Prototype Billets
         list.add(new Rule("prototype sword billet", IconRef.ofItem(ModItems.SWORD_BILLET)));

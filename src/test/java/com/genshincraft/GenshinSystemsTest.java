@@ -1123,4 +1123,124 @@ public class GenshinSystemsTest {
             assertTrue(barbara.backZ() > 0.05f, "Back sheath anchor must be behind torso (+Z)!");
         }
     }
+
+    @Test
+    void testStarterAmberOreTiersOculiTravelersPresetsStatueAndCompass() throws Exception {
+        // 1. Starter party uses Amber instead of Bennett
+        assertEquals(List.of("traveler_anemo", "barbara", "kaeya", "amber"),
+                List.of(CharacterRegistry.STARTER_PARTY));
+
+        // 2. Geo / Overloaded ore breaking tiers: 1U = Stone Pickaxe, 2U = Iron Pickaxe
+        assertEquals(com.genshincraft.element.ElementalOreBreaker.OreBreakTier.NONE,
+                com.genshincraft.element.ElementalOreBreaker.tierForGauge(0.0f));
+        assertEquals(com.genshincraft.element.ElementalOreBreaker.OreBreakTier.STONE_PICKAXE,
+                com.genshincraft.element.ElementalOreBreaker.tierForGauge(1.0f));
+        assertEquals(com.genshincraft.element.ElementalOreBreaker.OreBreakTier.IRON_PICKAXE,
+                com.genshincraft.element.ElementalOreBreaker.tierForGauge(2.0f));
+
+        // 3. Oculi progression: 20 unlocks Traveler Element, 40/60/80/100/120/140 unlocks C1..C6!
+        PlayerGenshinData data = new PlayerGenshinData();
+        assertFalse(data.roster.containsKey("traveler_geo"));
+        for (int i = 0; i < 19; i++) {
+            var r = data.collectOculus(Element.GEO);
+            assertFalse(r.unlockedTraveler());
+        }
+        assertFalse(data.roster.containsKey("traveler_geo"), "19 Geoculi must NOT unlock Geo Traveler yet!");
+        var unlockRes = data.collectOculus(Element.GEO);
+        assertTrue(unlockRes.unlockedTraveler(), "20th Geoculus must unlock Geo Traveler!");
+        assertEquals(0, data.roster.get("traveler_geo").constellation);
+
+        int[] expectedMilestones = {40, 60, 80, 100, 120, 140};
+        for (int c = 1; c <= 6; c++) {
+            int target = expectedMilestones[c - 1];
+            while (data.getOculiCount(Element.GEO) < target) {
+                data.collectOculus(Element.GEO);
+            }
+            assertEquals(c, data.roster.get("traveler_geo").constellation,
+                    "Reaching " + target + " Geoculi must unlock C" + c + "!");
+        }
+
+        // Unlock Electro & Dendro Travelers too, and verify ALL 4 DIFFERENT TRAVELERS can run in ONE team!
+        for (int i = 0; i < 20; i++) {
+            data.collectOculus(Element.ELECTRO);
+            data.collectOculus(Element.DENDRO);
+        }
+        assertTrue(data.assignPartySlot(0, "traveler_anemo"));
+        assertTrue(data.assignPartySlot(1, "traveler_geo"));
+        assertTrue(data.assignPartySlot(2, "traveler_electro"));
+        assertTrue(data.assignPartySlot(3, "traveler_dendro"));
+        assertEquals("traveler_anemo", data.party[0]);
+        assertEquals("traveler_geo", data.party[1]);
+        assertEquals("traveler_electro", data.party[2]);
+        assertEquals("traveler_dendro", data.party[3]);
+
+        // 4. Team Presets: save, change team, load, and persist via NBT!
+        assertTrue(data.saveTeamPreset(0, "4x Traveler"));
+        assertTrue(data.assignPartySlot(1, "amber"));
+        assertEquals("amber", data.party[1]);
+        assertTrue(data.loadTeamPreset(0) >= 0);
+        assertEquals("traveler_geo", data.party[1]);
+        PlayerGenshinData reloaded = PlayerGenshinData.fromNbt(data.toNbt());
+        assertEquals("4x Traveler", reloaded.teamPresetNames[0]);
+        assertEquals("traveler_dendro", reloaded.teamPresets[0][3]);
+        assertEquals(140, reloaded.getOculiCount(Element.GEO));
+
+        // 5. Statue of the Seven scaling: EVERY Traveler element & constellation increases healing & teleport range!
+        int ptsBase = 1; // Only starter Anemo Traveler C0
+        int ptsCurrent = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(data);
+        assertEquals(10, ptsCurrent, "Anemo(1) + Geo C6(7) + Electro C0(1) + Dendro C0(1) = 10 mastery points!");
+        assertTrue(com.genshincraft.progression.TravelerOculiProgression.statueMaxStoredHeal(ptsCurrent)
+                > com.genshincraft.progression.TravelerOculiProgression.statueMaxStoredHeal(ptsBase));
+        assertTrue(com.genshincraft.progression.TravelerOculiProgression.statueTeleportMaxDistance(ptsCurrent)
+                > com.genshincraft.progression.TravelerOculiProgression.statueTeleportMaxDistance(ptsBase));
+
+        // Combat blocks Statue stored healing; out-of-combat heals & revives fallen party members!
+        data.roster.get("traveler_geo").ko = true;
+        data.roster.get("traveler_geo").currentHp = 0f;
+        data.combatSwapLockTicks = 100;
+        assertTrue(data.healPartyFromStatue().blockedByCombat(), "Statue healing must be blocked during combat!");
+        assertTrue(data.roster.get("traveler_geo").ko);
+        data.combatSwapLockTicks = 0;
+        data.statueStoredHeal = 200f;
+        var healOut = data.healPartyFromStatue();
+        assertFalse(healOut.blockedByCombat());
+        assertEquals(1, healOut.revivedCount());
+        assertFalse(data.roster.get("traveler_geo").ko);
+        assertTrue(healOut.healedAmount() > 5.0f);
+
+        // Cross-dimension rules: Early (Lv.1-4) Overworld only; Mid (Lv.5+, 18+ pts) Nether/End TP; Max (Lv.10, 47+ pts) ANY/Modded dim deploy & TP!
+        assertFalse(com.genshincraft.progression.TravelerOculiProgression.canTeleportCrossDimension(5, "minecraft:the_nether", "minecraft:overworld"));
+        assertTrue(com.genshincraft.progression.TravelerOculiProgression.canTeleportCrossDimension(18, "minecraft:the_nether", "minecraft:overworld"));
+        assertTrue(com.genshincraft.progression.TravelerOculiProgression.canTeleportCrossDimension(18, "minecraft:the_end", "minecraft:overworld"));
+        assertFalse(com.genshincraft.progression.TravelerOculiProgression.canTeleportCrossDimension(18, "twilightforest:twilight_forest", "minecraft:overworld"));
+        assertFalse(com.genshincraft.progression.TravelerOculiProgression.canDeployStatueInDimension(18, "minecraft:the_nether"));
+        assertTrue(com.genshincraft.progression.TravelerOculiProgression.canDeployStatueInDimension(47, "minecraft:the_nether"));
+        assertTrue(com.genshincraft.progression.TravelerOculiProgression.canDeployStatueInDimension(47, "aether:the_aether"));
+        assertTrue(com.genshincraft.progression.TravelerOculiProgression.canTeleportCrossDimension(47, "aether:the_aether", "twilightforest:twilight_forest"));
+        assertTrue(Double.isInfinite(com.genshincraft.progression.TravelerOculiProgression.statueTeleportMaxDistance(47)));
+
+        // 6. World Data & Unlimited-Distance Oculi Compass lookup + NBT roundtrip
+        var wd = new com.genshincraft.data.GenshinWorldData();
+        wd.addStatue("Dawn Shrine", "minecraft:overworld", new net.minecraft.core.BlockPos(10, 70, -20), null, "Player");
+        wd.addOculus("minecraft:overworld", new net.minecraft.core.BlockPos(25000, 82, -18000), Element.CRYO);
+        wd.addOculus("minecraft:overworld", new net.minecraft.core.BlockPos(40000, 90, 5000), Element.PYRO);
+        var closestFar = wd.findClosestOculus("minecraft:overworld", 0, 64, 0);
+        assertNotNull(closestFar, "Oculi Compass must locate closest Oculus no matter the distance (30,000+ blocks away)!");
+        assertEquals(Element.CRYO, closestFar.element());
+        var wdReload = com.genshincraft.data.GenshinWorldData.fromNbt(wd.toNbt());
+        assertEquals(1, wdReload.getStatues().size());
+        assertEquals(2, wdReload.getOculi().size());
+
+        // 7. Verify all 7 genuine PNG Oculi icons, Statue icon, Compass icon, and exact crafting recipes exist!
+        for (Element el : Element.sevenElements()) {
+            java.nio.file.Path p = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/ui/oculus_" + el.id() + ".png");
+            assertTrue(java.nio.file.Files.exists(p), "Missing Oculus PNG: " + p);
+            byte[] hdr = java.nio.file.Files.readAllBytes(p);
+            assertEquals((byte) 0x89, hdr[0], p + " must be genuine PNG (not WebP)!");
+            assertEquals((byte) 'P', hdr[1]);
+        }
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/statue_of_the_seven.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/oculi_compass.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/models/block/statue_of_the_seven.json")));
+    }
 }

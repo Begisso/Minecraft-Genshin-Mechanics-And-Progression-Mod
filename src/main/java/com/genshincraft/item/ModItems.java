@@ -32,6 +32,9 @@ public final class ModItems {
     public static final Item DOMAIN_SEAL = register("domain_seal",
             DomainSealItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
 
+    public static final OculiCompassItem OCULI_COMPASS = register("oculi_compass",
+            OculiCompassItem::new, new Item.Properties().durability(OculiCompassItem.MAX_USES).rarity(Rarity.RARE));
+
     public static final Item TALENT_BOOK = register("talent_book",
             p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.TALENT_BOOK, p),
             new Item.Properties().stacksTo(64).rarity(Rarity.UNCOMMON));
@@ -128,6 +131,8 @@ public final class ModItems {
                     .title(Component.literal("GenshinCraft"))
                     .icon(() -> new ItemStack(INTERTWINED_FATE))
                     .displayItems((ctx, entries) -> {
+                        entries.accept(com.genshincraft.block.ModBlocks.STATUE_OF_THE_SEVEN);
+                        entries.accept(OCULI_COMPASS);
                         entries.accept(INTERTWINED_FATE);
                         entries.accept(DOMAIN_SEAL);
                         entries.accept(TALENT_BOOK);

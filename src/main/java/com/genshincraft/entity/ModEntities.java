@@ -18,6 +18,9 @@ public final class ModEntities {
     public static final ResourceKey<EntityType<?>> CRYSTALLIZE_SHARD_KEY = ResourceKey.create(
             Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "crystallize_shard"));
 
+    public static final ResourceKey<EntityType<?>> OCULUS_KEY = ResourceKey.create(
+            Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "oculus"));
+
     public static final EntityType<DendroCoreEntity> DENDRO_CORE = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,
             DENDRO_CORE_KEY,
@@ -36,6 +39,16 @@ public final class ModEntities {
                     .clientTrackingRange(48)
                     .updateInterval(2)
                     .build(CRYSTALLIZE_SHARD_KEY)
+    );
+
+    public static final EntityType<OculusEntity> OCULUS = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            OCULUS_KEY,
+            EntityType.Builder.of(OculusEntity::new, MobCategory.MISC)
+                    .sized(0.85f, 0.95f)
+                    .clientTrackingRange(96)
+                    .updateInterval(5)
+                    .build(OCULUS_KEY)
     );
 
     public static void init() {}

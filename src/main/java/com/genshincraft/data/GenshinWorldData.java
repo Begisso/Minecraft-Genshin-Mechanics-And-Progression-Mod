@@ -1,0 +1,247 @@
+package com.genshincraft.data;
+
+import com.genshincraft.element.Element;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Server-level persistent world registry (attached to Overworld via Fabric Attachment API)
+ * tracking:
+ * 1) All deployed unbreakable Statues of the Seven across ALL dimensions (Overworld, Nether, End & modded!).
+ * 2) All spawned uncollected Oculi across ALL dimensions so the Oculi Compass points to the closest
+ *    Oculus NO MATTER THE DISTANCE (even in unloaded chunks thousands of blocks away!).
+ */
+public final class GenshinWorldData {
+    public record StatueRecord(
+            UUID id,
+            String name,
+            String dimensionId,
+            int x, int y, int z,
+            UUID ownerUuid,
+            String ownerName
+    ) {
+        public BlockPos blockPos() {
+            return new BlockPos(x, y, z);
+        }
+
+        public CompoundTag toNbt() {
+            CompoundTag t = new CompoundTag();
+            t.putString("id", id.toString());
+            t.putString("name", name);
+            t.putString("dim", dimensionId);
+            t.putInt("x", x);
+            t.putInt("y", y);
+            t.putInt("z", z);
+            if (ownerUuid != null) t.putString("owner", ownerUuid.toString());
+            t.putString("ownerName", ownerName == null ? "" : ownerName);
+            return t;
+        }
+
+        public static StatueRecord fromNbt(CompoundTag t) {
+            UUID id;
+            try { id = UUID.fromString(t.getStringOr("id", "")); }
+            catch (Exception e) { id = UUID.randomUUID(); }
+            UUID owner = null;
+            String oStr = t.getStringOr("owner", "");
+            if (!oStr.isEmpty()) {
+                try { owner = UUID.fromString(oStr); } catch (Exception ignored) {}
+            }
+            return new StatueRecord(
+                    id,
+                    t.getStringOr("name", "Statue of the Seven"),
+                    t.getStringOr("dim", "minecraft:overworld"),
+                    t.getIntOr("x", 0),
+                    t.getIntOr("y", 64),
+                    t.getIntOr("z", 0),
+                    owner,
+                    t.getStringOr("ownerName", "")
+            );
+        }
+    }
+
+    public record OculusRecord(
+            UUID id,
+            String dimensionId,
+            int x, int y, int z,
+            Element element
+    ) {
+        public BlockPos blockPos() {
+            return new BlockPos(x, y, z);
+        }
+
+        public CompoundTag toNbt() {
+            CompoundTag t = new CompoundTag();
+            t.putString("id", id.toString());
+            t.putString("dim", dimensionId);
+            t.putInt("x", x);
+            t.putInt("y", y);
+            t.putInt("z", z);
+            t.putString("el", element.id());
+            return t;
+        }
+
+        public static OculusRecord fromNbt(CompoundTag t) {
+            UUID id;
+            try { id = UUID.fromString(t.getStringOr("id", "")); }
+            catch (Exception e) { id = UUID.randomUUID(); }
+            Element el = Element.fromId(t.getStringOr("el", "anemo"));
+            if (el == Element.PHYSICAL) el = Element.ANEMO;
+            return new OculusRecord(
+                    id,
+                    t.getStringOr("dim", "minecraft:overworld"),
+                    t.getIntOr("x", 0),
+                    t.getIntOr("y", 70),
+                    t.getIntOr("z", 0),
+                    el
+            );
+        }
+    }
+
+    private final List<StatueRecord> statues = new ArrayList<>();
+    private final List<OculusRecord> oculi = new ArrayList<>();
+
+    public List<StatueRecord> getStatues() {
+        return Collections.unmodifiableList(statues);
+    }
+
+    public List<OculusRecord> getOculi() {
+        return Collections.unmodifiableList(oculi);
+    }
+
+    public StatueRecord addStatue(String name, String dimensionId, BlockPos pos, UUID ownerUuid, String ownerName) {
+        StatueRecord existing = findStatueAt(dimensionId, pos);
+        if (existing != null) return existing;
+        String finalName = (name == null || name.isBlank())
+                ? ("Statue #" + (statues.size() + 1) + " (" + shortDimName(dimensionId) + ")")
+                : name.trim();
+        StatueRecord rec = new StatueRecord(UUID.randomUUID(), finalName, dimensionId,
+                pos.getX(), pos.getY(), pos.getZ(), ownerUuid, ownerName);
+        statues.add(rec);
+        return rec;
+    }
+
+    public StatueRecord findStatueAt(String dimensionId, BlockPos pos) {
+        for (StatueRecord s : statues) {
+            if (s.dimensionId().equals(dimensionId)
+                    && s.x() == pos.getX() && s.y() == pos.getY() && s.z() == pos.getZ()) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    public StatueRecord findStatueById(UUID id) {
+        if (id == null) return null;
+        for (StatueRecord s : statues) {
+            if (s.id().equals(id)) return s;
+        }
+        return null;
+    }
+
+    public boolean renameStatue(UUID id, String newName) {
+        if (id == null || newName == null || newName.isBlank()) return false;
+        String clean = newName.trim();
+        if (clean.length() > 32) clean = clean.substring(0, 32);
+        for (int i = 0; i < statues.size(); i++) {
+            StatueRecord s = statues.get(i);
+            if (s.id().equals(id)) {
+                statues.set(i, new StatueRecord(s.id(), clean, s.dimensionId(), s.x(), s.y(), s.z(), s.ownerUuid(), s.ownerName()));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public OculusRecord addOculus(String dimensionId, BlockPos pos, Element element) {
+        OculusRecord rec = new OculusRecord(UUID.randomUUID(), dimensionId, pos.getX(), pos.getY(), pos.getZ(), element);
+        oculi.add(rec);
+        // Cap global stored list cleanly at 600 uncollected oculi so saves stay tiny forever
+        if (oculi.size() > 600) {
+            oculi.remove(0);
+        }
+        return rec;
+    }
+
+    public boolean removeOculus(UUID id) {
+        if (id == null) return false;
+        Iterator<OculusRecord> it = oculi.iterator();
+        while (it.hasNext()) {
+            if (it.next().id().equals(id)) {
+                it.remove();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public int countOculiNear(String dimensionId, double x, double z, double radius) {
+        double rSq = radius * radius;
+        int count = 0;
+        for (OculusRecord o : oculi) {
+            if (!o.dimensionId().equals(dimensionId)) continue;
+            double dx = o.x() - x;
+            double dz = o.z() - z;
+            if (dx * dx + dz * dz <= rSq) count++;
+        }
+        return count;
+    }
+
+    /**
+     * Returns the closest uncollected Oculus in {@code dimensionId} to {@code (x, y, z)}
+     * with ZERO distance limit!
+     */
+    public OculusRecord findClosestOculus(String dimensionId, double x, double y, double z) {
+        return oculi.stream()
+                .filter(o -> o.dimensionId().equals(dimensionId))
+                .min(Comparator.comparingDouble(o -> {
+                    double dx = (o.x() + 0.5) - x;
+                    double dy = (o.y() + 0.5) - y;
+                    double dz = (o.z() + 0.5) - z;
+                    return dx * dx + dy * dy + dz * dz;
+                }))
+                .orElse(null);
+    }
+
+    public static String shortDimName(String dimId) {
+        if (dimId == null || dimId.isEmpty()) return "World";
+        if ("minecraft:overworld".equals(dimId)) return "Overworld";
+        if ("minecraft:the_nether".equals(dimId)) return "Nether";
+        if ("minecraft:the_end".equals(dimId)) return "The End";
+        int colon = dimId.indexOf(':');
+        String raw = colon >= 0 ? dimId.substring(colon + 1) : dimId;
+        return raw.replace('_', ' ');
+    }
+
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
+        ListTag sList = new ListTag();
+        for (StatueRecord s : statues) sList.add(s.toNbt());
+        nbt.put("statues", sList);
+
+        ListTag oList = new ListTag();
+        for (OculusRecord o : oculi) oList.add(o.toNbt());
+        nbt.put("oculi", oList);
+        return nbt;
+    }
+
+    public static GenshinWorldData fromNbt(CompoundTag nbt) {
+        GenshinWorldData data = new GenshinWorldData();
+        ListTag sList = nbt.getListOrEmpty("statues");
+        for (int i = 0; i < sList.size(); i++) {
+            data.statues.add(StatueRecord.fromNbt(sList.getCompoundOrEmpty(i)));
+        }
+        ListTag oList = nbt.getListOrEmpty("oculi");
+        for (int i = 0; i < oList.size(); i++) {
+            data.oculi.add(OculusRecord.fromNbt(oList.getCompoundOrEmpty(i)));
+        }
+        return data;
+    }
+}

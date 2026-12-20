@@ -6,6 +6,7 @@ import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
+import com.genshincraft.element.ElementalOreBreaker;
 import com.genshincraft.entity.DendroCoreEntity;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
@@ -187,11 +188,23 @@ public final class AbilityExecutor {
                 ranged ? SoundEvents.ARROW_SHOOT : SoundEvents.PLAYER_ATTACK_SWEEP,
                 SoundSource.PLAYERS, 0.7f, 1.0f + data.normalComboStep * 0.08f);
 
+        // Authentic Genshin Gauge Units: Charged Bow shots & Charged Geo/Claymore Geo swings = 2U; light attacks = 1U!
+        float naGauge = attackElement == Element.PHYSICAL ? 0f
+                : ((charged && (def.weaponType() == WeaponType.BOW || attackElement == Element.GEO))
+                || (attackElement == Element.GEO && def.weaponType() == WeaponType.CLAYMORE) ? 2.0f : 1.0f);
+
+        // Geo attacks instantly shatter ores along the attack path (1U = Stone Pickaxe tier, 2U = Iron Pickaxe tier, NO Silk Touch!)
+        if (attackElement == Element.GEO) {
+            ElementalOreBreaker.breakOresAlongPath(world, player,
+                    player.getEyePosition().add(0, -0.35, 0), player.getLookAngle(),
+                    Math.min(reach, 8.5), charged ? 1.85 : 1.35, naGauge);
+        }
+
         for (LivingEntity target : targets) {
             ElementalCombatEngine.dealElementalHit(
                     world, player, target, ci, stats,
                     attackElement, scaling, mv, talentFactor,
-                    attackElement == Element.PHYSICAL ? 0f : 1.0f,
+                    naGauge,
                     ci.characterId + "_na", false, true, false, def.weaponType().isBlunt()
             );
 
@@ -551,6 +564,20 @@ public final class AbilityExecutor {
 
         if ("nefer".equals(ci.characterId)) {
             consumeNeferSeeds(world, player, ci, stats, 3);
+        }
+
+        // Geo Elemental Skills shatter nearby ores on path / AoE even without mobs (1U = Stone Pickaxe, 2U = Iron Pickaxe!)
+        if (el == Element.GEO) {
+            float skillGeoGauge = (held || def.skillStyle() == CharacterDef.SkillStyle.SHIELD_CAST
+                    || def.skillStyle() == CharacterDef.SkillStyle.CLEAVE || def.skillGaugeUnits() >= 1.5f) ? 2.0f : 1.0f;
+            if (def.skillStyle() == CharacterDef.SkillStyle.RANGED_SHOT || def.skillStyle() == CharacterDef.SkillStyle.DASH_STRIKE) {
+                ElementalOreBreaker.breakOresAlongPath(world, player,
+                        player.getEyePosition().add(0, -0.35, 0), look,
+                        held ? 12.0 : 8.5, held ? 2.4 : 1.85, skillGeoGauge);
+            } else {
+                ElementalOreBreaker.breakOresInSphere(world, player,
+                        pos.add(0, 0.6, 0), held ? 5.8 : 4.2, skillGeoGauge);
+            }
         }
 
         finishSkillCast(world, player, el, def.skillName() + (held ? " (Hold)" : ""), def.skillParticles() + (held ? 1 : 0));
@@ -2027,6 +2054,11 @@ public final class AbilityExecutor {
         boolean meteorBurst = "zhongli".equals(ci.characterId) || "mavuika".equals(ci.characterId)
                 || "diluc".equals(ci.characterId) || "klee".equals(ci.characterId) || "eula".equals(ci.characterId);
         AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, el, 8.8f, meteorBurst);
+
+        // Geo Elemental Bursts (2U) shatter all Iron-pickaxe-tier ores in the blast zone!
+        if (el == Element.GEO) {
+            ElementalOreBreaker.breakOresInSphere(world, player, pos.add(0, 0.8, 0), 6.2, 2.0f);
+        }
 
         switch (def.burstStyle()) {
             case NUKE_AOE -> {

@@ -298,7 +298,42 @@ public final class GenshinHudRenderer {
             g.text(font, holdTxt, (w - font.width(holdTxt)) / 2, by + 7, col, true);
         }
 
-        // === 6. RICH INLINE-ICON NOTIFICATION TOAST FEED ===
+        // === 6. LIVE OCULI COMPASS DIRECTIONAL BEACON (top-center!) ===
+        String curDimId = client.player.level().dimension().identifier().toString();
+        if (ClientGenshinState.hasActiveCompassTarget(curDimId)) {
+            double dx = (ClientGenshinState.compassX + 0.5) - client.player.getX();
+            double dy = (ClientGenshinState.compassY + 0.5) - client.player.getY();
+            double dz = (ClientGenshinState.compassZ + 0.5) - client.player.getZ();
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 2.2) {
+                ClientGenshinState.compassTargetActive = false;
+            } else {
+                // Relative bearing to player's look direction (-180..+180 deg, 0 = straight ahead!)
+                double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+                double rel = ((targetYaw - client.player.getYRot()) % 360.0 + 540.0) % 360.0 - 180.0;
+                String arrow = rel >= -22.5 && rel < 22.5 ? "↑"
+                        : rel >= 22.5 && rel < 67.5 ? "↗"
+                        : rel >= 67.5 && rel < 112.5 ? "→"
+                        : rel >= 112.5 && rel < 157.5 ? "↘"
+                        : rel >= -67.5 && rel < -22.5 ? "↖"
+                        : rel >= -112.5 && rel < -67.5 ? "←"
+                        : rel >= -157.5 && rel < -112.5 ? "↙" : "↓";
+                String elev = dy > 6.0 ? " ▲" : (dy < -6.0 ? " ▼" : "");
+                Element cEl = ClientGenshinState.compassElement;
+                String ocLabel = com.genshincraft.progression.TravelerOculiProgression.oculusName(cEl)
+                        + "  " + arrow + " " + String.format("%.0fm", dist) + elev;
+                int pillW = 20 + font.width(ocLabel) + 8;
+                int px = (w - pillW) / 2;
+                int py = 19;
+                g.fill(px, py, px + pillW, py + 16, 0xCC0E1624);
+                g.outline(px, py, pillW, 16, cEl.argbColor());
+                g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getOculusIcon(cEl),
+                        px + 3, py + 1, 0f, 0f, 14, 14, 14, 14);
+                g.text(font, ocLabel, px + 20, py + 4, cEl.argbColor(), true);
+            }
+        }
+
+        // === 7. RICH INLINE-ICON NOTIFICATION TOAST FEED ===
         com.genshincraft.client.ui.InlineIconTextRenderer.renderSystemToasts(g, font);
     }
 }

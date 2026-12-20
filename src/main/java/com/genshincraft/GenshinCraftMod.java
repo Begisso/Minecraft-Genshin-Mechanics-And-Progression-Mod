@@ -23,6 +23,7 @@ import com.genshincraft.world.BloomFlashManager;
 import com.genshincraft.world.DomainChallengeManager;
 import com.genshincraft.world.ModLootTables;
 import com.genshincraft.world.NightEventManager;
+import com.genshincraft.world.OculusWorldManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityCombatEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -72,6 +73,9 @@ public class GenshinCraftMod implements ModInitializer {
                 PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                 PartyManager.enforceHotbarSlots(player);
                 PartyManager.syncToClient(player);
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                        new GenshinNetworking.SyncStatuesPayload(
+                                GenshinAttachments.getWorldData(server).toNbt(), "", false));
             });
         });
 
@@ -173,6 +177,7 @@ public class GenshinCraftMod implements ModInitializer {
             DomainChallengeManager.tick(server);
             NightEventManager.tick(server);
             BloomFlashManager.tick(server);
+            OculusWorldManager.tick(server);
 
             Set<LivingEntity> tickedMobs = new HashSet<>();
             long time = server.overworld().getGameTime();

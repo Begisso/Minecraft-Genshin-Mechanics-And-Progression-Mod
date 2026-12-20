@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "DDD",
+    "DCD",
+    "DDD"
+  ],
+  "key": {
+    "D": "minecraft:diamond",
+    "C": "minecraft:compass"
+  },
+  "result": {
+    "id": "genshincraft:oculi_compass",
+    "count": 1
+  }
+}

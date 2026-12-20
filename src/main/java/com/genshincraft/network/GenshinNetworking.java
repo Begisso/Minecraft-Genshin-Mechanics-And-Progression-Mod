@@ -233,6 +233,41 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    public record SyncStatuesPayload(CompoundTag worldDataTag, String activeStatueId, boolean openScreen)
+            implements CustomPacketPayload {
+        public static final Type<SyncStatuesPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_statues"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncStatuesPayload> CODEC = StreamCodec.composite(
+                ByteBufCodecs.COMPOUND_TAG, SyncStatuesPayload::worldDataTag,
+                ByteBufCodecs.STRING_UTF8, SyncStatuesPayload::activeStatueId,
+                ByteBufCodecs.BOOL, SyncStatuesPayload::openScreen,
+                SyncStatuesPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public record OculusCompassTargetPayload(boolean active, String elementId, int x, int y, int z, String dimId)
+            implements CustomPacketPayload {
+        public static final Type<OculusCompassTargetPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "oculus_compass"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, OculusCompassTargetPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeBoolean(p.active);
+                    buf.writeUtf(p.elementId);
+                    buf.writeInt(p.x);
+                    buf.writeInt(p.y);
+                    buf.writeInt(p.z);
+                    buf.writeUtf(p.dimId);
+                },
+                buf -> new OculusCompassTargetPayload(
+                        buf.readBoolean(), buf.readUtf(), buf.readInt(), buf.readInt(), buf.readInt(), buf.readUtf()
+                )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public static void registerPayloadTypes() {
         PayloadTypeRegistry.clientboundPlay().register(SyncPlayerDataPayload.TYPE, SyncPlayerDataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncEntityAuraPayload.TYPE, SyncEntityAuraPayload.CODEC);
@@ -241,6 +276,8 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(OpenScreenPayload.TYPE, OpenScreenPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(BloomFlashPayload.TYPE, BloomFlashPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SkillVfxPayload.TYPE, SkillVfxPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SyncStatuesPayload.TYPE, SyncStatuesPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(OculusCompassTargetPayload.TYPE, OculusCompassTargetPayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ViewfinderSkillPayload.TYPE, ViewfinderSkillPayload.CODEC);

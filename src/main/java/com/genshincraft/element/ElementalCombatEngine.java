@@ -188,17 +188,22 @@ public final class ElementalCombatEngine {
                 target.getZ() + (RNG.nextDouble() - 0.5) * 0.6,
                 dmgLabel, element.argbColor(), roll.isCrit(), false);
 
+        if (element == Element.GEO && attacker != null && gaugeUnits >= 0.5f) {
+            double geoOreRadius = isBurst ? 3.6 : (gaugeUnits >= 1.5f ? 2.6 : 1.8);
+            ElementalOreBreaker.breakOresInSphere(world, attacker, target.position().add(0, 0.5, 0), geoOreRadius, gaugeUnits);
+        }
+
         if (!appResult.reactions().isEmpty()) {
             PlayerGenshinData pData = attacker != null ? GenshinAttachments.getPlayerData(attacker) : null;
             if (pData != null) {
                 com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(pData, aura, element, null);
                 for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
                     com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(pData, aura, element, r.type());
-                    handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r);
+                    handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r, gaugeUnits);
                 }
             } else {
                 for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
-                    handleReactionEffects(world, attacker, null, charInst, stats, target, aura, r);
+                    handleReactionEffects(world, attacker, null, charInst, stats, target, aura, r, gaugeUnits);
                 }
             }
             if (aura.hasSeedOfSkandha() && attacker != null && pData != null && pData.isInParty("nahida")
@@ -258,7 +263,7 @@ public final class ElementalCombatEngine {
     private static void handleReactionEffects(
             ServerLevel world, ServerPlayer attacker, PlayerGenshinData pData,
             CharacterInstance charInst, ComputedStats stats, LivingEntity target,
-            AuraState targetAura, ReactionCalculator.ReactionOutcome r
+            AuraState targetAura, ReactionCalculator.ReactionOutcome r, float triggerGauge
     ) {
         if (!(r.type() == ReactionType.FROZEN && isFreezeImmune(target))) {
             GenshinNetworking.broadcastPopup(world,
@@ -273,6 +278,9 @@ public final class ElementalCombatEngine {
                     dealRawReactionDamage(world, attacker, mob, r.transformativeDamage(), Element.PYRO, ReactionType.OVERLOADED);
                     Vec3 knock = mob.position().subtract(target.position()).normalize().scale(0.55);
                     mob.push(knock.x, 0.32, knock.z);
+                }
+                if (attacker != null) {
+                    ElementalOreBreaker.breakOresInSphere(world, attacker, target.position().add(0, 0.5, 0), 3.4, Math.max(1.0f, triggerGauge));
                 }
                 world.sendParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY() + 0.6, target.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
                 world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.65f, 1.3f);

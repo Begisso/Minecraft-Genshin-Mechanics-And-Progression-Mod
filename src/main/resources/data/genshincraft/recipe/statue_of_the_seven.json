@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " N ",
+    "SBS",
+    "DSD"
+  ],
+  "key": {
+    "N": "minecraft:nether_star",
+    "S": "minecraft:stone",
+    "B": "minecraft:diamond_block",
+    "D": "minecraft:diamond"
+  },
+  "result": {
+    "id": "genshincraft:statue_of_the_seven",
+    "count": 1
+  }
+}

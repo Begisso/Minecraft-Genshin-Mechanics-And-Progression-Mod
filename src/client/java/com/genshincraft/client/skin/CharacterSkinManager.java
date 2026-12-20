@@ -30,8 +30,23 @@ public final class CharacterSkinManager {
     public static final Identifier FATE_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/item/intertwined_fate.png");
     public static final Identifier TALENT_BOOK_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/item/talent_book.png");
     public static final Identifier DUST_OF_AZOTH_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/dust_of_azoth.png");
+    public static final Identifier STATUE_OF_THE_SEVEN_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/statue_of_the_seven.png");
+    public static final Identifier OCULI_COMPASS_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/oculi_compass.png");
 
     private CharacterSkinManager() {}
+
+    public static Identifier getOculusIcon(Element element) {
+        String key = switch (element) {
+            case HYDRO -> "hydro";
+            case CRYO -> "cryo";
+            case ELECTRO -> "electro";
+            case ANEMO -> "anemo";
+            case GEO -> "geo";
+            case DENDRO -> "dendro";
+            default -> "pyro";
+        };
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/oculus_" + key + ".png");
+    }
 
     public static Identifier getElementIcon(Element element) {
         String key = switch (element) {

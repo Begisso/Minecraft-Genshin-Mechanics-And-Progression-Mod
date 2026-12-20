@@ -110,7 +110,37 @@ public final class ClientGenshinState {
     public static long lastGenshinBurstMs = 0L;
     public static long lastWeaponDrawnMs = 0L;
 
+    // World Statues of the Seven registry (synced from server) & live Oculi Compass beacon!
+    public static com.genshincraft.data.GenshinWorldData worldStatues = new com.genshincraft.data.GenshinWorldData();
+    public static boolean compassTargetActive = false;
+    public static Element compassElement = Element.ANEMO;
+    public static int compassX = 0, compassY = 0, compassZ = 0;
+    public static String compassDimId = "";
+    public static long compassUpdatedMs = 0L;
+
     private ClientGenshinState() {}
+
+    public static void setCompassTarget(boolean active, String elId, int x, int y, int z, String dimId) {
+        compassTargetActive = active;
+        if (active) {
+            Element el = Element.fromId(elId);
+            compassElement = (el == Element.PHYSICAL) ? Element.ANEMO : el;
+            compassX = x;
+            compassY = y;
+            compassZ = z;
+            compassDimId = dimId == null ? "" : dimId;
+            compassUpdatedMs = System.currentTimeMillis();
+        }
+    }
+
+    public static boolean hasActiveCompassTarget(String currentDimId) {
+        if (!compassTargetActive) return false;
+        if (System.currentTimeMillis() - compassUpdatedMs > 90_000L) {
+            compassTargetActive = false;
+            return false;
+        }
+        return compassDimId.isEmpty() || compassDimId.equals(currentDimId);
+    }
 
     public static void triggerAttackAnim(boolean charged) {
         long now = System.currentTimeMillis();
@@ -224,6 +254,8 @@ public final class ClientGenshinState {
         lastGenshinSkillMs = 0L;
         lastGenshinBurstMs = 0L;
         lastWeaponDrawnMs = 0L;
+        worldStatues = new com.genshincraft.data.GenshinWorldData();
+        compassTargetActive = false;
         lastWishResult = null;
     }
 }

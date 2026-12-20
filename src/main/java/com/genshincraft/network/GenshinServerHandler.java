@@ -789,6 +789,137 @@ public final class GenshinServerHandler {
                             .withStyle(s -> s.withColor(0xFF7766)));
                 }
             }
+            case "SAVE_PRESET" -> {
+                int idx = payload.value();
+                if (data.saveTeamPreset(idx, payload.extraId())) {
+                    player.sendOverlayMessage(Component.literal("✦ Saved current party to " + data.teamPresetNames[idx] + "!")
+                            .withStyle(s -> s.withColor(0x77EEFF)));
+                }
+            }
+            case "LOAD_PRESET" -> {
+                if (data.combatSwapLockTicks > 0) {
+                    player.sendOverlayMessage(Component.literal("Cannot load Team Preset in combat ("
+                            + String.format("%.1fs", data.combatSwapLockTicks / 20.0) + " left)!")
+                            .withStyle(s -> s.withColor(0xFF6666)));
+                    return;
+                }
+                int idx = payload.value();
+                int purged = data.loadTeamPreset(idx);
+                if (purged >= 0) {
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                    PartyManager.enforceHotbarSlots(player);
+                    player.sendOverlayMessage(Component.literal("✦ Loaded Team Preset: " + data.teamPresetNames[idx] + "!")
+                            .withStyle(s -> s.withColor(0x99FFCC)));
+                } else {
+                    player.sendOverlayMessage(Component.literal("That Team Preset slot is empty — save a team first!")
+                            .withStyle(s -> s.withColor(0xFFAA66)));
+                }
+            }
+            case "STATUE_HEAL" -> {
+                PlayerGenshinData.StatueHealOutcome outcome = data.healPartyFromStatue();
+                if (outcome.blockedByCombat()) {
+                    player.sendOverlayMessage(Component.literal("Cannot receive Statue of the Seven healing during combat!")
+                            .withStyle(s -> s.withColor(0xFF6666)));
+                    return;
+                }
+                if (outcome.healedAmount() <= 0.05f && outcome.revivedCount() == 0) {
+                    player.sendOverlayMessage(Component.literal(data.statueStoredHeal < 1.0f
+                            ? "Statue blessing pool is recharging — wait a moment!"
+                            : "Your entire party is already at full HP!")
+                            .withStyle(s -> s.withColor(0xAADDFF)));
+                    return;
+                }
+                PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.9f, 1.35f);
+                player.level().sendParticles(net.minecraft.core.particles.ParticleTypes.HEART,
+                        player.getX(), player.getY() + 1.4, player.getZ(), 14, 0.7, 0.5, 0.7, 0.03);
+                String revMsg = outcome.revivedCount() > 0 ? (" & revived " + outcome.revivedCount() + " fallen teammate(s)") : "";
+                player.sendOverlayMessage(Component.literal("✦ Statue Blessing restored "
+                        + String.format("%.1f", outcome.healedAmount()) + " HP" + revMsg + "!")
+                        .withStyle(s -> s.withColor(0x77FFCC)));
+            }
+            case "STATUE_TELEPORT" -> {
+                var server = player.level().getServer();
+                if (server == null) return;
+                com.genshincraft.data.GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
+                UUID statueId;
+                try { statueId = UUID.fromString(payload.extraId()); }
+                catch (Exception e) { return; }
+                com.genshincraft.data.GenshinWorldData.StatueRecord target = worldData.findStatueById(statueId);
+                if (target == null) {
+                    player.sendOverlayMessage(Component.literal("Target Statue of the Seven not found!")
+                            .withStyle(s -> s.withColor(0xFF6666)));
+                    return;
+                }
+                int mastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(data);
+                String fromDim = player.level().dimension().identifier().toString();
+                var validation = com.genshincraft.progression.TravelerOculiProgression.validateTeleport(
+                        mastery, data.combatSwapLockTicks > 0,
+                        fromDim, player.getX(), player.getY(), player.getZ(),
+                        target.dimensionId(), target.x() + 0.5, target.y() + 1.0, target.z() + 0.5);
+                if (!validation.allowed()) {
+                    player.sendOverlayMessage(Component.literal(validation.reason())
+                            .withStyle(s -> s.withColor(0xFF7766)));
+                    return;
+                }
+                net.minecraft.resources.Identifier dimIdent = net.minecraft.resources.Identifier.tryParse(target.dimensionId());
+                if (dimIdent == null) return;
+                net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimKey =
+                        net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, dimIdent);
+                net.minecraft.server.level.ServerLevel targetLevel = server.getLevel(dimKey);
+                if (targetLevel == null) {
+                    player.sendOverlayMessage(Component.literal("Target dimension '" + target.dimensionId() + "' is unavailable!")
+                            .withStyle(s -> s.withColor(0xFF6666)));
+                    return;
+                }
+                // Pick a safe standing spot right beside the Statue
+                net.minecraft.core.BlockPos base = target.blockPos();
+                double tx = base.getX() + 0.5;
+                double ty = base.getY() + 0.1;
+                double tz = base.getZ() + 1.5;
+                int[][] offsets = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}, {1, 1}, {-1, 1}};
+                for (int[] off : offsets) {
+                    net.minecraft.core.BlockPos cand = base.offset(off[0], 0, off[1]);
+                    if (targetLevel.getBlockState(cand).isAir() && targetLevel.getBlockState(cand.above()).isAir()) {
+                        tx = cand.getX() + 0.5;
+                        ty = cand.getY() + 0.1;
+                        tz = cand.getZ() + 0.5;
+                        break;
+                    }
+                }
+                player.teleportTo(targetLevel, tx, ty, tz, java.util.Set.of(), player.getYRot(), player.getXRot(), false);
+                targetLevel.playSound(null, tx, ty + 1.0, tz,
+                        SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.9f, 1.35f);
+                targetLevel.playSound(null, tx, ty + 1.0, tz,
+                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0f, 1.25f);
+                targetLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                        tx, ty + 1.0, tz, 28, 0.5, 0.9, 0.5, 0.06);
+                player.sendOverlayMessage(Component.literal("✦ Teleported to " + target.name() + "!")
+                        .withStyle(s -> s.withColor(0x66EEFF)));
+            }
+            case "STATUE_RENAME" -> {
+                var server = player.level().getServer();
+                if (server == null) return;
+                com.genshincraft.data.GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
+                try {
+                    UUID statueId = UUID.fromString(payload.targetId());
+                    if (worldData.renameStatue(statueId, payload.extraId())) {
+                        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+                            ServerPlayNetworking.send(sp, new GenshinNetworking.SyncStatuesPayload(
+                                    worldData.toNbt(), "", false));
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            case "STATUE_REQUEST_SYNC" -> {
+                var server = player.level().getServer();
+                if (server != null) {
+                    com.genshincraft.data.GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
+                    ServerPlayNetworking.send(player, new GenshinNetworking.SyncStatuesPayload(
+                            worldData.toNbt(), payload.extraId(), payload.value() == 1));
+                }
+            }
             default -> {}
         }
 

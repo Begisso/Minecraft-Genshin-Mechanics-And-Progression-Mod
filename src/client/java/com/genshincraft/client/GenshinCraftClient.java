@@ -7,9 +7,11 @@ import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.client.hud.GenshinHudRenderer;
 import com.genshincraft.client.hud.WorldOverlayRenderer;
 import com.genshincraft.client.render.DendroCoreRenderer;
+import com.genshincraft.client.render.OculusEntityRenderer;
 import com.genshincraft.client.render.SimpleOrbEntityRenderer;
 import com.genshincraft.client.screen.CharacterMenuScreen;
 import com.genshincraft.client.screen.CookingBookScreen;
+import com.genshincraft.client.screen.StatueOfSevenScreen;
 import com.genshincraft.client.screen.WishScreen;
 import com.genshincraft.entity.ModEntities;
 import com.genshincraft.item.CharacterSlotItem;
@@ -69,6 +71,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                 DendroCoreRenderer::new);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.CRYSTALLIZE_SHARD,
                 ctx -> new SimpleOrbEntityRenderer<>(ctx, false));
+        EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.OCULUS,
+                OculusEntityRenderer::new);
 
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "genshin_hud"),
@@ -105,8 +109,26 @@ public class GenshinCraftClient implements ClientModInitializer {
                     screen.refreshAfterSync();
                 } else if (ctx.client().gui.screen() instanceof WishScreen screen) {
                     screen.refreshAfterSync();
+                } else if (ctx.client().gui.screen() instanceof StatueOfSevenScreen screen) {
+                    screen.refreshAfterSync();
                 }
             });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncStatuesPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> {
+                ClientGenshinState.worldStatues = com.genshincraft.data.GenshinWorldData.fromNbt(payload.worldDataTag());
+                if (payload.openScreen()) {
+                    ctx.client().gui.setScreen(new StatueOfSevenScreen(payload.activeStatueId()));
+                } else if (ctx.client().gui.screen() instanceof StatueOfSevenScreen screen) {
+                    screen.refreshAfterSync();
+                }
+            });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.OculusCompassTargetPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> ClientGenshinState.setCompassTarget(
+                    payload.active(), payload.elementId(), payload.x(), payload.y(), payload.z(), payload.dimId()));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncEntityAuraPayload.TYPE, (payload, ctx) -> {

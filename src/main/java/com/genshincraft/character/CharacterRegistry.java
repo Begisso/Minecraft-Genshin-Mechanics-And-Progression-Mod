@@ -15,7 +15,7 @@ public final class CharacterRegistry {
     private static final Map<String, CharacterDef> REGISTRY = new LinkedHashMap<>();
 
     public static final String[] STARTER_PARTY = {
-            "traveler_anemo", "barbara", "kaeya", "bennett"
+            "traveler_anemo", "barbara", "kaeya", "amber"
     };
 
     static {

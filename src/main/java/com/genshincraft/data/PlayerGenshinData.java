@@ -62,6 +62,14 @@ public class PlayerGenshinData {
     public int dustOfAzoth = 18;
     /** 4-tier Elemental Ascension Gems per Element: [0]=Grain, [1]=Shard, [2]=Stone, [3]=Gem */
     public final EnumMap<Element, int[]> elementalGemTiers = new EnumMap<>(Element.class);
+    /** Collected Oculi per Element (20=Unlock Traveler Element, 40/60/80/100/120/140=C1..C6!). */
+    public final EnumMap<Element, Integer> oculiCollected = new EnumMap<>(Element.class);
+    /** Persistent Team Presets (6 slots × 4 characters). */
+    public static final int TEAM_PRESET_COUNT = 6;
+    public final String[][] teamPresets = new String[TEAM_PRESET_COUNT][4];
+    public final String[] teamPresetNames = new String[TEAM_PRESET_COUNT];
+    /** Statue of the Seven stored healing pool (regenerates passively; max scales with ALL Traveler elements & constellations!). */
+    public float statueStoredHeal = 88.0f;
     public final Set<String> unlockedRecipes = new LinkedHashSet<>();
 
     // Transient active combat deployables / team buffs (not persisted across restarts)
@@ -141,8 +149,147 @@ public class PlayerGenshinData {
     public PlayerGenshinData() {
         for (Element el : Element.sevenElements()) {
             elementalGemTiers.put(el, new int[]{3, 0, 0, 0});
+            oculiCollected.put(el, 0);
+        }
+        for (int i = 0; i < TEAM_PRESET_COUNT; i++) {
+            teamPresetNames[i] = "Team " + (i + 1);
         }
         ensureInitialized();
+    }
+
+    public int getOculiCount(Element el) {
+        if (el == null || el == Element.PHYSICAL) return 0;
+        return oculiCollected.getOrDefault(el, 0);
+    }
+
+    public record OculusCollectResult(Element element, int newCount, boolean unlockedTraveler, int newConstellation) {}
+
+    /**
+     * Records 1 collected Oculus of {@code el} and automatically unlocks the Traveler element (at 20)
+     * or advances Constellations C1..C6 (at 40, 60, 80, 100, 120, 140)!
+     */
+    public OculusCollectResult collectOculus(Element el) {
+        if (el == null || el == Element.PHYSICAL) {
+            return new OculusCollectResult(Element.ANEMO, 0, false, -1);
+        }
+        int next = getOculiCount(el) + 1;
+        oculiCollected.put(el, next);
+        String travId = com.genshincraft.progression.TravelerOculiProgression.travelerIdFor(el);
+        int earnedC = com.genshincraft.progression.TravelerOculiProgression.earnedConstellationFromOculi(next);
+        boolean unlockedNew = false;
+        int bumpedC = -1;
+
+        CharacterInstance existing = roster.get(travId);
+        if (existing == null && earnedC >= 0) {
+            CharacterInstance created = unlockOrUpgradeCharacter(travId, true);
+            created.constellation = Math.max(created.constellation, earnedC);
+            unlockedNew = true;
+            bumpedC = created.constellation;
+        } else if (existing != null && earnedC > existing.constellation) {
+            existing.constellation = Math.min(6, earnedC);
+            bumpedC = existing.constellation;
+        }
+        return new OculusCollectResult(el, next, unlockedNew, bumpedC);
+    }
+
+    public boolean hasTeamPreset(int presetIdx) {
+        if (presetIdx < 0 || presetIdx >= TEAM_PRESET_COUNT) return false;
+        return teamPresets[presetIdx][0] != null && !teamPresets[presetIdx][0].isEmpty();
+    }
+
+    public boolean saveTeamPreset(int presetIdx, String customName) {
+        if (presetIdx < 0 || presetIdx >= TEAM_PRESET_COUNT) return false;
+        ensureInitialized();
+        for (int i = 0; i < 4; i++) {
+            teamPresets[presetIdx][i] = party[i];
+        }
+        if (customName != null && !customName.isBlank()) {
+            String trimmed = customName.trim();
+            teamPresetNames[presetIdx] = trimmed.length() > 16 ? trimmed.substring(0, 16) : trimmed;
+        } else if (teamPresetNames[presetIdx] == null || teamPresetNames[presetIdx].isBlank()) {
+            teamPresetNames[presetIdx] = "Team " + (presetIdx + 1);
+        }
+        return true;
+    }
+
+    /**
+     * Loads a saved 4-character Team Preset (supports multiple Elemental Travelers in the same team!)
+     * and purges any buffs/deployables belonging to characters who left the party.
+     *
+     * @return number of purged effects (>= 0), or -1 if preset is empty/invalid.
+     */
+    public int loadTeamPreset(int presetIdx) {
+        if (!hasTeamPreset(presetIdx)) return -1;
+        String[] saved = teamPresets[presetIdx];
+        String[] resolved = new String[4];
+        Set<String> used = new LinkedHashSet<>();
+        for (int i = 0; i < 4; i++) {
+            String cid = saved[i];
+            if (cid != null && roster.containsKey(cid) && used.add(cid)) {
+                resolved[i] = cid;
+            }
+        }
+        // Fill any missing slot cleanly from current party or roster
+        for (int i = 0; i < 4; i++) {
+            if (resolved[i] == null) {
+                for (String fallback : party) {
+                    if (fallback != null && roster.containsKey(fallback) && used.add(fallback)) {
+                        resolved[i] = fallback;
+                        break;
+                    }
+                }
+            }
+            if (resolved[i] == null) {
+                for (String cid : roster.keySet()) {
+                    if (used.add(cid)) {
+                        resolved[i] = cid;
+                        break;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            if (resolved[i] != null) party[i] = resolved[i];
+        }
+        return purgeEffectsOfNonPartyMembers();
+    }
+
+    public record StatueHealOutcome(boolean blockedByCombat, float healedAmount, int revivedCount) {}
+
+    /**
+     * Restores HP to all injured/fallen party members using the Statue of the Seven's stored healing pool.
+     * Strictly refused while in combat ({@code combatSwapLockTicks > 0})!
+     */
+    public StatueHealOutcome healPartyFromStatue() {
+        ensureInitialized();
+        if (combatSwapLockTicks > 0) {
+            return new StatueHealOutcome(true, 0f, 0);
+        }
+        if (statueStoredHeal <= 0.05f) {
+            return new StatueHealOutcome(false, 0f, 0);
+        }
+        float totalHealed = 0f;
+        int revived = 0;
+        for (int i = 0; i < 4; i++) {
+            if (statueStoredHeal <= 0.05f) break;
+            CharacterInstance ci = getPartyCharacter(i);
+            float maxHp = (float) computeStats(ci).maxHp();
+            float curHp = ci.ko ? 0f : ci.currentHp;
+            float missing = Math.max(0f, maxHp - curHp);
+            if (missing <= 0.05f && !ci.ko) continue;
+            float grant = Math.min(missing, statueStoredHeal);
+            if (grant <= 0.05f) continue;
+            if (ci.ko) {
+                ci.ko = false;
+                ci.currentHp = Math.min(maxHp, Math.max(1.0f, grant));
+                revived++;
+            } else {
+                ci.currentHp = Math.min(maxHp, ci.currentHp + grant);
+            }
+            statueStoredHeal = Math.max(0f, statueStoredHeal - grant);
+            totalHealed += grant;
+        }
+        return new StatueHealOutcome(false, totalHealed, revived);
     }
 
     public int getGemCount(Element el, int tier) {
@@ -760,6 +907,16 @@ public class PlayerGenshinData {
         for (CharacterInstance ci : roster.values()) {
             ci.tickCooldowns();
         }
+
+        // Passively recharge Statue of the Seven stored healing pool (scaled by ALL Traveler elements & constellations!)
+        int mastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(this);
+        float maxStatueHeal = com.genshincraft.progression.TravelerOculiProgression.statueMaxStoredHeal(mastery);
+        if (statueStoredHeal < maxStatueHeal) {
+            statueStoredHeal = Math.min(maxStatueHeal, statueStoredHeal
+                    + com.genshincraft.progression.TravelerOculiProgression.statueHealRegenPerTick(mastery));
+        } else if (statueStoredHeal > maxStatueHeal) {
+            statueStoredHeal = maxStatueHeal;
+        }
     }
 
     public CompoundTag toNbt() {
@@ -819,6 +976,26 @@ public class PlayerGenshinData {
             gemsTag.putIntArray(el.id(), arr);
         }
         nbt.put("gemTiers", gemsTag);
+
+        CompoundTag oculiTag = new CompoundTag();
+        for (Element el : Element.sevenElements()) {
+            oculiTag.putInt(el.id(), getOculiCount(el));
+        }
+        nbt.put("oculi", oculiTag);
+        nbt.putFloat("statueHeal", statueStoredHeal);
+
+        ListTag presetList = new ListTag();
+        for (int i = 0; i < TEAM_PRESET_COUNT; i++) {
+            CompoundTag pt = new CompoundTag();
+            pt.putString("name", teamPresetNames[i] == null ? ("Team " + (i + 1)) : teamPresetNames[i]);
+            ListTag members = new ListTag();
+            for (int s = 0; s < 4; s++) {
+                members.add(StringTag.valueOf(teamPresets[i][s] == null ? "" : teamPresets[i][s]));
+            }
+            pt.put("m", members);
+            presetList.add(pt);
+        }
+        nbt.put("teamPresets", presetList);
         return nbt;
     }
 
@@ -897,6 +1074,27 @@ public class PlayerGenshinData {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gems");
             for (Element el : Element.sevenElements()) {
                 data.elementalGemTiers.put(el, new int[]{Math.max(0, gemsTag.getIntOr(el.id(), 0)), 0, 0, 0});
+            }
+        }
+        if (nbt.contains("oculi")) {
+            CompoundTag oculiTag = nbt.getCompoundOrEmpty("oculi");
+            for (Element el : Element.sevenElements()) {
+                data.oculiCollected.put(el, Math.max(0, oculiTag.getIntOr(el.id(), 0)));
+            }
+        }
+        int mastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(data);
+        float defaultHeal = com.genshincraft.progression.TravelerOculiProgression.statueMaxStoredHeal(mastery);
+        data.statueStoredHeal = Math.max(0f, Math.min(defaultHeal, nbt.getFloatOr("statueHeal", defaultHeal)));
+
+        ListTag presetList = nbt.getListOrEmpty("teamPresets");
+        for (int i = 0; i < Math.min(TEAM_PRESET_COUNT, presetList.size()); i++) {
+            CompoundTag pt = presetList.getCompoundOrEmpty(i);
+            String pname = pt.getStringOr("name", "Team " + (i + 1));
+            data.teamPresetNames[i] = pname.isBlank() ? ("Team " + (i + 1)) : pname;
+            ListTag members = pt.getListOrEmpty("m");
+            for (int s = 0; s < Math.min(4, members.size()); s++) {
+                String cid = members.getStringOr(s, "");
+                data.teamPresets[i][s] = cid.isEmpty() ? null : cid;
             }
         }
 

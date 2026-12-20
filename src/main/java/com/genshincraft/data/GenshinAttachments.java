@@ -6,12 +6,13 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * Registers persistent Fabric Data Attachments for player Genshin progression (soulbound across death!)
- * and per-entity Elemental Aura / Shield state.
+ * Registers persistent Fabric Data Attachments for player Genshin progression (soulbound across death!),
+ * per-entity Elemental Aura / Shield state, and world-wide Statues of the Seven + spawned Oculi.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class GenshinAttachments {
@@ -32,6 +33,13 @@ public final class GenshinAttachments {
                     .persistent(CompoundTag.CODEC.xmap(AuraState::fromNbt, AuraState::toNbt))
     );
 
+    public static final AttachmentType<GenshinWorldData> WORLD_DATA = AttachmentRegistry.create(
+            Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "world_data"),
+            builder -> builder
+                    .initializer(GenshinWorldData::new)
+                    .persistent(CompoundTag.CODEC.xmap(GenshinWorldData::fromNbt, GenshinWorldData::toNbt))
+    );
+
     public static void init() {}
 
     public static PlayerGenshinData getPlayerData(ServerPlayer player) {
@@ -46,5 +54,9 @@ public final class GenshinAttachments {
 
     public static AuraState getAuraIfPresent(LivingEntity entity) {
         return entity.getAttached(ENTITY_AURA);
+    }
+
+    public static GenshinWorldData getWorldData(MinecraftServer server) {
+        return server.overworld().getAttachedOrCreate(WORLD_DATA);
     }
 }

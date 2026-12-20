@@ -26,7 +26,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
@@ -43,7 +45,7 @@ import java.util.UUID;
  * Talents (with official Talent icons), and Constellations GUI for Minecraft 26.4.1.
  */
 public class CharacterMenuScreen extends Screen {
-    private enum Tab { OVERVIEW, WEAPONS, ARTIFACTS, TALENTS, CONSTELLATIONS }
+    private enum Tab { OVERVIEW, WEAPONS, ARTIFACTS, TALENTS, CONSTELLATIONS, TEAMS }
     private enum ArtifactSubTab { EQUIP, ENHANCE, STRONGBOX }
 
     private String selectedCharId;
@@ -51,6 +53,10 @@ public class CharacterMenuScreen extends Screen {
     private ArtifactSubTab artifactSubTab = ArtifactSubTab.EQUIP;
     private int rosterPage = 0;
     private int elementFilterIdx = 0;
+    private String searchQuery = "";
+    private String presetNameDraft = "";
+    private EditBox searchBox;
+    private EditBox presetNameBox;
     private int listScroll = 0;
     private int strongboxSetIdx = 0;
     private int selectedEnhanceSlot = 0;
@@ -68,8 +74,17 @@ public class CharacterMenuScreen extends Screen {
     }
 
     public void refreshAfterSync() {
+        boolean searchHadFocus = (searchBox != null && searchBox.isFocused());
+        boolean presetHadFocus = (presetNameBox != null && presetNameBox.isFocused());
         clearWidgets();
         populateWidgets();
+        if (searchHadFocus && searchBox != null) {
+            setFocused(searchBox);
+            searchBox.setFocused(true);
+        } else if (presetHadFocus && presetNameBox != null) {
+            setFocused(presetNameBox);
+            presetNameBox.setFocused(true);
+        }
     }
 
     private Element currentElementFilter() {
@@ -80,11 +95,18 @@ public class CharacterMenuScreen extends Screen {
 
     private List<String> filteredRoster(PlayerGenshinData data) {
         Element filter = currentElementFilter();
+        String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(java.util.Locale.ROOT);
         List<String> out = new ArrayList<>();
         for (String cid : data.roster.keySet()) {
-            if (filter == null || CharacterRegistry.get(cid).element() == filter) {
-                out.add(cid);
+            CharacterDef d = CharacterRegistry.get(cid);
+            if (filter != null && d.element() != filter) continue;
+            if (!q.isEmpty()) {
+                String hay = (d.displayName() + " " + cid + " " + d.element().displayName()
+                        + " " + d.weaponType().displayName() + " " + d.region() + " " + d.rarity() + "*")
+                        .toLowerCase(java.util.Locale.ROOT);
+                if (!hay.contains(q)) continue;
             }
+            out.add(cid);
         }
         return out;
     }
@@ -99,8 +121,8 @@ public class CharacterMenuScreen extends Screen {
 
     private int rosterPerPage(int top, int panelH) {
         int pageY = top + panelH - 22;
-        int listY = top + 38;
-        return Math.max(4, Math.min(8, (pageY - listY - 2) / 21));
+        int listY = top + 53;
+        return Math.max(4, Math.min(8, (pageY - listY - 2) / 20));
     }
 
     private void populateWidgets() {
@@ -117,14 +139,27 @@ public class CharacterMenuScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        // === LEFT ROSTER SIDEBAR ===
+        // === LEFT ROSTER SIDEBAR: LIVE CHARACTER SEARCH + ELEMENT FILTER ===
+        searchBox = new EditBox(this.font, left + 6, top + 18, 96, 14, Component.literal("Search"));
+        searchBox.setMaxLength(28);
+        searchBox.setHint(Component.literal("Search char..."));
+        searchBox.setValue(searchQuery);
+        searchBox.setResponder(val -> {
+            if (!val.equals(searchQuery)) {
+                searchQuery = val;
+                rosterPage = 0;
+                refreshAfterSync();
+            }
+        });
+        addRenderableWidget(searchBox);
+
         Element filter = currentElementFilter();
         String filterText = filter == null ? "El: ALL" : "El: " + filter.displayName();
         addRenderableWidget(Button.builder(Component.literal(fit(filterText, 88)), b -> {
             elementFilterIdx = (elementFilterIdx + 1) % 8;
             rosterPage = 0;
             refreshAfterSync();
-        }).bounds(left + 6, top + 19, 96, 16).build());
+        }).bounds(left + 6, top + 34, 96, 15).build());
 
         List<String> owned = filteredRoster(data);
         int perPage = rosterPerPage(top, panelH);
@@ -132,7 +167,7 @@ public class CharacterMenuScreen extends Screen {
         rosterPage = Math.max(0, Math.min(rosterPage, totalPages - 1));
         int startIdx = rosterPage * perPage;
 
-        int listY = top + 38;
+        int listY = top + 53;
         for (int i = 0; i < perPage && (startIdx + i) < owned.size(); i++) {
             String cid = owned.get(startIdx + i);
             CharacterDef itemDef = CharacterRegistry.get(cid);
@@ -143,7 +178,7 @@ public class CharacterMenuScreen extends Screen {
                 selectedCharId = cid;
                 listScroll = 0;
                 refreshAfterSync();
-            }).bounds(left + 6, listY + i * 21, 96, 19).build();
+            }).bounds(left + 6, listY + i * 20, 96, 18).build();
             if (cid.equals(selectedCharId)) {
                 btn.active = false;
             }
@@ -164,16 +199,16 @@ public class CharacterMenuScreen extends Screen {
         int contentX = left + 110;
         int contentW = panelW - 116;
 
-        // Top Tabs (evenly fitted across contentW)
+        // Top Tabs (evenly fitted across contentW — now including Teams Presets!)
         Tab[] tabs = Tab.values();
-        String[] tabNames = {"Stats", "Weapon", "Artifacts", "Talents", "Const."};
+        String[] tabNames = {"Stats", "Weapon", "Artifacts", "Talents", "Const.", "Teams"};
         int tabGap = 2;
         int tabW = (contentW - tabGap * (tabs.length - 1)) / tabs.length;
         for (int i = 0; i < tabs.length; i++) {
             Tab t = tabs[i];
             int bx = contentX + i * (tabW + tabGap);
             int bw = (i == tabs.length - 1) ? (contentX + contentW - bx) : tabW;
-            Button tabBtn = Button.builder(Component.literal(fit(tabNames[i], bw - 6)), b -> {
+            Button tabBtn = Button.builder(Component.literal(fit(tabNames[i], bw - 4)), b -> {
                 activeTab = t;
                 listScroll = 0;
                 refreshAfterSync();
@@ -184,18 +219,22 @@ public class CharacterMenuScreen extends Screen {
             addRenderableWidget(tabBtn);
         }
 
-        // Bottom Party Assign + Wish Bar
+        // Bottom Party Assign + Statues Teleport + Wish Bar
         int assignY = top + panelH - 23;
-        int wishW = 58;
-        int slotGap = 3;
-        int slotW = Math.min(54, (contentW - wishW - 6 - slotGap * 3) / 4);
+        int wishW = 46;
+        int statueW = 54;
+        int slotGap = 2;
+        int slotW = Math.min(48, (contentW - wishW - statueW - 8 - slotGap * 3) / 4);
         for (int s = 0; s < 4; s++) {
             int slot = s;
-            addRenderableWidget(Button.builder(Component.literal(fit("Set [" + (slot + 1) + "]", slotW - 6)), b ->
+            addRenderableWidget(Button.builder(Component.literal(fit("Set [" + (slot + 1) + "]", slotW - 4)), b ->
                     sendAction("ASSIGN_PARTY", selectedCharId, "", slot)
             ).bounds(contentX + s * (slotW + slotGap), assignY, slotW, 18).build());
         }
-        addRenderableWidget(Button.builder(Component.literal("Wish ->"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("Statues"), b ->
+                sendAction("STATUE_REQUEST_SYNC", "", "", 1)
+        ).bounds(contentX + contentW - wishW - statueW - 3, assignY, statueW, 18).build());
+        addRenderableWidget(Button.builder(Component.literal("Wish"), b -> {
             if (this.minecraft != null) this.minecraft.gui.setScreen(new WishScreen(""));
         }).bounds(contentX + contentW - wishW, assignY, wishW, 18).build());
 
@@ -508,7 +547,38 @@ public class CharacterMenuScreen extends Screen {
                                 b -> sendAction("TALENT_BURST", selectedCharId, "", 1))
                         .bounds(btnX, bodyY + 51, btnW, 18).build());
             }
-            case CONSTELLATIONS -> {}
+            case CONSTELLATIONS -> {
+                presetNameBox = null;
+            }
+            case TEAMS -> {
+                // Optional custom name input for saving Team Presets
+                presetNameBox = new EditBox(this.font, contentX + 115, bodyY + 26, contentW - 117, 14, Component.literal("Preset Name"));
+                presetNameBox.setMaxLength(16);
+                presetNameBox.setHint(Component.literal("Optional preset name..."));
+                presetNameBox.setValue(presetNameDraft);
+                presetNameBox.setResponder(v -> presetNameDraft = v);
+                addRenderableWidget(presetNameBox);
+
+                int listStartY = bodyY + 45;
+                int rowH = 25;
+                boolean inCombat = data.combatSwapLockTicks > 0;
+                for (int p = 0; p < PlayerGenshinData.TEAM_PRESET_COUNT; p++) {
+                    int idx = p;
+                    int ry = listStartY + p * rowH;
+                    addRenderableWidget(Button.builder(Component.literal("Save"), b -> {
+                        sendAction("SAVE_PRESET", "", presetNameDraft, idx);
+                        presetNameDraft = "";
+                    }).bounds(contentX + contentW - 86, ry + 3, 40, 17).build());
+                    Button loadBtn = Button.builder(Component.literal("Load"), b ->
+                            sendAction("LOAD_PRESET", "", "", idx)
+                    ).bounds(contentX + contentW - 43, ry + 3, 41, 17).build();
+                    loadBtn.active = data.hasTeamPreset(idx) && !inCombat;
+                    addRenderableWidget(loadBtn);
+                }
+            }
+        }
+        if (activeTab != Tab.TEAMS) {
+            presetNameBox = null;
         }
     }
 
@@ -577,6 +647,7 @@ public class CharacterMenuScreen extends Screen {
             case ARTIFACTS -> renderArtifacts(g, contentX, bodyY, contentW, data, ci, stats);
             case TALENTS -> renderTalents(g, contentX, bodyY, contentW, assignY, data, ci, def);
             case CONSTELLATIONS -> renderConstellations(g, contentX, bodyY, contentW, assignY, ci, def);
+            case TEAMS -> renderTeamPresets(g, contentX, bodyY, contentW, data);
         }
 
         // Highlight active tab with an element-colored underline bar
@@ -1380,6 +1451,70 @@ public class CharacterMenuScreen extends Screen {
             if (charId.equals(data.party[i])) return i;
         }
         return -1;
+    }
+
+    private void renderTeamPresets(GuiGraphicsExtractor g, int x, int y, int w, PlayerGenshinData data) {
+        g.text(font, fit("Active Party (Multi-Traveler teams supported!):", w), x, y, 0xFFFFD966, true);
+        int curSlotW = (w - 9) / 4;
+        for (int s = 0; s < 4; s++) {
+            String cid = data.party[s];
+            CharacterDef d = CharacterRegistry.get(cid);
+            int sx = x + s * (curSlotW + 3);
+            g.fill(sx, y + 10, sx + curSlotW, y + 24, 0xBB1B2436);
+            g.outline(sx, y + 10, curSlotW, 14, d.element().argbColor());
+            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getPortraitForCharacter(cid),
+                    sx + 1, y + 11, 0f, 0f, 12, 12, 12, 12);
+            g.text(font, fit(d.displayName(), curSlotW - 16), sx + 15, y + 13, 0xFFEEEEEE, false);
+        }
+
+        g.text(font, "Team Presets (1-6):", x, y + 29, 0xFF88EEFF, true);
+
+        int listStartY = y + 45;
+        int rowH = 25;
+        for (int p = 0; p < PlayerGenshinData.TEAM_PRESET_COUNT; p++) {
+            int ry = listStartY + p * rowH;
+            boolean has = data.hasTeamPreset(p);
+            g.fill(x, ry, x + w - 90, ry + rowH - 2, has ? 0xAA182436 : 0x66141824);
+            g.outline(x, ry, w - 90, rowH - 2, has ? 0xFF4A7898 : 0xFF333A4A);
+
+            String pname = (data.teamPresetNames[p] != null && !data.teamPresetNames[p].isBlank())
+                    ? data.teamPresetNames[p] : ("Team " + (p + 1));
+            g.text(font, fit((p + 1) + ". " + pname, 76), x + 4, ry + 7, has ? 0xFFFFE088 : 0xFF888899, true);
+
+            if (has) {
+                int px = x + 82;
+                for (int s = 0; s < 4; s++) {
+                    String cid = data.teamPresets[p][s];
+                    if (cid == null || cid.isEmpty()) continue;
+                    CharacterDef d = CharacterRegistry.get(cid);
+                    g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getPortraitForCharacter(cid),
+                            px, ry + 3, 0f, 0f, 16, 16, 16, 16);
+                    g.outline(px, ry + 3, 16, 16, d.element().argbColor());
+                    px += 19;
+                }
+            } else {
+                g.text(font, "Empty slot — click Save", x + 84, ry + 7, 0xFF777E8E, false);
+            }
+        }
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (searchBox != null && searchBox.isFocused()) {
+            if (event.key() == 256) { // ESC unfocuses search box
+                searchBox.setFocused(false);
+                return true;
+            }
+            if (searchBox.keyPressed(event)) return true;
+        }
+        if (presetNameBox != null && presetNameBox.isFocused()) {
+            if (event.key() == 256) {
+                presetNameBox.setFocused(false);
+                return true;
+            }
+            if (presetNameBox.keyPressed(event)) return true;
+        }
+        return super.keyPressed(event);
     }
 
     @Override
