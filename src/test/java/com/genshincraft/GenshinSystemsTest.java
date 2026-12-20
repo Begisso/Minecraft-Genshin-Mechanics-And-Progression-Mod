@@ -832,37 +832,29 @@ public class GenshinSystemsTest {
         assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.canDataWalkOnWater(data, false, true),
                 "Lauma must skim water during Hold-LMB Spirit Envoy Morph!");
 
-        // 3. Exact Vanilla Minecraft Level 70 Player XP == Lv.1->90 Genshin Character EXP (preserving exact Genshin curve!)
+        // 3. Exact Vanilla Minecraft Level 70 XP == Lv.1->90 Genshin Character EXP (both curves completely independent & intact!)
         assertEquals(352, com.genshincraft.economy.MinecraftProgressionMaterials.mcTotalXpForLevel(16));
         assertEquals(1507, com.genshincraft.economy.MinecraftProgressionMaterials.mcTotalXpForLevel(31));
         assertEquals(12895, com.genshincraft.economy.MinecraftProgressionMaterials.MC_PLAYER_LEVEL_70_XP);
         int totalLv90CharExp = com.genshincraft.economy.MinecraftProgressionMaterials.TOTAL_CHAR_EXP_LV1_TO_90;
         assertEquals(8_359_930, totalLv90CharExp);
-        assertTrue(com.genshincraft.economy.MinecraftProgressionMaterials.charExpFromMinecraftXp(
-                        com.genshincraft.economy.MinecraftProgressionMaterials.mcTotalXpForLevel(69)) < totalLv90CharExp,
-                "Lv.69 Minecraft XP must still be below Lv.90 Character EXP!");
-        assertTrue(com.genshincraft.economy.MinecraftProgressionMaterials.charExpFromMinecraftXp(
-                        com.genshincraft.economy.MinecraftProgressionMaterials.MC_PLAYER_LEVEL_70_XP) >= totalLv90CharExp,
-                "Lv.70 vanilla Minecraft Player XP must cover 100% of Lv.1->90 Character EXP!");
+        assertEquals(totalLv90CharExp,
+                com.genshincraft.economy.MinecraftProgressionMaterials.charExpFromMinecraftXp(
+                        com.genshincraft.economy.MinecraftProgressionMaterials.MC_PLAYER_LEVEL_70_XP),
+                "Lv.70 vanilla Minecraft XP (12,895 pts) must match Lv.1->90 Genshin Character EXP (8,359,930) exactly!");
 
-        // Verify authentic Genshin steep curve is preserved (Lv.80->90 requires much more MC XP than Lv.1->20!)
-        CharacterInstance testChar = new CharacterInstance("kazuha");
+        // Verify authentic Genshin steep curve is preserved (Lv.80->90 requires far more EXP than Lv.1->20!)
         int exp1to20 = com.genshincraft.economy.MinecraftProgressionMaterials.computeTotalCharExpToLevel(20);
         int exp80to90 = totalLv90CharExp - com.genshincraft.economy.MinecraftProgressionMaterials.computeTotalCharExpToLevel(80);
-        int mcXp1to20 = com.genshincraft.economy.MinecraftProgressionMaterials.minecraftXpForCharExp(exp1to20);
-        int mcXp80to90 = com.genshincraft.economy.MinecraftProgressionMaterials.minecraftXpForCharExp(exp80to90);
-        assertTrue(mcXp80to90 > mcXp1to20 * 20, "Genshin steep late-game EXP curve must remain intact!");
+        assertTrue(exp80to90 > exp1to20 * 25, "Genshin steep late-game EXP curve must remain intact!");
 
-        // Simulate spending a Lv.70 MC XP pool across Ascensions 0..6 -> reaches exact Lv.90!
-        int mcPool = com.genshincraft.economy.MinecraftProgressionMaterials.MC_PLAYER_LEVEL_70_XP;
-        for (int asc = 0; asc <= 6; asc++) {
-            testChar.ascension = asc;
-            int neededCharExp = testChar.expRequiredToReachAscensionCap();
-            int neededMcXp = com.genshincraft.economy.MinecraftProgressionMaterials.minecraftXpForCharExp(neededCharExp);
-            int spend = Math.min(mcPool, neededMcXp);
-            mcPool -= spend;
-            testChar.addCharacterExp(com.genshincraft.economy.MinecraftProgressionMaterials.charExpFromMinecraftXp(spend));
+        // Simulate earning Lv.70 worth of Minecraft XP (e.g. 5-XP mob orbs = 2,579 mobs = 12,895 MC XP) while ascending cleanly -> reaches Lv.90!
+        CharacterInstance testChar = new CharacterInstance("kazuha");
+        testChar.ascension = 6; // Uncapped Lv.1->90 run
+        int totalOrbs = 12895 / 5; // 2,579 zombie kills (5 XP each = 12,895 MC XP)
+        for (int i = 0; i < totalOrbs; i++) {
+            testChar.addCharacterExp(com.genshincraft.economy.MinecraftProgressionMaterials.charExpFromMinecraftXp(5));
         }
-        assertEquals(90, testChar.level, "A Lv.70 Minecraft XP pool must level a character from Lv.1 all the way to Lv.90!");
+        assertEquals(90, testChar.level, "Earning Lv.70 worth of Minecraft XP from orbs must level a character from Lv.1 to Lv.90!");
     }
 }

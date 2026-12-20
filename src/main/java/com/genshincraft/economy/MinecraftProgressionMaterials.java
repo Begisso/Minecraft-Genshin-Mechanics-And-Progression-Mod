@@ -50,28 +50,14 @@ public final class MinecraftProgressionMaterials {
     }
 
     /**
-     * Converts vanilla Minecraft Player XP points into Genshin Character EXP calibrated so that
-     * Level 70 Minecraft Player EXP (12,895 pts) cleanly levels a character from Lv.1 to Lv.90 (8,359,930 EXP)
-     * across all 6 Ascension caps without ever stranding a Lv.70 player at Lv.89 due to integer rounding,
-     * while keeping Lv.69 strictly below Lv.90!
+     * Converts vanilla Minecraft XP points earned from any Minecraft XP source (mobs, ores, smelting,
+     * breeding, fishing, trading, XP orbs, etc.) into Genshin Character EXP calibrated strictly so that
+     * vanilla Level 70 total XP (12,895 pts) matches Lv.1->90 Genshin Character EXP (8,359,930 EXP),
+     * keeping both the vanilla Minecraft XP curve and Genshin's Lv.1->90 curve completely intact & independent!
      */
     public static int charExpFromMinecraftXp(int mcXpPoints) {
         if (mcXpPoints <= 0) return 0;
-        return (int) Math.ceil((double) mcXpPoints * TOTAL_CHAR_EXP_LV1_TO_90 / (MC_PLAYER_LEVEL_70_XP - 4));
-    }
-
-    /** Minimum vanilla Minecraft XP points needed to produce at least {@code charExpNeeded} Character EXP. */
-    public static int minecraftXpForCharExp(int charExpNeeded) {
-        if (charExpNeeded <= 0) return 0;
-        return Math.max(1, (int) Math.ceil((double) charExpNeeded * (MC_PLAYER_LEVEL_70_XP - 4) / TOTAL_CHAR_EXP_LV1_TO_90));
-    }
-
-    /** Computes exact current vanilla Minecraft XP points from player experienceLevel + experienceProgress. */
-    public static int getPlayerTotalMinecraftXp(net.minecraft.world.entity.player.Player player) {
-        if (player == null) return 0;
-        int base = mcTotalXpForLevel(player.experienceLevel);
-        int bar = Math.round(Math.max(0f, Math.min(1f, player.experienceProgress)) * Math.max(1, player.getXpNeededForNextLevel()));
-        return Math.max(0, base + bar);
+        return (int) Math.round((double) mcXpPoints * TOTAL_CHAR_EXP_LV1_TO_90 / MC_PLAYER_LEVEL_70_XP);
     }
 
     /**
