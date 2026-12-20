@@ -442,13 +442,23 @@ public class GenshinSystemsTest {
 
     @Test
     void testVanillaHpBalancedDamageAndCombatSwapLock() {
-        // 1. Vanilla-Minecraft damage balance curve:
-        //    - Lv.1 hits stay crisp (raw <= 6 untouched)
-        //    - Full-built Lv.90 Melt Burst (~3000 raw RPG) compresses cleanly to ~110-145 DMG (never 1-shotting 300 HP Wither / 500 HP Warden!)
-        assertEquals(4.0, StatCalculator.scaleToVanillaMinecraft(4.0), 0.01);
+        // 1. Tight Vanilla-Minecraft damage balance curve (BOTH starter Lv.1 AND full-build Lv.90!):
+        //    - Lv.1 starter NA (raw ~2.6) -> ~1.5 DMG (wood/stone sword feel vs 20 HP Zombie!)
+        //    - Lv.50 midgame NA (raw ~30) -> ~6.0 DMG (iron sword!)
+        //    - Full-built Lv.90 Melt Burst (raw ~3049) -> ~52.5 DMG (boss-appropriate vs 200 Dragon / 300 Wither / 500 Warden!)
+        double lv1Na = StatCalculator.scaleToVanillaMinecraft(2.6);
+        assertTrue(lv1Na >= 1.2 && lv1Na <= 2.2, "Lv.1 starter NA should feel like early Minecraft (~1.5 DMG), got " + lv1Na);
+        double lv90Na = StatCalculator.scaleToVanillaMinecraft(260.0);
+        assertTrue(lv90Na >= 12.0 && lv90Na <= 20.0, "Lv.90 full-build NA should sit in 12-20 DMG range, got " + lv90Na);
         double lv90Melt = StatCalculator.scaleToVanillaMinecraft(3049.0);
-        assertTrue(lv90Melt >= 100.0 && lv90Melt <= 150.0, "Lv.90 full-build Melt Burst should sit in 100-150 DMG range, got " + lv90Melt);
+        assertTrue(lv90Melt >= 45.0 && lv90Melt <= 65.0, "Lv.90 full-build Melt Burst should sit in 45-65 DMG range, got " + lv90Melt);
         assertTrue(StatCalculator.scaleToVanillaMinecraft(4301.0) > lv90Melt, "C6 must strictly out-damage C0!");
+
+        // Transformative reactions stay in lockstep with vanilla HP curve (~20 Bloom, ~30 Hyperbloom at Lv.90 900 EM)
+        double lv1Bloom = ReactionCalculator.computeTransformativeDamage(ReactionType.BLOOM, 1, 0, 0);
+        double lv90Hyperbloom = ReactionCalculator.computeTransformativeDamage(ReactionType.HYPERBLOOM, 90, 900, 0);
+        assertTrue(lv1Bloom >= 0.6 && lv1Bloom <= 1.5, "Lv.1 Bloom should be gentle (~0.9 DMG), got " + lv1Bloom);
+        assertTrue(lv90Hyperbloom >= 24.0 && lv90Hyperbloom <= 36.0, "Lv.90 900-EM Hyperbloom should sit in 24-36 DMG, got " + lv90Hyperbloom);
 
         // 2. 20-second (400 tick) combat swap lock + all-4-KO triggers death (no alive slot left)
         PlayerGenshinData data = new PlayerGenshinData();
@@ -615,5 +625,43 @@ public class GenshinSystemsTest {
         int totalMobs = 0;
         for (int c : com.genshincraft.world.NightEventManager.WAVE_MOB_COUNTS) totalMobs += c;
         assertEquals(30, totalMobs, "3-wave Monumental Artifact Tree should spawn 30 total guardians (8+10+12)!");
+    }
+
+    @Test
+    void testTapHoldViewfinderMultiStepAndChargeSkillKits() {
+        // 1. Nahida & Charlotte Hold-E Camera Viewfinder rules
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("nahida"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isViewfinderHoldSkill("nahida"));
+        assertEquals(8, com.genshincraft.character.SkillKitRules.viewfinderMaxTargets("nahida"));
+        assertEquals(24.0, com.genshincraft.character.SkillKitRules.viewfinderRange("nahida"), 0.01);
+        assertTrue(com.genshincraft.character.SkillKitRules.isViewfinderHoldSkill("charlotte"));
+        assertEquals(5, com.genshincraft.character.SkillKitRules.viewfinderMaxTargets("charlotte"));
+
+        // 2. Nilou, Diluc, Keqing, Xianyun, Dehya, Clorinde multi-step combo E (zero hold-delay!)
+        assertFalse(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("nilou"));
+        assertEquals(3, com.genshincraft.character.SkillKitRules.maxRecastSteps("nilou"));
+        assertEquals(3, com.genshincraft.character.SkillKitRules.maxRecastSteps("diluc"));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxRecastSteps("keqing"));
+        assertEquals(3, com.genshincraft.character.SkillKitRules.maxRecastSteps("xianyun"));
+
+        // 3. Multi-charge skills & automatic charge regeneration
+        assertEquals(3, com.genshincraft.character.SkillKitRules.maxSkillCharges("yae_miko", 0));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxSkillCharges("xiao", 0));
+        assertEquals(1, com.genshincraft.character.SkillKitRules.maxSkillCharges("sucrose", 0));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxSkillCharges("sucrose", 1));
+
+        CharacterInstance yae = new CharacterInstance("yae_miko");
+        assertEquals(3, yae.skillCharges);
+        yae.skillCharges = 1;
+        yae.skillCooldownTicks = 2;
+        yae.tickCooldowns();
+        yae.tickCooldowns();
+        assertEquals(2, yae.skillCharges, "Recharging one charge should increment skillCharges and queue the next!");
+        assertTrue(yae.skillCooldownTicks > 0, "Should automatically begin recharging the 3rd charge!");
+
+        // 4. Key Hold-E characters properly flagged
+        for (String id : new String[]{"zhongli", "kazuha", "venti", "bennett", "diona", "furina", "mavuika", "lisa", "razor"}) {
+            assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill(id), id + " should support Hold E!");
+        }
     }
 }

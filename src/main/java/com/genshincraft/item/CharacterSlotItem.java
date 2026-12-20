@@ -2,6 +2,7 @@ package com.genshincraft.item;
 
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.element.Element;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -38,7 +39,7 @@ public class CharacterSlotItem extends Item {
         tooltip.accept(Component.literal(el.displayName() + " · " + def.weaponType().displayName() + " · " + def.rarity() + "★")
                 .withStyle(s -> s.withColor(el.rgbColor())));
         tooltip.accept(Component.literal("Left-Click: Basic Attack · Hold LMB: Charged Attack").withStyle(s -> s.withColor(0xCCCCCC)));
-        tooltip.accept(Component.literal("R: " + def.skillName() + " (Skill)").withStyle(s -> s.withColor(0x99E6FF)));
+        tooltip.accept(Component.literal("R: " + def.skillName() + " — " + SkillKitRules.skillInputHint(id)).withStyle(s -> s.withColor(0x99E6FF)));
         tooltip.accept(Component.literal("G: " + def.burstName() + " (Ultimate)").withStyle(s -> s.withColor(0xFFD966)));
         tooltip.accept(Component.literal("C: Character Menu · J: Wish").withStyle(s -> s.withColor(0xAAAAAA)));
     }

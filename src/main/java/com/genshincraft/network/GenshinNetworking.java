@@ -115,16 +115,75 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    public record SkillVfxPayload(
+            int kind,
+            double x, double y, double z,
+            float yawRad, float pitchRad,
+            float radius, float durationSec,
+            int rgbColor, int variant
+    ) implements CustomPacketPayload {
+        public static final int SLASH_ARC = 0;
+        public static final int THRUST_SPEAR = 1;
+        public static final int CLAYMORE_SLAM = 2;
+        public static final int BEAM_SHOT = 3;
+        public static final int CATALYST_ORB = 4;
+        public static final int SHOCKWAVE_RING = 5;
+        public static final int VORTEX_SPIRAL = 6;
+        public static final int SHIELD_DOME = 7;
+        public static final int FIELD_CIRCLE = 8;
+        public static final int BURST_PILLAR = 9;
+        public static final int METEOR_IMPACT = 10;
+        public static final int CAMERA_MARK = 11;
+
+        public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeVarInt(p.kind);
+                    buf.writeDouble(p.x);
+                    buf.writeDouble(p.y);
+                    buf.writeDouble(p.z);
+                    buf.writeFloat(p.yawRad);
+                    buf.writeFloat(p.pitchRad);
+                    buf.writeFloat(p.radius);
+                    buf.writeFloat(p.durationSec);
+                    buf.writeInt(p.rgbColor);
+                    buf.writeVarInt(p.variant);
+                },
+                buf -> new SkillVfxPayload(
+                        buf.readVarInt(),
+                        buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                        buf.readFloat(), buf.readFloat(),
+                        buf.readFloat(), buf.readFloat(),
+                        buf.readInt(), buf.readVarInt()
+                )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record CastAbilityPayload(int action) implements CustomPacketPayload {
         public static final int NORMAL = 0;
         public static final int CHARGED = 1;
         public static final int SKILL = 2;
         public static final int BURST = 3;
+        public static final int SKILL_HOLD = 4;
 
         public static final Type<CastAbilityPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "cast_ability"));
         public static final StreamCodec<RegistryFriendlyByteBuf, CastAbilityPayload> CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, CastAbilityPayload::action,
                 CastAbilityPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public record ViewfinderSkillPayload(List<Integer> lockedEntityIds) implements CustomPacketPayload {
+        public static final Type<ViewfinderSkillPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "viewfinder_skill"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ViewfinderSkillPayload> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()), ViewfinderSkillPayload::lockedEntityIds,
+                ViewfinderSkillPayload::new
         );
 
         @Override
@@ -176,8 +235,10 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(WishResultPayload.TYPE, WishResultPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenScreenPayload.TYPE, OpenScreenPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(BloomFlashPayload.TYPE, BloomFlashPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SkillVfxPayload.TYPE, SkillVfxPayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ViewfinderSkillPayload.TYPE, ViewfinderSkillPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SwitchPartyPayload.TYPE, SwitchPartyPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PerformWishPayload.TYPE, PerformWishPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CharacterActionPayload.TYPE, CharacterActionPayload.CODEC);
@@ -195,6 +256,19 @@ public final class GenshinNetworking {
 
     public static void broadcastBloomFlash(ServerLevel world, double x, double y, double z, int rgbColor, float radius) {
         BloomFlashPayload payload = new BloomFlashPayload(x, y, z, rgbColor, radius);
+        for (ServerPlayer p : world.players()) {
+            if (p.distanceToSqr(x, y, z) <= 64.0 * 64.0) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    public static void broadcastSkillVfx(ServerLevel world, int kind,
+                                         double x, double y, double z,
+                                         float yawRad, float pitchRad,
+                                         float radius, float durationSec,
+                                         int rgbColor, int variant) {
+        SkillVfxPayload payload = new SkillVfxPayload(kind, x, y, z, yawRad, pitchRad, radius, durationSec, rgbColor & 0xFFFFFF, variant);
         for (ServerPlayer p : world.players()) {
             if (p.distanceToSqr(x, y, z) <= 64.0 * 64.0) {
                 ServerPlayNetworking.send(p, payload);

@@ -1,6 +1,8 @@
 package com.genshincraft.client;
 
 import com.genshincraft.GenshinCraftMod;
+import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.client.hud.GenshinHudRenderer;
 import com.genshincraft.client.hud.WorldOverlayRenderer;
 import com.genshincraft.client.render.DendroCoreRenderer;
@@ -24,9 +26,14 @@ import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
 
 public class GenshinCraftClient implements ClientModInitializer {
     public static KeyMapping.Category KEY_CATEGORY;
@@ -126,6 +133,13 @@ public class GenshinCraftClient implements ClientModInitializer {
                     payload.x(), payload.y(), payload.z(), payload.rgbColor(), payload.radius()));
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SkillVfxPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> ClientGenshinState.addSkillVfx(
+                    payload.kind(), payload.x(), payload.y(), payload.z(),
+                    payload.yawRad(), payload.pitchRad(), payload.radius(),
+                    payload.durationSec(), payload.rgbColor(), payload.variant()));
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.getConnection() == null) return;
 
@@ -140,12 +154,69 @@ public class GenshinCraftClient implements ClientModInitializer {
             }
 
             if (client.gui.screen() == null) {
-                while (KEY_SKILL.consumeClick()) {
-                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
+                CharacterInstance activeCi = ClientGenshinState.playerData != null
+                        ? ClientGenshinState.playerData.getActiveCharacter() : null;
+                String activeId = activeCi != null ? activeCi.characterId : "";
+                boolean hasHold = SkillKitRules.hasDistinctHoldSkill(activeId);
+
+                if (!hasHold) {
+                    if (ClientGenshinState.skillHoldActive) ClientGenshinState.clearSkillHoldState();
+                    while (KEY_SKILL.consumeClick()) {
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
+                    }
+                } else {
+                    while (KEY_SKILL.consumeClick()) {}
+                    if (KEY_SKILL.isDown()) {
+                        ClientGenshinState.skillHoldActive = true;
+                        ClientGenshinState.skillHoldTicks++;
+                        if (SkillKitRules.isViewfinderHoldSkill(activeId)
+                                && ClientGenshinState.skillHoldTicks >= SkillKitRules.HOLD_THRESHOLD_TICKS) {
+                            ClientGenshinState.viewfinderActive = true;
+                            ClientGenshinState.viewfinderCharId = activeId;
+                            int maxLock = SkillKitRules.viewfinderMaxTargets(activeId);
+                            double range = SkillKitRules.viewfinderRange(activeId);
+                            if (client.level != null && ClientGenshinState.viewfinderLockedIds.size() < maxLock) {
+                                Vec3 eye = client.player.getEyePosition();
+                                Vec3 look = client.player.getLookAngle();
+                                for (LivingEntity mob : client.level.getEntitiesOfClass(LivingEntity.class,
+                                        client.player.getBoundingBox().inflate(range),
+                                        e -> e.isAlive() && e != client.player && !e.isSpectator())) {
+                                    if (ClientGenshinState.viewfinderLockedIds.size() >= maxLock) break;
+                                    if (ClientGenshinState.viewfinderLockedIds.contains(mob.getId())) continue;
+                                    Vec3 toMob = mob.position().add(0, mob.getBbHeight() * 0.55, 0).subtract(eye);
+                                    double dist = toMob.length();
+                                    if (dist <= range && (dist < 2.2 || toMob.normalize().dot(look) >= 0.80)) {
+                                        ClientGenshinState.viewfinderLockedIds.add(mob.getId());
+                                        client.player.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f,
+                                                1.25f + ClientGenshinState.viewfinderLockedIds.size() * 0.08f);
+                                    }
+                                }
+                            }
+                            if (ClientGenshinState.skillHoldTicks >= 100) {
+                                ClientPlayNetworking.send(new GenshinNetworking.ViewfinderSkillPayload(
+                                        new ArrayList<>(ClientGenshinState.viewfinderLockedIds)));
+                                ClientGenshinState.clearSkillHoldState();
+                            }
+                        }
+                    } else if (ClientGenshinState.skillHoldActive) {
+                        int heldTicks = ClientGenshinState.skillHoldTicks;
+                        if (heldTicks < SkillKitRules.HOLD_THRESHOLD_TICKS) {
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
+                        } else if (ClientGenshinState.viewfinderActive) {
+                            ClientPlayNetworking.send(new GenshinNetworking.ViewfinderSkillPayload(
+                                    new ArrayList<>(ClientGenshinState.viewfinderLockedIds)));
+                        } else {
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL_HOLD));
+                        }
+                        ClientGenshinState.clearSkillHoldState();
+                    }
                 }
+
                 while (KEY_BURST.consumeClick()) {
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.BURST));
                 }
+            } else if (ClientGenshinState.skillHoldActive) {
+                ClientGenshinState.clearSkillHoldState();
             }
             while (KEY_CHAR_MENU.consumeClick()) {
                 client.gui.setScreen(new CharacterMenuScreen());

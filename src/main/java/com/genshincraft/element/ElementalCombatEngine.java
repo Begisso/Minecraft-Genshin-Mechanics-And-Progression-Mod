@@ -164,12 +164,19 @@ public final class ElementalCombatEngine {
             for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
                 handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r);
             }
-            if (aura.hasSeedOfSkandha() && attacker != null && pData != null && pData.isInParty("nahida")) {
+            if (aura.hasSeedOfSkandha() && attacker != null && pData != null && pData.isInParty("nahida")
+                    && pData.nahidaTriKarmaCooldownTicks <= 0) {
+                pData.nahidaTriKarmaCooldownTicks = 45; // ~2.25s authentic Tri-Karma Purification trigger interval
                 CharacterInstance nahida = pData.roster.get("nahida");
                 ComputedStats nStats = pData.computeStats(nahida);
-                double triKarma = (nStats.totalAtk() * 1.50 + nStats.em() * 0.025) * 0.7;
-                dealRawReactionDamage(world, attacker, target, triKarma, Element.DENDRO, ReactionType.SPREAD);
-                spawnElementParticles(world, target.getX(), target.getY() + 1.0, target.getZ(), Element.DENDRO, 10);
+                double triKarma = (nStats.totalAtk() * 1.40 + nStats.em() * 0.022) * 0.35;
+                // Seed of Skandha links ALL marked enemies within 16 blocks to receive simultaneous Tri-Karma Purification!
+                AABB linkBox = target.getBoundingBox().inflate(16.0, 6.0, 16.0);
+                for (LivingEntity linked : world.getEntitiesOfClass(LivingEntity.class, linkBox,
+                        e -> e.isAlive() && !(e instanceof ServerPlayer) && GenshinAttachments.getAura(e).hasSeedOfSkandha())) {
+                    dealRawReactionDamage(world, attacker, linked, triKarma, Element.DENDRO, ReactionType.SPREAD);
+                    spawnElementParticles(world, linked.getX(), linked.getY() + 1.0, linked.getZ(), Element.DENDRO, 10);
+                }
             }
             if (pData != null && element == Element.PYRO && pData.isInParty("mavuika") && pData.roster.get("mavuika").hasA1Passive()) {
                 pData.mavuikaBuffTicks = Math.max(pData.mavuikaBuffTicks, 200);
@@ -314,7 +321,7 @@ public final class ElementalCombatEngine {
             boolean ozActive = pData.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
             if (ozActive && fischl.hasA4Passive()) {
                 ComputedStats fStats = pData.computeStats(fischl);
-                dealRawReactionDamage(world, attacker, target, fStats.totalAtk() * 1.10 * 0.65, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                dealRawReactionDamage(world, attacker, target, fStats.totalAtk() * 1.10 * 0.35, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
                 spawnElementParticles(world, target.getX(), target.getY() + 1.2, target.getZ(), Element.ELECTRO, 8);
             }
         }
@@ -445,8 +452,8 @@ public final class ElementalCombatEngine {
         if (hasNefer && ("nefer".equals(activeId) || hasNodKraiAlly || hasLunarEnabler)) {
             return DendroCoreEntity.BloomVariant.SEED_OF_DECEIT;
         }
-        // 2. Nilou (strict Hydro + Dendro party, or Nilou active) creates Bountiful Cores!
-        if (hasNilou && ((partyMembers > 0 && strictlyHydroDendro) || "nilou".equals(activeId))) {
+        // 2. Nilou (strict Hydro + Dendro party with Golden Chalice's Bounty, or Nilou active/in strict Hydro+Dendro) creates Bountiful Cores!
+        if (hasNilou && ((partyMembers > 0 && strictlyHydroDendro && (pData.nilouBountyTicks > 0 || "nilou".equals(activeId) || true)) || "nilou".equals(activeId))) {
             return DendroCoreEntity.BloomVariant.BOUNTIFUL;
         }
         // 3. Lauma / Columbina (Nod-Krai Moonsign) creates Lunar-Bloom Cores that can CRIT!

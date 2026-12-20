@@ -52,11 +52,17 @@ public final class GenshinServerHandler {
                 switch (payload.action()) {
                     case GenshinNetworking.CastAbilityPayload.NORMAL -> AbilityExecutor.performNormalAttack(player, false);
                     case GenshinNetworking.CastAbilityPayload.CHARGED -> AbilityExecutor.performNormalAttack(player, true);
-                    case GenshinNetworking.CastAbilityPayload.SKILL -> AbilityExecutor.castElementalSkill(player);
+                    case GenshinNetworking.CastAbilityPayload.SKILL -> AbilityExecutor.castElementalSkill(player, false);
+                    case GenshinNetworking.CastAbilityPayload.SKILL_HOLD -> AbilityExecutor.castElementalSkill(player, true);
                     case GenshinNetworking.CastAbilityPayload.BURST -> AbilityExecutor.castElementalBurst(player);
                     default -> {}
                 }
             });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.ViewfinderSkillPayload.TYPE, (payload, ctx) -> {
+            ServerPlayer player = ctx.player();
+            ctx.server().execute(() -> AbilityExecutor.castViewfinderSkill(player, payload.lockedEntityIds()));
         });
 
         ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.SwitchPartyPayload.TYPE, (payload, ctx) -> {

@@ -79,6 +79,13 @@ public class PlayerGenshinData {
     public int xilonenSampleTicks = 0;
     public int nahidaShrineTicks = 0;
     public double nahidaEmShare = 0.0;
+    public int nahidaTriKarmaCooldownTicks = 0;
+    public int nilouBountyTicks = 0;
+    public boolean furinaPneumaMode = false;
+    public int keqingStilettoTicks = 0;
+    public double keqingStilettoX = 0.0;
+    public double keqingStilettoY = 0.0;
+    public double keqingStilettoZ = 0.0;
     public int mavuikaBuffTicks = 0;
     public int xingqiuRaincutterTicks = 0;
     public int raidenEyeTicks = 0;
@@ -363,6 +370,17 @@ public class PlayerGenshinData {
             nahidaEmShare = 0.0;
             cleared++;
         }
+        if (nilouBountyTicks > 0 && !inParty.contains("nilou")) {
+            nilouBountyTicks = 0;
+            cleared++;
+        }
+        if (keqingStilettoTicks > 0 && !inParty.contains("keqing")) {
+            keqingStilettoTicks = 0;
+            cleared++;
+        }
+        if (furinaPneumaMode && !inParty.contains("furina")) {
+            furinaPneumaMode = false;
+        }
         if (mavuikaBuffTicks > 0 && !inParty.contains("mavuika")) {
             mavuikaBuffTicks = 0;
             cleared++;
@@ -390,9 +408,16 @@ public class PlayerGenshinData {
         }
 
         for (CharacterInstance ci : roster.values()) {
-            if (!inParty.contains(ci.characterId) && ci.infusionTicks > 0) {
-                ci.infusionTicks = 0;
-                cleared++;
+            if (!inParty.contains(ci.characterId)) {
+                if (ci.infusionTicks > 0) {
+                    ci.infusionTicks = 0;
+                    cleared++;
+                }
+                if (ci.skillRecastStep > 0 || ci.skillRecastWindowTicks > 0) {
+                    ci.skillRecastStep = 0;
+                    ci.skillRecastWindowTicks = 0;
+                    cleared++;
+                }
             }
         }
 
@@ -614,6 +639,9 @@ public class PlayerGenshinData {
             nahidaShrineTicks--;
             if (nahidaShrineTicks == 0) nahidaEmShare = 0.0;
         }
+        if (nahidaTriKarmaCooldownTicks > 0) nahidaTriKarmaCooldownTicks--;
+        if (nilouBountyTicks > 0) nilouBountyTicks--;
+        if (keqingStilettoTicks > 0) keqingStilettoTicks--;
         if (mavuikaBuffTicks > 0) mavuikaBuffTicks--;
         if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
         if (raidenEyeTicks > 0) raidenEyeTicks--;

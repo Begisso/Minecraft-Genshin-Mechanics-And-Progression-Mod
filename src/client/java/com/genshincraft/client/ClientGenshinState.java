@@ -7,8 +7,10 @@ import net.minecraft.nbt.CompoundTag;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class ClientGenshinState {
     public static PlayerGenshinData playerData = new PlayerGenshinData();
@@ -56,12 +58,54 @@ public final class ClientGenshinState {
         }
     }
 
+    public static final class ActiveSkillVfx {
+        public final int kind;
+        public final double x, y, z;
+        public final float yawRad, pitchRad;
+        public final float radius;
+        public final long durationMs;
+        public final int rgbColor;
+        public final int variant;
+        public final long createdMs;
+
+        public ActiveSkillVfx(int kind, double x, double y, double z, float yawRad, float pitchRad,
+                              float radius, float durationSec, int rgbColor, int variant) {
+            this.kind = kind;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yawRad = yawRad;
+            this.pitchRad = pitchRad;
+            this.radius = radius;
+            this.durationMs = Math.max(120L, (long) (durationSec * 1000.0f));
+            this.rgbColor = rgbColor & 0xFFFFFF;
+            this.variant = variant;
+            this.createdMs = System.currentTimeMillis();
+        }
+    }
+
     public static final List<FloatingPopup> POPUPS = new ArrayList<>();
     public static final List<BloomFlash> BLOOM_FLASHES = new ArrayList<>();
+    public static final List<ActiveSkillVfx> ACTIVE_VFX = new ArrayList<>();
     public static CompoundTag lastWishResult = null;
     public static long lastWishResultTimeMs = 0L;
 
+    // Live Hold-Skill & Nahida/Charlotte Camera Viewfinder state
+    public static boolean skillHoldActive = false;
+    public static int skillHoldTicks = 0;
+    public static boolean viewfinderActive = false;
+    public static String viewfinderCharId = "";
+    public static final Set<Integer> viewfinderLockedIds = new LinkedHashSet<>();
+
     private ClientGenshinState() {}
+
+    public static void clearSkillHoldState() {
+        skillHoldActive = false;
+        skillHoldTicks = 0;
+        viewfinderActive = false;
+        viewfinderCharId = "";
+        viewfinderLockedIds.clear();
+    }
 
     public static void updatePlayer(CompoundTag dataTag, int activeSlot, float sHp, float sMax, String sEl) {
         playerData = PlayerGenshinData.fromNbt(dataTag);
@@ -91,6 +135,12 @@ public final class ClientGenshinState {
         BLOOM_FLASHES.add(new BloomFlash(x, y, z, rgbColor, radius));
     }
 
+    public static void addSkillVfx(int kind, double x, double y, double z, float yawRad, float pitchRad,
+                                   float radius, float durationSec, int rgbColor, int variant) {
+        if (ACTIVE_VFX.size() > 96) ACTIVE_VFX.remove(0);
+        ACTIVE_VFX.add(new ActiveSkillVfx(kind, x, y, z, yawRad, pitchRad, radius, durationSec, rgbColor, variant));
+    }
+
     public static void pruneExpired() {
         long now = System.currentTimeMillis();
         Iterator<FloatingPopup> it = POPUPS.iterator();
@@ -98,6 +148,7 @@ public final class ClientGenshinState {
             if (now - it.next().createdMs > 1350L) it.remove();
         }
         BLOOM_FLASHES.removeIf(f -> now - f.createdMs > 460L);
+        ACTIVE_VFX.removeIf(v -> now - v.createdMs > v.durationMs);
         ENTITY_AURAS.entrySet().removeIf(e -> now - e.getValue().updatedMs() > 8000L);
     }
 
@@ -108,6 +159,8 @@ public final class ClientGenshinState {
         ENTITY_AURAS.clear();
         POPUPS.clear();
         BLOOM_FLASHES.clear();
+        ACTIVE_VFX.clear();
+        clearSkillHoldState();
         lastWishResult = null;
     }
 }

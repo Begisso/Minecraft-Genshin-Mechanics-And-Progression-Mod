@@ -3,6 +3,7 @@ package com.genshincraft.client.hud;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.ComputedStats;
+import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.GenshinCraftClient;
 import com.genshincraft.client.skin.CharacterSkinManager;
@@ -139,8 +140,10 @@ public final class GenshinHudRenderer {
             int skillX = burstX - boxSize - 8;
             int boxY = h - boxSize - 16;
 
-            // Elemental Skill box [R]
-            boolean skillReady = active.skillCooldownTicks <= 0;
+            // Elemental Skill box [R] (supports Multi-Charge & Multi-Step Recast indicators!)
+            int maxCharges = SkillKitRules.maxSkillCharges(active.characterId, active.constellation);
+            boolean inRecast = active.skillRecastStep > 0 && active.skillRecastWindowTicks > 0;
+            boolean skillReady = inRecast || (maxCharges > 1 ? active.skillCharges > 0 : active.skillCooldownTicks <= 0);
             g.fill(skillX, boxY, skillX + boxSize, boxY + boxSize, skillReady ? 0xCC1E2638 : 0xCC10131C);
             Identifier skillIcon = CharacterSkinManager.getTalentIcon(active.characterId, "skill");
             if (skillIcon != null) {
@@ -149,13 +152,24 @@ public final class GenshinHudRenderer {
                     g.fill(skillX + 1, boxY + 1, skillX + boxSize - 1, boxY + boxSize - 1, 0xAA0C1018);
                 }
             }
-            g.outline(skillX, boxY, boxSize, boxSize, skillReady ? el.argbColor() : 0xFF555566);
+            g.outline(skillX, boxY, boxSize, boxSize, inRecast ? 0xFFFFE066 : (skillReady ? el.argbColor() : 0xFF555566));
             if (!skillReady || skillIcon == null) {
                 String skillCenter = skillReady ? skillKey : String.format("%.1f", active.skillCooldownTicks / 20.0);
                 g.text(font, skillCenter, skillX + (boxSize - font.width(skillCenter)) / 2, boxY + 11,
                         skillReady ? el.argbColor() : 0xFFFF8866, true);
             }
-            g.text(font, skillKey, skillX + (boxSize - font.width(skillKey)) / 2, boxY + boxSize + 2, 0xFFCCCCCC, true);
+            if (inRecast) {
+                int maxSteps = SkillKitRules.maxRecastSteps(active.characterId);
+                String stepBadge = active.skillRecastStep + "/" + maxSteps;
+                g.fill(skillX - 2, boxY - 10, skillX + font.width(stepBadge) + 4, boxY - 1, 0xCC102230);
+                g.text(font, stepBadge, skillX + 1, boxY - 9, 0xFF88EEFF, true);
+            } else if (maxCharges > 1) {
+                String chgBadge = "×" + active.skillCharges;
+                g.fill(skillX + boxSize - font.width(chgBadge) - 3, boxY - 1, skillX + boxSize + 1, boxY + 8, 0xDD121822);
+                g.text(font, chgBadge, skillX + boxSize - font.width(chgBadge) - 1, boxY, 0xFFFFE066, true);
+            }
+            String skillLbl = SkillKitRules.hasDistinctHoldSkill(active.characterId) ? (skillKey + "/H") : skillKey;
+            g.text(font, skillLbl, skillX + (boxSize - font.width(skillLbl)) / 2, boxY + boxSize + 2, 0xFFCCCCCC, true);
 
             // Elemental Burst box [G]
             float energyRatio = Math.min(1f, active.currentEnergy / Math.max(1f, def.burstEnergyCost()));
@@ -227,5 +241,45 @@ public final class GenshinHudRenderer {
         g.pose().popMatrix();
         hx += iconSz + 2;
         g.text(font, copperPart, hx, 6, 0xFFE89A68, true);
+        // === 5. NAHIDA / CHARLOTTE CAMERA VIEWFINDER & HOLD-SKILL CHARGE BAR ===
+        if (ClientGenshinState.viewfinderActive) {
+            boolean isNahida = "nahida".equals(ClientGenshinState.viewfinderCharId);
+            int frameCol = isNahida ? 0xEE78F060 : 0xEE70E6FF;
+            int tintCol = isNahida ? 0x22205818 : 0x22103850;
+            int fw = Math.min(260, w - 80);
+            int fh = Math.min(150, h - 70);
+            int fx = (w - fw) / 2;
+            int fy = (h - fh) / 2;
+            int corner = 20;
+
+            g.fill(fx, fy, fx + fw, fy + fh, tintCol);
+            // 4 luminous camera corner brackets
+            g.fill(fx, fy, fx + corner, fy + 2, frameCol);
+            g.fill(fx, fy, fx + 2, fy + corner, frameCol);
+            g.fill(fx + fw - corner, fy, fx + fw, fy + 2, frameCol);
+            g.fill(fx + fw - 2, fy, fx + fw, fy + corner, frameCol);
+            g.fill(fx, fy + fh - 2, fx + corner, fy + fh, frameCol);
+            g.fill(fx, fy + fh - corner, fx + 2, fy + fh, frameCol);
+            g.fill(fx + fw - corner, fy + fh - 2, fx + fw, fy + fh, frameCol);
+            g.fill(fx + fw - 2, fy + fh - corner, fx + fw, fy + fh, frameCol);
+
+            int maxLock = SkillKitRules.viewfinderMaxTargets(ClientGenshinState.viewfinderCharId);
+            String title = isNahida
+                    ? "✦ All Schemes to Know — Locked: " + ClientGenshinState.viewfinderLockedIds.size() + "/" + maxLock
+                    : "✦ Framing — Locked: " + ClientGenshinState.viewfinderLockedIds.size() + "/" + maxLock;
+            String sub = "Sweep enemies & flora · Release [" + skKey + "] to Snap!";
+            g.text(font, title, (w - font.width(title)) / 2, fy - 14, frameCol, true);
+            g.text(font, sub, (w - font.width(sub)) / 2, fy + fh + 6, 0xFFE8FFE0, true);
+        } else if (ClientGenshinState.skillHoldActive && ClientGenshinState.skillHoldTicks >= 2 && active != null) {
+            float prog = Math.min(1.0f, ClientGenshinState.skillHoldTicks / (float) SkillKitRules.HOLD_THRESHOLD_TICKS);
+            int barW = 76;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 16;
+            int col = prog >= 1.0f ? 0xFFFFE066 : active.def().element().argbColor();
+            g.fill(bx - 1, by - 1, bx + barW + 1, by + 5, 0xCC10141E);
+            g.fill(bx, by, bx + (int) (barW * prog), by + 4, col);
+            String holdTxt = prog >= 1.0f ? "★ HOLD READY!" : "Hold [" + skKey + "]...";
+            g.text(font, holdTxt, (w - font.width(holdTxt)) / 2, by + 7, col, true);
+        }
     }
 }

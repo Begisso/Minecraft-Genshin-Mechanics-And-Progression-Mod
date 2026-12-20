@@ -49,14 +49,13 @@ public final class ReactionCalculator {
 
     /**
      * Minecraft-adapted Level Multiplier curve for Transformative & Additive reactions.
-     * Lv.1 = 0.65, Lv.50 = 1.65, Lv.90 = 3.20.
-     * Keeps Lv.90 900-EM Hyperbloom around ~57 DMG (strong vs Wither 300 HP / Warden 500 HP without one-shotting).
+     * Lv.1 = 0.45 (~0.9-1.4 starter reaction bonus), Lv.50 = 0.99 (~6-9 DMG), Lv.90 = 1.65 (~20 Bloom / ~30-33 Hyperbloom / ~45 Lunar-Bloom CRIT).
+     * Balanced directly alongside vanilla Minecraft mob HP and the Lv.1-Lv.90 direct damage curve.
      */
     public static double levelMultiplier(int characterLevel) {
         int lv = Math.max(1, Math.min(90, characterLevel));
         double t = (lv - 1) / 89.0;
-        // Smooth quadratic curve matching Genshin's accelerating late-level curve
-        return 0.65 + 1.35 * t + 1.20 * t * t;
+        return 0.45 + 0.70 * t + 0.50 * t * t;
     }
 
     /** Authentic Genshin EM bonus for Amplifying reactions (Vaporize, Melt). */
@@ -90,13 +89,15 @@ public final class ReactionCalculator {
     }
 
     public static double computeAdditiveBonus(ReactionType type, int attackerLevel, double attackerEm, double reactionDmgBonus) {
-        return levelMultiplier(attackerLevel)
+        // Additive bonuses feed into StatCalculator.calculateDamage() BEFORE vanilla compression,
+        // so scale by 2.0x to keep Aggravate/Spread competitive with Vaporize/Melt!
+        return (levelMultiplier(attackerLevel) * 2.0)
                 * type.reactionCoefficient()
                 * (1.0 + additiveEmBonus(attackerEm) + reactionDmgBonus);
     }
 
     public static float computeCrystallizeShield(int attackerLevel, double attackerEm) {
-        return (float) (levelMultiplier(attackerLevel) * 2.6 * (1.0 + crystallizeEmBonus(attackerEm)));
+        return (float) (levelMultiplier(attackerLevel) * 5.0 * (1.0 + crystallizeEmBonus(attackerEm)));
     }
 
     /**

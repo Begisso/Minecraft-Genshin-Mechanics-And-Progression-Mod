@@ -309,13 +309,15 @@ public final class StatCalculator {
 
     /**
      * Smooth, strictly monotonic Vanilla-Minecraft Damage Curve:
-     * Keeps Minecraft mobs at 100% vanilla HP (Zombie 20, Enderman 40, Dragon 200, Wither 300, Warden 500)
-     * while making Lv.1 feel crisp (2-10 DMG), Lv.50 feel diamond/netherite tier (20-52 DMG),
-     * and full-built Lv.90 characters hit ~31-41 NA, ~49-102 Skill, and ~61-145 Burst (balanced with Bloom/Hyperbloom!).
+     * Keeps Minecraft mobs at 100% vanilla HP (Zombie 20, Enderman 40, Ravager 100, Dragon 200, Wither 300, Warden 500)
+     * while tuning BOTH early-game starter hits and maxed Lv.90 builds directly to vanilla Minecraft combat feel:
+     * - Lv.1 Starter: ~1.5-2.3 NA, ~3.0 Skill, ~4.0-5.5 Burst (wood/stone sword feel!)
+     * - Lv.50 Midgame: ~6.0 NA, ~9.2 Skill, ~12.7-16.5 Burst (iron/diamond/netherite feel!)
+     * - Lv.90 Full Build: ~16-20 NA, ~23-30 Skill, ~32-39 Raw Burst, ~52-62 Melt/Vape Burst!
      */
     public static double scaleToVanillaMinecraft(double rawDmg) {
         if (rawDmg <= 0.5) return 0.5;
-        return rawDmg <= 6.0 ? rawDmg : 6.0 * Math.pow(rawDmg / 6.0, 0.49);
+        return rawDmg <= 4.0 ? (0.58 * rawDmg) : 2.32 * Math.pow(rawDmg / 4.0, 0.47);
     }
 
     private static void addStat(EnumMap<StatType, Double> map, StatType stat, double value) {

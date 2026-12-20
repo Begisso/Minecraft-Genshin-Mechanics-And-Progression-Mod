@@ -26,6 +26,9 @@ public class CharacterInstance {
     public int skillCooldownTicks;
     public int burstCooldownTicks;
     public int infusionTicks;
+    public int skillRecastStep;
+    public int skillRecastWindowTicks;
+    public int skillCharges;
     public boolean ko;
 
     public UUID equippedWeaponUuid;
@@ -46,6 +49,9 @@ public class CharacterInstance {
         this.skillCooldownTicks = 0;
         this.burstCooldownTicks = 0;
         this.infusionTicks = 0;
+        this.skillRecastStep = 0;
+        this.skillRecastWindowTicks = 0;
+        this.skillCharges = SkillKitRules.maxSkillCharges(characterId, 0);
         this.ko = false;
     }
 
@@ -119,9 +125,33 @@ public class CharacterInstance {
     }
 
     public void tickCooldowns() {
-        if (skillCooldownTicks > 0) skillCooldownTicks--;
+        int maxCharges = SkillKitRules.maxSkillCharges(characterId, constellation);
+        if (skillCharges <= 0 && skillCooldownTicks <= 0) {
+            skillCharges = maxCharges;
+        }
+        if (skillCooldownTicks > 0) {
+            skillCooldownTicks--;
+            if (skillCooldownTicks == 0) {
+                if (skillCharges < maxCharges) {
+                    skillCharges++;
+                    if (skillCharges < maxCharges) {
+                        skillCooldownTicks = Math.max(20, def().skillCooldownTicks());
+                    }
+                }
+            }
+        }
         if (burstCooldownTicks > 0) burstCooldownTicks--;
         if (infusionTicks > 0) infusionTicks--;
+        if (skillRecastWindowTicks > 0) {
+            skillRecastWindowTicks--;
+            if (skillRecastWindowTicks == 0 && skillRecastStep > 0) {
+                // Multi-step window expired: start normal Skill cooldown if not already running
+                skillRecastStep = 0;
+                if (skillCooldownTicks <= 0) {
+                    skillCooldownTicks = Math.max(20, def().skillCooldownTicks());
+                }
+            }
+        }
     }
 
     public void addEnergy(float amount, double erFraction) {
@@ -146,6 +176,9 @@ public class CharacterInstance {
         nbt.putInt("sCd", skillCooldownTicks);
         nbt.putInt("bCd", burstCooldownTicks);
         nbt.putInt("inf", infusionTicks);
+        nbt.putInt("recStep", skillRecastStep);
+        nbt.putInt("recWin", skillRecastWindowTicks);
+        nbt.putInt("sChg", skillCharges);
         nbt.putBoolean("ko", ko);
         if (equippedWeaponUuid != null) {
             nbt.putString("weapon", equippedWeaponUuid.toString());
@@ -173,6 +206,10 @@ public class CharacterInstance {
         inst.skillCooldownTicks = nbt.getIntOr("sCd", 0);
         inst.burstCooldownTicks = nbt.getIntOr("bCd", 0);
         inst.infusionTicks = nbt.getIntOr("inf", 0);
+        inst.skillRecastStep = Math.max(0, nbt.getIntOr("recStep", 0));
+        inst.skillRecastWindowTicks = Math.max(0, nbt.getIntOr("recWin", 0));
+        int maxChg = SkillKitRules.maxSkillCharges(id, inst.constellation);
+        inst.skillCharges = Math.max(0, Math.min(maxChg, nbt.getIntOr("sChg", maxChg)));
         inst.ko = nbt.getBooleanOr("ko", false);
         String wStr = nbt.getStringOr("weapon", "");
         if (!wStr.isEmpty()) {
