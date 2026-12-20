@@ -8,7 +8,9 @@
     "AvatarRendererMixin",
     "ChatListenerMixin",
     "DrawContextMixin",
+    "FirstPersonHandsAndItemsRendererMixin",
     "HudMixin",
+    "ItemInHandLayerMixin",
     "LivingEntityRendererMixin",
     "LivingEntityRenderStateMixin",
     "MinecraftClientMixin"

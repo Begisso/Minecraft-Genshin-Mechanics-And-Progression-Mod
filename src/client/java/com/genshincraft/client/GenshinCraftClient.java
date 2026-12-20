@@ -183,6 +183,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                 if (!hasHold) {
                     if (ClientGenshinState.skillHoldActive) ClientGenshinState.clearSkillHoldState();
                     while (KEY_SKILL.consumeClick()) {
+                        ClientGenshinState.triggerSkillAnim();
                         ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
                     }
                 } else {
@@ -214,6 +215,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                                 }
                             }
                             if (ClientGenshinState.skillHoldTicks >= 100) {
+                                ClientGenshinState.triggerSkillAnim();
                                 ClientPlayNetworking.send(new GenshinNetworking.ViewfinderSkillPayload(
                                         new ArrayList<>(ClientGenshinState.viewfinderLockedIds)));
                                 ClientGenshinState.clearSkillHoldState();
@@ -221,6 +223,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                         }
                     } else if (ClientGenshinState.skillHoldActive) {
                         int heldTicks = ClientGenshinState.skillHoldTicks;
+                        ClientGenshinState.triggerSkillAnim();
                         if (heldTicks < SkillKitRules.HOLD_THRESHOLD_TICKS) {
                             ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
                         } else if (ClientGenshinState.viewfinderActive) {
@@ -234,6 +237,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                 }
 
                 while (KEY_BURST.consumeClick()) {
+                    ClientGenshinState.triggerBurstAnim();
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.BURST));
                 }
             } else if (ClientGenshinState.skillHoldActive) {
@@ -260,19 +264,23 @@ public class GenshinCraftClient implements ClientModInitializer {
             if (attackHeld) {
                 attackHoldTicks++;
                 if (attackHoldTicks == 1) {
+                    ClientGenshinState.triggerAttackAnim(false);
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
                 } else if (continuousHoldAttack) {
                     if (attackHoldTicks >= 7) {
                         ClientGenshinState.activeHoldAttackChannel = true;
+                        ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
                         if (attackHoldTicks == 7 || (attackHoldTicks - 7) % 4 == 0) {
                             if (HoldAttackAndSprintRules.holdAttackStyle(curCharId) == HoldAttackAndSprintRules.HoldAttackStyle.CLAYMORE_SPIN) {
+                                ClientGenshinState.triggerAttackAnim(true);
                                 client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                             }
                             ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_HOLD_TICK));
                         }
                     }
                 } else if (attackHoldTicks == 8 || (attackHoldTicks > 8 && (attackHoldTicks - 8) % 14 == 0)) {
+                    ClientGenshinState.triggerAttackAnim(true);
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED));
                 }

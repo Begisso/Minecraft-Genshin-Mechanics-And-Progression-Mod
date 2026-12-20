@@ -4,9 +4,11 @@ import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.CharacterModelProfile;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.render.Genshin3DCharacterLayer;
+import com.genshincraft.item.CharacterSlotItem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -59,6 +61,15 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
                 state.legsEquipment = ItemStack.EMPTY;
                 state.feetEquipment = ItemStack.EMPTY;
                 state.showCape = false;
+                // Hide flat 2D CharacterSlotItem portrait cards from the player's hands so the real 3D Genshin weapon shines!
+                if (state.rightHandItemStack != null && state.rightHandItemStack.getItem() instanceof CharacterSlotItem) {
+                    state.rightHandItemState.clear();
+                    state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+                }
+                if (state.leftHandItemStack != null && state.leftHandItemStack.getItem() instanceof CharacterSlotItem) {
+                    state.leftHandItemState.clear();
+                    state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+                }
             }
         }
     }

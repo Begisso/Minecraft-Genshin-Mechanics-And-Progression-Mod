@@ -102,7 +102,47 @@ public final class ClientGenshinState {
     public static boolean activeAlternateSprint = false;
     public static int sprintHoldTicks = 0;
 
+    // Live 3D Weapon & Genshin Combat Animation timers (client-visual only)
+    public static long lastGenshinAttackMs = 0L;
+    public static int genshinComboStep = 0;
+    public static boolean lastAttackWasCharged = false;
+    public static long lastGenshinSkillMs = 0L;
+    public static long lastGenshinBurstMs = 0L;
+    public static long lastWeaponDrawnMs = 0L;
+
     private ClientGenshinState() {}
+
+    public static void triggerAttackAnim(boolean charged) {
+        long now = System.currentTimeMillis();
+        if (now - lastGenshinAttackMs > 1200L) {
+            genshinComboStep = 0;
+        } else {
+            genshinComboStep = (genshinComboStep + 1) & 3;
+        }
+        lastGenshinAttackMs = now;
+        lastAttackWasCharged = charged;
+        lastWeaponDrawnMs = now;
+    }
+
+    public static void triggerSkillAnim() {
+        long now = System.currentTimeMillis();
+        lastGenshinSkillMs = now;
+        lastWeaponDrawnMs = now;
+    }
+
+    public static void triggerBurstAnim() {
+        long now = System.currentTimeMillis();
+        lastGenshinBurstMs = now;
+        lastWeaponDrawnMs = now;
+    }
+
+    public static boolean isWeaponDrawn(boolean inCombatSlot) {
+        if (!inCombatSlot) return false;
+        long now = System.currentTimeMillis();
+        if (activeHoldAttackChannel || skillHoldActive) return true;
+        if (now - lastWeaponDrawnMs < 5500L) return true;
+        return playerData != null && playerData.combatSwapLockTicks > 0;
+    }
 
     public static void clearSkillHoldState() {
         skillHoldActive = false;
@@ -178,6 +218,12 @@ public final class ClientGenshinState {
         ACTIVE_VFX.clear();
         clearSkillHoldState();
         clearHoldAndSprintState();
+        lastGenshinAttackMs = 0L;
+        genshinComboStep = 0;
+        lastAttackWasCharged = false;
+        lastGenshinSkillMs = 0L;
+        lastGenshinBurstMs = 0L;
+        lastWeaponDrawnMs = 0L;
         lastWishResult = null;
     }
 }

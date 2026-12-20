@@ -1082,4 +1082,45 @@ public class GenshinSystemsTest {
             }
         }
     }
+
+    @Test
+    void testAll60Exported3DWeaponsAnd122CharacterAnchorsParseCleanly() throws Exception {
+        // 1. Every single one of the 60 registered weapons must have a valid GCW1 3D mesh + Ascended diffuse PNG!
+        assertEquals(60, WeaponRegistry.all().size());
+        for (com.genshincraft.weapon.WeaponDef w : WeaponRegistry.all()) {
+            java.nio.file.Path mp = java.nio.file.Path.of(
+                    "src/main/resources/assets/genshincraft/models3d/weapons/" + w.id() + ".gcweapon");
+            java.nio.file.Path tp = java.nio.file.Path.of(
+                    "src/main/resources/assets/genshincraft/textures/models3d/weapons/" + w.id() + ".png");
+            assertTrue(java.nio.file.Files.exists(mp), "Missing 3D weapon model: " + mp);
+            assertTrue(java.nio.file.Files.exists(tp), "Missing 3D weapon texture: " + tp);
+            try (var is = java.nio.file.Files.newInputStream(mp)) {
+                var wData = com.genshincraft.model3d.Genshin3DWeaponData.parse(is);
+                assertTrue(wData.vertCount >= 50, w.id() + " vertCount too small: " + wData.vertCount);
+                assertTrue(wData.triCount >= 50, w.id() + " triCount too small: " + wData.triCount);
+                assertTrue(wData.length >= 0.40f && wData.length <= 2.30f, w.id() + " length out of range: " + wData.length);
+                int expectedCat = switch (w.weaponType()) {
+                    case SWORD -> com.genshincraft.model3d.Genshin3DWeaponData.CAT_SWORD;
+                    case CLAYMORE -> com.genshincraft.model3d.Genshin3DWeaponData.CAT_CLAYMORE;
+                    case POLEARM -> com.genshincraft.model3d.Genshin3DWeaponData.CAT_POLEARM;
+                    case BOW -> com.genshincraft.model3d.Genshin3DWeaponData.CAT_BOW;
+                    case CATALYST -> com.genshincraft.model3d.Genshin3DWeaponData.CAT_CATALYST;
+                };
+                assertEquals(expectedCat, wData.category, w.id() + " category mismatch!");
+            }
+        }
+
+        // 2. Character hand/back anchors JSON must exist, parse cleanly, and cover all 122 exported character models!
+        java.nio.file.Path anchorsPath = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/models3d/character_anchors.json");
+        assertTrue(java.nio.file.Files.exists(anchorsPath), "Missing character_anchors.json");
+        try (var is = java.nio.file.Files.newInputStream(anchorsPath)) {
+            var anchors = com.genshincraft.model3d.Genshin3DAnchorData.parse(is);
+            assertTrue(anchors.size() >= 120, "Expected >=120 character anchors, got " + anchors.size());
+            var barbara = anchors.get("barbara");
+            assertNotNull(barbara, "Barbara anchor missing!");
+            assertTrue(barbara.rHandX() < 0.0f && barbara.lHandX() > 0.0f, "Right hand must be -X, Left hand +X!");
+            assertTrue(barbara.backZ() > 0.05f, "Back sheath anchor must be behind torso (+Z)!");
+        }
+    }
 }
