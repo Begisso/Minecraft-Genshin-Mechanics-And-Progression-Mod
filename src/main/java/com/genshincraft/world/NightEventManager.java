@@ -21,6 +21,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -32,12 +34,16 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.TeamColor;
 
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 
@@ -541,6 +547,8 @@ public final class NightEventManager {
                     : "[Ley Line " + el.displayName() + "] ";
             mob.setCustomName(Component.literal(title + mob.getType().getDescription().getString())
                     .withStyle(s -> s.withColor(el.rgbColor())));
+            mob.setCustomNameVisible(true);
+            highlightGuardian(world, mob, el, isWarden);
 
             // Equip ~35% of eligible bipedal melee/ranged guardians with a matching Elemental Shield!
             if (canCarryElementalShield(mob) && RNG.nextDouble() < 0.35 && mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
@@ -601,6 +609,33 @@ public final class NightEventManager {
                 || type == EntityTypes.HUSK
                 || type == EntityTypes.STRAY
                 || type == EntityTypes.BOGGED;
+    }
+
+    /**
+     * Highlights an Artifact Tree Guardian with an element-colored glowing outline visible through
+     * trees, hills, and darkness so players can always spot remaining wave guardians!
+     */
+    public static void highlightGuardian(ServerLevel world, LivingEntity mob, Element element, boolean bossWarden) {
+        mob.setGlowingTag(true);
+        mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 12000, 0, false, false));
+        TeamColor color = bossWarden ? TeamColor.GOLD : switch (element) {
+            case PYRO -> TeamColor.RED;
+            case HYDRO -> TeamColor.BLUE;
+            case CRYO -> TeamColor.AQUA;
+            case ELECTRO -> TeamColor.LIGHT_PURPLE;
+            case DENDRO -> TeamColor.GREEN;
+            case GEO -> TeamColor.GOLD;
+            case ANEMO -> TeamColor.DARK_AQUA;
+            case PHYSICAL -> TeamColor.WHITE;
+        };
+        String teamName = "gc_glow_" + (bossWarden ? "warden" : element.id());
+        Scoreboard scoreboard = world.getScoreboard();
+        PlayerTeam team = scoreboard.getPlayerTeam(teamName);
+        if (team == null) {
+            team = scoreboard.addPlayerTeam(teamName);
+            team.setColor(Optional.of(color));
+        }
+        scoreboard.addPlayerToTeam(mob.getStringUUID(), team);
     }
 
     private static void grantTreeRewards(ServerLevel world, ArtifactTreeSite site, ServerPlayer player) {

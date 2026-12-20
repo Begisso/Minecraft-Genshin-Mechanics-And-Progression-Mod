@@ -85,6 +85,8 @@ public final class DomainChallengeManager {
             Element infused = waveElements[RNG.nextInt(waveElements.length)];
             mob.setCustomName(Component.literal("[" + infused.displayName() + " Domain] " + mob.getType().getDescription().getString())
                     .withStyle(s -> s.withColor(infused.rgbColor())));
+            mob.setCustomNameVisible(true);
+            NightEventManager.highlightGuardian(world, mob, infused, domain.wave == 3 && i == 0);
             world.addFreshEntity(mob);
             GenshinAttachments.getAura(mob).setAura(infused, 2.0f, ReactionCalculator.decayRateForGauge(2.0f));
             ElementalCombatEngine.spawnElementParticles(world, sx, sy + 1.0, sz, infused, 12);
