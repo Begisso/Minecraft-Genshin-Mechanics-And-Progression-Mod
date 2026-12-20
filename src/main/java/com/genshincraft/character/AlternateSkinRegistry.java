@@ -5,8 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Registry of all 23 authentic Genshin Impact Alternate Outfits (19 extracted directly from GI-Assets
- * alternate costume folders + 4 curated 5.x/Lantern Rite outfits).
+ * Registry of all 25 authentic Genshin Impact Alternate Outfits (19 extracted directly from GI-Assets
+ * alternate costume folders + 6 curated 5.x/6.x outfits).
  * Raising any of these characters to Lv.100 via Masterless Stella Fortuna (Nether Stars) unlocks their Alternate Skin!
  */
 public final class AlternateSkinRegistry {
@@ -36,6 +36,8 @@ public final class AlternateSkinRegistry {
         OUTFIT_NAMES.put("xiangling", "New Year's Cheer");
         OUTFIT_NAMES.put("bennett", "Adventures in Blazing Hue");
         OUTFIT_NAMES.put("yelan", "Tranquil Banquet");
+        OUTFIT_NAMES.put("charlotte", "Hurlock Variations");
+        OUTFIT_NAMES.put("citlali", "Stars and Smoke");
     }
 
     private AlternateSkinRegistry() {}

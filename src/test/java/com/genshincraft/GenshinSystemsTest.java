@@ -862,11 +862,13 @@ public class GenshinSystemsTest {
 
     @Test
     void testLv100AlternateSkinsAnd3DModelProfiles() {
-        // 1. All 23 Alternate Outfits registered & unlock strictly at Lv.100
-        assertEquals(23, com.genshincraft.character.AlternateSkinRegistry.all().size());
+        // 1. All 25 Alternate Outfits registered & unlock strictly at Lv.100
+        assertEquals(25, com.genshincraft.character.AlternateSkinRegistry.all().size());
         assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("furina"));
         assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("diluc"));
         assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("barbara"));
+        assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("charlotte"));
+        assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("citlali"));
         assertFalse(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("lauma"));
 
         CharacterInstance furina = new CharacterInstance("furina");
@@ -1048,7 +1050,13 @@ public class GenshinSystemsTest {
 
     @Test
     void testExported3DCharacterModelsParseCleanly() throws Exception {
-        String[] sampleKeys = {"barbara", "barbara_alt", "kaeya", "traveler_anemo", "amber"};
+        String[] sampleKeys = {
+                "barbara", "barbara_alt", "kaeya", "traveler_anemo", "amber",
+                "lauma", "columbina", "ineffa", "odette", "vodyanitsa", "vesna", "anastasya", "danica",
+                "xiangling_alt", "valeriy", "charlotte_alt", "citlali_alt",
+                "aino", "dahlia", "durin", "escoffier", "flins", "ifa", "illuga",
+                "jahoda", "linnea", "lohen", "nefer", "nicole", "prune", "sandrone", "varka", "zibai"
+        };
         for (String key : sampleKeys) {
             java.nio.file.Path p = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/" + key + ".gcmodel");
             assertTrue(java.nio.file.Files.exists(p), "Expected exported GCM2 3D model: " + p);
@@ -1069,10 +1077,13 @@ public class GenshinSystemsTest {
                             || l0 == com.genshincraft.model3d.Genshin3DModelData.LIMB_LEFT_ARM) {
                         armVerts++;
                     }
-                    // Regression guard: Forearms ("forEARm") must NEVER be classified as LIMB_HEAD!
+                    // Regression guard: Forearms ("forEARm") at the torso sides (|z| < 0.08) must NEVER be classified as LIMB_HEAD!
+                    // (Long back hair flares out behind the back at z > +0.10, which legitimately belongs to LIMB_HEAD.)
                     float vx = Math.abs(model.pos[v * 3]);
                     float vy = model.pos[v * 3 + 1];
-                    if (l0 == com.genshincraft.model3d.Genshin3DModelData.LIMB_HEAD && vx > 0.24f && vy > shoulderY + 0.16f) {
+                    float vz = model.pos[v * 3 + 2];
+                    if (l0 == com.genshincraft.model3d.Genshin3DModelData.LIMB_HEAD
+                            && vx > 0.24f && vy > shoulderY + 0.16f && Math.abs(vz) < 0.08f) {
                         forearmHeadBugVerts++;
                     }
                 }
@@ -1121,17 +1132,19 @@ public class GenshinSystemsTest {
             }
         }
 
-        // 2. Character hand/back anchors JSON must exist, parse cleanly, and cover all 122 exported character models!
+        // 2. Character hand/back anchors JSON must exist, parse cleanly, and cover all 150 exported character models!
         java.nio.file.Path anchorsPath = java.nio.file.Path.of(
                 "src/main/resources/assets/genshincraft/models3d/character_anchors.json");
         assertTrue(java.nio.file.Files.exists(anchorsPath), "Missing character_anchors.json");
         try (var is = java.nio.file.Files.newInputStream(anchorsPath)) {
             var anchors = com.genshincraft.model3d.Genshin3DAnchorData.parse(is);
-            assertTrue(anchors.size() >= 120, "Expected >=120 character anchors, got " + anchors.size());
-            var barbara = anchors.get("barbara");
-            assertNotNull(barbara, "Barbara anchor missing!");
-            assertTrue(barbara.rHandX() < 0.0f && barbara.lHandX() > 0.0f, "Right hand must be -X, Left hand +X!");
-            assertTrue(barbara.backZ() > 0.05f, "Back sheath anchor must be behind torso (+Z)!");
+            assertTrue(anchors.size() >= 150, "Expected >=150 character anchors, got " + anchors.size());
+            for (String ak : new String[]{"barbara", "lauma", "columbina", "ineffa", "varka", "sandrone", "valeriy", "xiangling_alt", "charlotte_alt", "citlali_alt"}) {
+                var a = anchors.get(ak);
+                assertNotNull(a, ak + " anchor missing!");
+                assertTrue(a.rHandX() < 0.0f && a.lHandX() > 0.0f, ak + " right hand must be -X, left hand +X!");
+                assertTrue(a.backZ() > 0.05f, ak + " back sheath anchor must be behind torso (+Z)!");
+            }
         }
     }
 
