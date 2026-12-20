@@ -1,11 +1,25 @@
 package com.genshincraft.character;
 
+import com.genshincraft.data.GenshinAttachments;
+import com.genshincraft.data.PlayerGenshinData;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+
+import java.util.function.IntPredicate;
+import java.util.function.Predicate;
+
 /**
  * Pure metadata & kit classification for character-specific Hold-Attack (Charged Attack)
  * and Hold-Run / Hold-Shift (Alternate Sprint & Dash) mechanics across the Genshin roster.
  */
 public final class HoldAttackAndSprintRules {
     private HoldAttackAndSprintRules() {}
+
+    /** Client-side hook registered in GenshinCraftClient so LiquidBlockMixin & LivingEntityMixin share exact water-walk state! */
+    public static Predicate<Player> clientWaterWalkPredicate = p -> false;
+
+    /** Client-side hook registered in GenshinCraftClient so LivingEntityMixin can lock frozen mob interpolation cleanly! */
+    public static IntPredicate clientFrozenEntityPredicate = id -> false;
 
     public enum HoldAttackStyle {
         SPIRIT_ENVOY_MORPH,   // Lauma: transforms into luminous Spirit Envoy Stag, high-speed glide + water-skim + Dendro exit burst!
@@ -102,11 +116,54 @@ public final class HoldAttackAndSprintRules {
                 || style == AlternateSprintStyle.WATER_WALK;
     }
 
+    /** True for characters with an authentic 1x mid-air Double Jump / Night-Wind Leap (never turns into infinite flight!). */
+    public static boolean hasMidAirDoubleJump(String charId) {
+        return "lauma".equals(charId) || "ororon".equals(charId) || "citlali".equals(charId);
+    }
+
+    /** Pure rule check for whether a character's current state grants solid water-surface walking/running! */
+    public static boolean canDataWalkOnWater(PlayerGenshinData data, boolean isSprinting, boolean isHoldAttackChanneling) {
+        if (data == null) return false;
+        CharacterInstance ci = data.getActiveCharacter();
+        if (ci == null || ci.ko) return false;
+        String id = ci.characterId;
+        boolean running = isSprinting || data.activeSprintTicks > 0;
+        boolean channeling = isHoldAttackChanneling || data.activeChannelTicks > 0;
+
+        if ("furina".equals(id)) {
+            // Authentic Furina: walks/runs on water whenever her Skill summon is active OR when running/sprinting!
+            boolean hasFurinaSkill = data.deployables.stream()
+                    .anyMatch(d -> "turret_furina".equals(d.kind) || "heal_pulse_furina".equals(d.kind));
+            return running || hasFurinaSkill;
+        }
+        if ("kokomi".equals(id)) {
+            // Authentic Kokomi: walks/runs on water during Burst (infusion) OR while running!
+            return running || ci.infusionTicks > 0;
+        }
+        if ("mavuika".equals(id)) {
+            return running || channeling || ci.infusionTicks > 0;
+        }
+        if ("lauma".equals(id) || "arlecchino".equals(id)) {
+            return running || channeling;
+        }
+        return running && canSkimWater(alternateSprintStyle(id));
+    }
+
+    /** Shared client + server check used by LiquidBlockMixin & LivingEntityMixin for silky-smooth water-surface walking. */
+    public static boolean canPlayerWalkOnWater(Player player) {
+        if (player == null || player.isSpectator() || player.isCrouching()) return false;
+        if (player instanceof ServerPlayer sp) {
+            PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
+            return canDataWalkOnWater(data, sp.isSprinting(), data.activeChannelTicks > 0);
+        }
+        return clientWaterWalkPredicate.test(player);
+    }
+
     public static String holdAttackLabel(String charId) {
         return switch (holdAttackStyle(charId)) {
-            case SPIRIT_ENVOY_MORPH -> "Hold LMB: Spirit Envoy Stag Morph (Glide + Water Skim + Dendro Burst!)";
+            case SPIRIT_ENVOY_MORPH -> "Hold LMB: Spirit Envoy Stag Morph (1× Double-Jump + Water-Run + Dendro Burst!)";
             case HYDRO_PUMP_BEAM -> "Hold LMB: Equitable Judgment (Continuous Hydro Pump Beam!)";
-            case WINGED_DASH -> "Hold LMB: Crimson Wing Glide (Water Skim + Blood-Debt Cleave!)";
+            case WINGED_DASH -> "Hold LMB: Crimson Wing Glide (Water-Run + Blood-Debt Cleave!)";
             case CLAYMORE_SPIN -> "Hold LMB: 360° Spinning Claymore Cyclone!";
             case FROSTFLAKE_BLOOM -> "Hold LMB: Level-2 Frostflake Cryo Bloom AoE";
             case WREATH_HOMING -> "Hold LMB: Wreath Arrow -> 4× Homing Clusterblooms";
@@ -123,17 +180,17 @@ public final class HoldAttackAndSprintRules {
 
     public static String sprintLabel(String charId) {
         return switch (alternateSprintStyle(charId)) {
-            case SENHO_FROST -> "Hold Run: Kamisato Art: Senho (Water-Skim + Cryo Infusion on Exit!)";
-            case ILLUSORY_TORRENT -> "Hold Run: Illusory Torrent (Water-Skim + Wet Splash!)";
-            case SPIRIT_ENVOY_STRIDE -> "Hold Run: Spirit Envoy Morph Stride (High Jump + Water-Skim!)";
-            case CRIMSON_WING_GLIDE -> "Hold Run: Crimson Moon Wing Glide (Water-Skim!)";
-            case FLAMESTRIDER_TURBO -> "Hold Run: Flamestrider Turbo Boost (Water-Skim!)";
-            case SHARKY_SURF -> "Hold Run: Sharky Surfboard (Ultra-Fast Water Surf!)";
-            case ROLLERBLADE_SKATE -> "Hold Run: Geo Rollerblade Skate + Cliff Leap!";
-            case WATER_WALK -> "Hold Run: Graceful Water-Surface Stride!";
-            case ELEMENTAL_SURGE -> "Hold Run: High-Speed Elemental Dash!";
-            case WINDBORNE_HOVER -> "Hold Run: Windborne Aerial Hover-Glide!";
-            case BUTTERFLY_DASH -> "Hold Run: Crimson Butterfly Phantom Dash!";
+            case SENHO_FROST -> "Run / Hold Sprint: Kamisato Art: Senho (Water-Run + Cryo Infusion on Exit!)";
+            case ILLUSORY_TORRENT -> "Run / Hold Sprint: Illusory Torrent (Water-Run + Wet Splash!)";
+            case SPIRIT_ENVOY_STRIDE -> "Run / Hold Sprint: Spirit Envoy Stride (1× Double-Jump + Water-Run!)";
+            case CRIMSON_WING_GLIDE -> "Run / Hold Sprint: Crimson Moon Wing Glide (Water-Run!)";
+            case FLAMESTRIDER_TURBO -> "Run / Hold Sprint: Flamestrider Turbo Boost (Water-Run!)";
+            case SHARKY_SURF -> "Run / Hold Sprint: Sharky Surfboard (Ultra-Fast Water Surf!)";
+            case ROLLERBLADE_SKATE -> "Run / Hold Sprint: Geo Rollerblade Skate + Cliff Leap!";
+            case WATER_WALK -> "Water-Surface Walk/Run (active while sprinting or with Skill/Burst!)";
+            case ELEMENTAL_SURGE -> "Run / Hold Sprint: High-Speed Elemental Dash!";
+            case WINDBORNE_HOVER -> "Run / Hold Sprint: Windborne Aerial Hover-Glide!";
+            case BUTTERFLY_DASH -> "Run / Hold Sprint: Crimson Butterfly Phantom Dash!";
             default -> "";
         };
     }

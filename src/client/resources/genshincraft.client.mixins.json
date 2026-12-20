@@ -6,6 +6,8 @@
     "AbstractClientPlayerEntityMixin",
     "AbstractFurnaceScreenMixin",
     "DrawContextMixin",
+    "LivingEntityRendererMixin",
+    "LivingEntityRenderStateMixin",
     "MinecraftClientMixin"
   ],
   "injectors": {

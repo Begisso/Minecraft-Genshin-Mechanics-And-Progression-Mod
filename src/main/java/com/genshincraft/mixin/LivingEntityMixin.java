@@ -1,5 +1,6 @@
 package com.genshincraft.mixin;
 
+import com.genshincraft.character.HoldAttackAndSprintRules;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
@@ -9,12 +10,17 @@ import com.genshincraft.item.ElementalShieldItem;
 import com.genshincraft.party.PartyManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -108,14 +114,64 @@ public abstract class LivingEntityMixin {
         }
     }
 
-    @Inject(method = "aiStep", at = @At("HEAD"))
-    private void genshincraft$freezeMovementLock(CallbackInfo ci) {
-        LivingEntity self = (LivingEntity) (Object) this;
-        if (self.level().isClientSide() || self instanceof ServerPlayer) return;
+    @Unique
+    private boolean genshincraft$isFrozenStatue(LivingEntity self) {
+        if (self instanceof Player || self.isDeadOrDying()) return false;
+        if (self.level().isClientSide()) {
+            return HoldAttackAndSprintRules.clientFrozenEntityPredicate.test(self.getId());
+        }
         AuraState aura = GenshinAttachments.getAuraIfPresent(self);
-        if (aura != null && aura.isFrozen()) {
-            Vec3 vel = self.getDeltaMovement();
-            self.setDeltaMovement(0.0, Math.min(0.0, vel.y), 0.0);
+        return aura != null && aura.isFrozen() && !ElementalCombatEngine.isFreezeImmune(self);
+    }
+
+    @Inject(method = "canStandOnFluid", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$allowWaterWalking(FluidState fluidState, CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof Player player
+                && fluidState.is(FluidTags.WATER)
+                && HoldAttackAndSprintRules.canPlayerWalkOnWater(player)) {
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "aiStep", at = @At("HEAD"))
+    private void genshincraft$freezeAndWaterFloat(CallbackInfo ci) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (self instanceof Player player) {
+            // Smoothly pop player onto top of water if they wade into shallow water while water-walking (like Strider!)
+            if (HoldAttackAndSprintRules.canPlayerWalkOnWater(player)
+                    && player.isInWater()
+                    && !player.isCrouching()
+                    && !player.level().getFluidState(player.blockPosition().above()).is(FluidTags.WATER)) {
+                Vec3 vel = player.getDeltaMovement();
+                if (vel.y < 0.20) {
+                    player.setDeltaMovement(vel.x, 0.22, vel.z);
+                }
+                player.fallDistance = 0f;
+            }
+            return;
+        }
+        if (genshincraft$isFrozenStatue(self)) {
+            self.setDeltaMovement(Vec3.ZERO);
+            self.xxa = 0f;
+            self.yya = 0f;
+            self.zza = 0f;
+            self.setYRot(self.yRotO);
+            self.setXRot(self.xRotO);
+            self.yHeadRot = self.yHeadRotO;
+            self.yBodyRot = self.yBodyRotO;
+            if (self instanceof Mob mob) {
+                mob.getNavigation().stop();
+                mob.setJumping(false);
+            }
+        }
+    }
+
+    @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$freezeTravelLock(Vec3 travelVector, CallbackInfo ci) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (genshincraft$isFrozenStatue(self)) {
+            self.setDeltaMovement(Vec3.ZERO);
+            ci.cancel();
         }
     }
 }

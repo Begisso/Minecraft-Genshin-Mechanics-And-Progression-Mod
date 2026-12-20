@@ -23,6 +23,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.entity.EntityRenderers;
@@ -46,6 +47,8 @@ public class GenshinCraftClient implements ClientModInitializer {
 
     private int attackHoldTicks = 0;
     private int lastSelectedHotbarSlot = -1;
+    private boolean wasJumpDown = false;
+    private boolean usedMidAirDoubleJump = false;
 
     @Override
     public void onInitializeClient() {
@@ -72,6 +75,16 @@ public class GenshinCraftClient implements ClientModInitializer {
                 GenshinHudRenderer::render
         );
         LevelRenderEvents.COLLECT_SUBMITS.register(WorldOverlayRenderer::render);
+
+        // Register shared client water-walk & frozen-entity predicates used by LiquidBlockMixin & LivingEntityMixin!
+        HoldAttackAndSprintRules.clientWaterWalkPredicate = player -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.player != player || ClientGenshinState.playerData == null) return false;
+            boolean running = player.isSprinting() || ClientGenshinState.sprintHoldTicks > 0 || mc.options.keySprint.isDown();
+            return HoldAttackAndSprintRules.canDataWalkOnWater(
+                    ClientGenshinState.playerData, running, ClientGenshinState.activeHoldAttackChannel);
+        };
+        HoldAttackAndSprintRules.clientFrozenEntityPredicate = ClientGenshinState::isEntityFrozen;
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGenshinState.reset());
 
@@ -271,9 +284,9 @@ public class GenshinCraftClient implements ClientModInitializer {
                 attackHoldTicks = 0;
             }
 
-            // Hold-Run / Hold-Shift Alternate Sprint & Genshin Dash I-Frames
+            // Hold-Run / Hold-Shift OR Minecraft Sprint Alternate Sprint & Genshin Dash I-Frames
             boolean runHeld = client.gui.screen() == null
-                    && client.options.keySprint.isDown()
+                    && (client.options.keySprint.isDown() || client.player.isSprinting())
                     && !client.player.isSpectator()
                     && !client.player.isPassenger();
             if (runHeld) {
@@ -289,6 +302,28 @@ public class GenshinCraftClient implements ClientModInitializer {
                 ClientGenshinState.sprintHoldTicks = 0;
                 ClientGenshinState.activeAlternateSprint = false;
             }
+
+            // Authentic 1x Mid-Air Double Jump (Lauma Spirit Envoy Stag, Ororon/Citlali Night-Wind Leap)!
+            // Never turns into infinite flight — even in Creative mode, the 2nd Space press performs the Double Jump cleanly!
+            boolean jumpDown = client.gui.screen() == null && client.options.keyJump.isDown();
+            if (client.player.onGround() || client.player.isInWater()) {
+                usedMidAirDoubleJump = false;
+            } else if (jumpDown && !wasJumpDown && !usedMidAirDoubleJump
+                    && !client.player.isSpectator() && !client.player.isPassenger()
+                    && HoldAttackAndSprintRules.hasMidAirDoubleJump(curCharId)) {
+                usedMidAirDoubleJump = true;
+                if (client.player.getAbilities().flying) {
+                    // Cancel accidental Creative double-tap flight on this single Double-Jump press!
+                    client.player.getAbilities().flying = false;
+                    client.player.onUpdateAbilities();
+                }
+                Vec3 look = client.player.getLookAngle();
+                Vec3 cur = client.player.getDeltaMovement();
+                double vy = "lauma".equals(curCharId) ? 0.72 : 0.84;
+                client.player.setDeltaMovement(cur.x + look.x * 0.24, vy, cur.z + look.z * 0.24);
+                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.DOUBLE_JUMP));
+            }
+            wasJumpDown = jumpDown;
         });
     }
 

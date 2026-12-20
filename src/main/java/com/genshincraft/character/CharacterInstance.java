@@ -103,6 +103,17 @@ public class CharacterInstance {
         return MinecraftProgressionMaterials.charExpForNextLevel(level);
     }
 
+    /** Exact remaining Character EXP needed to reach the current Ascension level cap. */
+    public int expRequiredToReachAscensionCap() {
+        int cap = maxLevelForAscension();
+        if (level >= cap) return 0;
+        int total = Math.max(0, MinecraftProgressionMaterials.charExpForNextLevel(level) - xp);
+        for (int lv = level + 1; lv < cap; lv++) {
+            total += MinecraftProgressionMaterials.charExpForNextLevel(lv);
+        }
+        return total;
+    }
+
     /**
      * Adds Character EXP (e.g., 20,000 per Nether Quartz = 1 Hero's Wit!) and advances levels up to the current Ascension cap.
      * @return number of levels gained.

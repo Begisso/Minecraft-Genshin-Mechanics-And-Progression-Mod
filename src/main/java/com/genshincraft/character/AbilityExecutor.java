@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -55,11 +56,36 @@ public final class AbilityExecutor {
             return;
         }
 
+        // === KAZUHA MIDARE RANZAN / GAMING CHARMED CLOUDSTRIDER AIRBORNE PLUNGE SLAM ON LMB ===
+        if (!charged && !player.onGround() && ci.infusionTicks > 0
+                && ("kazuha".equals(ci.characterId) || "gaming".equals(ci.characterId))) {
+            ci.infusionTicks = 0;
+            launchPlayer(player, lookDirX(player) * 0.25, -1.10, lookDirZ(player) * 0.25);
+            Element plungeEl = def.element();
+            double sc = def.extractScalingValue(stats, ci.level);
+            double tf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent() + CharacterSpecialPassives.bonusPartySkillTalent(data));
+            Vec3 pos = player.position();
+            if ("kazuha".equals(ci.characterId)) {
+                AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, 6.8f, 0.55f);
+            }
+            AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, plungeEl, 6.8f, 0.48f);
+            for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                    player.getBoundingBox().inflate(7.0, 4.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, plungeEl,
+                        sc, def.skillMultiplier() * 1.40, tf, 2.0f, ci.characterId + "_plunge", true, false, false, true);
+            }
+            String label = "kazuha".equals(ci.characterId) ? "MIDARE RANZAN!" : "CHARMED CLOUDSTRIDER!";
+            GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.1, pos.z, label, plungeEl.argbColor(), true, true);
+            PartyManager.syncToClient(player);
+            return;
+        }
+
         // === XIANYUN SKYLADDER DIVE SLAM ON LEFT-CLICK ===
         if ("xianyun".equals(ci.characterId) && ci.skillRecastStep > 0 && ci.skillRecastWindowTicks > 0) {
             ci.skillRecastStep = 0;
             ci.skillRecastWindowTicks = 0;
             consumeSkillChargeOrStartCd(data, ci, def.skillCooldownTicks());
+            launchPlayer(player, lookDirX(player) * 0.25, -1.05, lookDirZ(player) * 0.25);
             double sc = def.extractScalingValue(stats, ci.level);
             double tf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent() + CharacterSpecialPassives.bonusPartySkillTalent(data));
             Vec3 pos = player.position();
@@ -316,9 +342,11 @@ public final class AbilityExecutor {
                 }
             }
             case DASH_STRIKE -> {
-                double dashScale = held ? 1.65 : 1.05;
-                player.push(look.x * dashScale, held ? 0.35 : 0.18, look.z * dashScale);
-                player.needsSync = true;
+                double dashScale = held ? 1.55 : 1.15;
+                double upBoost = ("alhaitham".equals(ci.characterId) || "chiori".equals(ci.characterId))
+                        ? Math.max(0.28, look.y * dashScale * 0.85 + 0.26)
+                        : (held ? 0.36 : 0.22);
+                launchPlayer(player, look.x * dashScale, upBoost, look.z * dashScale);
                 Vec3 mid = pos.add(look.scale(2.8)).add(0, 0.8, 0);
                 GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
                         mid.x, mid.y, mid.z, yaw, pitch, held ? 4.4f : 3.2f, 0.40f, el.rgbColor(), 4);
@@ -393,6 +421,10 @@ public final class AbilityExecutor {
                 ci.infusionTicks = 200;
                 if ("hu_tao".equals(ci.characterId) && player.getHealth() > 6f) {
                     player.setHealth(Math.max(4f, player.getHealth() * 0.78f));
+                }
+                if ("wanderer".equals(ci.characterId) || "chasca".equals(ci.characterId) || "ifa".equals(ci.characterId)) {
+                    launchPlayer(player, look.x * 0.35, 0.86, look.z * 0.35);
+                    player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 160, 0, false, false));
                 }
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, el, 4.8f, 0.45f);
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, def.weaponType(), el, 3, true, null);
@@ -767,8 +799,7 @@ public final class AbilityExecutor {
                 return true;
             }
             case POLEARM_DRILL -> {
-                player.push(look.x * 0.95, 0.10, look.z * 0.95);
-                player.needsSync = true;
+                launchPlayer(player, look.x * 1.12, Math.max(0.14, player.getDeltaMovement().y + 0.10), look.z * 1.12);
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.POLEARM, attackElement, 3, true, null);
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.8, pos.y + 0.1, pos.z + look.z * 2.8, attackElement, 4.2f, 0.38f);
                 world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.85f, 1.3f);
@@ -1115,8 +1146,7 @@ public final class AbilityExecutor {
                     player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 16, 0, true, false));
                     Vec3 v = player.getDeltaMovement();
                     if (v.y < -0.02) {
-                        player.setDeltaMovement(v.x + look.x * 0.06, -0.01, v.z + look.z * 0.06);
-                        player.needsSync = true;
+                        launchPlayer(player, v.x * 0.75 + look.x * 0.32, 0.04, v.z * 0.75 + look.z * 0.32);
                     }
                     GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
                             pos.x, pos.y, pos.z, 0f, 0f, 1.8f, 0.25f, el.rgbColor(), 0);
@@ -1189,20 +1219,59 @@ public final class AbilityExecutor {
         }
     }
 
-    /** Smooth water-surface skimming without placing/griefing any blocks! */
+    /**
+     * Authentic 1x Mid-Air Double Jump (Lauma Spirit Envoy Stag Double Jump, Ororon/Citlali Night-Wind High Leap).
+     * Never turns into infinite flight — client enforces exactly 1 jump per takeoff and resets on landing!
+     */
+    public static void handleDoubleJump(ServerPlayer player) {
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance ci = data.getActiveCharacter();
+        if (ci.ko || !HoldAttackAndSprintRules.hasMidAirDoubleJump(ci.characterId)) return;
+
+        ServerLevel world = player.level();
+        Vec3 pos = player.position();
+        Vec3 look = player.getLookAngle();
+        boolean isLauma = "lauma".equals(ci.characterId);
+        double vy = isLauma ? 0.72 : 0.84;
+        Vec3 cur = player.getDeltaMovement();
+        launchPlayer(player, cur.x + look.x * 0.24, vy, cur.z + look.z * 0.24);
+        if (!isLauma) {
+            player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 65, 0, true, false));
+        }
+
+        int rgb = isLauma ? 0x52FFCC : (ci.def().element().rgbColor() & 0xFFFFFF);
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
+                pos.x, pos.y + 0.1, pos.z, 0f, 0f, 2.8f, 0.35f, rgb, 0);
+        world.sendParticles(new DustParticleOptions(rgb, 1.45f), pos.x, pos.y + 0.3, pos.z, 12, 0.5, 0.15, 0.5, 0.02);
+        world.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y + 0.35, pos.z, 5, 0.35, 0.1, 0.35, 0.02);
+        world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.55f);
+    }
+
+    /** Sets player velocity and IMMEDIATELY sends ClientboundSetEntityMotionPacket so the client ALWAYS moves! */
+    public static void launchPlayer(ServerPlayer player, double vx, double vy, double vz) {
+        player.setDeltaMovement(vx, vy, vz);
+        player.fallDistance = 0f;
+        player.syncVelocity = true;
+        player.connection.send(new ClientboundSetEntityMotionPacket(player));
+    }
+
+    private static double lookDirX(ServerPlayer player) {
+        return player.getLookAngle().x;
+    }
+
+    private static double lookDirZ(ServerPlayer player) {
+        return player.getLookAngle().z;
+    }
+
+    /** Gentle surface lift ONLY if wading at water's top surface (solid surface walking itself is handled by LiquidBlockMixin!). */
     private static void applyWaterSkimBuoyancy(ServerLevel world, ServerPlayer player, boolean extraForwardBoost) {
         BlockPos feet = player.blockPosition();
-        boolean overWater = player.isInWater()
-                || world.getFluidState(feet).is(FluidTags.WATER)
-                || world.getFluidState(feet.below()).is(FluidTags.WATER);
-        if (!overWater) return;
+        boolean atSurface = player.isInWater() && !world.getFluidState(feet.above()).is(FluidTags.WATER);
+        if (!atSurface) return;
         Vec3 vel = player.getDeltaMovement();
         Vec3 look = player.getLookAngle();
-        double horizBoost = extraForwardBoost ? 0.14 : 0.06;
-        double ny = player.isInWater() ? Math.max(vel.y, 0.16) : Math.max(vel.y, 0.02);
-        player.setDeltaMovement(vel.x + look.x * horizBoost, ny, vel.z + look.z * horizBoost);
-        player.fallDistance = 0f;
-        player.needsSync = true;
+        double horizBoost = extraForwardBoost ? 0.12 : 0.04;
+        launchPlayer(player, vel.x + look.x * horizBoost, Math.max(vel.y, 0.22), vel.z + look.z * horizBoost);
     }
 
     private static List<LivingEntity> findTargetsInBeam(ServerLevel world, ServerPlayer player, double length, double halfWidth) {
@@ -1345,8 +1414,7 @@ public final class AbilityExecutor {
         }
         Vec3 pos = player.position();
         Vec3 look = player.getLookAngle();
-        player.push(look.x * 0.45, 0.08, look.z * 0.45);
-        player.needsSync = true;
+        launchPlayer(player, look.x * 0.55, Math.max(0.12, player.getDeltaMovement().y), look.z * 0.55);
         AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.CLAYMORE, Element.PYRO, step, step == 3, null);
         if (step == 3) {
             AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.5, pos.y, pos.z + look.z * 2.5, Element.PYRO, 5.5f, 0.48f);
@@ -1423,9 +1491,8 @@ public final class AbilityExecutor {
         CharacterDef def = ci.def();
         int step = ci.skillRecastStep + 1;
         Vec3 look = player.getLookAngle();
-        player.push(look.x * 0.85, 0.62, look.z * 0.85);
-        player.needsSync = true;
-        player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 60, 0, false, false));
+        launchPlayer(player, look.x * 0.92, 0.78, look.z * 0.92);
+        player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 65, 0, false, false));
         AbilityVfxEngine.playVortex(world, player.getX(), player.getY(), player.getZ(), Element.ANEMO, 4.0f, 0.45f);
         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                 player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
@@ -1452,8 +1519,7 @@ public final class AbilityExecutor {
             ci.skillRecastStep = 0;
             ci.skillRecastWindowTicks = 0;
             consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
-            player.push(look.x * 0.9, 0.25, look.z * 0.9);
-            player.needsSync = true;
+            launchPlayer(player, look.x * 0.95, 0.28, look.z * 0.95);
         } else {
             ci.skillRecastStep = 1;
             ci.skillRecastWindowTicks = 180;
@@ -1479,8 +1545,7 @@ public final class AbilityExecutor {
         Vec3 look = player.getLookAngle();
         if (ci.skillRecastStep == 1 && ci.infusionTicks > 0) {
             // IMPALE THE NIGHT LUNGE + SELF-HEAL!
-            player.push(look.x * 1.25, 0.14, look.z * 1.25);
-            player.needsSync = true;
+            launchPlayer(player, look.x * 1.28, 0.18, look.z * 1.28);
             AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.POLEARM, Element.ELECTRO, 3, true, null);
             AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.5, pos.y, pos.z + look.z * 2.5, Element.ELECTRO, 4.8f, 0.42f);
             for (LivingEntity mob : findTargetsInFront(world, player, 7.0, false)) {
@@ -1506,8 +1571,7 @@ public final class AbilityExecutor {
         consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, 80)); // 4s per charge, 3 charges!
         Vec3 pos = player.position();
         Vec3 look = player.getLookAngle();
-        player.push(-look.x * 0.45, 0.12, -look.z * 0.45); // Graceful evasive dash!
-        player.needsSync = true;
+        launchPlayer(player, -look.x * 0.65, 0.20, -look.z * 0.65); // Graceful evasive back-dash!
 
         long existingSakura = data.deployables.stream().filter(d -> d.kind.startsWith("sakura_yae_")).count();
         int slotIdx = (int) (existingSakura % 3) + 1;
@@ -1570,8 +1634,10 @@ public final class AbilityExecutor {
                 double rad = held ? 10.5 : 6.8;
                 AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, (float) rad, held ? 0.85f : 0.55f);
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.ANEMO, (float) rad, 0.50f);
-                player.push(0, held ? 0.96 : 0.64, 0);
-                player.needsSync = true;
+                // Authentic Kazuha Chihayaburu vertical launch (~4.5 blocks Tap E, ~8.5 blocks Hold E) + safe fall + Midare Ranzan Plunge!
+                launchPlayer(player, look.x * 0.25, held ? 1.24 : 0.88, look.z * 0.25);
+                player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, held ? 110 : 75, 0, false, false));
+                ci.infusionTicks = Math.max(ci.infusionTicks, 80);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                         player.getBoundingBox().inflate(rad, 4.5, rad), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     Vec3 pull = pos.subtract(mob.position()).scale(held ? 0.58 : 0.44);
@@ -1580,16 +1646,15 @@ public final class AbilityExecutor {
                             scaling, def.skillMultiplier() * (held ? 1.45 : 1.0), tf, held ? 2.0f : 1.0f,
                             "kazuha_e", true, false, false, false);
                 }
-                finishSkillCast(world, player, Element.ANEMO, held ? "Chihayaburu (Hold)!" : "Chihayaburu!", held ? 4 : 3);
+                finishSkillCast(world, player, Element.ANEMO, held ? "Chihayaburu (Hold · LMB Plunge!)" : "Chihayaburu!", held ? 4 : 3);
                 return true;
             }
             case "venti" -> {
                 consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 280 : 120));
                 if (held) {
                     AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, 9.0f, 1.0f);
-                    player.push(0, 1.08, 0);
-                    player.needsSync = true;
-                    player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 140, 0, false, false));
+                    launchPlayer(player, 0.0, 1.28, 0.0);
+                    player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 160, 0, false, false));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                             player.getBoundingBox().inflate(8.5, 5.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                         mob.push(0, 0.65, 0);
@@ -1617,8 +1682,7 @@ public final class AbilityExecutor {
                 if (held) {
                     AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.2, pos.y, pos.z + look.z * 2.2, Element.PYRO, 6.2f, 0.50f);
                     if (data.bennettFieldTicks <= 0) {
-                        player.push(-look.x * 0.55, 0.22, -look.z * 0.55); // Authentic Bennett Hold E self-knockback outside Burst!
-                        player.needsSync = true;
+                        launchPlayer(player, -look.x * 0.72, 0.28, -look.z * 0.72); // Authentic Bennett Hold E self-knockback outside Burst!
                     }
                 }
                 for (LivingEntity mob : findTargetsInFront(world, player, held ? 7.0 : 5.5, false)) {
@@ -1776,11 +1840,51 @@ public final class AbilityExecutor {
                 finishSkillCast(world, player, Element.ANEMO, def.skillName() + (held ? " (Vortex Blast!)" : "!"), held ? 4 : 3);
                 return true;
             }
+            case "xiao" -> {
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
+                launchPlayer(player, look.x * 1.48, Math.max(0.24, look.y * 0.95), look.z * 1.48);
+                AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.POLEARM, Element.ANEMO, 3, true, null);
+                AbilityVfxEngine.playShockwave(world, pos.x + look.x * 3.0, pos.y + 0.5, pos.z + look.z * 3.0, Element.ANEMO, 5.2f, 0.42f);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
+                            scaling, def.skillMultiplier(), tf, 1.5f, "xiao_e", true, false, false, false);
+                }
+                finishSkillCast(world, player, Element.ANEMO, "Lemniscatic Wind Cycling!", 3);
+                return true;
+            }
+            case "gaming" -> {
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
+                launchPlayer(player, look.x * 0.85, 0.96, look.z * 0.85);
+                player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 75, 0, false, false));
+                ci.infusionTicks = 100;
+                AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.PYRO, 5.2f, 0.45f);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(6.0, 3.5, 6.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
+                            scaling, def.skillMultiplier() * 0.85, tf, 1.5f, "gaming_leap", true, false, false, true);
+                }
+                finishSkillCast(world, player, Element.PYRO, "Bestial Ascent! (LMB Plunge!)", 3);
+                return true;
+            }
+            case "kinich" -> {
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
+                launchPlayer(player, look.x * 1.55, Math.max(0.55, look.y * 1.15 + 0.35), look.z * 1.55);
+                player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 85, 0, false, false));
+                ci.infusionTicks = 160;
+                AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.5, pos.y + 0.5, pos.z + look.z * 2.5, Element.DENDRO, 5.8f, 0.45f);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(8.5, 4.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
+                            scaling, def.skillMultiplier(), tf, 1.5f, "kinich_grapple", true, false, false, false);
+                }
+                finishSkillCast(world, player, Element.DENDRO, "Canopy Hunter · Grapple!", 3);
+                return true;
+            }
             case "yelan", "sayu", "kirara", "mualani" -> {
                 consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 200 : 140));
-                double boost = held ? 1.85 : 1.05;
-                player.push(look.x * boost, 0.22, look.z * boost);
-                player.needsSync = true;
+                double boost = held ? 1.65 : 1.12;
+                launchPlayer(player, look.x * boost, 0.26, look.z * boost);
                 if (held) {
                     player.addEffect(new MobEffectInstance(MobEffects.SPEED, 100, 2, false, false));
                     if ("kirara".equals(ci.characterId)) {
@@ -1897,7 +2001,9 @@ public final class AbilityExecutor {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.burstMultiplier() * (1.0 + extraSakuraBonus), talentFactor, 2.0f,
                             ci.characterId + "_q", true, false, true, def.weaponType().isBlunt());
-                    if ("zhongli".equals(ci.characterId)) GenshinAttachments.getAura(mob).applyFrozen(2.5f);
+                    if ("zhongli".equals(ci.characterId) && !ElementalCombatEngine.isFreezeImmune(mob)) {
+                        GenshinAttachments.getAura(mob).applyFrozen(2.5f);
+                    }
                 }
                 if ("hu_tao".equals(ci.characterId) || "arlecchino".equals(ci.characterId)) {
                     PartyManager.healCharacter(player, ci, (float) (stats.maxHp() * 0.35), false);
@@ -1912,6 +2018,10 @@ public final class AbilityExecutor {
             case INFUSION_STANCE -> {
                 ci.infusionTicks = 240;
                 if ("mavuika".equals(ci.characterId)) data.mavuikaBuffTicks = 200;
+                if ("xiao".equals(ci.characterId)) {
+                    // Authentic Xiao Bane of All Evil sky-high Plunge Jump Boost!
+                    player.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 240, 3, false, false));
+                }
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, def.weaponType(), el, 3, true, null);
                 ComputedStats infused = data.computeStats(ci);
                 double infScale = def.extractScalingValue(infused, ci.level);

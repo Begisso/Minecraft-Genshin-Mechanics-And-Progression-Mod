@@ -23,7 +23,56 @@ public final class MinecraftProgressionMaterials {
     public static final int PROTOTYPE_IRON_BLOCKS = 50;
     public static final int PROTOTYPE_COAL_BLOCKS = 50;
 
+    /** Exact vanilla Minecraft total XP required to reach Player Level 70 (12,895 XP). */
+    public static final int MC_PLAYER_LEVEL_70_XP = mcTotalXpForLevel(70);
+
+    /** Exact total GenshinCraft Character EXP required from Lv.1 to Lv.90 (8,359,930 EXP). */
+    public static final int TOTAL_CHAR_EXP_LV1_TO_90 = computeTotalCharExpToLevel(90);
+
     private MinecraftProgressionMaterials() {}
+
+    /** Exact vanilla Minecraft total XP points required to reach {@code mcLevel} from Level 0. */
+    public static int mcTotalXpForLevel(int mcLevel) {
+        if (mcLevel <= 0) return 0;
+        if (mcLevel <= 16) return mcLevel * mcLevel + 6 * mcLevel;
+        if (mcLevel <= 31) return (int) Math.round(2.5 * mcLevel * mcLevel - 40.5 * mcLevel + 360.0);
+        return (int) Math.round(4.5 * mcLevel * mcLevel - 162.5 * mcLevel + 2220.0);
+    }
+
+    /** Exact total Character EXP required to level from Lv.1 up to {@code targetLevel} (max 90). */
+    public static int computeTotalCharExpToLevel(int targetLevel) {
+        int cap = Math.max(1, Math.min(90, targetLevel));
+        int sum = 0;
+        for (int lv = 1; lv < cap; lv++) {
+            sum += charExpForNextLevel(lv);
+        }
+        return sum;
+    }
+
+    /**
+     * Converts vanilla Minecraft Player XP points into Genshin Character EXP calibrated so that
+     * Level 70 Minecraft Player EXP (12,895 pts) cleanly levels a character from Lv.1 to Lv.90 (8,359,930 EXP)
+     * across all 6 Ascension caps without ever stranding a Lv.70 player at Lv.89 due to integer rounding,
+     * while keeping Lv.69 strictly below Lv.90!
+     */
+    public static int charExpFromMinecraftXp(int mcXpPoints) {
+        if (mcXpPoints <= 0) return 0;
+        return (int) Math.ceil((double) mcXpPoints * TOTAL_CHAR_EXP_LV1_TO_90 / (MC_PLAYER_LEVEL_70_XP - 4));
+    }
+
+    /** Minimum vanilla Minecraft XP points needed to produce at least {@code charExpNeeded} Character EXP. */
+    public static int minecraftXpForCharExp(int charExpNeeded) {
+        if (charExpNeeded <= 0) return 0;
+        return Math.max(1, (int) Math.ceil((double) charExpNeeded * (MC_PLAYER_LEVEL_70_XP - 4) / TOTAL_CHAR_EXP_LV1_TO_90));
+    }
+
+    /** Computes exact current vanilla Minecraft XP points from player experienceLevel + experienceProgress. */
+    public static int getPlayerTotalMinecraftXp(net.minecraft.world.entity.player.Player player) {
+        if (player == null) return 0;
+        int base = mcTotalXpForLevel(player.experienceLevel);
+        int bar = Math.round(Math.max(0f, Math.min(1f, player.experienceProgress)) * Math.max(1, player.getXpNeededForNextLevel()));
+        return Math.max(0, base + bar);
+    }
 
     /**
      * Authentic Genshin Impact Character EXP required to advance from {@code level} to {@code level + 1}.

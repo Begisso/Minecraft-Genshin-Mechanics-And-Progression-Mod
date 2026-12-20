@@ -136,6 +136,11 @@ public final class ClientGenshinState {
         }
     }
 
+    public static boolean isEntityFrozen(int entityId) {
+        EntityAuraSnapshot snap = ENTITY_AURAS.get(entityId);
+        return snap != null && snap.frozen();
+    }
+
     public static void addPopup(double x, double y, double z, String text, int color, boolean crit, boolean reaction) {
         if (POPUPS.size() > 80) POPUPS.remove(0);
         POPUPS.add(new FloatingPopup(x, y, z, text, color, crit, reaction));

@@ -59,6 +59,7 @@ public final class GenshinServerHandler {
                     case GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE -> AbilityExecutor.handleChargedRelease(player);
                     case GenshinNetworking.CastAbilityPayload.SPRINT_TICK -> AbilityExecutor.handleSprintTick(player);
                     case GenshinNetworking.CastAbilityPayload.SPRINT_RELEASE -> AbilityExecutor.handleSprintRelease(player);
+                    case GenshinNetworking.CastAbilityPayload.DOUBLE_JUMP -> AbilityExecutor.handleDoubleJump(player);
                     default -> {}
                 }
             });
@@ -207,6 +208,49 @@ public final class GenshinServerHandler {
                             + " EXP) -> Lv." + ci.level + (totalLevelsGained > 0 ? " (+" + totalLevelsGained + " Lv!)" : ""))
                             .withStyle(s -> s.withColor(0x99FFCC)));
                 }
+                if (ci == data.getActiveCharacter()) {
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
+                }
+                PartyManager.enforceHotbarSlots(player);
+            }
+            case "LEVEL_MC_XP" -> {
+                // Level character directly from vanilla Minecraft Player EXP (Lv.70 MC XP = Lv.90 Character EXP)!
+                if (ci == null) return;
+                int cap = ci.maxLevelForAscension();
+                if (ci.level >= cap) {
+                    player.sendOverlayMessage(Component.literal("Ascend to unlock levels past Lv." + cap + "!")
+                            .withStyle(s -> s.withColor(0xFFAA66)));
+                    return;
+                }
+                boolean fillToCap = payload.value() >= 99;
+                int charExpTarget = fillToCap
+                        ? ci.expRequiredToReachAscensionCap()
+                        : Math.max(0, ci.expRequiredForNextLevel() - ci.xp);
+                if (charExpTarget <= 0) return;
+
+                int maxMcXpNeeded = MinecraftProgressionMaterials.minecraftXpForCharExp(charExpTarget);
+                int availMcXp = player.isCreative() ? maxMcXpNeeded : MinecraftProgressionMaterials.getPlayerTotalMinecraftXp(player);
+                int spendMcXp = Math.min(availMcXp, maxMcXpNeeded);
+                if (spendMcXp <= 0) {
+                    player.sendOverlayMessage(Component.literal("Need Minecraft XP! (Lv.70 MC XP = Lv.90 Character)")
+                            .withStyle(s -> s.withColor(0xFF7766)));
+                    return;
+                }
+                if (!player.isCreative()) {
+                    int remaining = Math.max(0, availMcXp - spendMcXp);
+                    player.setExperienceLevels(0);
+                    player.setExperiencePoints(0);
+                    if (remaining > 0) {
+                        player.giveExperiencePoints(remaining);
+                    }
+                }
+                int gainedCharExp = MinecraftProgressionMaterials.charExpFromMinecraftXp(spendMcXp);
+                int levelsGained = ci.addCharacterExp(gainedCharExp);
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.75f, 1.25f);
+                player.sendOverlayMessage(Component.literal("✦ Spent " + spendMcXp + " MC XP (+" + gainedCharExp
+                        + " Char EXP) -> Lv." + ci.level + (levelsGained > 0 ? " (+" + levelsGained + " Lv!)" : ""))
+                        .withStyle(s -> s.withColor(0x88FF99)));
                 if (ci == data.getActiveCharacter()) {
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
                 }

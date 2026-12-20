@@ -172,6 +172,7 @@ public final class GenshinNetworking {
         public static final int CHARGED_RELEASE = 6;
         public static final int SPRINT_TICK = 7;
         public static final int SPRINT_RELEASE = 8;
+        public static final int DOUBLE_JUMP = 9;
 
         public static final Type<CastAbilityPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "cast_ability"));
         public static final StreamCodec<RegistryFriendlyByteBuf, CastAbilityPayload> CODEC = StreamCodec.composite(

@@ -5,8 +5,10 @@
   "mixins": [
     "AbstractFurnaceMenuMixin",
     "FurnaceBlockEntityMixin",
+    "LiquidBlockMixin",
     "LivingEntityMixin",
     "MobEquipmentMixin",
+    "MobFreezeMixin",
     "PlayerInventoryMixin",
     "ScreenHandlerMixin",
     "ServerGamePacketListenerImplMixin",

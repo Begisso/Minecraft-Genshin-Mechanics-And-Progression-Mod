@@ -65,6 +65,7 @@ public final class WorldOverlayRenderer {
                 if (!sb.isEmpty()) sb.append(" ");
                 sb.append("*FROZEN*");
                 primaryColor = Element.CRYO.rgbColor();
+                renderFrozenIceCube(poseStack, collector, camPos, mob);
             }
             if (snap.quickened()) {
                 if (!sb.isEmpty()) sb.append(" ");
@@ -417,6 +418,29 @@ public final class WorldOverlayRenderer {
         vc.addVertex(pose, x2, y2, z2).setColor(r, g, b, a).setUv(0.68f, 0.68f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
         vc.addVertex(pose, x1, y1, z1).setColor(r, g, b, a).setUv(0.68f, 0.32f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
         vc.addVertex(pose, x0, y0, z0).setColor(r, g, b, a).setUv(0.32f, 0.32f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+    }
+
+    private static void renderFrozenIceCube(PoseStack poseStack, SubmitNodeCollector collector,
+                                            Vec3 camPos, LivingEntity mob) {
+        float hw = Math.max(0.42f, mob.getBbWidth() * 0.62f);
+        float h = Math.max(0.85f, mob.getBbHeight() + 0.14f);
+        double x = mob.getX();
+        double y = mob.getY();
+        double z = mob.getZ();
+
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+            int r = 125, g = 225, b = 255, a = 115;
+            // 4 vertical crystal walls + top & bottom ice caps
+            emitDoubleSidedQuad(vc, pose, -hw, 0f, -hw,  hw, 0f, -hw,  hw, h, -hw, -hw, h, -hw, r, g, b, a);
+            emitDoubleSidedQuad(vc, pose, -hw, 0f,  hw,  hw, 0f,  hw,  hw, h,  hw, -hw, h,  hw, r, g, b, a);
+            emitDoubleSidedQuad(vc, pose, -hw, 0f, -hw, -hw, 0f,  hw, -hw, h,  hw, -hw, h, -hw, r, g, b, a);
+            emitDoubleSidedQuad(vc, pose,  hw, 0f, -hw,  hw, 0f,  hw,  hw, h,  hw,  hw, h, -hw, r, g, b, a);
+            emitDoubleSidedQuad(vc, pose, -hw, h,  -hw,  hw, h,  -hw,  hw, h,  hw, -hw, h,  hw, 175, 242, 255, 130);
+            emitDoubleSidedQuad(vc, pose, -hw, 0.03f, -hw, hw, 0.03f, -hw, hw, 0.03f, hw, -hw, 0.03f, hw, 150, 232, 255, 120);
+        });
+        poseStack.popPose();
     }
 
     private static void submitBillboardText(PoseStack poseStack, SubmitNodeCollector collector, Font font,

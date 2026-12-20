@@ -201,12 +201,16 @@ public class CharacterMenuScreen extends Screen {
         int bodyY = top + 28;
         switch (activeTab) {
             case OVERVIEW -> {
-                int btnColW = 132;
+                int btnColW = 152;
                 int btnX = contentX + contentW - btnColW;
-                addRenderableWidget(Button.builder(Component.literal("+1 Quartz"), b -> sendAction("LEVEL_UP", selectedCharId, "", 1))
-                        .bounds(btnX, bodyY, 64, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("+5 Quartz"), b -> sendAction("LEVEL_UP", selectedCharId, "", 5))
-                        .bounds(btnX + 67, bodyY, 65, 18).build());
+                addRenderableWidget(Button.builder(Component.literal("+1 Qtz"), b -> sendAction("LEVEL_UP", selectedCharId, "", 1))
+                        .bounds(btnX, bodyY, 48, 17).build());
+                addRenderableWidget(Button.builder(Component.literal("+5 Qtz"), b -> sendAction("LEVEL_UP", selectedCharId, "", 5))
+                        .bounds(btnX + 50, bodyY, 48, 17).build());
+                Button mcXpOneBtn = Button.builder(Component.literal("+MC XP"), b -> sendAction("LEVEL_MC_XP", selectedCharId, "", 1))
+                        .bounds(btnX + 100, bodyY, 52, 17).build();
+                if (ci.level >= ci.maxLevelForAscension()) mcXpOneBtn.active = false;
+                addRenderableWidget(mcXpOneBtn);
 
                 if (ci.canLevelBreak()) {
                     int nextCap = ci.level == 90 ? 95 : 100;
@@ -214,15 +218,25 @@ public class CharacterMenuScreen extends Screen {
                     String brkLbl = fit("★ Lv." + nextCap + " (" + starCost + " Star)", btnColW - 8);
                     addRenderableWidget(Button.builder(Component.literal(brkLbl),
                                     b -> sendAction("LEVEL_BREAK", selectedCharId, "", 0))
-                            .bounds(btnX, bodyY + 20, btnColW, 18).build());
-                } else {
+                            .bounds(btnX, bodyY + 19, btnColW, 17).build());
+                } else if (ci.canAscend()) {
                     int lapisReq = MinecraftProgressionMaterials.ascensionLapisBlockCost(ci.ascension);
-                    String ascLbl = ci.canAscend()
-                            ? (lapisReq > 0 ? "★ Ascend (" + lapisReq + " Lapis)" : "★ Ascend!")
-                            : "Ascension " + ci.ascension + "/6";
+                    String ascLbl = lapisReq > 0 ? "★ Ascend (" + lapisReq + " Lapis)" : "★ Ascend!";
                     addRenderableWidget(Button.builder(Component.literal(fit(ascLbl, btnColW - 8)),
                                     b -> sendAction("ASCEND", selectedCharId, "", 0))
-                            .bounds(btnX, bodyY + 20, btnColW, 18).build());
+                            .bounds(btnX, bodyY + 19, btnColW, 17).build());
+                } else {
+                    Button maxMcBtn = Button.builder(Component.literal("Max MC XP"),
+                                    b -> sendAction("LEVEL_MC_XP", selectedCharId, "", 99))
+                            .bounds(btnX, bodyY + 19, 75, 17).build();
+                    if (ci.level >= ci.maxLevelForAscension()) maxMcBtn.active = false;
+                    addRenderableWidget(maxMcBtn);
+
+                    Button ascStatus = Button.builder(Component.literal("Asc " + ci.ascension + "/6"),
+                                    b -> sendAction("ASCEND", selectedCharId, "", 0))
+                            .bounds(btnX + 77, bodyY + 19, 75, 17).build();
+                    ascStatus.active = false;
+                    addRenderableWidget(ascStatus);
                 }
             }
             case WEAPONS -> {
@@ -564,8 +578,8 @@ public class CharacterMenuScreen extends Screen {
         g.blit(GuiPipeline.TEXTURED, portrait, x, y + 2, 0f, 0f, 32, 32, 32, 32);
         g.outline(x - 1, y + 1, 34, 34, def.element().argbColor());
 
-        int btnColW = 132;
-        int headerMaxW = Math.max(60, w - btnColW - 44);
+        int btnColW = 152;
+        int headerMaxW = Math.max(60, w - btnColW - 42);
         g.text(font, fit(def.displayName() + " (" + def.rarity() + "★)", headerMaxW),
                 x + 38, y + 2, def.element().argbColor(), true);
         g.text(font, fit(def.region() + " · " + def.element().displayName() + " · C" + ci.constellation, headerMaxW),
@@ -573,11 +587,15 @@ public class CharacterMenuScreen extends Screen {
         g.text(font, fit("Lv." + ci.level + "/" + ci.maxLevelForAscension() + " (Asc " + ci.ascension + ") · " + def.weaponType().displayName(), headerMaxW),
                 x + 38, y + 24, 0xFFFFE088, false);
 
-        // Full-width EXP / Ascension / Level Break status cleanly BELOW portrait & buttons!
+        // Full-width EXP / MC XP / Ascension / Level Break status cleanly BELOW portrait & buttons!
         int nextReq = ci.expRequiredForNextLevel();
+        int mcLv = (this.minecraft != null && this.minecraft.player != null) ? this.minecraft.player.experienceLevel : 0;
+        int mcXpPts = (this.minecraft != null && this.minecraft.player != null)
+                ? MinecraftProgressionMaterials.getPlayerTotalMinecraftXp(this.minecraft.player) : 0;
         String expLine;
         if (nextReq > 0) {
-            expLine = "EXP: " + ci.xp + "/" + nextReq + "  (1 Nether Quartz = 20,000 EXP)";
+            int nextMcCost = MinecraftProgressionMaterials.minecraftXpForCharExp(Math.max(1, nextReq - ci.xp));
+            expLine = "EXP: " + ci.xp + "/" + nextReq + " | MC XP: Lv." + mcLv + " (" + mcXpPts + " pts, next=" + nextMcCost + ")";
         } else if (ci.canAscend()) {
             int lapis = MinecraftProgressionMaterials.ascensionLapisBlockCost(ci.ascension);
             expLine = "Ready to Ascend! (" + lapis + " Lapis Blk + Specialty + Gems)";
@@ -588,7 +606,7 @@ public class CharacterMenuScreen extends Screen {
         } else {
             expLine = "MAX LEVEL (Lv.100)!";
         }
-        g.text(font, fit(expLine, w), x, y + 41, 0xFFB8E8FF, false);
+        g.text(font, fit(expLine, w), x, y + 40, 0xFFB8E8FF, false);
 
         g.fill(x, y + 52, x + w, y + 53, 0x44FFFFFF);
 

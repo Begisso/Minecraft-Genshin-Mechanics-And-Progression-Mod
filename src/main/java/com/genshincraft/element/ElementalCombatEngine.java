@@ -20,6 +20,11 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.ElderGuardian;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.monster.Blaze;
@@ -38,6 +43,16 @@ public final class ElementalCombatEngine {
     private static final Random RNG = new Random();
 
     private ElementalCombatEngine() {}
+
+    /** True for Bosses (Ender Dragon, Wither, Warden, Elder Guardian, or >= 150 HP boss mobs) which are immune to Freeze! */
+    public static boolean isFreezeImmune(LivingEntity mob) {
+        if (mob == null) return true;
+        return mob instanceof EnderDragon
+                || mob instanceof WitherBoss
+                || mob instanceof Warden
+                || mob instanceof ElderGuardian
+                || mob.getMaxHealth() >= 150.0f;
+    }
 
     public static double dealElementalHit(
             ServerLevel world,
@@ -219,9 +234,11 @@ public final class ElementalCombatEngine {
             CharacterInstance charInst, ComputedStats stats, LivingEntity target,
             AuraState targetAura, ReactionCalculator.ReactionOutcome r
     ) {
-        GenshinNetworking.broadcastPopup(world,
-                target.getX(), target.getY() + target.getBbHeight() + 0.85, target.getZ(),
-                r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+        if (!(r.type() == ReactionType.FROZEN && isFreezeImmune(target))) {
+            GenshinNetworking.broadcastPopup(world,
+                    target.getX(), target.getY() + target.getBbHeight() + 0.85, target.getZ(),
+                    r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+        }
 
         switch (r.type()) {
             case OVERLOADED -> {
@@ -324,8 +341,21 @@ public final class ElementalCombatEngine {
                 world.addFreshEntity(shard);
             }
             case FROZEN -> {
-                spawnElementParticles(world, target.getX(), target.getY() + 0.8, target.getZ(), Element.CRYO, 16);
-                world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.7f, 1.4f);
+                if (isFreezeImmune(target)) {
+                    targetAura.clearFrozen();
+                    GenshinNetworking.broadcastPopup(world,
+                            target.getX(), target.getY() + target.getBbHeight() + 1.15, target.getZ(),
+                            "FREEZE IMMUNE", 0xFFAADDEE, false, true);
+                } else {
+                    target.setDeltaMovement(Vec3.ZERO);
+                    target.syncVelocity = true;
+                    if (target instanceof Mob mob) {
+                        mob.getNavigation().stop();
+                        mob.setJumping(false);
+                    }
+                    spawnElementParticles(world, target.getX(), target.getY() + 0.8, target.getZ(), Element.CRYO, 18);
+                    world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.7f, 1.4f);
+                }
             }
             default -> {}
         }
@@ -395,7 +425,16 @@ public final class ElementalCombatEngine {
 
         if (aura == null) return;
 
+        if (aura.isFrozen() && isFreezeImmune(entity)) {
+            aura.clearFrozen();
+            envChanged = true;
+        }
+        boolean wasFrozen = aura.isFrozen();
+
         AuraState.TickEvents events = aura.tick();
+        if (wasFrozen != aura.isFrozen()) {
+            envChanged = true;
+        }
         if (events.triggerElectroCharged()) {
             double dmg = ReactionCalculator.computeTransformativeDamage(
                     ReactionType.ELECTRO_CHARGED, aura.getElectroChargedSourceLevel(), aura.getElectroChargedSourceEm(), 0.0);
