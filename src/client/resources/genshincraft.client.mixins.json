@@ -5,6 +5,7 @@
   "client": [
     "AbstractClientPlayerEntityMixin",
     "AbstractFurnaceScreenMixin",
+    "AvatarRendererMixin",
     "DrawContextMixin",
     "LivingEntityRendererMixin",
     "LivingEntityRenderStateMixin",

@@ -244,10 +244,33 @@ public final class GenshinServerHandler {
                         SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value(), SoundSource.PLAYERS, 1.0f, 1.2f);
                 player.sendSystemMessage(Component.literal("★ Masterless Fortuna Break! " + ci.def().displayName()
                         + " reached Lv." + ci.level + "!").withStyle(s -> s.withColor(0xFFD740)));
+                if (ci.hasUnlockedAlternateSkin()) {
+                    String outfitName = com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId);
+                    player.sendSystemMessage(Component.literal("★ Lv.100 Alternate Outfit Unlocked: " + outfitName
+                            + "! Toggle it in the Character Menu [C]!").withStyle(s -> s.withColor(0xFF99EE)));
+                }
                 if (ci == data.getActiveCharacter()) {
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
                 }
                 PartyManager.enforceHotbarSlots(player);
+            }
+            case "TOGGLE_SKIN" -> {
+                if (ci == null) return;
+                if (!com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin(ci.characterId)) return;
+                if (!ci.hasUnlockedAlternateSkin()) {
+                    String outfitName = com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId);
+                    player.sendOverlayMessage(Component.literal("Reach Lv.100 to unlock " + outfitName + "!")
+                            .withStyle(s -> s.withColor(0xFFAA66)));
+                    return;
+                }
+                ci.useAlternateSkin = !ci.useAlternateSkin;
+                String activeLook = ci.useAlternateSkin
+                        ? com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId)
+                        : "Default Outfit";
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.4f);
+                player.sendOverlayMessage(Component.literal("★ " + ci.def().displayName() + " Outfit -> " + activeLook)
+                        .withStyle(s -> s.withColor(0xFF99EE)));
             }
             case "ASCEND" -> {
                 if (ci == null || !ci.canAscend()) return;

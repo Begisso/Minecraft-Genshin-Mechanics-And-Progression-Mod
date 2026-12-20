@@ -46,10 +46,17 @@ public final class CharacterSkinManager {
     }
 
     public static PlayerSkin getSkinForCharacter(String characterId) {
-        return SKIN_CACHE.computeIfAbsent(characterId, id -> {
-            CharacterDef def = CharacterRegistry.get(id);
-            Identifier assetId = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skins/" + def.id());
-            Identifier texPath = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/skins/" + def.id() + ".png");
+        return getSkinForCharacter(characterId, false);
+    }
+
+    public static PlayerSkin getSkinForCharacter(String characterId, boolean alternateOutfit) {
+        boolean useAlt = alternateOutfit && com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin(characterId);
+        String cacheKey = characterId + (useAlt ? "_alt" : "");
+        return SKIN_CACHE.computeIfAbsent(cacheKey, k -> {
+            CharacterDef def = CharacterRegistry.get(characterId);
+            String fileId = def.id() + (useAlt ? "_alt" : "");
+            Identifier assetId = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skins/" + fileId);
+            Identifier texPath = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/skins/" + fileId + ".png");
             ClientAsset.ResourceTexture body = new ClientAsset.ResourceTexture(assetId, texPath);
             PlayerModelType model = def.slimModel() ? PlayerModelType.SLIM : PlayerModelType.WIDE;
             return new PlayerSkin(body, null, null, model, true);

@@ -30,6 +30,7 @@ public class CharacterInstance {
     public int skillRecastWindowTicks;
     public int skillCharges;
     public boolean ko;
+    public boolean useAlternateSkin;
 
     public UUID equippedWeaponUuid;
     public final UUID[] equippedArtifactUuids = new UUID[5];
@@ -53,6 +54,7 @@ public class CharacterInstance {
         this.skillRecastWindowTicks = 0;
         this.skillCharges = SkillKitRules.maxSkillCharges(characterId, 0);
         this.ko = false;
+        this.useAlternateSkin = false;
     }
 
     public CharacterDef def() { return CharacterRegistry.get(characterId); }
@@ -88,6 +90,11 @@ public class CharacterInstance {
         if (level == 90) return 1;
         if (level == 95) return 2;
         return 0;
+    }
+
+    /** True once this character reaches Lv.100 and owns an authentic Alternate Outfit! */
+    public boolean hasUnlockedAlternateSkin() {
+        return level >= 100 && AlternateSkinRegistry.hasAlternateSkin(characterId);
     }
 
     /** Advances Lv.90->95 or Lv.95->100 via Masterless Stella Fortuna (Nether Star). */
@@ -191,6 +198,7 @@ public class CharacterInstance {
         nbt.putInt("recWin", skillRecastWindowTicks);
         nbt.putInt("sChg", skillCharges);
         nbt.putBoolean("ko", ko);
+        nbt.putBoolean("altSkin", useAlternateSkin);
         if (equippedWeaponUuid != null) {
             nbt.putString("weapon", equippedWeaponUuid.toString());
         }
@@ -222,6 +230,7 @@ public class CharacterInstance {
         int maxChg = SkillKitRules.maxSkillCharges(id, inst.constellation);
         inst.skillCharges = Math.max(0, Math.min(maxChg, nbt.getIntOr("sChg", maxChg)));
         inst.ko = nbt.getBooleanOr("ko", false);
+        inst.useAlternateSkin = nbt.getBooleanOr("altSkin", false);
         String wStr = nbt.getStringOr("weapon", "");
         if (!wStr.isEmpty()) {
             try { inst.equippedWeaponUuid = UUID.fromString(wStr); } catch (IllegalArgumentException ignored) {}

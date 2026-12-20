@@ -857,4 +857,53 @@ public class GenshinSystemsTest {
         }
         assertEquals(90, testChar.level, "Earning Lv.70 worth of Minecraft XP from orbs must level a character from Lv.1 to Lv.90!");
     }
+
+    @Test
+    void testLv100AlternateSkinsAnd3DModelProfiles() {
+        // 1. All 23 Alternate Outfits registered & unlock strictly at Lv.100
+        assertEquals(23, com.genshincraft.character.AlternateSkinRegistry.all().size());
+        assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("furina"));
+        assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("diluc"));
+        assertTrue(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("barbara"));
+        assertFalse(com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin("lauma"));
+
+        CharacterInstance furina = new CharacterInstance("furina");
+        furina.ascension = 6;
+        furina.level = 90;
+        assertFalse(furina.hasUnlockedAlternateSkin(), "Alternate skin must remain locked at Lv.90!");
+        assertTrue(furina.applyLevelBreak()); // 90 -> 95
+        assertEquals(95, furina.level);
+        assertFalse(furina.hasUnlockedAlternateSkin(), "Alternate skin must remain locked at Lv.95!");
+        assertTrue(furina.applyLevelBreak()); // 95 -> 100
+        assertEquals(100, furina.level);
+        assertTrue(furina.hasUnlockedAlternateSkin(), "Reaching Lv.100 must unlock Furina's Alternate Outfit!");
+
+        // NBT roundtrip persists alternate skin toggle
+        furina.useAlternateSkin = true;
+        CharacterInstance reloaded = CharacterInstance.fromNbt(furina.toNbt());
+        assertTrue(reloaded.useAlternateSkin);
+        assertTrue(reloaded.hasUnlockedAlternateSkin());
+
+        // 2. 3D Model Proportions (GI-Assets Loli/Girl/Lady) & 3D Accessories
+        assertEquals(com.genshincraft.character.CharacterModelProfile.BodyScale.PETITE,
+                com.genshincraft.character.CharacterModelProfile.bodyScaleFor("nahida"));
+        assertEquals(com.genshincraft.character.CharacterModelProfile.BodyScale.MEDIUM,
+                com.genshincraft.character.CharacterModelProfile.bodyScaleFor("furina"));
+        assertEquals(com.genshincraft.character.CharacterModelProfile.BodyScale.TALL,
+                com.genshincraft.character.CharacterModelProfile.bodyScaleFor("raiden"));
+
+        var furinaDef = com.genshincraft.character.CharacterModelProfile.get("furina", false);
+        var furinaAlt = com.genshincraft.character.CharacterModelProfile.get("furina", true);
+        assertEquals(com.genshincraft.character.CharacterModelProfile.HeadAccessory.TOP_HAT, furinaDef.headAcc());
+        assertNotEquals(furinaDef.headPrimaryRgb(), furinaAlt.headPrimaryRgb(), "Furina Lv.100 Funingna outfit must switch 3D Top Hat color!");
+
+        assertEquals(com.genshincraft.character.CharacterModelProfile.HeadAccessory.ANTLERS,
+                com.genshincraft.character.CharacterModelProfile.get("lauma", false).headAcc());
+        assertEquals(com.genshincraft.character.CharacterModelProfile.HeadAccessory.QILIN_HORNS,
+                com.genshincraft.character.CharacterModelProfile.get("ganyu", false).headAcc());
+        assertEquals(com.genshincraft.character.CharacterModelProfile.BackAccessory.TAIL_TWIN,
+                com.genshincraft.character.CharacterModelProfile.get("kirara", false).backAcc());
+        assertEquals(com.genshincraft.character.CharacterModelProfile.HeadAccessory.WITCH_HAT,
+                com.genshincraft.character.CharacterModelProfile.get("klee", true).headAcc());
+    }
 }

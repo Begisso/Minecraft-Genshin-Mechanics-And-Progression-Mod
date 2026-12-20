@@ -215,6 +215,13 @@ public class CharacterMenuScreen extends Screen {
                     addRenderableWidget(Button.builder(Component.literal(brkLbl),
                                     b -> sendAction("LEVEL_BREAK", selectedCharId, "", 0))
                             .bounds(btnX, bodyY + 20, btnColW, 18).build());
+                } else if (ci.hasUnlockedAlternateSkin()) {
+                    String outfitTxt = ci.useAlternateSkin
+                            ? "★ Outfit: " + com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId)
+                            : "★ Outfit: Default (Switch)";
+                    addRenderableWidget(Button.builder(Component.literal(fit(outfitTxt, btnColW - 8)),
+                                    b -> sendAction("TOGGLE_SKIN", selectedCharId, "", 0))
+                            .bounds(btnX, bodyY + 20, btnColW, 18).build());
                 } else {
                     int lapisReq = MinecraftProgressionMaterials.ascensionLapisBlockCost(ci.ascension);
                     String ascLbl = ci.canAscend()
@@ -582,11 +589,18 @@ public class CharacterMenuScreen extends Screen {
             int lapis = MinecraftProgressionMaterials.ascensionLapisBlockCost(ci.ascension);
             expLine = "Ready to Ascend! (" + lapis + " Lapis Blk + Specialty + Gems)";
         } else if (ci.canLevelBreak()) {
+            String altHint = com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin(ci.characterId)
+                    ? (" · Lv.100 Unlocks " + com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId) + "!")
+                    : "";
             expLine = data.hasAnyC6FiveStar()
-                    ? "Nether Star Break Ready -> Lv." + (ci.level == 90 ? 95 : 100) + "!"
-                    : "Lv.90 Cap (Need ANY C6 5★ to use Nether Stars)";
+                    ? "Nether Star Break Ready -> Lv." + (ci.level == 90 ? 95 : 100) + "!" + altHint
+                    : "Lv.90 Cap (Need ANY C6 5★ for Nether Stars)" + altHint;
         } else {
-            expLine = "MAX LEVEL (Lv.100)!";
+            expLine = ci.hasUnlockedAlternateSkin()
+                    ? "MAX Lv.100! Outfit: " + (ci.useAlternateSkin
+                            ? com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId)
+                            : "Default")
+                    : "MAX LEVEL (Lv.100)!";
         }
         g.text(font, fit(expLine, w), x, y + 41, 0xFFB8E8FF, false);
 

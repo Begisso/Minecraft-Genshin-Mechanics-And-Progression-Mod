@@ -21,7 +21,8 @@ public abstract class AbstractClientPlayerEntityMixin {
         if (client != null && client.player == self && ClientGenshinState.playerData != null) {
             CharacterInstance active = ClientGenshinState.playerData.getActiveCharacter();
             if (active != null) {
-                cir.setReturnValue(CharacterSkinManager.getSkinForCharacter(active.characterId));
+                boolean alt = active.useAlternateSkin && active.hasUnlockedAlternateSkin();
+                cir.setReturnValue(CharacterSkinManager.getSkinForCharacter(active.characterId, alt));
             }
         }
     }
