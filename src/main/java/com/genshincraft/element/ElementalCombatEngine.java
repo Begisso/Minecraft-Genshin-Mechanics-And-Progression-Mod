@@ -9,6 +9,7 @@ import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.entity.CrystallizeShardEntity;
 import com.genshincraft.entity.DendroCoreEntity;
 import com.genshincraft.entity.ModEntities;
+import com.genshincraft.item.ElementalShieldItem;
 import com.genshincraft.network.GenshinNetworking;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -17,7 +18,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.cubemob.MagmaCube;
@@ -106,11 +109,44 @@ public final class ElementalCombatEngine {
                 defIgnore, 0.10, aura.getTotalResShred(element), RNG
         );
 
+        double finalDmg = roll.finalDamage();
+        // Mob holding ANY of the 7 Elemental Shields (including vanilla Dendro Shield!) blocks until broken by counter-elements!
+        if (!(target instanceof ServerPlayer)) {
+            EquipmentSlot shieldSlot = ElementalShieldItem.elementOf(target.getItemBySlot(EquipmentSlot.OFFHAND)) != null
+                    ? EquipmentSlot.OFFHAND
+                    : (ElementalShieldItem.elementOf(target.getItemBySlot(EquipmentSlot.MAINHAND)) != null ? EquipmentSlot.MAINHAND : null);
+            if (shieldSlot != null) {
+                ItemStack shieldStack = target.getItemBySlot(shieldSlot);
+                Element shieldEl = ElementalShieldItem.elementOf(shieldStack);
+                double breakMult = ElementalShieldItem.shieldBreakMultiplier(shieldEl, element, isBlunt);
+                int durLoss = Math.max(14, (int) Math.round(finalDmg * 3.8 * breakMult));
+                int nextDmg = shieldStack.getDamageValue() + durLoss;
+                if (nextDmg >= shieldStack.getMaxDamage()) {
+                    target.setItemSlot(shieldSlot, ItemStack.EMPTY);
+                    world.playSound(null, target.getX(), target.getY(), target.getZ(),
+                            SoundEvents.SHIELD_BREAK.value(), SoundSource.HOSTILE, 1.0f, 1.0f);
+                    spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.6, target.getZ(), shieldEl, 22);
+                    GenshinNetworking.broadcastPopup(world, target.getX(), target.getY() + target.getBbHeight() + 0.9, target.getZ(),
+                            "★ " + shieldEl.displayName().toUpperCase() + " SHIELD BROKEN! ★", shieldEl.argbColor(), true, true);
+                } else {
+                    shieldStack.setDamageValue(nextDmg);
+                    finalDmg *= (element == shieldEl && shieldEl != Element.GEO) ? 0.15 : (breakMult >= 3.0 ? 0.50 : 0.35);
+                    world.playSound(null, target.getX(), target.getY(), target.getZ(),
+                            SoundEvents.SHIELD_BLOCK.value(), SoundSource.HOSTILE, 0.85f, breakMult >= 3.0 ? 1.35f : 0.95f);
+                    spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), shieldEl, 10);
+                    if (breakMult >= 3.0) {
+                        GenshinNetworking.broadcastPopup(world, target.getX(), target.getY() + target.getBbHeight() + 0.7, target.getZ(),
+                                "SHIELD SHRED!", shieldEl.argbColor(), false, true);
+                    }
+                }
+            }
+        }
+
         target.setInvulnerableTime(0);
         DamageSource source = attacker != null
                 ? world.damageSources().playerAttack(attacker)
                 : world.damageSources().magic();
-        target.hurtServer(world, source, (float) roll.finalDamage());
+        target.hurtServer(world, source, (float) finalDmg);
 
         spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(), element, 8);
         String dmgLabel = String.format("%.1f%s", roll.finalDamage(), roll.isCrit() ? "!" : "");

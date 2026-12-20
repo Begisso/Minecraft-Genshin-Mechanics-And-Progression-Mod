@@ -6,6 +6,7 @@ import com.genshincraft.client.hud.WorldOverlayRenderer;
 import com.genshincraft.client.render.DendroCoreRenderer;
 import com.genshincraft.client.render.SimpleOrbEntityRenderer;
 import com.genshincraft.client.screen.CharacterMenuScreen;
+import com.genshincraft.client.screen.CookingBookScreen;
 import com.genshincraft.client.screen.WishScreen;
 import com.genshincraft.entity.ModEntities;
 import com.genshincraft.item.CharacterSlotItem;
@@ -105,6 +106,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ctx.client().gui.setScreen(new WishScreen(payload.extraId()));
                 } else if ("character".equals(payload.screenName())) {
                     ctx.client().gui.setScreen(new CharacterMenuScreen());
+                } else if ("cook".equals(payload.screenName())) {
+                    ctx.client().gui.setScreen(new CookingBookScreen(null));
                 }
             });
         });

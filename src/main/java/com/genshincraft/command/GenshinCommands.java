@@ -10,10 +10,15 @@ import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
 import com.genshincraft.entity.DendroCoreEntity;
 import com.genshincraft.entity.ModEntities;
+import com.genshincraft.food.FoodDef;
+import com.genshincraft.food.FoodRegistry;
 import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.item.CharacterBannerItem;
+import com.genshincraft.item.ElementalShieldItem;
+import com.genshincraft.item.GenshinFoodItem;
 import com.genshincraft.item.ModItems;
+import com.genshincraft.item.RecipeScrollItem;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.world.DomainChallengeManager;
@@ -50,6 +55,12 @@ public final class GenshinCommands {
                         ServerPlayer p = ctx.getSource().getPlayerOrException();
                         PartyManager.syncToClient(p);
                         ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("wish", ""));
+                        return 1;
+                    }))
+                    .then(Commands.literal("recipes").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                        PartyManager.syncToClient(p);
+                        ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("cook", ""));
                         return 1;
                     }))
                     .then(Commands.literal("heal").executes(ctx -> {
@@ -110,6 +121,45 @@ public final class GenshinCommands {
                                         }
                                         return 1;
                                     })))
+                    .then(Commands.literal("giverecipe")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .then(Commands.argument("id", StringArgument.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        String id = StringArgument.getString(ctx, "id").toLowerCase();
+                                        PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
+                                        if ("all".equals(id)) {
+                                            for (FoodDef d : FoodRegistry.allBaseDishes()) data.unlockedRecipes.add(d.id());
+                                            PartyManager.syncToClient(p);
+                                            p.sendSystemMessage(Component.literal("★ Unlocked all " + FoodRegistry.baseCount() + " Genshin Cooking Recipes!")
+                                                    .withStyle(s -> s.withColor(0xFFD740)));
+                                        } else if ("random".equals(id)) {
+                                            FoodDef rolled = FoodRegistry.pickRandomUnlearned(data.unlockedRecipes, RNG);
+                                            if (rolled == null) {
+                                                p.sendSystemMessage(Component.literal("★ All recipes already learned!").withStyle(s -> s.withColor(0xFFD740)));
+                                            } else {
+                                                p.getInventory().add(RecipeScrollItem.createStack(rolled.id()));
+                                            }
+                                        } else if (FoodRegistry.exists(id)) {
+                                            FoodDef d = FoodRegistry.get(id);
+                                            if (d.isSpecialty()) p.getInventory().add(GenshinFoodItem.createStack(d.id(), 1));
+                                            else p.getInventory().add(RecipeScrollItem.createStack(d.id()));
+                                        } else {
+                                            p.sendSystemMessage(Component.literal("Usage: /genshin giverecipe <random|all|dish_id>"));
+                                        }
+                                        return 1;
+                                    })))
+                    .then(Commands.literal("giveshields")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                for (Element el : Element.sevenElements()) {
+                                    p.getInventory().add(new ItemStack(ElementalShieldItem.itemForElement(el)));
+                                }
+                                p.sendSystemMessage(Component.literal("★ Granted all 7 Elemental Shields (Vanilla Dendro + Cryo/Pyro/Hydro/Geo/Electro/Anemo)!")
+                                        .withStyle(s -> s.withColor(0x70D6FF)));
+                                return 1;
+                            }))
                     .then(Commands.literal("givecopper")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("amount", IntegerArgument.integer(1, 256))
@@ -180,6 +230,45 @@ public final class GenshinCommands {
                                         }
                                         return 1;
                                     })))
+                    .then(Commands.literal("giverecipe")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .then(Commands.argument("id", StringArgument.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        String id = StringArgument.getString(ctx, "id").toLowerCase();
+                                        PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
+                                        if ("all".equals(id)) {
+                                            for (FoodDef d : FoodRegistry.allBaseDishes()) data.unlockedRecipes.add(d.id());
+                                            PartyManager.syncToClient(p);
+                                            p.sendSystemMessage(Component.literal("★ Unlocked all " + FoodRegistry.baseCount() + " Genshin Cooking Recipes!")
+                                                    .withStyle(s -> s.withColor(0xFFD740)));
+                                        } else if ("random".equals(id)) {
+                                            FoodDef rolled = FoodRegistry.pickRandomUnlearned(data.unlockedRecipes, RNG);
+                                            if (rolled == null) {
+                                                p.sendSystemMessage(Component.literal("★ All recipes already learned!").withStyle(s -> s.withColor(0xFFD740)));
+                                            } else {
+                                                p.getInventory().add(RecipeScrollItem.createStack(rolled.id()));
+                                            }
+                                        } else if (FoodRegistry.exists(id)) {
+                                            FoodDef d = FoodRegistry.get(id);
+                                            if (d.isSpecialty()) p.getInventory().add(GenshinFoodItem.createStack(d.id(), 1));
+                                            else p.getInventory().add(RecipeScrollItem.createStack(d.id()));
+                                        } else {
+                                            p.sendSystemMessage(Component.literal("Usage: /genshin giverecipe <random|all|dish_id>"));
+                                        }
+                                        return 1;
+                                    })))
+                    .then(Commands.literal("giveshields")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                for (Element el : Element.sevenElements()) {
+                                    p.getInventory().add(new ItemStack(ElementalShieldItem.itemForElement(el)));
+                                }
+                                p.sendSystemMessage(Component.literal("★ Granted all 7 Elemental Shields (Vanilla Dendro + Cryo/Pyro/Hydro/Geo/Electro/Anemo)!")
+                                        .withStyle(s -> s.withColor(0x70D6FF)));
+                                return 1;
+                            }))
                     .then(Commands.literal("unlockall")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .executes(ctx -> {

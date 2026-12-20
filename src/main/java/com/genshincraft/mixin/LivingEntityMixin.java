@@ -3,12 +3,16 @@ package com.genshincraft.mixin;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
+import com.genshincraft.element.ElementalCombatEngine;
+import com.genshincraft.element.ReactionCalculator;
+import com.genshincraft.item.ElementalShieldItem;
 import com.genshincraft.party.PartyManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,6 +29,30 @@ public abstract class LivingEntityMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         if (amount <= 0f) return amount;
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return amount;
+
+        // Player blocking with ANY of the 7 Elemental Shields (vanilla Shield = Dendro!):
+        // Applies 1U elemental aura onto melee attackers + grants 250% resistance against matching elemental damage!
+        if (self instanceof ServerPlayer sp && self.isBlocking()) {
+            ItemStack blocking = self.getItemBlockingWith();
+            Element shieldEl = ElementalShieldItem.elementOf(blocking);
+            if (shieldEl != null) {
+                Element dmgEl = Element.PHYSICAL;
+                if (source.is(DamageTypes.ON_FIRE) || source.is(DamageTypes.IN_FIRE) || source.is(DamageTypes.LAVA)) dmgEl = Element.PYRO;
+                else if (source.is(DamageTypes.FREEZE)) dmgEl = Element.CRYO;
+                else if (source.is(DamageTypes.LIGHTNING_BOLT)) dmgEl = Element.ELECTRO;
+                else if (source.is(DamageTypes.DROWN)) dmgEl = Element.HYDRO;
+
+                if (dmgEl == shieldEl) {
+                    amount *= 0.40f; // 250% effective absorption vs matching element!
+                }
+                if (source.getEntity() instanceof LivingEntity attacker && attacker != self) {
+                    AuraState attAura = GenshinAttachments.getAura(attacker);
+                    ReactionCalculator.applyElement(attAura, shieldEl, 1.0f, 50, 0.0, 0.0, false);
+                    ElementalCombatEngine.syncEntityAura(level, attacker, attAura);
+                    ElementalCombatEngine.spawnElementParticles(level, attacker.getX(), attacker.getY() + attacker.getBbHeight() * 0.5, attacker.getZ(), shieldEl, 8);
+                }
+            }
+        }
 
         AuraState aura = GenshinAttachments.getAuraIfPresent(self);
         if (aura != null && aura.hasShield()) {

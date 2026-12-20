@@ -388,4 +388,55 @@ public class GenshinSystemsTest {
         assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.SEED_OF_DECEIT,
                 com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("nilou")));
     }
+
+    @Test
+    void testElementalShieldCounterMultipliers() {
+        // Counter-elements shred 3x-4x; same element (except Geo) is heavily resisted (0.2x)
+        assertEquals(4.0, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.DENDRO, Element.PYRO, false), 0.01);
+        assertEquals(4.0, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.CRYO, Element.PYRO, false), 0.01);
+        assertEquals(4.0, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.PYRO, Element.HYDRO, false), 0.01);
+        assertEquals(4.0, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.HYDRO, Element.DENDRO, false), 0.01);
+        assertEquals(4.0, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.GEO, Element.GEO, false), 0.01);
+        assertEquals(4.0, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.GEO, Element.PHYSICAL, true), 0.01);
+        assertEquals(3.5, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.ELECTRO, Element.PYRO, false), 0.01);
+        assertEquals(3.0, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.ANEMO, Element.HYDRO, false), 0.01);
+        assertEquals(0.20, com.genshincraft.element.ElementalShieldRules.shieldBreakMultiplier(Element.PYRO, Element.PYRO, false), 0.01);
+    }
+
+    @Test
+    void testGenshinCookingRecipesSpecialtiesAndDeduplication() {
+        // 1. All 120 base dishes + 119 character specialty dishes registered
+        assertEquals(120, com.genshincraft.food.FoodRegistry.baseCount());
+        assertEquals(239, com.genshincraft.food.FoodRegistry.totalCount());
+
+        // 2. Every single base dish has a unique 2-4 vanilla ingredient signature (zero collisions!)
+        java.util.Set<String> seenSigs = new java.util.HashSet<>();
+        for (com.genshincraft.food.FoodDef d : com.genshincraft.food.FoodRegistry.allBaseDishes()) {
+            assertTrue(d.vanillaIngredients().size() >= 2 && d.vanillaIngredients().size() <= 4,
+                    "Base dish " + d.id() + " must have 2-4 vanilla ingredients!");
+            assertEquals(d, com.genshincraft.food.FoodRegistry.matchIngredientKeys(d.vanillaIngredients()),
+                    "Shapeless recipe match must resolve back to " + d.id());
+            java.util.List<String> sorted = new java.util.ArrayList<>(d.vanillaIngredients());
+            java.util.Collections.sort(sorted);
+            assertTrue(seenSigs.add(String.join("+", sorted)), "Duplicate vanilla ingredient signature for " + d.id());
+        }
+
+        // 3. Character Specialty lookup works (e.g., Rosaria + Sweet Madame -> Dinner of Judgement)
+        com.genshincraft.food.FoodDef rosariaSpec = com.genshincraft.food.FoodRegistry.specialtyFor("sweet_madame", "rosaria");
+        assertNotNull(rosariaSpec);
+        assertTrue(rosariaSpec.isSpecialty());
+        assertTrue(rosariaSpec.healPercent() > com.genshincraft.food.FoodRegistry.get("sweet_madame").healPercent());
+
+        // 4. Unlearned recipe picker NEVER returns already-learned recipes and returns null once all 120 are learned!
+        java.util.Set<String> learned = new java.util.HashSet<>(com.genshincraft.food.FoodRegistry.starterRecipeIds());
+        Random rng = new Random(777L);
+        while (true) {
+            com.genshincraft.food.FoodDef next = com.genshincraft.food.FoodRegistry.pickRandomUnlearned(learned, rng);
+            if (next == null) break;
+            assertFalse(learned.contains(next.id()), "Must never roll an already-learned recipe!");
+            learned.add(next.id());
+        }
+        assertEquals(com.genshincraft.food.FoodRegistry.baseCount(), learned.size(),
+                "Picker should exhaust all 120 base dishes then return null (stop spawning!)");
+    }
 }

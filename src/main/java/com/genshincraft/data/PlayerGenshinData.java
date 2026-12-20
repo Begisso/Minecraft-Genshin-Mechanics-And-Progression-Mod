@@ -55,9 +55,15 @@ public class PlayerGenshinData {
     public int artifactEssence = 15;
     public int mora = 5000;
     public final EnumMap<Element, Integer> elementalGems = new EnumMap<>(Element.class);
+    public final Set<String> unlockedRecipes = new LinkedHashSet<>();
 
     // Transient active combat deployables / team buffs (not persisted across restarts)
     public final List<ActiveDeployable> deployables = new ArrayList<>();
+    public int foodAtkBuffTicks = 0;
+    public double foodAtkPct = 0.0;
+    public double foodCritRate = 0.0;
+    public int foodDefBuffTicks = 0;
+    public double foodDefPct = 0.0;
     public int bennettFieldTicks = 0;
     public double bennettBaseAtkBuff = 0.0;
     public int barbaraLoopTicks = 0;
@@ -116,6 +122,9 @@ public class PlayerGenshinData {
      * each equipped with a starter 3* weapon and valid HP.
      */
     public void ensureInitialized() {
+        if (unlockedRecipes.isEmpty()) {
+            unlockedRecipes.addAll(com.genshincraft.food.FoodRegistry.starterRecipeIds());
+        }
         if (roster.isEmpty()) {
             for (int i = 0; i < 4; i++) {
                 String charId = CharacterRegistry.STARTER_PARTY[i];
@@ -163,7 +172,7 @@ public class PlayerGenshinData {
     }
 
     public StatCalculator.ActiveTeamBuffs getActiveTeamBuffs() {
-        double atkPct = mavuikaBuffTicks > 0 ? 0.18 : 0.0;
+        double atkPct = (mavuikaBuffTicks > 0 ? 0.18 : 0.0) + (foodAtkBuffTicks > 0 ? foodAtkPct : 0.0);
         double flatAtk = bennettFieldTicks > 0 ? bennettBaseAtkBuff : 0.0;
         double em = (barbaraLoopTicks > 0 && barbaraHasA4 ? 120.0 : 0.0)
                 + (nahidaShrineTicks > 0 ? nahidaEmShare : 0.0)
@@ -171,8 +180,10 @@ public class PlayerGenshinData {
         double allDmg = (furinaBurstTicks > 0 ? (furinaHasC1 ? 0.35 : 0.25) : 0.0)
                 + (mavuikaBuffTicks > 0 ? 0.20 : 0.0)
                 + (barbaraLoopTicks > 0 && barbaraHasA4 ? 0.15 : 0.0);
+        double critRate = foodAtkBuffTicks > 0 ? foodCritRate : 0.0;
+        double defPct = foodDefBuffTicks > 0 ? foodDefPct : 0.0;
         double heal = furinaBurstTicks > 0 ? 0.15 : 0.0;
-        return new StatCalculator.ActiveTeamBuffs(atkPct, flatAtk, em, allDmg, 0.0, 0.0, heal);
+        return new StatCalculator.ActiveTeamBuffs(atkPct, flatAtk, em, allDmg, critRate, defPct, heal);
     }
 
     public ComputedStats computeStats(CharacterInstance inst) {
@@ -403,6 +414,14 @@ public class PlayerGenshinData {
         if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
         if (raidenEyeTicks > 0) raidenEyeTicks--;
         if (travelerEmBuffTicks > 0) travelerEmBuffTicks--;
+        if (foodAtkBuffTicks > 0) {
+            foodAtkBuffTicks--;
+            if (foodAtkBuffTicks == 0) { foodAtkPct = 0.0; foodCritRate = 0.0; }
+        }
+        if (foodDefBuffTicks > 0) {
+            foodDefBuffTicks--;
+            if (foodDefBuffTicks == 0) { foodDefPct = 0.0; }
+        }
 
         for (CharacterInstance ci : roster.values()) {
             ci.tickCooldowns();
@@ -443,6 +462,11 @@ public class PlayerGenshinData {
             bannerList.add(StringTag.valueOf(b));
         }
         nbt.put("banners", bannerList);
+        ListTag recipeList = new ListTag();
+        for (String r : unlockedRecipes) {
+            recipeList.add(StringTag.valueOf(r));
+        }
+        nbt.put("recipes", recipeList);
         nbt.put("pity", pity.toNbt());
 
         nbt.putInt("expPool", characterExpPool);
@@ -499,6 +523,15 @@ public class PlayerGenshinData {
                 data.unlockedBanners.add(migrated);
             }
         }
+        data.unlockedRecipes.clear();
+        ListTag recipeList = nbt.getListOrEmpty("recipes");
+        for (int i = 0; i < recipeList.size(); i++) {
+            String rid = recipeList.getStringOr(i, "");
+            if (com.genshincraft.food.FoodRegistry.exists(rid)) {
+                data.unlockedRecipes.add(rid);
+            }
+        }
+        data.unlockedRecipes.addAll(com.genshincraft.food.FoodRegistry.starterRecipeIds());
         if (nbt.contains("pity")) {
             data.pity = PityState.fromNbt(nbt.getCompoundOrEmpty("pity"));
         }

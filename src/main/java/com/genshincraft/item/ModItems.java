@@ -2,6 +2,7 @@ package com.genshincraft.item;
 
 import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.character.WeaponType;
+import com.genshincraft.element.Element;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -12,6 +13,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 
 import java.util.LinkedHashMap;
@@ -73,6 +75,26 @@ public final class ModItems {
     public static final PrototypeBilletItem CATALYST_BILLET = register("catalyst_billet",
             p -> new PrototypeBilletItem(WeaponType.CATALYST, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
 
+    // === 6 ELEMENTAL SHIELDS (Vanilla Shield = Dendro, untouched!) ===
+    public static final ElementalShieldItem CRYO_SHIELD = register("cryo_shield",
+            p -> new ElementalShieldItem(Element.CRYO, "Blocks of Ice", p), ElementalShieldItem.shieldProperties(Items.ICE));
+    public static final ElementalShieldItem PYRO_SHIELD = register("pyro_shield",
+            p -> new ElementalShieldItem(Element.PYRO, "Blaze Rods", p), ElementalShieldItem.shieldProperties(Items.BLAZE_ROD));
+    public static final ElementalShieldItem HYDRO_SHIELD = register("hydro_shield",
+            p -> new ElementalShieldItem(Element.HYDRO, "Water Buckets", p), ElementalShieldItem.shieldProperties(Items.IRON_INGOT));
+    public static final ElementalShieldItem GEO_SHIELD = register("geo_shield",
+            p -> new ElementalShieldItem(Element.GEO, "Cobblestone", p), ElementalShieldItem.shieldProperties(Items.COBBLESTONE));
+    public static final ElementalShieldItem ELECTRO_SHIELD = register("electro_shield",
+            p -> new ElementalShieldItem(Element.ELECTRO, "Redstone", p), ElementalShieldItem.shieldProperties(Items.REDSTONE));
+    public static final ElementalShieldItem ANEMO_SHIELD = register("anemo_shield",
+            p -> new ElementalShieldItem(Element.ANEMO, "Feathers", p), ElementalShieldItem.shieldProperties(Items.FEATHER));
+
+    // === GENSHIN COOKING & FOOD (239 Base + Character Specialty Dishes & Collectible Recipe Scrolls!) ===
+    public static final GenshinFoodItem GENSHIN_DISH = register("genshin_dish",
+            GenshinFoodItem::new, new Item.Properties().stacksTo(64).rarity(Rarity.UNCOMMON));
+    public static final RecipeScrollItem RECIPE_SCROLL = register("recipe_scroll",
+            RecipeScrollItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.RARE));
+
     public static PrototypeBilletItem randomBillet(java.util.Random rng) {
         PrototypeBilletItem[] all = {SWORD_BILLET, CLAYMORE_BILLET, POLEARM_BILLET, BOW_BILLET, CATALYST_BILLET};
         return all[rng.nextInt(all.length)];
@@ -111,6 +133,17 @@ public final class ModItems {
                         entries.accept(POLEARM_BILLET);
                         entries.accept(BOW_BILLET);
                         entries.accept(CATALYST_BILLET);
+                        entries.accept(CRYO_SHIELD);
+                        entries.accept(PYRO_SHIELD);
+                        entries.accept(HYDRO_SHIELD);
+                        entries.accept(GEO_SHIELD);
+                        entries.accept(ELECTRO_SHIELD);
+                        entries.accept(ANEMO_SHIELD);
+                        entries.accept(RECIPE_SCROLL);
+                        entries.accept(GenshinFoodItem.createStack("sweet_madame", 1));
+                        entries.accept(GenshinFoodItem.createStack("adeptus_temptation", 1));
+                        entries.accept(GenshinFoodItem.createStack("mushroom_pizza", 1));
+                        entries.accept(GenshinFoodItem.createStack("almond_tofu", 1));
                         entries.accept(NORTHLANDER_BILLET);
                         entries.accept(SEALED_WEAPON);
                         entries.accept(ARTIFACT_RELIQUARY);

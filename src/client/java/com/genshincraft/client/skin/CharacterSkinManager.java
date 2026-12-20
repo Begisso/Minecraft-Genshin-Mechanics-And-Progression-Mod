@@ -70,6 +70,11 @@ public final class CharacterSkinManager {
         return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/weapons/" + weaponId + ".png");
     }
 
+    public static Identifier getFoodIcon(String dishId) {
+        String id = (dishId == null || dishId.isEmpty()) ? "sweet_madame" : dishId;
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/food/" + id + ".png");
+    }
+
     /** Returns official talent icon (kind: "na", "skill", "burst", "a1", "a4") if packaged, or null if absent. */
     public static Identifier getTalentIcon(String characterId, String kind) {
         CharacterDef def = CharacterRegistry.get(characterId);

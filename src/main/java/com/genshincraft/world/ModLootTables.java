@@ -22,9 +22,17 @@ public final class ModLootTables {
 
     public static void init() {
         RollCharacterBannerLootFunction.init();
+        RollRecipeScrollLootFunction.init();
 
         LootTableEvents.MODIFY.register((key, tableBuilder, source, registries) -> {
             if (!source.isBuiltin()) return;
+
+            // Cook / Village Kitchen & House Chests: Genshin Cooking Recipe Scrolls!
+            if (matches(key, BuiltInLootTables.VILLAGE_BUTCHER, BuiltInLootTables.VILLAGE_PLAINS_HOUSE,
+                    BuiltInLootTables.VILLAGE_TAIGA_HOUSE, BuiltInLootTables.VILLAGE_SAVANNA_HOUSE,
+                    BuiltInLootTables.VILLAGE_DESERT_HOUSE, BuiltInLootTables.VILLAGE_SNOWY_HOUSE)) {
+                addRecipeScrollPool(tableBuilder, 1, 3, key.equals(BuiltInLootTables.VILLAGE_BUTCHER) ? 0.55f : 0.28f);
+            }
 
             // Standard & Mondstadt 5* Character Banners
             if (matches(key, BuiltInLootTables.VILLAGE_PLAINS_HOUSE, BuiltInLootTables.VILLAGE_TAIGA_HOUSE,
@@ -46,6 +54,7 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.12f);
                 addItemPool(tableBuilder, ModItems.TALENT_BOOK, 0.34f);
                 addRandomBilletPool(tableBuilder, 0.05f);
+                addRecipeScrollPool(tableBuilder, 1, 3, 0.24f);
             }
 
             // Inazuma 5* Character Banners
@@ -67,6 +76,7 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.14f);
                 addItemPool(tableBuilder, ModItems.TALENT_BOOK, 0.38f);
                 addRandomBilletPool(tableBuilder, 0.06f);
+                addRecipeScrollPool(tableBuilder, 2, 4, 0.30f);
             }
 
             // Fontaine 5* Character Banners
@@ -109,6 +119,7 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.18f);
                 addItemPool(tableBuilder, ModItems.CROWN_OF_INSIGHT, 0.14f);
                 addRandomBilletPool(tableBuilder, 0.10f);
+                addRecipeScrollPool(tableBuilder, 3, 5, 0.35f);
             }
         });
     }
@@ -135,6 +146,15 @@ public final class ModLootTables {
                 .when(LootItemRandomChanceCondition.randomChance(chance))
                 .add(LootItem.lootTableItem(ModItems.CHARACTER_BANNER)
                         .apply(() -> new RollCharacterBannerLootFunction(region)));
+        builder.withPool(pool);
+    }
+
+    private static void addRecipeScrollPool(LootTable.Builder builder, int minRarity, int maxRarity, float chance) {
+        LootPool.Builder pool = LootPool.lootPool()
+                .setRolls(Holder.direct(new ConstantValue(1)))
+                .when(LootItemRandomChanceCondition.randomChance(chance))
+                .add(LootItem.lootTableItem(ModItems.RECIPE_SCROLL)
+                        .apply(() -> new RollRecipeScrollLootFunction(minRarity, maxRarity)));
         builder.withPool(pool);
     }
 

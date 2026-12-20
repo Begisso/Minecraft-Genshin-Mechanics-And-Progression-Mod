@@ -3,8 +3,11 @@ package com.genshincraft.mixin.client;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.food.FoodDef;
+import com.genshincraft.food.FoodRegistry;
 import com.genshincraft.item.CharacterBannerItem;
 import com.genshincraft.item.CharacterSlotItem;
+import com.genshincraft.item.GenshinFoodItem;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
@@ -66,7 +69,23 @@ public abstract class DrawContextMixin {
                 g.blit(GuiPipeline.TEXTURED, portrait, x + 1, y + 1, 0f, 0f, 14, 14, 14, 14);
                 g.fill(x + 1, y + 14, x + 15, y + 15, def.element().argbColor());
                 ci.cancel();
+                return;
             }
+        }
+
+        if (stack.getItem() instanceof GenshinFoodItem) {
+            GuiGraphicsExtractor g = (GuiGraphicsExtractor) (Object) this;
+            String dishId = GenshinFoodItem.getDishId(stack);
+            FoodDef def = FoodRegistry.get(dishId);
+            Identifier icon = CharacterSkinManager.getFoodIcon(dishId);
+            if (def != null && def.isSpecialty()) {
+                g.fill(x, y, x + 16, y + 16, 0x55FFD740);
+            }
+            g.blit(GuiPipeline.TEXTURED, icon, x, y, 0f, 0f, 16, 16, 16, 16);
+            if (def != null) {
+                g.fill(x, y + 15, x + 16, y + 16, def.rarityArgb());
+            }
+            ci.cancel();
         }
     }
 }

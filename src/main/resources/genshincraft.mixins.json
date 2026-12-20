@@ -3,9 +3,13 @@
   "package": "com.genshincraft.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "AbstractFurnaceMenuMixin",
+    "FurnaceBlockEntityMixin",
     "LivingEntityMixin",
+    "MobEquipmentMixin",
     "PlayerInventoryMixin",
-    "ScreenHandlerMixin"
+    "ScreenHandlerMixin",
+    "ServerPlayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
