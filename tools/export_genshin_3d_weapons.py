@@ -172,12 +172,13 @@ def should_keep_mesh(obj):
     if obj.type != 'MESH' or len(obj.data.polygons) == 0:
         return False
     nl = obj.name.lower()
-    # Skip Unity dissolve quads, VFX shells, AO capsules, colliders, Pneuma/Ousia floating sub-vfx
-    if any(k in nl for k in ("effectmesh", "_effect", "eff_model", "_eff", "collider", "ao_", "shadow", "outline", "ousia", "pneuma")):
+    # Skip Unity dissolve quads, VFX shells, Helix summon ribbons, Trails, AO capsules, colliders, Pneuma/Ousia floating sub-vfx
+    if any(k in nl for k in ("effectmesh", "_effect", "eff_model", "_eff", "collider", "ao_", "shadow", "outline",
+                             "ousia", "pneuma", "helix", "trail")):
         return False
-    # Skip pure miHoYoDiffuse VFX quad meshes (10-20 tris)
+    # Skip pure VFX / Eff_* material meshes (e.g. Eff_Nihil_VerAnim_HelixAppear, Eff_Equip_Pole_BloodMoon_Mat, miHoYoDiffuse)
     mats = [m.name.lower() for m in obj.data.materials if m]
-    if mats and all(("mihoyodiffuse" in m or "eff_other" in m or "_eff" in m) for m in mats):
+    if mats and all(("mihoyodiffuse" in m or m.startswith("eff_") or "_eff" in m) for m in mats):
         return False
     return True
 

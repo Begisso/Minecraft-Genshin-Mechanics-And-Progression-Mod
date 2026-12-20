@@ -153,14 +153,19 @@ public final class Genshin3DWeaponRenderer {
                 weaponMat.rotateZ(-28.0f * DEG2RAD)
                         .rotateY(90.0f * DEG2RAD)
                         .scale(hScale * 0.94f);
+            } else if (cat == Genshin3DWeaponData.CAT_POLEARM) {
+                // Polearms float diagonally with the ornate spearhead / Crimson Moon Scythe rising proudly up-right!
+                weaponMat.rotateZ(-32.0f * DEG2RAD)
+                        .rotateY(90.0f * DEG2RAD)
+                        .rotateX(-90.0f * DEG2RAD)
+                        .translate(0.0f, 0.0f, 0.06f * hScale)
+                        .scale(hScale * 0.96f);
             } else {
-                // Sword / Claymore / Polearm: hilt up-right, blade tip down-left, broadside flat against back!
-                // Shift along weapon length slightly so blade centers nicely behind shoulder blades
-                float centerShift = (cat == Genshin3DWeaponData.CAT_POLEARM) ? 0.05f : 0.34f;
+                // Sword / Claymore: hilt up-right, blade tip down-left, broadside flat against back!
                 weaponMat.rotateZ(-34.0f * DEG2RAD)
                         .rotateY(90.0f * DEG2RAD)
                         .rotateX(90.0f * DEG2RAD)
-                        .translate(0.0f, 0.0f, centerShift * hScale)
+                        .translate(0.0f, 0.0f, 0.34f * hScale)
                         .scale(hScale * 0.96f);
             }
         } else if (cat == Genshin3DWeaponData.CAT_BOW) {
