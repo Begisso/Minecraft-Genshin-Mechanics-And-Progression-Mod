@@ -375,6 +375,12 @@ public final class GenshinServerHandler {
             }
             case "EQUIP_WEAPON" -> {
                 if (ci == null) return;
+                if (data.combatSwapLockTicks > 0) {
+                    player.sendOverlayMessage(Component.literal("⚔ In combat! Cannot change weapons for "
+                            + String.format("%.1fs", data.combatSwapLockTicks / 20.0))
+                            .withStyle(s -> s.withColor(0xFF7755)));
+                    return;
+                }
                 try {
                     UUID wId = UUID.fromString(payload.extraId());
                     if (data.equipWeapon(ci.characterId, wId) && ci == data.getActiveCharacter()) {
@@ -462,6 +468,12 @@ public final class GenshinServerHandler {
             }
             case "EQUIP_ARTIFACT" -> {
                 if (ci == null) return;
+                if (data.combatSwapLockTicks > 0) {
+                    player.sendOverlayMessage(Component.literal("⚔ In combat! Cannot change artifacts for "
+                            + String.format("%.1fs", data.combatSwapLockTicks / 20.0))
+                            .withStyle(s -> s.withColor(0xFF7755)));
+                    return;
+                }
                 try {
                     UUID artId = UUID.fromString(payload.extraId());
                     if (data.equipArtifact(ci.characterId, artId) && ci == data.getActiveCharacter()) {

@@ -424,7 +424,7 @@ public class CharacterMenuScreen extends Screen {
         g.fill(left + 105, top, left + 106, top + panelH, 0x55FFFFFF);
 
         if (data.combatSwapLockTicks > 0) {
-            String lockBanner = "⚔ In combat — changing team units locked for "
+            String lockBanner = "⚔ In combat — team & gear changes locked for "
                     + String.format("%.1fs", data.combatSwapLockTicks / 20.0);
             int bw = font.width(lockBanner) + 10;
             int bx = left + (panelW - bw) / 2;
