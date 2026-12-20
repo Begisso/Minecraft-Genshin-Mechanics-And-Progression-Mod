@@ -29,10 +29,16 @@ public final class CharacterSkinManager {
     public static final Identifier STARDUST_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/stardust.png");
     public static final Identifier FATE_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/item/intertwined_fate.png");
     public static final Identifier TALENT_BOOK_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/item/talent_book.png");
+    public static final Identifier DUST_OF_AZOTH_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/dust_of_azoth.png");
 
     private CharacterSkinManager() {}
 
     public static Identifier getElementGemIcon(Element element) {
+        return getElementGemIcon(element, 3);
+    }
+
+    /** Returns the official Genshin Impact Ascension Gem icon for the given element & tier (0=Grain/Sliver, 1=Shard/Fragment, 2=Stone/Chunk, 3=Gem/Gemstone). */
+    public static Identifier getElementGemIcon(Element element, int tier) {
         String key = switch (element) {
             case HYDRO -> "hydro";
             case CRYO -> "cryo";
@@ -42,7 +48,13 @@ public final class CharacterSkinManager {
             case DENDRO -> "dendro";
             default -> "pyro";
         };
-        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/gem_" + key + ".png");
+        String tierSuffix = switch (tier) {
+            case 0 -> "grain";
+            case 1 -> "shard";
+            case 2 -> "stone";
+            default -> "gem";
+        };
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/gem_" + key + "_" + tierSuffix + ".png");
     }
 
     public static PlayerSkin getSkinForCharacter(String characterId) {

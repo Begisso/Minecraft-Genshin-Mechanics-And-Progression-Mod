@@ -669,13 +669,9 @@ public class CharacterMenuScreen extends Screen {
 
         g.fill(x, sy + 56, x + w, sy + 57, 0x44FFFFFF);
 
-        // Materials (4-Tier Gems: Grains -> Shards -> Stones -> Gems + Dust of Azoth Powder) & Resonance
+        // Materials (4-Tier Gems with their respective official Genshin icons + Dust of Azoth Powder) & Resonance
         Element el = def.element();
-        int g0 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_GRAIN);
-        int g1 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_SHARD);
-        int g2 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_STONE);
-        int g3 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_GEM);
-        String gemSummary = g0 + "Gr·" + g1 + "Sh·" + g2 + "St·" + g3 + "Gm";
+        int neededTier = MinecraftProgressionMaterials.ascensionGemTier(ci.ascension);
         long goldMora = (this.minecraft != null && this.minecraft.player != null)
                 ? GoldMoraEconomy.getTotalMora(this.minecraft.player.getInventory()) : 0L;
         int quartzCount = (this.minecraft != null && this.minecraft.player != null)
@@ -695,9 +691,14 @@ public class CharacterMenuScreen extends Screen {
 
         int my = sy + 60;
         int row1X = x;
+        for (int tier = 0; tier < 4; tier++) {
+            int cnt = data.getGemCount(el, tier);
+            int col = (ci.ascension < 6 && tier == neededTier) ? 0xFFFFE875 : el.argbColor();
+            row1X = drawTexMatChip(g, row1X, my, CharacterSkinManager.getElementGemIcon(el, tier),
+                    String.valueOf(cnt), col, x + w);
+        }
         row1X = drawItemMatChip(g, row1X, my, Items.QUARTZ, String.valueOf(quartzCount), 0xFFE8E0FF, x + w);
         row1X = drawItemMatChip(g, row1X, my, Items.LAPIS_BLOCK, String.valueOf(lapisCount), 0xFF70A8FF, x + w);
-        row1X = drawTexMatChip(g, row1X, my, CharacterSkinManager.getElementGemIcon(el), gemSummary, el.argbColor(), x + w);
         drawTexMatChip(g, row1X, my, CharacterSkinManager.MORA_ICON, GoldMoraEconomy.formatMora(goldMora), 0xFFFFE066, x + w);
 
         int halfW = (w - 6) / 2;
@@ -705,8 +706,8 @@ public class CharacterMenuScreen extends Screen {
         drawItemMatChip(g, x + halfW + 22, my + 13, mDrop, mDropName + " " + mDropCount, 0xFFD8E6FF, x + w);
 
         int powderMaxX = x + w - 156;
-        int row3X = drawItemMatChip(g, x, my + 26, com.genshincraft.item.ModItems.DUST_OF_AZOTH,
-                "Powder: " + data.dustOfAzoth, 0xFFD499FF, powderMaxX);
+        int row3X = drawTexMatChip(g, x, my + 26, CharacterSkinManager.DUST_OF_AZOTH_ICON,
+                String.valueOf(data.dustOfAzoth), 0xFFD499FF, powderMaxX);
         String starShort = starCount + (data.hasAnyC6FiveStar() ? "★" : "");
         drawItemMatChip(g, row3X, my + 26, Items.NETHER_STAR, starShort, 0xFFFFEE99, powderMaxX);
 
