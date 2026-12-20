@@ -2,6 +2,7 @@ package com.genshincraft.client.skin;
 
 import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.artifact.ArtifactSet;
+import com.genshincraft.artifact.ArtifactSlot;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.element.Element;
@@ -64,6 +65,19 @@ public final class CharacterSkinManager {
 
     public static Identifier getArtifactIcon(ArtifactSet set) {
         return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/artifacts/" + set.id() + ".png");
+    }
+
+    /** Returns the official Genshin piece icon (Flower, Plume, Sands, Goblet, or Circlet) for this set & slot! */
+    public static Identifier getArtifactIcon(ArtifactSet set, ArtifactSlot slot) {
+        if (slot == null) return getArtifactIcon(set);
+        String suffix = switch (slot) {
+            case FLOWER -> "flower";
+            case PLUME -> "plume";
+            case SANDS -> "sands";
+            case GOBLET -> "goblet";
+            case CIRCLET -> "circlet";
+        };
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/artifacts/" + set.id() + "_" + suffix + ".png");
     }
 
     public static Identifier getWeaponIcon(String weaponId) {

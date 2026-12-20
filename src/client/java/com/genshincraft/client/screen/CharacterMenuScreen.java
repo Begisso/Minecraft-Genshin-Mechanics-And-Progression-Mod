@@ -692,8 +692,7 @@ public class CharacterMenuScreen extends Screen {
 
         if (eq != null) {
             WeaponDef wDef = eq.def();
-            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wDef.id()), x + 4, y + 3, 0f, 0f, 34, 34, 34, 34);
-            g.outline(x + 3, y + 2, 36, 36, rarCol);
+            drawRarityIconFrame(g, x + 3, y + 2, 36, wDef.rarity(), CharacterSkinManager.getWeaponIcon(wDef.id()), rarCol);
 
             int textW = w - 46;
             g.text(font, fit(wDef.displayName() + " (" + wDef.rarity() + "★ " + wDef.weaponType().displayName() + ")", textW),
@@ -727,9 +726,10 @@ public class CharacterMenuScreen extends Screen {
         for (int i = 0; i < maxShow; i++) {
             WeaponInstance wep = compatible.get(start + i);
             int iconY = rowY + i * rowStep;
-            int wCol = wep.def().rarity() == 5 ? 0xFFFFD740 : (wep.def().rarity() == 4 ? 0xFFC074FF : 0xFF55BBFF);
-            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wep.weaponId), x + 1, iconY, 0f, 0f, 17, 17, 17, 17);
-            g.outline(x, iconY - 1, 19, 19, wep.uuid.equals(ci.equippedWeaponUuid) ? 0xFF88FF99 : wCol);
+            int wCol = rarityBorderColor(wep.def().rarity());
+            drawRarityIconFrame(g, x, iconY - 1, 19, wep.def().rarity(),
+                    CharacterSkinManager.getWeaponIcon(wep.weaponId),
+                    wep.uuid.equals(ci.equippedWeaponUuid) ? 0xFF88FF99 : wCol);
         }
     }
 
@@ -759,21 +759,24 @@ public class CharacterMenuScreen extends Screen {
                         : ("All Artifacts (" + bagArts.size() + "):");
                 g.text(font, fit(bagTitle, rightColW - 58), rightColX, sy + 1, 0xFF99EEFF, true);
 
-                // Left: 5 Equipped Slot icons
+                // Left: 5 Equipped Slot icons (each piece uses its real Flower/Plume/Sands/Goblet/Circlet icon + rarity gradient!)
+                String[] emptyGlyphs = {"F", "P", "S", "G", "C"};
                 for (int s = 0; s < 5; s++) {
                     UUID id = ci.equippedArtifactUuids[s];
                     ArtifactInstance art = id == null ? null : data.artifacts.get(id);
                     int ry = sy + 12 + s * 22;
                     if (art != null) {
-                        g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(art.set), x + 1, ry + 1, 0f, 0f, 17, 17, 17, 17);
+                        int bCol = (selectedEnhanceSlot == s) ? 0xFFFFFFFF : rarityBorderColor(art.rarity);
+                        drawRarityIconFrame(g, x, ry, 19, art.rarity,
+                                CharacterSkinManager.getArtifactIcon(art.set, art.slot), bCol);
                     } else {
-                        g.fill(x + 1, ry + 1, x + 18, ry + 18, 0x66222636);
+                        g.fill(x + 1, ry + 1, x + 18, ry + 18, 0xAA181C28);
+                        g.outline(x, ry, 19, 19, (selectedEnhanceSlot == s) ? 0xFFFFD740 : 0x66556078);
+                        g.text(font, emptyGlyphs[s], x + 7, ry + 6, 0xFF667088, false);
                     }
-                    int bCol = (selectedEnhanceSlot == s) ? 0xFFFFD740 : (art != null ? (art.set.color() | 0xFF000000) : 0x66556078);
-                    g.outline(x, ry, 19, 19, bCol);
                 }
 
-                // Right: Bag Artifact icons
+                // Right: Bag Artifact icons (slot-specific icon + authentic 1★–5★ rarity gradient background!)
                 int start = Math.max(0, Math.min(listScroll, Math.max(0, bagArts.size() - 5)));
                 int maxShow = Math.min(5, bagArts.size());
                 if (maxShow == 0) {
@@ -783,9 +786,8 @@ public class CharacterMenuScreen extends Screen {
                 for (int i = 0; i < maxShow; i++) {
                     ArtifactInstance art = bagArts.get(start + i);
                     int ry = sy + 12 + i * 22;
-                    g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(art.set), rightColX + 1, ry + 1, 0f, 0f, 17, 17, 17, 17);
-                    int rCol = art.rarity == 5 ? 0xFFFFD740 : (art.rarity == 4 ? 0xFFC074FF : 0xFF55BBFF);
-                    g.outline(rightColX, ry, 19, 19, rCol);
+                    drawRarityIconFrame(g, rightColX, ry, 19, art.rarity,
+                            CharacterSkinManager.getArtifactIcon(art.set, art.slot), rarityBorderColor(art.rarity));
                 }
 
                 // Bottom Summary Box: Selected Slot's Full Substats + Active Set Names!
@@ -797,7 +799,7 @@ public class CharacterMenuScreen extends Screen {
                 if (selArt != null) {
                     String hdr = selSlot.name() + ": " + selArt.set.displayName() + " (" + selArt.rarity + "★ +" + selArt.level + ") · "
                             + selArt.mainStat.label() + " " + selArt.mainStat.formatValue(selArt.mainStatValue());
-                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, selArt.set.color() | 0xFF000000, true);
+                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, rarityBorderColor(selArt.rarity), true);
                     g.text(font, fit("Substats: " + formatSubstatsLine(selArt), w - 8), x + 4, infoY + 13, 0xFFD0DEEE, false);
                 } else {
                     g.text(font, fit("Selected " + slotDisplay(selSlot) + ": Empty — click an artifact on the right to equip!", w - 8),
@@ -814,10 +816,10 @@ public class CharacterMenuScreen extends Screen {
                 int cardY = sy + 18;
                 g.fill(x, cardY, x + w, cardY + 44, 0xCC1A2134);
                 if (target != null) {
-                    int rCol = target.rarity == 5 ? 0xFFFFD740 : (target.rarity == 4 ? 0xFFC074FF : 0xFF55BBFF);
+                    int rCol = rarityBorderColor(target.rarity);
                     g.outline(x, cardY, w, 44, rCol);
-                    g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(target.set), x + 5, cardY + 7, 0f, 0f, 30, 30, 30, 30);
-                    g.outline(x + 4, cardY + 6, 32, 32, rCol);
+                    drawRarityIconFrame(g, x + 4, cardY + 6, 32, target.rarity,
+                            CharacterSkinManager.getArtifactIcon(target.set, target.slot), rCol);
 
                     int tx = x + 41;
                     int tw = w - 45;
@@ -851,7 +853,8 @@ public class CharacterMenuScreen extends Screen {
                     } else {
                         for (int i = 0; i < maxF; i++) {
                             ArtifactInstance f = fodder.get(fStart + i);
-                            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(f.set), x + 1, fRowY + i * 19, 0f, 0f, 17, 17, 17, 17);
+                            drawRarityIconFrame(g, x, fRowY + i * 19 - 1, 19, f.rarity,
+                                    CharacterSkinManager.getArtifactIcon(f.set, f.slot), rarityBorderColor(f.rarity));
                         }
                     }
                 } else {
@@ -870,21 +873,68 @@ public class CharacterMenuScreen extends Screen {
                         x, sy + 14, eligible >= 3 ? 0xFF88FF99 : 0xFFFF8866, true);
 
                 int cardY = sy + 28;
-                int cardH = 76;
+                int cardH = 82;
                 int setCol = sbSet.color() | 0xFF000000;
                 g.fill(x, cardY, x + w, cardY + cardH, 0xCC1A2134);
-                g.outline(x, cardY, w, cardH, setCol);
-                g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getArtifactIcon(sbSet), x + 8, cardY + 10, 0f, 0f, 36, 36, 36, 36);
-                g.outline(x + 7, cardY + 9, 38, 38, setCol);
+                g.outline(x, cardY, w, cardH, 0xFFFFD740);
+                // Showcase all 5 official 5★ pieces (Flower, Plume, Sands, Goblet, Circlet) of the chosen set!
+                drawRarityIconFrame(g, x + 7, cardY + 7, 36, 5,
+                        CharacterSkinManager.getArtifactIcon(sbSet, ArtifactSlot.FLOWER), 0xFFFFD740);
+                ArtifactSlot[] allSlots = ArtifactSlot.values();
+                for (int s = 0; s < 5; s++) {
+                    drawRarityIconFrame(g, x + 7 + s * 22, cardY + 58, 19, 5,
+                            CharacterSkinManager.getArtifactIcon(sbSet, allSlots[s]), 0xFFFFD740);
+                }
 
-                int tx = x + 52;
-                int tw = w - 58;
+                int tx = x + 50;
+                int tw = w - 56;
                 String setIdxLbl = "(" + ((strongboxSetIdx % sets.length) + 1) + "/" + sets.length + ") " + sbSet.displayName();
-                g.text(font, fit(setIdxLbl, tw), tx, cardY + 8, setCol, true);
-                drawWrapped(g, sbSet.twoPieceDesc(), tx, cardY + 22, tw, 2, 0xFFCCEEFF);
-                drawWrapped(g, sbSet.fourPieceDesc(), tx, cardY + 42, tw, 3, 0xFFFFE088);
+                g.text(font, fit(setIdxLbl, tw), tx, cardY + 7, setCol, true);
+                drawWrapped(g, sbSet.twoPieceDesc(), tx, cardY + 19, tw, 2, 0xFFCCEEFF);
+                drawWrapped(g, sbSet.fourPieceDesc(), tx, cardY + 37, tw, 2, 0xFFFFE088);
             }
         }
+    }
+
+    /** Authentic Genshin Impact rarity border color (1★ Gray, 2★ Green, 3★ Blue, 4★ Purple, 5★ Gold). */
+    private static int rarityBorderColor(int rarity) {
+        return switch (rarity) {
+            case 5 -> 0xFFFFD740;
+            case 4 -> 0xFFC878FF;
+            case 3 -> 0xFF55BBFF;
+            case 2 -> 0xFF66D878;
+            default -> 0xFFB0B8C4;
+        };
+    }
+
+    /**
+     * Renders an authentic Genshin Impact vertical rarity gradient card background (1★–5★)
+     * with the official transparent artifact/weapon icon overlaid cleanly on top!
+     */
+    private static void drawRarityIconFrame(GuiGraphicsExtractor g, int x, int y, int size, int rarity,
+                                            Identifier icon, int borderColor) {
+        int topCol;
+        int midCol;
+        int botCol;
+        switch (rarity) {
+            case 5 -> { topCol = 0xFF6D4413; midCol = 0xFFA2671D; botCol = 0xFFD99E35; } // 5★ Gold
+            case 4 -> { topCol = 0xFF442E63; midCol = 0xFF69469A; botCol = 0xFF9A6DD0; } // 4★ Purple
+            case 3 -> { topCol = 0xFF214264; midCol = 0xFF326799; botCol = 0xFF4E94CB; } // 3★ Blue
+            case 2 -> { topCol = 0xFF1D4B38; midCol = 0xFF2B7354; botCol = 0xFF45A376; } // 2★ Green
+            default -> { topCol = 0xFF393E46; midCol = 0xFF555D69; botCol = 0xFF798392; } // 1★ Gray
+        }
+        int ix = x + 1;
+        int iy = y + 1;
+        int inner = Math.max(2, size - 2);
+        int band1 = inner / 3;
+        int band2 = (inner * 2) / 3;
+        g.fill(ix, iy, ix + inner, iy + band1, topCol);
+        g.fill(ix, iy + band1, ix + inner, iy + band2, midCol);
+        g.fill(ix, iy + band2, ix + inner, iy + inner, botCol);
+        // Subtle bright rarity glow bar at bottom edge (classic Genshin card polish!)
+        g.fill(ix, iy + inner - 1, ix + inner, iy + inner, rarityBorderColor(rarity));
+        g.blit(GuiPipeline.TEXTURED, icon, ix, iy, 0f, 0f, inner, inner, inner, inner);
+        g.outline(x, y, size, size, borderColor);
     }
 
     private List<WeaponInstance> sortedCompatibleWeapons(PlayerGenshinData data, CharacterInstance ci) {
