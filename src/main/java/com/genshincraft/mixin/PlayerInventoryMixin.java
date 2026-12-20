@@ -1,8 +1,8 @@
 package com.genshincraft.mixin;
 
 import com.genshincraft.item.CharacterSlotItem;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -10,21 +10,22 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Protects permanent party hotbar slots 1-4 (indices 0-3) from being dropped on Q or lost on death!
- */
-@Mixin(PlayerInventory.class)
+@Mixin(Inventory.class)
 public abstract class PlayerInventoryMixin {
     @Shadow
-    public int selectedSlot;
+    public abstract int getSelectedSlot();
 
     @Shadow
-    public abstract ItemStack getStack(int slot);
+    public abstract ItemStack getItem(int slot);
 
-    @Inject(method = "dropSelectedItem", at = @At("HEAD"), cancellable = true)
+    @Shadow
+    public abstract void setItem(int slot, ItemStack stack);
+
+    @Inject(method = "removeFromSelected", at = @At("HEAD"), cancellable = true)
     private void genshincraft$preventDroppingCharacterSlot(boolean entireStack, CallbackInfoReturnable<ItemStack> cir) {
-        if (this.selectedSlot >= 0 && this.selectedSlot < 4) {
-            ItemStack st = this.getStack(this.selectedSlot);
+        int sel = this.getSelectedSlot();
+        if (sel >= 0 && sel < 4) {
+            ItemStack st = this.getItem(sel);
             if (st.getItem() instanceof CharacterSlotItem) {
                 cir.setReturnValue(ItemStack.EMPTY);
             }
@@ -33,12 +34,9 @@ public abstract class PlayerInventoryMixin {
 
     @Inject(method = "dropAll", at = @At("HEAD"))
     private void genshincraft$preserveCharacterSlotsBeforeDropAll(CallbackInfo ci) {
-        PlayerInventory self = (PlayerInventory) (Object) this;
-        // Temporarily clear CharacterSlotItem tokens so they are never spawned as dropped entities on death
-        // (PartyManager immediately restores them from soulbound PlayerGenshinData on respawn!)
         for (int i = 0; i < 4; i++) {
-            if (self.main.get(i).getItem() instanceof CharacterSlotItem) {
-                self.main.set(i, ItemStack.EMPTY);
+            if (this.getItem(i).getItem() instanceof CharacterSlotItem) {
+                this.setItem(i, ItemStack.EMPTY);
             }
         }
     }

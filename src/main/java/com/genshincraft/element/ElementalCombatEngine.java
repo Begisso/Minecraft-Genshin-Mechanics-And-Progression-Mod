@@ -10,42 +10,35 @@ import com.genshincraft.entity.CrystallizeShardEntity;
 import com.genshincraft.entity.DendroCoreEntity;
 import com.genshincraft.entity.ModEntities;
 import com.genshincraft.network.GenshinNetworking;
-import net.minecraft.block.Blocks;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.mob.BlazeEntity;
-import net.minecraft.entity.mob.DrownedEntity;
-import net.minecraft.entity.mob.MagmaCubeEntity;
-import net.minecraft.entity.mob.StrayEntity;
-import net.minecraft.entity.passive.SnowGolemEntity;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.cubemob.MagmaCube;
+import net.minecraft.world.entity.monster.skeleton.Stray;
+import net.minecraft.world.entity.monster.zombie.Drowned;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/**
- * Executes Genshin elemental combat, reactions, Dendro Core triggers, Crystallize shards,
- * Swirl spreads, Overloaded AoE, Electro-Charged chains, environmental auras, and floating popups.
- */
 public final class ElementalCombatEngine {
     private static final Random RNG = new Random();
 
     private ElementalCombatEngine() {}
 
-    /**
-     * Deals a complete Genshin-calculated elemental hit from a player's character onto a target mob.
-     */
     public static double dealElementalHit(
-            ServerWorld world,
-            ServerPlayerEntity attacker,
+            ServerLevel world,
+            ServerPlayer attacker,
             LivingEntity target,
             CharacterInstance charInst,
             ComputedStats stats,
@@ -63,108 +56,75 @@ public final class ElementalCombatEngine {
         if (target == null || !target.isAlive()) return 0.0;
 
         AuraState aura = GenshinAttachments.getAura(target);
-        long nowTick = world.getTime();
+        long nowTick = world.getGameTime();
         boolean passesIcd = aura.checkAndConsumeIcd(icdKey, nowTick, ignoreIcd);
 
-        // Compute artifact 4pc reaction & situational bonuses across all 42 sets
         double reactionDmgBonus = 0.0;
-        if (stats.hasFourPiece(ArtifactSet.CRIMSON_WITCH) && element == Element.PYRO) {
-            reactionDmgBonus += 0.25;
-        }
-        if (stats.hasFourPiece(ArtifactSet.VIRIDESCENT_VENERER) && element == Element.ANEMO) {
-            reactionDmgBonus += 0.60;
-        }
-        if (stats.hasFourPiece(ArtifactSet.THUNDERING_FURY) && element == Element.ELECTRO) {
-            reactionDmgBonus += 0.35;
-        }
-        if (stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST)) {
-            reactionDmgBonus += 0.60;
-        }
+        if (stats.hasFourPiece(ArtifactSet.CRIMSON_WITCH) && element == Element.PYRO) reactionDmgBonus += 0.25;
+        if (stats.hasFourPiece(ArtifactSet.VIRIDESCENT_VENERER) && element == Element.ANEMO) reactionDmgBonus += 0.60;
+        if (stats.hasFourPiece(ArtifactSet.THUNDERING_FURY) && element == Element.ELECTRO) reactionDmgBonus += 0.35;
+        if (stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST)) reactionDmgBonus += 0.60;
         if (stats.hasFourPiece(ArtifactSet.DEEPWOOD_MEMORIES) && !isNormal) {
             aura.applyResShred(Element.DENDRO, 0.25, 160);
         }
 
-        // Check nearby Dendro Cores for Burgeon (Pyro) or Hyperbloom (Electro)
         if (element == Element.PYRO || element == Element.ELECTRO) {
-            triggerNearbyDendroCores(world, attacker, target.getPos(), element, charInst.level, stats.em(), reactionDmgBonus);
+            triggerNearbyDendroCores(world, attacker, target.position(), element, charInst.level, stats.em(), reactionDmgBonus);
         }
 
         ReactionCalculator.ApplicationResult appResult = passesIcd
                 ? ReactionCalculator.applyElement(aura, element, gaugeUnits, charInst.level, stats.em(), reactionDmgBonus, isBlunt)
                 : new ReactionCalculator.ApplicationResult(false, List.of());
 
-        // Compute final hit damage with Amplifying & Additive reactions!
         int targetLevel = estimateMobLevel(target);
         double defIgnore = ("raiden".equals(charInst.characterId) && isBurst && charInst.constellation >= 2) ? 0.25 : 0.0;
         double dmgBonus = stats.dmgBonusFor(element, isNormal, isBurst);
         double critRate = stats.critRate();
         double critDmg = stats.critDmg();
 
-        // Blizzard Strayer, Thundersoother, Lavawalker, Unfinished Reverie 4pc situational bonuses
         if (stats.hasFourPiece(ArtifactSet.BLIZZARD_STRAYER)) {
             if (aura.isFrozen()) critRate += 0.30;
             else if (aura.hasAura(Element.CRYO)) critRate += 0.20;
         }
-        if (stats.hasFourPiece(ArtifactSet.THUNDERSOOTHER) && aura.hasAura(Element.ELECTRO)) {
-            dmgBonus += 0.30;
-        }
-        if (stats.hasFourPiece(ArtifactSet.LAVAWALKER) && aura.hasAura(Element.PYRO)) {
-            dmgBonus += 0.30;
-        }
-        if (stats.hasFourPiece(ArtifactSet.UNFINISHED_REVERIE) && aura.isBurning()) {
-            dmgBonus += 0.35;
-        }
+        if (stats.hasFourPiece(ArtifactSet.THUNDERSOOTHER) && aura.hasAura(Element.ELECTRO)) dmgBonus += 0.30;
+        if (stats.hasFourPiece(ArtifactSet.LAVAWALKER) && aura.hasAura(Element.PYRO)) dmgBonus += 0.30;
+        if (stats.hasFourPiece(ArtifactSet.UNFINISHED_REVERIE) && aura.isBurning()) dmgBonus += 0.35;
 
-        // Kaeya A4 / C1 Cryo CRIT bonus
         if ("kaeya".equals(charInst.characterId) && (aura.hasAura(Element.CRYO) || aura.isFrozen())
                 && (charInst.hasA4Passive() || charInst.constellation >= 1)) {
             critRate += 0.15;
         }
-        // Diluc A4 Melt/Vape CRIT DMG bonus
         if ("diluc".equals(charInst.characterId) && charInst.hasA4Passive() && appResult.totalAmplifyingMultiplier() > 1.0) {
             critDmg += 0.15;
         }
 
         StatCalculator.DamageRoll roll = StatCalculator.calculateDamage(
-                scalingStat,
-                motionValue,
-                talentLevelFactor,
+                scalingStat, motionValue, talentLevelFactor,
                 charInst.def().constellationPowerFactor(charInst.constellation),
-                appResult.totalAdditiveBonus(),
-                dmgBonus,
-                critRate,
-                critDmg,
-                appResult.totalAmplifyingMultiplier(),
-                charInst.level,
-                targetLevel,
-                defIgnore,
-                0.10,
-                aura.getTotalResShred(element),
-                RNG
+                appResult.totalAdditiveBonus(), dmgBonus, critRate, critDmg,
+                appResult.totalAmplifyingMultiplier(), charInst.level, targetLevel,
+                defIgnore, 0.10, aura.getTotalResShred(element), RNG
         );
 
-        // Apply damage to target bypassing vanilla invulnerability frames so rapid multi-hit combos & reactions land!
-        target.timeUntilRegen = 0;
+        target.setInvulnerableTime(0);
         DamageSource source = attacker != null
-                ? world.getDamageSources().playerAttack(attacker)
-                : world.getDamageSources().magic();
-        target.damage(source, (float) roll.finalDamage());
+                ? world.damageSources().playerAttack(attacker)
+                : world.damageSources().magic();
+        target.hurtServer(world, source, (float) roll.finalDamage());
 
-        spawnElementParticles(world, target.getX(), target.getY() + target.getHeight() * 0.5, target.getZ(), element, 8);
+        spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(), element, 8);
         String dmgLabel = String.format("%.1f%s", roll.finalDamage(), roll.isCrit() ? "!" : "");
         GenshinNetworking.broadcastPopup(world,
                 target.getX() + (RNG.nextDouble() - 0.5) * 0.6,
-                target.getY() + target.getHeight() + 0.35,
+                target.getY() + target.getBbHeight() + 0.35,
                 target.getZ() + (RNG.nextDouble() - 0.5) * 0.6,
                 dmgLabel, element.argbColor(), roll.isCrit(), false);
 
-        // Process reaction side-effects
         if (!appResult.reactions().isEmpty()) {
             PlayerGenshinData pData = attacker != null ? GenshinAttachments.getPlayerData(attacker) : null;
             for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
                 handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r);
             }
-            // Nahida Seed of Skandha Tri-Karma trigger on any reaction!
             if (aura.hasSeedOfSkandha() && attacker != null && pData != null && pData.roster.containsKey("nahida")) {
                 CharacterInstance nahida = pData.roster.get("nahida");
                 ComputedStats nStats = pData.computeStats(nahida);
@@ -172,7 +132,6 @@ public final class ElementalCombatEngine {
                 dealRawReactionDamage(world, attacker, target, triKarma, Element.DENDRO, ReactionType.SPREAD);
                 spawnElementParticles(world, target.getX(), target.getY() + 1.0, target.getZ(), Element.DENDRO, 10);
             }
-            // Mavuika A1: Pyro reaction grants ATK buff
             if (pData != null && element == Element.PYRO && pData.roster.containsKey("mavuika") && pData.roster.get("mavuika").hasA1Passive()) {
                 pData.mavuikaBuffTicks = Math.max(pData.mavuikaBuffTicks, 200);
             }
@@ -182,10 +141,10 @@ public final class ElementalCombatEngine {
         return roll.finalDamage();
     }
 
-    public static void triggerNearbyDendroCores(ServerWorld world, ServerPlayerEntity attacker, Vec3d center,
+    public static void triggerNearbyDendroCores(ServerLevel world, ServerPlayer attacker, Vec3 center,
                                                 Element triggerElement, int level, double em, double reactionBonus) {
-        Box box = Box.of(center, 7.0, 4.0, 7.0);
-        List<DendroCoreEntity> cores = world.getEntitiesByClass(DendroCoreEntity.class, box, DendroCoreEntity::isAlive);
+        AABB box = AABB.ofSize(center, 7.0, 4.0, 7.0);
+        List<DendroCoreEntity> cores = world.getEntitiesOfClass(DendroCoreEntity.class, box, DendroCoreEntity::isAlive);
         for (DendroCoreEntity core : cores) {
             if (triggerElement == Element.PYRO) {
                 core.triggerBurgeon(world, attacker, level, em, reactionBonus);
@@ -196,36 +155,28 @@ public final class ElementalCombatEngine {
     }
 
     private static void handleReactionEffects(
-            ServerWorld world,
-            ServerPlayerEntity attacker,
-            PlayerGenshinData pData,
-            CharacterInstance charInst,
-            ComputedStats stats,
-            LivingEntity target,
-            AuraState targetAura,
-            ReactionCalculator.ReactionOutcome r
+            ServerLevel world, ServerPlayer attacker, PlayerGenshinData pData,
+            CharacterInstance charInst, ComputedStats stats, LivingEntity target,
+            AuraState targetAura, ReactionCalculator.ReactionOutcome r
     ) {
         GenshinNetworking.broadcastPopup(world,
-                target.getX(),
-                target.getY() + target.getHeight() + 0.85,
-                target.getZ(),
-                r.type().displayName().toUpperCase(),
-                r.type().argbColor(), false, true);
+                target.getX(), target.getY() + target.getBbHeight() + 0.85, target.getZ(),
+                r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
 
         switch (r.type()) {
             case OVERLOADED -> {
-                Box aoe = target.getBoundingBox().expand(4.0);
-                for (LivingEntity mob : world.getEntitiesByClass(LivingEntity.class, aoe, e -> e.isAlive() && !(e instanceof ServerPlayerEntity))) {
+                AABB aoe = target.getBoundingBox().inflate(4.0);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     dealRawReactionDamage(world, attacker, mob, r.transformativeDamage(), Element.PYRO, ReactionType.OVERLOADED);
-                    Vec3d knock = mob.getPos().subtract(target.getPos()).normalize().multiply(0.55);
-                    mob.addVelocity(knock.x, 0.32, knock.z);
+                    Vec3 knock = mob.position().subtract(target.position()).normalize().scale(0.55);
+                    mob.push(knock.x, 0.32, knock.z);
                 }
-                world.spawnParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY() + 0.6, target.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
-                world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 0.65f, 1.3f);
+                world.sendParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY() + 0.6, target.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
+                world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.65f, 1.3f);
             }
             case SUPERCONDUCT -> {
-                Box aoe = target.getBoundingBox().expand(4.0);
-                for (LivingEntity mob : world.getEntitiesByClass(LivingEntity.class, aoe, e -> e.isAlive() && !(e instanceof ServerPlayerEntity))) {
+                AABB aoe = target.getBoundingBox().inflate(4.0);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     GenshinAttachments.getAura(mob).applySuperconduct(240);
                     dealRawReactionDamage(world, attacker, mob, r.transformativeDamage(), Element.CRYO, ReactionType.SUPERCONDUCT);
                 }
@@ -233,9 +184,9 @@ public final class ElementalCombatEngine {
             }
             case ELECTRO_CHARGED -> {
                 dealRawReactionDamage(world, attacker, target, r.transformativeDamage(), Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
-                Box chain = target.getBoundingBox().expand(5.0);
-                for (LivingEntity other : world.getEntitiesByClass(LivingEntity.class, chain,
-                        e -> e != target && e.isAlive() && !(e instanceof ServerPlayerEntity) && GenshinAttachments.getAura(e).hasAura(Element.HYDRO))) {
+                AABB chain = target.getBoundingBox().inflate(5.0);
+                for (LivingEntity other : world.getEntitiesOfClass(LivingEntity.class, chain,
+                        e -> e != target && e.isAlive() && !(e instanceof ServerPlayer) && GenshinAttachments.getAura(e).hasAura(Element.HYDRO))) {
                     dealRawReactionDamage(world, attacker, other, r.transformativeDamage() * 0.85, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
                     spawnElementParticles(world, other.getX(), other.getY() + 0.8, other.getZ(), Element.ELECTRO, 6);
                 }
@@ -252,8 +203,8 @@ public final class ElementalCombatEngine {
                         charInst.currentHp = Math.min((float) stats.maxHp(), charInst.currentHp + (float) (stats.maxHp() * 0.04));
                     }
                 }
-                Box spread = target.getBoundingBox().expand(5.0);
-                for (LivingEntity mob : world.getEntitiesByClass(LivingEntity.class, spread, e -> e.isAlive() && !(e instanceof ServerPlayerEntity))) {
+                AABB spread = target.getBoundingBox().inflate(5.0);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, spread, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     dealRawReactionDamage(world, attacker, mob, r.transformativeDamage(), swirled, ReactionType.SWIRL);
                     if (mob != target) {
                         AuraState otherAura = GenshinAttachments.getAura(mob);
@@ -263,41 +214,35 @@ public final class ElementalCombatEngine {
                 }
                 spawnElementParticles(world, target.getX(), target.getY() + 0.8, target.getZ(), swirled, 14);
             }
-            case SHATTER, BURNING -> {
-                dealRawReactionDamage(world, attacker, target, r.transformativeDamage(), r.type().defaultDamageElement(), r.type());
-            }
+            case SHATTER, BURNING -> dealRawReactionDamage(world, attacker, target, r.transformativeDamage(), r.type().defaultDamageElement(), r.type());
             case BLOOM -> {
-                // Enforce Genshin max 5 Dendro Cores nearby
-                List<DendroCoreEntity> existing = world.getEntitiesByClass(DendroCoreEntity.class,
-                        target.getBoundingBox().expand(16.0), DendroCoreEntity::isAlive);
-                if (existing.size() >= 5) {
-                    existing.get(0).discard();
-                }
+                List<DendroCoreEntity> existing = world.getEntitiesOfClass(DendroCoreEntity.class,
+                        target.getBoundingBox().inflate(16.0), DendroCoreEntity::isAlive);
+                if (existing.size() >= 5) existing.get(0).discard();
                 DendroCoreEntity core = new DendroCoreEntity(ModEntities.DENDRO_CORE, world);
-                core.refreshPositionAndAngles(
+                core.snapTo(
                         target.getX() + (RNG.nextDouble() - 0.5) * 1.4,
                         target.getY() + 0.1,
                         target.getZ() + (RNG.nextDouble() - 0.5) * 1.4, 0, 0);
-                core.configure(attacker != null ? attacker.getUuid() : null, charInst.level, stats.em());
-                world.spawnEntity(core);
+                core.configure(attacker != null ? attacker.getUUID() : null, charInst.level, stats.em());
+                world.addFreshEntity(core);
             }
             case CRYSTALLIZE -> {
                 CrystallizeShardEntity shard = new CrystallizeShardEntity(ModEntities.CRYSTALLIZE_SHARD, world);
-                shard.refreshPositionAndAngles(
+                shard.snapTo(
                         target.getX() + (RNG.nextDouble() - 0.5) * 1.8,
                         target.getY() + 0.25,
                         target.getZ() + (RNG.nextDouble() - 0.5) * 1.8, 0, 0);
                 shard.configure(r.swirledOrShardElement(), r.crystallizeShieldHp());
-                world.spawnEntity(shard);
+                world.addFreshEntity(shard);
             }
             case FROZEN -> {
                 spawnElementParticles(world, target.getX(), target.getY() + 0.8, target.getZ(), Element.CRYO, 16);
-                world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.BLOCK_GLASS_BREAK, SoundCategory.PLAYERS, 0.7f, 1.4f);
+                world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.7f, 1.4f);
             }
             default -> {}
         }
 
-        // Fischl A4: Electro reaction smite while Oz is active!
         if (pData != null && attacker != null && isElectroReaction(r.type()) && pData.roster.containsKey("fischl")) {
             CharacterInstance fischl = pData.roster.get("fischl");
             boolean ozActive = pData.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
@@ -315,7 +260,7 @@ public final class ElementalCombatEngine {
                 || type == ReactionType.AGGRAVATE || type == ReactionType.HYPERBLOOM;
     }
 
-    public static void dealRawReactionDamage(ServerWorld world, ServerPlayerEntity attacker, LivingEntity target,
+    public static void dealRawReactionDamage(ServerLevel world, ServerPlayer attacker, LivingEntity target,
                                              double rawDamage, Element element, ReactionType reactionType) {
         if (!target.isAlive() || rawDamage <= 0.05) return;
         AuraState aura = GenshinAttachments.getAura(target);
@@ -323,41 +268,35 @@ public final class ElementalCombatEngine {
         double resMult = netRes < 0 ? (1.0 - netRes / 2.0) : (1.0 - Math.min(0.75, netRes));
         double finalDmg = Math.max(0.5, rawDamage * resMult);
 
-        target.timeUntilRegen = 0;
+        target.setInvulnerableTime(0);
         DamageSource source = attacker != null
-                ? world.getDamageSources().playerAttack(attacker)
-                : world.getDamageSources().magic();
-        target.damage(source, (float) finalDmg);
+                ? world.damageSources().playerAttack(attacker)
+                : world.damageSources().magic();
+        target.hurtServer(world, source, (float) finalDmg);
         GenshinNetworking.broadcastPopup(world,
                 target.getX() + (RNG.nextDouble() - 0.5) * 0.7,
-                target.getY() + target.getHeight() + 0.5,
+                target.getY() + target.getBbHeight() + 0.5,
                 target.getZ() + (RNG.nextDouble() - 0.5) * 0.7,
-                String.format("%.1f", finalDmg),
-                reactionType.argbColor(), false, false);
+                String.format("%.1f", finalDmg), reactionType.argbColor(), false, false);
     }
 
-    /**
-     * Ticks environmental auras (water/rain -> Hydro, fire/lava -> Pyro, powder snow -> Cryo, innate mob auras)
-     * and periodic DoTs (Electro-Charged, Burning) for nearby living entities.
-     */
-    public static void tickEntityAura(ServerWorld world, LivingEntity entity) {
+    public static void tickEntityAura(ServerLevel world, LivingEntity entity) {
         AuraState aura = GenshinAttachments.getAuraIfPresent(entity);
         boolean envChanged = false;
 
-        // Environmental triggers every 10 ticks
-        if ((world.getTime() + entity.getId()) % 10 == 0) {
-            if (entity.isTouchingWaterOrRain() || entity instanceof DrownedEntity) {
+        if ((world.getGameTime() + entity.getId()) % 10 == 0) {
+            if (entity.isInWaterOrRain() || entity instanceof Drowned) {
                 aura = GenshinAttachments.getAura(entity);
                 aura.setAura(Element.HYDRO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
                 envChanged = true;
             }
-            if (entity.isOnFire() || entity.isInLava() || entity instanceof BlazeEntity || entity instanceof MagmaCubeEntity) {
+            if (entity.isOnFire() || entity.isInLava() || entity instanceof Blaze || entity instanceof MagmaCube) {
                 aura = GenshinAttachments.getAura(entity);
                 aura.setAura(Element.PYRO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
                 envChanged = true;
             }
-            if (entity.inPowderSnow || entity.getBlockStateAtPos().isOf(Blocks.POWDER_SNOW)
-                    || entity instanceof StrayEntity || entity instanceof SnowGolemEntity) {
+            if (entity.isInPowderSnow || entity.getInBlockState().is(Blocks.POWDER_SNOW)
+                    || entity instanceof Stray || entity instanceof SnowGolem) {
                 aura = GenshinAttachments.getAura(entity);
                 aura.setAura(Element.CRYO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
                 envChanged = true;
@@ -379,26 +318,24 @@ public final class ElementalCombatEngine {
             dealRawReactionDamage(world, null, entity, dmg, Element.PYRO, ReactionType.BURNING);
             spawnElementParticles(world, entity.getX(), entity.getY() + 0.8, entity.getZ(), Element.PYRO, 4);
         }
-        if (aura.isFrozen() && world.getTime() % 5 == 0) {
+        if (aura.isFrozen() && world.getGameTime() % 5 == 0) {
             spawnElementParticles(world, entity.getX(), entity.getY() + 0.7, entity.getZ(), Element.CRYO, 3);
         }
 
-        if (envChanged || world.getTime() % 10 == 0) {
+        if (envChanged || world.getGameTime() % 10 == 0) {
             syncEntityAura(world, entity, aura);
         }
     }
 
-    public static void syncEntityAura(ServerWorld world, LivingEntity entity, AuraState aura) {
+    public static void syncEntityAura(ServerLevel world, LivingEntity entity, AuraState aura) {
         List<String> ids = new ArrayList<>();
-        for (Element e : aura.getActiveAuraElements()) {
-            ids.add(e.id());
-        }
+        for (Element e : aura.getActiveAuraElements()) ids.add(e.id());
         GenshinNetworking.broadcastAura(world, entity.getId(), entity.getX(), entity.getY(), entity.getZ(),
                 ids, aura.isFrozen(), aura.isQuickened(), aura.isBurning());
     }
 
-    public static void spawnElementParticles(ServerWorld world, double x, double y, double z, Element element, int count) {
-        ParticleEffect particle = switch (element) {
+    public static void spawnElementParticles(ServerLevel world, double x, double y, double z, Element element, int count) {
+        ParticleOptions particle = switch (element) {
             case PYRO -> ParticleTypes.FLAME;
             case HYDRO -> ParticleTypes.SPLASH;
             case CRYO -> ParticleTypes.SNOWFLAKE;
@@ -408,15 +345,15 @@ public final class ElementalCombatEngine {
             case DENDRO -> ParticleTypes.HAPPY_VILLAGER;
             case PHYSICAL -> ParticleTypes.CRIT;
         };
-        world.spawnParticles(particle, x, y, z, count, 0.35, 0.35, 0.35, 0.05);
+        world.sendParticles(particle, x, y, z, count, 0.35, 0.35, 0.35, 0.05);
     }
 
     public static int estimateMobLevel(LivingEntity mob) {
         float maxHp = mob.getMaxHealth();
-        if (maxHp >= 300f) return 90; // Warden / Wither
-        if (maxHp >= 180f) return 80; // Ender Dragon
-        if (maxHp >= 60f) return 60;  // Elder Guardian / Ravager
-        if (maxHp >= 30f) return 40;  // Enderman / Piglin Brute
-        return 20;                    // Standard overworld mobs
+        if (maxHp >= 300f) return 90;
+        if (maxHp >= 180f) return 80;
+        if (maxHp >= 60f) return 60;
+        if (maxHp >= 30f) return 40;
+        return 20;
     }
 }

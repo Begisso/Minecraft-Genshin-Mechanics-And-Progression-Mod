@@ -4,10 +4,10 @@ import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.element.AuraState;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 
 /**
  * Registers persistent Fabric Data Attachments for player Genshin progression (soulbound across death!)
@@ -18,25 +18,23 @@ public final class GenshinAttachments {
     private GenshinAttachments() {}
 
     public static final AttachmentType<PlayerGenshinData> PLAYER_DATA = AttachmentRegistry.create(
-            Identifier.of(GenshinCraftMod.MOD_ID, "player_data"),
+            Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "player_data"),
             builder -> builder
                     .initializer(PlayerGenshinData::new)
-                    .persistent(NbtCompound.CODEC.xmap(PlayerGenshinData::fromNbt, PlayerGenshinData::toNbt))
+                    .persistent(CompoundTag.CODEC.xmap(PlayerGenshinData::fromNbt, PlayerGenshinData::toNbt))
                     .copyOnDeath()
     );
 
     public static final AttachmentType<AuraState> ENTITY_AURA = AttachmentRegistry.create(
-            Identifier.of(GenshinCraftMod.MOD_ID, "entity_aura"),
+            Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "entity_aura"),
             builder -> builder
                     .initializer(AuraState::new)
-                    .persistent(NbtCompound.CODEC.xmap(AuraState::fromNbt, AuraState::toNbt))
+                    .persistent(CompoundTag.CODEC.xmap(AuraState::fromNbt, AuraState::toNbt))
     );
 
-    public static void init() {
-        // Static initializer registers attachments
-    }
+    public static void init() {}
 
-    public static PlayerGenshinData getPlayerData(ServerPlayerEntity player) {
+    public static PlayerGenshinData getPlayerData(ServerPlayer player) {
         PlayerGenshinData data = player.getAttachedOrCreate(PLAYER_DATA);
         data.ensureInitialized();
         return data;

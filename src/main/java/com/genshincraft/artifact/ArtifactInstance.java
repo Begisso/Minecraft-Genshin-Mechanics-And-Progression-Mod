@@ -1,7 +1,7 @@
 package com.genshincraft.artifact;
 
 import com.genshincraft.character.StatType;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -17,10 +17,10 @@ public class ArtifactInstance {
     public final UUID uuid;
     public final ArtifactSet set;
     public final ArtifactSlot slot;
-    public final int rarity; // 1, 2, 3, 4, or 5
-    public int level;        // 1*-2* max 4, 3* max 12, 4* max 16, 5* max 20
-    public int exp;          // EXP toward next level
-    public int totalExpInvested; // Tracked for authentic 80% EXP carryover when fed!
+    public final int rarity;
+    public int level;
+    public int exp;
+    public int totalExpInvested;
     public final StatType mainStat;
     public final EnumMap<StatType, Double> substats = new EnumMap<>(StatType.class);
 
@@ -46,7 +46,6 @@ public class ArtifactInstance {
         };
     }
 
-    /** Authentic Genshin base fodder EXP per rarity + 80% of invested EXP. */
     public int fodderExpValue() {
         int base = switch (rarity) {
             case 1 -> 420;
@@ -58,7 +57,6 @@ public class ArtifactInstance {
         return base + (int) (totalExpInvested * 0.80);
     }
 
-    /** EXP needed to advance from {@code level} to {@code level + 1}. */
     public int expRequiredForNextLevel() {
         if (level >= maxLevel()) return 0;
         double rarityMult = switch (rarity) {
@@ -68,7 +66,6 @@ public class ArtifactInstance {
             case 4 -> 0.80;
             default -> 1.00;
         };
-        // Smooth Genshin-proportioned curve: +0->+1 ~ 1,200 (5*), scaling cleanly up to +19->+20 ~ 12,000
         return (int) Math.max(300, (1200 + level * 520) * rarityMult);
     }
 
@@ -98,10 +95,6 @@ public class ArtifactInstance {
         return start + (scaledMax - start) * t;
     }
 
-    /**
-     * Feeds another artifact into this artifact (just like Genshin Impact!).
-     * Applies 80% EXP carryover, authentic 2x (9%) / 5x (1%) bonus proc, and rolls substats every +4 levels.
-     */
     public FeedResult feedArtifact(ArtifactInstance fodder, Random rng) {
         if (fodder == null || fodder == this || level >= maxLevel()) {
             return new FeedResult(0, 1, 0, 0);
@@ -109,8 +102,7 @@ public class ArtifactInstance {
         int baseGain = fodder.fodderExpValue();
         double roll = rng.nextDouble();
         int mult = roll < 0.01 ? 5 : (roll < 0.10 ? 2 : 1);
-        int gained = baseGain * mult;
-        return addExp(gained, mult, rng);
+        return addExp(baseGain * mult, mult, rng);
     }
 
     public FeedResult addExp(int gained, int mult, Random rng) {
@@ -140,7 +132,6 @@ public class ArtifactInstance {
         return new FeedResult(gained, mult, level - startLv, subRolls);
     }
 
-    /** Direct +4 tier upgrade helper (used by tests / creative shortcuts). */
     public boolean upgradeTier(Random rng) {
         int cap = maxLevel();
         if (level >= cap) return false;
@@ -153,9 +144,9 @@ public class ArtifactInstance {
         return true;
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
-        nbt.putUuid("uuid", uuid);
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
+        nbt.putString("uuid", uuid.toString());
         nbt.putString("set", set.id());
         nbt.putInt("slot", slot.index());
         nbt.putInt("rarity", rarity);
@@ -163,7 +154,7 @@ public class ArtifactInstance {
         nbt.putInt("exp", exp);
         nbt.putInt("totExp", totalExpInvested);
         nbt.putString("main", mainStat.name());
-        NbtCompound subs = new NbtCompound();
+        CompoundTag subs = new CompoundTag();
         for (Map.Entry<StatType, Double> e : substats.entrySet()) {
             subs.putDouble(e.getKey().name(), e.getValue());
         }
@@ -171,26 +162,30 @@ public class ArtifactInstance {
         return nbt;
     }
 
-    public static ArtifactInstance fromNbt(NbtCompound nbt) {
-        UUID id = nbt.containsUuid("uuid") ? nbt.getUuid("uuid") : UUID.randomUUID();
-        ArtifactSet set = ArtifactSet.fromId(nbt.getString("set"));
-        ArtifactSlot slot = ArtifactSlot.byIndex(nbt.getInt("slot"));
-        int rarity = Math.max(1, nbt.getInt("rarity"));
-        int lv = nbt.getInt("lv");
+    public static ArtifactInstance fromNbt(CompoundTag nbt) {
+        UUID id;
+        try {
+            String s = nbt.getStringOr("uuid", "");
+            id = s.isEmpty() ? UUID.randomUUID() : UUID.fromString(s);
+        } catch (IllegalArgumentException e) {
+            id = UUID.randomUUID();
+        }
+        ArtifactSet set = ArtifactSet.fromId(nbt.getStringOr("set", "gladiators_finale"));
+        ArtifactSlot slot = ArtifactSlot.byIndex(nbt.getIntOr("slot", 0));
+        int rarity = Math.max(1, nbt.getIntOr("rarity", 3));
+        int lv = nbt.getIntOr("lv", 0);
         StatType main = StatType.HP_FLAT;
         try {
-            main = StatType.valueOf(nbt.getString("main"));
+            main = StatType.valueOf(nbt.getStringOr("main", "HP_FLAT"));
         } catch (IllegalArgumentException ignored) {}
         ArtifactInstance inst = new ArtifactInstance(id, set, slot, rarity, lv, main);
-        inst.exp = nbt.getInt("exp");
-        inst.totalExpInvested = nbt.getInt("totExp");
-        if (nbt.contains("subs")) {
-            NbtCompound subs = nbt.getCompound("subs");
-            for (String key : subs.getKeys()) {
-                try {
-                    inst.substats.put(StatType.valueOf(key), subs.getDouble(key));
-                } catch (IllegalArgumentException ignored) {}
-            }
+        inst.exp = nbt.getIntOr("exp", 0);
+        inst.totalExpInvested = nbt.getIntOr("totExp", 0);
+        CompoundTag subs = nbt.getCompoundOrEmpty("subs");
+        for (String key : subs.keySet()) {
+            try {
+                inst.substats.put(StatType.valueOf(key), subs.getDoubleOr(key, 0.0));
+            } catch (IllegalArgumentException ignored) {}
         }
         return inst;
     }

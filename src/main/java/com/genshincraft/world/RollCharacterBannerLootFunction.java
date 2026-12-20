@@ -7,13 +7,13 @@ import com.genshincraft.item.CharacterBannerItem;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.item.ItemStack;
-import net.minecraft.loot.context.LootContext;
-import net.minecraft.loot.function.LootFunction;
-import net.minecraft.loot.function.LootFunctionType;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 
 import java.util.Random;
 
@@ -21,27 +21,28 @@ import java.util.Random;
  * Stamps a freshly rolled individual 5-star Character Event Banner + 3 distinct random 4-star rate-ups
  * onto every {@link CharacterBannerItem} generated inside Minecraft structure chests!
  */
-public record RollCharacterBannerLootFunction(String region) implements LootFunction {
+public record RollCharacterBannerLootFunction(String region) implements LootItemFunction {
     public static final MapCodec<RollCharacterBannerLootFunction> CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(
                     Codec.STRING.optionalFieldOf("region", "").forGetter(RollCharacterBannerLootFunction::region)
             ).apply(instance, RollCharacterBannerLootFunction::new)
     );
 
-    public static final LootFunctionType<RollCharacterBannerLootFunction> TYPE = Registry.register(
-            Registries.LOOT_FUNCTION_TYPE,
-            Identifier.of(GenshinCraftMod.MOD_ID, "roll_character_banner"),
-            new LootFunctionType<>(CODEC)
-    );
-
     public static void init() {
-        // Triggers static registration of TYPE
+        Registry.register(
+                BuiltInRegistries.LOOT_FUNCTION_TYPE,
+                Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "roll_character_banner"),
+                CODEC
+        );
     }
 
     @Override
-    public LootFunctionType<? extends LootFunction> getType() {
-        return TYPE;
+    public MapCodec<? extends LootItemFunction> codec() {
+        return CODEC;
     }
+
+    @Override
+    public void validate(ValidationContext context) {}
 
     @Override
     public ItemStack apply(ItemStack stack, LootContext context) {

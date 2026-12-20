@@ -258,7 +258,7 @@ final class CharacterCatalogA {
                 "Planet Befall", "Drops a colossal Geo Meteor dealing massive HP-scaled DMG & petrifying foes!", 50,
                 "Resonant Waves", "Jade Shield fortifies up to +25% Shield Strength.",
                 "Dominance of Earth", "Max HP directly amplifies Normal, Skill, and Meteor DMG."));
-        reg.accept(balanced("tartaglia", "Tartaglia", "Liyue", 5, HYDRO, BOW, HYPERCARRY, false, ScalingStat.ATK,
+        reg.accept(balanced("tartaglia", "Tartaglia", "Snezhnaya", 5, HYDRO, BOW, HYPERCARRY, false, ScalingStat.ATK,
                 SkillStyle.INFUSION_ENTER, BurstStyle.NUKE_AOE, HYDRO_DMG,
                 "Foul Legacy: Raging Tide", "Dual Hydro daggers stance applying explosive Riptide AoE!", 8,
                 "Havoc: Obliteration", "Titanic Hydro nuke detonating Riptide for huge Vaporize DMG!", 60,

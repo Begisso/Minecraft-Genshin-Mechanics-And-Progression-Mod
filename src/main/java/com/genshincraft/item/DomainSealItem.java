@@ -2,73 +2,69 @@ package com.genshincraft.item;
 
 import com.genshincraft.artifact.ArtifactSet;
 import com.genshincraft.world.DomainChallengeManager;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
-import net.minecraft.world.World;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.level.Level;
 
-import java.util.List;
+import java.util.function.Consumer;
 
-/**
- * Repeatable Artifact & Material Domain Seal covering ALL 42 Genshin Artifact Sets!
- * - Shift + Right-Click: Cycle target Artifact Set (Crimson Witch, Emblem, Marechaussee, Obsidian Codex, etc.)
- * - Right-Click: Activate 3-wave elemental Domain arena dropping 3 rolled 4*-5* Artifacts from that set!
- */
 public class DomainSealItem extends Item {
-    public DomainSealItem(Settings settings) {
-        super(settings);
+    public DomainSealItem(Properties properties) {
+        super(properties);
     }
 
     public static ArtifactSet getSelectedSet(ItemStack stack) {
-        NbtComponent comp = stack.get(DataComponentTypes.CUSTOM_DATA);
+        CustomData comp = stack.get(DataComponents.CUSTOM_DATA);
         if (comp == null) return ArtifactSet.CRIMSON_WITCH;
-        String id = comp.copyNbt().getString("artSet");
+        String id = comp.copyTag().getStringOr("artSet", "");
         return id.isEmpty() ? ArtifactSet.CRIMSON_WITCH : ArtifactSet.fromId(id);
     }
 
     public static void setSelectedSet(ItemStack stack, ArtifactSet set) {
-        NbtCompound nbt = new NbtCompound();
+        CompoundTag nbt = new CompoundTag();
         nbt.putString("artSet", set.id());
-        stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(nbt));
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nbt));
     }
 
     @Override
-    public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        ItemStack stack = user.getStackInHand(hand);
-        if (!world.isClient && user instanceof ServerPlayerEntity sp) {
+    public InteractionResult use(Level level, Player user, InteractionHand hand) {
+        ItemStack stack = user.getItemInHand(hand);
+        if (!level.isClientSide() && user instanceof ServerPlayer sp) {
             ArtifactSet current = getSelectedSet(stack);
-            if (user.isSneaking()) {
+            if (user.isShiftKeyDown()) {
                 ArtifactSet[] all = ArtifactSet.values();
                 int nextIdx = (current.ordinal() + 1) % all.length;
                 ArtifactSet next = all[nextIdx];
                 setSelectedSet(stack, next);
-                sp.sendMessage(Text.literal("Domain Target Set [" + (nextIdx + 1) + "/" + all.length + "]: " + next.displayName())
-                        .styled(s -> s.withColor(next.color() & 0xFFFFFF)), true);
-                return TypedActionResult.success(stack, false);
+                sp.sendOverlayMessage(Component.literal("Domain Target Set [" + (nextIdx + 1) + "/" + all.length + "]: " + next.displayName())
+                        .withStyle(s -> s.withColor(next.color() & 0xFFFFFF)));
+                return InteractionResult.SUCCESS;
             }
             if (DomainChallengeManager.startChallenge(sp, current)) {
                 if (!sp.isCreative()) {
-                    stack.decrement(1);
+                    stack.shrink(1);
                 }
-                return TypedActionResult.success(stack, false);
+                return InteractionResult.SUCCESS;
             }
         }
-        return TypedActionResult.pass(stack);
+        return InteractionResult.PASS;
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         ArtifactSet set = getSelectedSet(stack);
-        tooltip.add(Text.literal("Target Set: " + set.displayName()).styled(s -> s.withColor(set.color() & 0xFFFFFF)));
-        tooltip.add(Text.literal("Shift + Right-Click: Cycle across ALL 42 Artifact Sets").styled(s -> s.withColor(0x99E6FF)));
-        tooltip.add(Text.literal("Right-Click: Start 3-Wave Domain (drops 3x 4★-5★ Artifacts!)").styled(s -> s.withColor(0xFFD966)));
+        tooltip.accept(Component.literal("Target Set: " + set.displayName()).withStyle(s -> s.withColor(set.color() & 0xFFFFFF)));
+        tooltip.accept(Component.literal("Shift + Right-Click: Cycle across ALL 42 Artifact Sets").withStyle(s -> s.withColor(0x99E6FF)));
+        tooltip.accept(Component.literal("Right-Click: Start 3-Wave Domain (drops 3x 4★-5★ Artifacts!)").withStyle(s -> s.withColor(0xFFD966)));
     }
 }

@@ -2,44 +2,44 @@ package com.genshincraft.client.hud;
 
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.element.Element;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
 
 /**
- * Renders 3D world-space Genshin combat indicators:
- * - Floating Elemental Aura badges above affected mobs ([Pyro], [Hydro], [FROZEN], [QUICKEN])
- * - Animated rising floating damage numbers & Elemental Reaction callouts (Vaporize, Melt, Hyperbloom...)
+ * Renders 3D world-space Genshin combat indicators via Minecraft 26.4.1's SubmitNodeCollector:
+ * - Floating Elemental Aura badges above affected mobs ([PYRO], [HYDRO], *FROZEN*, *QUICKEN*)
+ * - Rising floating damage numbers & Elemental Reaction callouts
  */
 public final class WorldOverlayRenderer {
     private WorldOverlayRenderer() {}
 
-    public static void render(WorldRenderContext ctx) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.world == null || client.player == null) return;
+    public static void render(LevelSubmitContext ctx) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.level == null || client.player == null) return;
 
         ClientGenshinState.pruneExpired();
 
-        Camera camera = ctx.camera();
-        Vec3d camPos = camera.getPos();
-        MatrixStack matrices = ctx.matrixStack();
-        VertexConsumerProvider consumers = ctx.consumers();
-        if (matrices == null || consumers == null) return;
-        TextRenderer tr = client.textRenderer;
+        CameraRenderState camera = ctx.levelState().cameraRenderState;
+        if (camera == null || camera.pos == null || camera.orientation == null) return;
+        Vec3 camPos = camera.pos;
+        PoseStack poseStack = ctx.poseStack();
+        SubmitNodeCollector collector = ctx.submitNodeCollector();
+        Font font = client.font;
 
-        // 1. Render active Elemental Auras above mobs
         for (Map.Entry<Integer, ClientGenshinState.EntityAuraSnapshot> entry : ClientGenshinState.ENTITY_AURAS.entrySet()) {
-            Entity entity = client.world.getEntityById(entry.getKey());
+            Entity entity = client.level.getEntity(entry.getKey());
             if (!(entity instanceof LivingEntity mob) || !mob.isAlive() || mob == client.player) continue;
-            if (mob.squaredDistanceTo(client.player) > 36.0 * 36.0) continue;
+            if (mob.distanceToSqr(client.player) > 36.0 * 36.0) continue;
 
             ClientGenshinState.EntityAuraSnapshot snap = entry.getValue();
             StringBuilder sb = new StringBuilder();
@@ -61,36 +61,34 @@ public final class WorldOverlayRenderer {
             }
             if (sb.isEmpty()) continue;
 
-            renderBillboardText(matrices, consumers, tr, camera, camPos,
-                    mob.getX(), mob.getY() + mob.getHeight() + 0.55, mob.getZ(),
+            submitBillboardText(poseStack, collector, font, camera, camPos,
+                    mob.getX(), mob.getY() + mob.getBbHeight() + 0.55, mob.getZ(),
                     sb.toString(), primaryColor, 0.024f);
         }
 
-        // 2. Render rising floating damage numbers & reaction text
         long now = System.currentTimeMillis();
         for (ClientGenshinState.FloatingPopup popup : ClientGenshinState.POPUPS) {
             float ageSec = (now - popup.createdMs) / 1000.0f;
             double riseY = popup.y + ageSec * 0.95;
             float scale = popup.reaction ? 0.032f : (popup.crit ? 0.034f : 0.025f);
-            renderBillboardText(matrices, consumers, tr, camera, camPos,
+            submitBillboardText(poseStack, collector, font, camera, camPos,
                     popup.x, riseY, popup.z,
                     popup.text, popup.argbColor & 0xFFFFFF, scale);
         }
     }
 
-    private static void renderBillboardText(MatrixStack matrices, VertexConsumerProvider consumers, TextRenderer tr,
-                                            Camera camera, Vec3d camPos,
+    private static void submitBillboardText(PoseStack poseStack, SubmitNodeCollector collector, Font font,
+                                            CameraRenderState camera, Vec3 camPos,
                                             double x, double y, double z,
                                             String text, int rgbColor, float scale) {
-        matrices.push();
-        matrices.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        matrices.multiply(camera.getRotation());
-        matrices.scale(scale, -scale, scale);
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        poseStack.rotate(camera.orientation);
+        poseStack.scale(scale, -scale, scale);
 
-        float halfW = -tr.getWidth(text) / 2.0f;
-        tr.draw(text, halfW, 0, rgbColor | 0xFF000000, true,
-                matrices.peek().getPositionMatrix(), consumers,
-                TextRenderer.TextLayerType.SEE_THROUGH, 0x55000000, 0xF000F0);
-        matrices.pop();
+        float halfW = -font.width(text) / 2.0f;
+        collector.submitText(poseStack, halfW, 0f, Component.literal(text).getVisualOrderText(),
+                true, Font.DisplayMode.SEE_THROUGH, 0xF000F0, rgbColor | 0xFF000000, 0x55000000, 0);
+        poseStack.popPose();
     }
 }

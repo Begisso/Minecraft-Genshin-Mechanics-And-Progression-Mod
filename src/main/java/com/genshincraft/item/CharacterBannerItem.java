@@ -9,36 +9,35 @@ import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
-import net.minecraft.world.World;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 import java.util.Random;
+import java.util.function.Consumer;
 
 /**
- * Dynamic Individual Character Event Wish Banner item!
- * Each banner item carries ONE featured 5-star character AND 3 randomized 4-star rate-up characters
- * in its ItemStack custom data. Finding the same character again with a different 4-star trio unlocks
- * a separate collectible banner edition so you can choose your preferred 4-star lineup!
+ * Dynamic Individual Character Event Wish Banner item carrying 1 featured 5* character + 3 randomized 4* rate-ups.
  */
 public class CharacterBannerItem extends Item {
     public static final String NBT_BANNER_ID = "gc_banner_id";
     private static final Random RNG = new Random();
 
-    public CharacterBannerItem(Settings settings) {
-        super(settings);
+    public CharacterBannerItem(Properties properties) {
+        super(properties);
     }
 
     public static ItemStack createStack(BannerDef banner) {
@@ -49,15 +48,15 @@ public class CharacterBannerItem extends Item {
 
     public static void writeToStack(ItemStack stack, BannerDef banner) {
         if (stack == null || banner == null) return;
-        NbtComponent.set(DataComponentTypes.CUSTOM_DATA, stack, tag -> tag.putString(NBT_BANNER_ID, banner.id()));
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putString(NBT_BANNER_ID, banner.id()));
     }
 
     public static String getBannerId(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return "";
-        NbtComponent comp = stack.get(DataComponentTypes.CUSTOM_DATA);
+        CustomData comp = stack.get(DataComponents.CUSTOM_DATA);
         if (comp == null) return "";
-        NbtCompound nbt = comp.copyNbt();
-        return nbt.getString(NBT_BANNER_ID);
+        CompoundTag nbt = comp.copyTag();
+        return nbt.getStringOr(NBT_BANNER_ID, "");
     }
 
     public static BannerDef getBanner(ItemStack stack) {
@@ -73,18 +72,18 @@ public class CharacterBannerItem extends Item {
     }
 
     @Override
-    public Text getName(ItemStack stack) {
+    public Component getName(ItemStack stack) {
         BannerDef banner = getBanner(stack);
         if (banner != null) {
-            return Text.literal(banner.displayName());
+            return Component.literal(banner.displayName());
         }
         return super.getName(stack);
     }
 
     @Override
-    public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        ItemStack stack = user.getStackInHand(hand);
-        if (!world.isClient && user instanceof ServerPlayerEntity sp) {
+    public InteractionResult use(Level level, Player user, InteractionHand hand) {
+        ItemStack stack = user.getItemInHand(hand);
+        if (!level.isClientSide() && user instanceof ServerPlayer sp) {
             BannerDef banner = getBanner(stack);
             if (banner == null) {
                 banner = BannerRegistry.rollRandomCharacterBanner("", RNG);
@@ -94,7 +93,6 @@ public class CharacterBannerItem extends Item {
             String charId = banner.featuredFiveStars().get(0);
             CharacterDef cDef = CharacterRegistry.get(charId);
 
-            // Check if the player already owns at least one banner for this same 5-star character
             int existingSameCharCount = 0;
             for (String unlockedId : data.unlockedBanners) {
                 if (charId.equals(BannerRegistry.featuredCharacterId(unlockedId))) {
@@ -108,44 +106,44 @@ public class CharacterBannerItem extends Item {
 
             if (newlyUnlocked) {
                 if (!sp.isCreative()) {
-                    stack.decrement(1);
+                    stack.shrink(1);
                 }
                 if (existingSameCharCount > 0) {
                     int edition = existingSameCharCount + 1;
-                    sp.sendMessage(Text.literal("★ Unlocked " + cDef.displayName() + " Banner Edition #" + edition
+                    sp.sendSystemMessage(Component.literal("★ Unlocked " + cDef.displayName() + " Banner Edition #" + edition
                                     + "! New 4★ Lineup: " + fourNames)
-                            .styled(s -> s.withColor(themeRgb)), false);
+                            .withStyle(s -> s.withColor(themeRgb)));
                 } else {
-                    sp.sendMessage(Text.literal("★ Unlocked " + banner.displayName() + "! [4★ Rate-Ups: " + fourNames + "]")
-                            .styled(s -> s.withColor(themeRgb)), false);
+                    sp.sendSystemMessage(Component.literal("★ Unlocked " + banner.displayName() + "! [4★ Rate-Ups: " + fourNames + "]")
+                            .withStyle(s -> s.withColor(themeRgb)));
                 }
-                world.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
-                        SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.9f, 1.15f);
+                level.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
+                        SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.9f, 1.15f);
             } else {
-                sp.sendMessage(Text.literal("Exact same 4★ lineup already unlocked! Opening " + banner.displayName() + "...")
-                        .styled(s -> s.withColor(0xCCCCCC)), true);
+                sp.sendOverlayMessage(Component.literal("Exact same 4★ lineup already unlocked! Opening " + banner.displayName() + "...")
+                        .withStyle(s -> s.withColor(0xCCCCCC)));
             }
             PartyManager.syncToClient(sp);
             ServerPlayNetworking.send(sp, new GenshinNetworking.OpenScreenPayload("wish", banner.id()));
         }
-        return TypedActionResult.success(stack, world.isClient());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         BannerDef banner = getBanner(stack);
         if (banner == null) {
-            tooltip.add(Text.literal("Unrolled Character Event Wish Banner").styled(s -> s.withColor(0xFFD740)));
-            tooltip.add(Text.literal("Right-click to reveal a random 5★ + three 4★ rate-ups!").styled(s -> s.withColor(0xA8F0A8)));
+            tooltip.accept(Component.literal("Unrolled Character Event Wish Banner").withStyle(s -> s.withColor(0xFFD740)));
+            tooltip.accept(Component.literal("Right-click to reveal a random 5★ + three 4★ rate-ups!").withStyle(s -> s.withColor(0xA8F0A8)));
             return;
         }
         CharacterDef cDef = CharacterRegistry.get(banner.featuredFiveStars().get(0));
-        tooltip.add(Text.literal("★ Featured 5★: " + cDef.displayName() + " (" + cDef.element().displayName() + " " + cDef.weaponType().displayName() + ")")
-                .styled(s -> s.withColor(0xFFD740)));
-        tooltip.add(Text.literal("✦ Rate-Up 4★: " + formatFourStarNames(banner.featuredFourStars()))
-                .styled(s -> s.withColor(0xD499FF)));
-        tooltip.add(Text.literal("Right-click to unlock in Wish Screen!").styled(s -> s.withColor(0xA8F0A8)));
-        tooltip.add(Text.literal("Collect duplicate character banners with different 4★ lineups!").styled(s -> s.withColor(0x88CCFF)));
+        tooltip.accept(Component.literal("★ Featured 5★: " + cDef.displayName() + " (" + cDef.element().displayName() + " " + cDef.weaponType().displayName() + ")")
+                .withStyle(s -> s.withColor(0xFFD740)));
+        tooltip.accept(Component.literal("✦ Rate-Up 4★: " + formatFourStarNames(banner.featuredFourStars()))
+                .withStyle(s -> s.withColor(0xD499FF)));
+        tooltip.accept(Component.literal("Right-click to unlock in Wish Screen!").withStyle(s -> s.withColor(0xA8F0A8)));
+        tooltip.accept(Component.literal("Collect duplicate character banners with different 4★ lineups!").withStyle(s -> s.withColor(0x88CCFF)));
     }
 
     public static String formatFourStarNames(List<String> fourStarIds) {

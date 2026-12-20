@@ -1,34 +1,33 @@
 package com.genshincraft.character;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.nbt.NbtString;
+import com.genshincraft.economy.MinecraftProgressionMaterials;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 
 import java.util.UUID;
 
 /**
  * Per-player persistent state for an unlocked character.
+ * Leveling uses Nether Quartz (1 Quartz = 1 Hero's Wit = 20,000 EXP)!
  */
 public class CharacterInstance {
     public final String characterId;
     public int level;
     public int xp;
-    public int ascension;          // 0..6 (A1 unlocks at asc >= 1, A4 unlocks at asc >= 4)
-    public int constellation;      // 0..6
-    public int normalTalent;       // 1..10
-    public int skillTalent;        // 1..10
-    public int burstTalent;        // 1..10
+    public int ascension;
+    public int constellation;
+    public int normalTalent;
+    public int skillTalent;
+    public int burstTalent;
 
-    // Live combat state (per character, persists across party switches!)
     public float currentHp;
     public float currentEnergy;
     public int skillCooldownTicks;
     public int burstCooldownTicks;
-    public int infusionTicks;      // e.g., Diluc Dawn / Mavuika / Noelle / Raiden infusion
+    public int infusionTicks;
     public boolean ko;
 
-    // Equipment references into PlayerGenshinData inventories
     public UUID equippedWeaponUuid;
     public final UUID[] equippedArtifactUuids = new UUID[5];
 
@@ -50,26 +49,11 @@ public class CharacterInstance {
         this.ko = false;
     }
 
-    public CharacterDef def() {
-        return CharacterRegistry.get(characterId);
-    }
-
-    public boolean hasA1Passive() {
-        return ascension >= 1;
-    }
-
-    public boolean hasA4Passive() {
-        return ascension >= 4;
-    }
-
-    /** Effective talent levels factoring in C3/C5 (+3 talent levels). */
-    public int effectiveSkillTalent() {
-        return skillTalent + (constellation >= 3 ? 3 : 0);
-    }
-
-    public int effectiveBurstTalent() {
-        return burstTalent + (constellation >= 5 ? 3 : 0);
-    }
+    public CharacterDef def() { return CharacterRegistry.get(characterId); }
+    public boolean hasA1Passive() { return ascension >= 1; }
+    public boolean hasA4Passive() { return ascension >= 4; }
+    public int effectiveSkillTalent() { return skillTalent + (constellation >= 3 ? 3 : 0); }
+    public int effectiveBurstTalent() { return burstTalent + (constellation >= 5 ? 3 : 0); }
 
     public int maxLevelForAscension() {
         return switch (ascension) {
@@ -87,6 +71,53 @@ public class CharacterInstance {
         return ascension < 6 && level >= maxLevelForAscension();
     }
 
+    /** True when character is eligible for Masterless Stella Fortuna (Nether Star) Level Break: Lv.90->95 or Lv.95->100! */
+    public boolean canLevelBreak() {
+        return ascension >= 6 && (level == 90 || level == 95);
+    }
+
+    /** Authentic Genshin Masterless Stella Fortuna cost: 1 Nether Star for Lv.90->95, 2 Nether Stars for Lv.95->100. */
+    public int netherStarsForLevelBreak() {
+        if (ascension < 6) return 0;
+        if (level == 90) return 1;
+        if (level == 95) return 2;
+        return 0;
+    }
+
+    /** Advances Lv.90->95 or Lv.95->100 via Masterless Stella Fortuna (Nether Star). */
+    public boolean applyLevelBreak() {
+        if (!canLevelBreak()) return false;
+        level = (level == 90) ? 95 : 100;
+        xp = 0;
+        return true;
+    }
+
+    public int expRequiredForNextLevel() {
+        if (level >= maxLevelForAscension()) return 0;
+        return MinecraftProgressionMaterials.charExpForNextLevel(level);
+    }
+
+    /**
+     * Adds Character EXP (e.g., 20,000 per Nether Quartz = 1 Hero's Wit!) and advances levels up to the current Ascension cap.
+     * @return number of levels gained.
+     */
+    public int addCharacterExp(int expGain) {
+        int cap = maxLevelForAscension();
+        if (expGain <= 0 || level >= cap) return 0;
+        int startLv = level;
+        xp += expGain;
+        while (level < cap) {
+            int req = MinecraftProgressionMaterials.charExpForNextLevel(level);
+            if (req <= 0 || xp < req) break;
+            xp -= req;
+            level++;
+        }
+        if (level >= cap) {
+            xp = 0;
+        }
+        return level - startLv;
+    }
+
     public void tickCooldowns() {
         if (skillCooldownTicks > 0) skillCooldownTicks--;
         if (burstCooldownTicks > 0) burstCooldownTicks--;
@@ -100,8 +131,8 @@ public class CharacterInstance {
         this.currentEnergy = Math.min(def.burstEnergyCost(), this.currentEnergy + gained);
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.putString("id", characterId);
         nbt.putInt("lv", level);
         nbt.putInt("xp", xp);
@@ -117,44 +148,41 @@ public class CharacterInstance {
         nbt.putInt("inf", infusionTicks);
         nbt.putBoolean("ko", ko);
         if (equippedWeaponUuid != null) {
-            nbt.putUuid("weapon", equippedWeaponUuid);
+            nbt.putString("weapon", equippedWeaponUuid.toString());
         }
-        NbtList artList = new NbtList();
+        ListTag artList = new ListTag();
         for (int i = 0; i < 5; i++) {
-            artList.add(NbtString.of(equippedArtifactUuids[i] == null ? "" : equippedArtifactUuids[i].toString()));
+            artList.add(StringTag.valueOf(equippedArtifactUuids[i] == null ? "" : equippedArtifactUuids[i].toString()));
         }
         nbt.put("arts", artList);
         return nbt;
     }
 
-    public static CharacterInstance fromNbt(NbtCompound nbt) {
-        String id = nbt.getString("id");
+    public static CharacterInstance fromNbt(CompoundTag nbt) {
+        String id = nbt.getStringOr("id", "traveler_anemo");
         CharacterInstance inst = new CharacterInstance(id);
-        inst.level = Math.max(1, Math.min(90, nbt.getInt("lv")));
-        inst.xp = nbt.getInt("xp");
-        inst.ascension = Math.max(0, Math.min(6, nbt.getInt("asc")));
-        inst.constellation = Math.max(0, Math.min(6, nbt.getInt("c")));
-        inst.normalTalent = Math.max(1, Math.min(10, nbt.getInt("tN")));
-        inst.skillTalent = Math.max(1, Math.min(10, nbt.getInt("tS")));
-        inst.burstTalent = Math.max(1, Math.min(10, nbt.getInt("tB")));
-        inst.currentHp = nbt.getFloat("hp");
-        inst.currentEnergy = nbt.getFloat("en");
-        inst.skillCooldownTicks = nbt.getInt("sCd");
-        inst.burstCooldownTicks = nbt.getInt("bCd");
-        inst.infusionTicks = nbt.getInt("inf");
-        inst.ko = nbt.getBoolean("ko");
-        if (nbt.containsUuid("weapon")) {
-            inst.equippedWeaponUuid = nbt.getUuid("weapon");
+        inst.level = Math.max(1, Math.min(100, nbt.getIntOr("lv", 1)));
+        inst.xp = Math.max(0, nbt.getIntOr("xp", 0));
+        inst.ascension = Math.max(0, Math.min(6, nbt.getIntOr("asc", 0)));
+        inst.constellation = Math.max(0, Math.min(6, nbt.getIntOr("c", 0)));
+        inst.normalTalent = Math.max(1, Math.min(10, nbt.getIntOr("tN", 1)));
+        inst.skillTalent = Math.max(1, Math.min(10, nbt.getIntOr("tS", 1)));
+        inst.burstTalent = Math.max(1, Math.min(10, nbt.getIntOr("tB", 1)));
+        inst.currentHp = nbt.getFloatOr("hp", inst.currentHp);
+        inst.currentEnergy = nbt.getFloatOr("en", 0f);
+        inst.skillCooldownTicks = nbt.getIntOr("sCd", 0);
+        inst.burstCooldownTicks = nbt.getIntOr("bCd", 0);
+        inst.infusionTicks = nbt.getIntOr("inf", 0);
+        inst.ko = nbt.getBooleanOr("ko", false);
+        String wStr = nbt.getStringOr("weapon", "");
+        if (!wStr.isEmpty()) {
+            try { inst.equippedWeaponUuid = UUID.fromString(wStr); } catch (IllegalArgumentException ignored) {}
         }
-        if (nbt.contains("arts", NbtElement.LIST_TYPE)) {
-            NbtList list = nbt.getList("arts", NbtElement.STRING_TYPE);
-            for (int i = 0; i < Math.min(5, list.size()); i++) {
-                String s = list.getString(i);
-                if (!s.isEmpty()) {
-                    try {
-                        inst.equippedArtifactUuids[i] = UUID.fromString(s);
-                    } catch (IllegalArgumentException ignored) {}
-                }
+        ListTag list = nbt.getListOrEmpty("arts");
+        for (int i = 0; i < Math.min(5, list.size()); i++) {
+            String s = list.getStringOr(i, "");
+            if (!s.isEmpty()) {
+                try { inst.equippedArtifactUuids[i] = UUID.fromString(s); } catch (IllegalArgumentException ignored) {}
             }
         }
         return inst;

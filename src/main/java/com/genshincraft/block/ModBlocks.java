@@ -1,76 +1,62 @@
 package com.genshincraft.block;
 
 import com.genshincraft.GenshinCraftMod;
-import net.minecraft.block.AbstractBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.ExperienceDroppingBlock;
-import net.minecraft.block.MapColor;
-import net.minecraft.block.enums.NoteBlockInstrument;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.sound.BlockSoundGroup;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.intprovider.UniformIntProvider;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
 
+import java.util.function.Function;
+
+/**
+ * Registers the Petrified Artifact Tree blocks (nighttime Artifact Ley Line).
+ * Resin Ore & Character Leveling Ley Lines have been removed for a cleaner vanilla-friendly experience!
+ */
 public final class ModBlocks {
     private ModBlocks() {}
 
-    public static final Block RESIN_ORE = registerWithItem("resin_ore",
-            new ExperienceDroppingBlock(UniformIntProvider.create(1, 3),
-                    AbstractBlock.Settings.create()
-                            .mapColor(MapColor.STONE_GRAY)
-                            .instrument(NoteBlockInstrument.BASEDRUM)
-                            .requiresTool()
-                            .strength(3.0f, 3.0f)
-                            .luminance(s -> 4)));
-
-    public static final Block DEEPSLATE_RESIN_ORE = registerWithItem("deepslate_resin_ore",
-            new ExperienceDroppingBlock(UniformIntProvider.create(1, 3),
-                    AbstractBlock.Settings.create()
-                            .mapColor(MapColor.DEEPSLATE_GRAY)
-                            .instrument(NoteBlockInstrument.BASEDRUM)
-                            .requiresTool()
-                            .strength(4.5f, 3.0f)
-                            .sounds(BlockSoundGroup.DEEPSLATE)
-                            .luminance(s -> 5)));
-
-    public static final Block LEY_LINE_BLOSSOM = registerWithItem("ley_line_blossom",
-            new LeyLineBlossomBlock(AbstractBlock.Settings.create()
-                    .mapColor(MapColor.DIAMOND_BLUE)
-                    .strength(-1.0f, 3600000.0f)
-                    .sounds(BlockSoundGroup.AMETHYST_BLOCK)
-                    .luminance(s -> 14)
-                    .nonOpaque()));
-
     public static final Block PETRIFIED_TREE_CORE = registerWithItem("petrified_tree_core",
-            new PetrifiedTreeCoreBlock(AbstractBlock.Settings.create()
+            PetrifiedTreeCoreBlock::new,
+            BlockBehaviour.Properties.of()
                     .mapColor(MapColor.GOLD)
                     .strength(-1.0f, 3600000.0f)
-                    .sounds(BlockSoundGroup.AMETHYST_CLUSTER)
-                    .luminance(s -> 14)));
+                    .sound(BlockSoundSets.AMETHYST_CLUSTER)
+                    .lightLevel(s -> 14));
 
     public static final Block PETRIFIED_LOG = registerWithItem("petrified_log",
-            new Block(AbstractBlock.Settings.create()
-                    .mapColor(MapColor.PALE_YELLOW)
+            Block::new,
+            BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.SAND)
                     .strength(-1.0f, 3600000.0f)
-                    .sounds(BlockSoundGroup.WOOD)
-                    .luminance(s -> 5)));
+                    .sound(BlockSoundSets.WOOD)
+                    .lightLevel(s -> 5));
 
     public static final Block PETRIFIED_LEAVES = registerWithItem("petrified_leaves",
-            new Block(AbstractBlock.Settings.create()
-                    .mapColor(MapColor.LIGHT_BLUE)
+            Block::new,
+            BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_LIGHT_BLUE)
                     .strength(-1.0f, 3600000.0f)
-                    .sounds(BlockSoundGroup.GRASS)
-                    .luminance(s -> 9)
-                    .nonOpaque()));
+                    .sound(BlockSoundSets.GRASS)
+                    .lightLevel(s -> 9)
+                    .noOcclusion());
 
-    private static <T extends Block> T registerWithItem(String path, T block) {
-        Identifier id = Identifier.of(GenshinCraftMod.MOD_ID, path);
-        T reg = Registry.register(Registries.BLOCK, id, block);
-        Registry.register(Registries.ITEM, id, new BlockItem(reg, new Item.Settings()));
-        return reg;
+    private static <T extends Block> T registerWithItem(String path, Function<BlockBehaviour.Properties, T> factory,
+                                                        BlockBehaviour.Properties props) {
+        Identifier id = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, path);
+        ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, id);
+        ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, id);
+        T block = factory.apply(props.setId(blockKey));
+        Registry.register(BuiltInRegistries.BLOCK, blockKey, block);
+        Registry.register(BuiltInRegistries.ITEM, itemKey,
+                new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix()));
+        return block;
     }
 
     public static void init() {}

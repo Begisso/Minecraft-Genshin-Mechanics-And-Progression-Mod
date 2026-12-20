@@ -158,7 +158,7 @@ final class CharacterCatalogB {
                 "As the Sunlit Sky's Singing Salute", "12s Rosula Cannonade raining Geo shells & generating Shards!", 60,
                 "Undisclosed Distribution Channels", "Grants 5s Geo Infusion & +35% Geo Normal DMG after shotgun!",
                 "Mutual Assistance Network", "Non-Geo party allies grant Navia up to +32% ATK."));
-        reg.accept(balanced("arlecchino", "Arlecchino", "Fontaine", 5, PYRO, POLEARM, HYPERCARRY, true, ScalingStat.ATK,
+        reg.accept(balanced("arlecchino", "Arlecchino", "Snezhnaya", 5, PYRO, POLEARM, HYPERCARRY, true, ScalingStat.ATK,
                 SkillStyle.INFUSION_ENTER, BurstStyle.NUKE_AOE, CRIT_DMG,
                 "All Is Ash", "Crimson dash applying Blood-Debt & igniting 12s Pyro Scythe Infusion!", 10,
                 "Balemoon Rising", "Massive Crimson Moon Pyro sweep resetting Skill & healing Arlecchino!", 60,

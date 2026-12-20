@@ -2,7 +2,7 @@ package com.genshincraft.client;
 
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,10 +10,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Client-side synchronized mirror of player Genshin data, entity elemental auras,
- * floating damage/reaction popups, and last Wish showcase results.
- */
 public final class ClientGenshinState {
     public static PlayerGenshinData playerData = new PlayerGenshinData();
     public static float shieldHp = 0f;
@@ -45,12 +41,12 @@ public final class ClientGenshinState {
     }
 
     public static final List<FloatingPopup> POPUPS = new ArrayList<>();
-    public static NbtCompound lastWishResult = null;
+    public static CompoundTag lastWishResult = null;
     public static long lastWishResultTimeMs = 0L;
 
     private ClientGenshinState() {}
 
-    public static void updatePlayer(NbtCompound dataTag, int activeSlot, float sHp, float sMax, String sEl) {
+    public static void updatePlayer(CompoundTag dataTag, int activeSlot, float sHp, float sMax, String sEl) {
         playerData = PlayerGenshinData.fromNbt(dataTag);
         playerData.activePartyIndex = Math.max(0, Math.min(3, activeSlot));
         shieldHp = sHp;
@@ -60,9 +56,7 @@ public final class ClientGenshinState {
 
     public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning) {
         List<Element> list = new ArrayList<>(auraIds.size());
-        for (String id : auraIds) {
-            list.add(Element.fromId(id));
-        }
+        for (String id : auraIds) list.add(Element.fromId(id));
         if (list.isEmpty() && !frozen && !quickened && !burning) {
             ENTITY_AURAS.remove(entityId);
         } else {
@@ -71,9 +65,7 @@ public final class ClientGenshinState {
     }
 
     public static void addPopup(double x, double y, double z, String text, int color, boolean crit, boolean reaction) {
-        if (POPUPS.size() > 80) {
-            POPUPS.remove(0);
-        }
+        if (POPUPS.size() > 80) POPUPS.remove(0);
         POPUPS.add(new FloatingPopup(x, y, z, text, color, crit, reaction));
     }
 
@@ -81,9 +73,7 @@ public final class ClientGenshinState {
         long now = System.currentTimeMillis();
         Iterator<FloatingPopup> it = POPUPS.iterator();
         while (it.hasNext()) {
-            if (now - it.next().createdMs > 1350L) {
-                it.remove();
-            }
+            if (now - it.next().createdMs > 1350L) it.remove();
         }
         ENTITY_AURAS.entrySet().removeIf(e -> now - e.getValue().updatedMs() > 8000L);
     }

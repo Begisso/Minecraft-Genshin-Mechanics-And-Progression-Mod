@@ -1,45 +1,67 @@
 package com.genshincraft.client.skin;
 
 import com.genshincraft.GenshinCraftMod;
+import com.genshincraft.artifact.ArtifactSet;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
-import net.minecraft.client.util.SkinTextures;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.ClientAsset;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.entity.player.PlayerSkin;
 
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Caches generated 64x64 Minecraft character skins and 32x32 HUD portraits for every character.
- * Pressing hotbar keys 1-4 swaps the player's live skin instantly!
+ * Caches character skins, official portraits, weapon/artifact icons, and official Talent icons
+ * (Elemental Skill, Elemental Burst, A1 Passive, A4 Passive) for every playable character!
  */
 public final class CharacterSkinManager {
-    private static final Map<String, SkinTextures> SKIN_CACHE = new HashMap<>();
+    private static final Map<String, PlayerSkin> SKIN_CACHE = new HashMap<>();
     private static final Map<String, Identifier> PORTRAIT_CACHE = new HashMap<>();
+    private static final Map<String, Boolean> RESOURCE_EXISTS = new HashMap<>();
 
     private CharacterSkinManager() {}
 
-    public static SkinTextures getSkinForCharacter(String characterId) {
+    public static PlayerSkin getSkinForCharacter(String characterId) {
         return SKIN_CACHE.computeIfAbsent(characterId, id -> {
             CharacterDef def = CharacterRegistry.get(id);
-            Identifier tex = Identifier.of(GenshinCraftMod.MOD_ID, "textures/skins/" + def.id() + ".png");
-            SkinTextures.Model model = def.slimModel() ? SkinTextures.Model.SLIM : SkinTextures.Model.WIDE;
-            return new SkinTextures(tex, null, null, null, model, true);
+            Identifier assetId = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skins/" + def.id());
+            Identifier texPath = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/skins/" + def.id() + ".png");
+            ClientAsset.ResourceTexture body = new ClientAsset.ResourceTexture(assetId, texPath);
+            PlayerModelType model = def.slimModel() ? PlayerModelType.SLIM : PlayerModelType.WIDE;
+            return new PlayerSkin(body, null, null, model, true);
         });
     }
 
     public static Identifier getPortraitForCharacter(String characterId) {
         return PORTRAIT_CACHE.computeIfAbsent(characterId, id -> {
             CharacterDef def = CharacterRegistry.get(id);
-            return Identifier.of(GenshinCraftMod.MOD_ID, "textures/portraits/" + def.id() + ".png");
+            return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/portraits/" + def.id() + ".png");
         });
     }
 
-    public static Identifier getArtifactIcon(com.genshincraft.artifact.ArtifactSet set) {
-        return Identifier.of(GenshinCraftMod.MOD_ID, "textures/artifacts/" + set.id() + ".png");
+    public static Identifier getArtifactIcon(ArtifactSet set) {
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/artifacts/" + set.id() + ".png");
     }
 
     public static Identifier getWeaponIcon(String weaponId) {
-        return Identifier.of(GenshinCraftMod.MOD_ID, "textures/weapons/" + weaponId + ".png");
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/weapons/" + weaponId + ".png");
+    }
+
+    /** Returns official talent icon (kind: "na", "skill", "burst", "a1", "a4") if packaged, or null if absent. */
+    public static Identifier getTalentIcon(String characterId, String kind) {
+        CharacterDef def = CharacterRegistry.get(characterId);
+        Identifier id = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/talents/" + def.id() + "_" + kind + ".png");
+        boolean exists = RESOURCE_EXISTS.computeIfAbsent(id.toString(), k -> {
+            Minecraft mc = Minecraft.getInstance();
+            return mc != null && mc.getResourceManager().getResource(id).isPresent();
+        });
+        return exists ? id : null;
+    }
+
+    public static void clearResourceCheckCache() {
+        RESOURCE_EXISTS.clear();
     }
 }

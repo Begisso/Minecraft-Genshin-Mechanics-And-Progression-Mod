@@ -27,8 +27,14 @@ public final class GachaEngine {
             int newConstellation,    // 0..6 if character
             int refundedFates,       // 1 (4* C6+) or 5 (5* C6+)
             int starglitterGained,
-            int stardustGained
-    ) {}
+            int stardustGained,
+            int netherStarsGained    // 1 Nether Star (Masterless Stella Fortuna) on C6 5* dupe!
+    ) {
+        public PullOutcome(boolean isCharacter, String rewardId, String displayName, int rarity,
+                           boolean isNew, int newConstellation, int refundedFates, int starglitterGained, int stardustGained) {
+            this(isCharacter, rewardId, displayName, rarity, isNew, newConstellation, refundedFates, starglitterGained, stardustGained, 0);
+        }
+    }
 
     /** Exact Genshin 5-star probability for the given 1-indexed pull number since last 5-star. */
     public static double fiveStarRate(int pullNumber, BannerDef.BannerKind kind) {

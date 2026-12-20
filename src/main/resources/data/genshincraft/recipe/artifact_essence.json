@@ -2,9 +2,9 @@
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [
-    { "item": "minecraft:amethyst_shard" },
-    { "item": "minecraft:lapis_lazuli" },
-    { "item": "minecraft:redstone" }
+    "minecraft:amethyst_shard",
+    "minecraft:lapis_lazuli",
+    "minecraft:redstone"
   ],
   "result": {
     "id": "genshincraft:artifact_essence",

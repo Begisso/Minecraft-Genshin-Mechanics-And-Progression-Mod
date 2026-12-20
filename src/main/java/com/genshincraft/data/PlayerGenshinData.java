@@ -15,10 +15,9 @@ import com.genshincraft.gacha.PityState;
 import com.genshincraft.weapon.WeaponDef;
 import com.genshincraft.weapon.WeaponInstance;
 import com.genshincraft.weapon.WeaponRegistry;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.nbt.NbtString;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -230,18 +229,33 @@ public class PlayerGenshinData {
                 int glitter = rarity == 5 ? 10 : 2;
                 return new GachaEngine.PullOutcome(true, rewardId, def.displayName(), rarity, false, existing.constellation, 0, glitter, 0);
             }
-            // C6 overflow -> Fate refund!
+            // C6 overflow -> Fate refund + Nether Star (Masterless Stella Fortuna) for 5* C6 dupes!
             int refundedFates = rarity == 5 ? 5 : 1;
             int glitter = rarity == 5 ? 25 : 5;
-            return new GachaEngine.PullOutcome(true, rewardId, def.displayName(), rarity, false, 6, refundedFates, glitter, 0);
+            int netherStars = rarity == 5 ? 1 : 0;
+            return new GachaEngine.PullOutcome(true, rewardId, def.displayName(), rarity, false, 6, refundedFates, glitter, 0, netherStars);
         } else {
             WeaponDef def = WeaponRegistry.get(rewardId);
             WeaponInstance w = WeaponInstance.createNew(rewardId);
             weapons.put(w.uuid, w);
             int glitter = rarity == 5 ? 10 : (rarity == 4 ? 2 : 0);
             int dust = rarity == 3 ? 15 : 0;
-            return new GachaEngine.PullOutcome(false, rewardId, def.displayName(), rarity, true, 0, 0, glitter, dust);
+            return new GachaEngine.PullOutcome(false, rewardId, def.displayName(), rarity, true, 0, 0, glitter, dust, 0);
         }
+    }
+
+    /**
+     * Masterless Stella Fortuna (Nether Star) requirement:
+     * Returns true ONLY if the player owns at least ONE 5-star character at C6!
+     * Once satisfied, Nether Stars may be used on ANY Lv.90/95 character (even C0 or 4*).
+     */
+    public boolean hasAnyC6FiveStar() {
+        for (CharacterInstance ci : roster.values()) {
+            if (ci.constellation >= 6 && ci.def().rarity() == 5) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean assignPartySlot(int slot, String charId) {
@@ -395,38 +409,38 @@ public class PlayerGenshinData {
         }
     }
 
-    public NbtCompound toNbt() {
+    public CompoundTag toNbt() {
         ensureInitialized();
-        NbtCompound nbt = new NbtCompound();
+        CompoundTag nbt = new CompoundTag();
 
-        NbtList rosterList = new NbtList();
+        ListTag rosterList = new ListTag();
         for (CharacterInstance ci : roster.values()) {
             rosterList.add(ci.toNbt());
         }
         nbt.put("roster", rosterList);
 
-        NbtList partyList = new NbtList();
+        ListTag partyList = new ListTag();
         for (int i = 0; i < 4; i++) {
-            partyList.add(NbtString.of(party[i] == null ? CharacterRegistry.STARTER_PARTY[i] : party[i]));
+            partyList.add(StringTag.valueOf(party[i] == null ? CharacterRegistry.STARTER_PARTY[i] : party[i]));
         }
         nbt.put("party", partyList);
         nbt.putInt("activeIdx", activePartyIndex);
 
-        NbtList weapList = new NbtList();
+        ListTag weapList = new ListTag();
         for (WeaponInstance w : weapons.values()) {
             weapList.add(w.toNbt());
         }
         nbt.put("weapons", weapList);
 
-        NbtList artList = new NbtList();
+        ListTag artList = new ListTag();
         for (ArtifactInstance a : artifacts.values()) {
             artList.add(a.toNbt());
         }
         nbt.put("artifacts", artList);
 
-        NbtList bannerList = new NbtList();
+        ListTag bannerList = new ListTag();
         for (String b : unlockedBanners) {
-            bannerList.add(NbtString.of(b));
+            bannerList.add(StringTag.valueOf(b));
         }
         nbt.put("banners", bannerList);
         nbt.put("pity", pity.toNbt());
@@ -438,7 +452,7 @@ public class PlayerGenshinData {
         nbt.putInt("aEss", artifactEssence);
         nbt.putInt("mora", mora);
 
-        NbtCompound gemsTag = new NbtCompound();
+        CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
             gemsTag.putInt(el.id(), elementalGems.getOrDefault(el, 0));
         }
@@ -446,67 +460,58 @@ public class PlayerGenshinData {
         return nbt;
     }
 
-    public static PlayerGenshinData fromNbt(NbtCompound nbt) {
+    public static PlayerGenshinData fromNbt(CompoundTag nbt) {
         PlayerGenshinData data = new PlayerGenshinData();
         data.roster.clear();
         data.weapons.clear();
         data.artifacts.clear();
         data.unlockedBanners.clear();
 
-        if (nbt.contains("roster", NbtElement.LIST_TYPE)) {
-            NbtList list = nbt.getList("roster", NbtElement.COMPOUND_TYPE);
-            for (int i = 0; i < list.size(); i++) {
-                CharacterInstance ci = CharacterInstance.fromNbt(list.getCompound(i));
-                if (CharacterRegistry.exists(ci.characterId)) {
-                    data.roster.put(ci.characterId, ci);
-                }
+        ListTag rosterList = nbt.getListOrEmpty("roster");
+        for (int i = 0; i < rosterList.size(); i++) {
+            CharacterInstance ci = CharacterInstance.fromNbt(rosterList.getCompoundOrEmpty(i));
+            if (CharacterRegistry.exists(ci.characterId)) {
+                data.roster.put(ci.characterId, ci);
             }
         }
-        if (nbt.contains("party", NbtElement.LIST_TYPE)) {
-            NbtList list = nbt.getList("party", NbtElement.STRING_TYPE);
-            for (int i = 0; i < Math.min(4, list.size()); i++) {
-                data.party[i] = list.getString(i);
-            }
+        ListTag partyList = nbt.getListOrEmpty("party");
+        for (int i = 0; i < Math.min(4, partyList.size()); i++) {
+            String s = partyList.getStringOr(i, "");
+            if (!s.isEmpty()) data.party[i] = s;
         }
-        data.activePartyIndex = nbt.getInt("activeIdx");
+        data.activePartyIndex = nbt.getIntOr("activeIdx", 0);
 
-        if (nbt.contains("weapons", NbtElement.LIST_TYPE)) {
-            NbtList list = nbt.getList("weapons", NbtElement.COMPOUND_TYPE);
-            for (int i = 0; i < list.size(); i++) {
-                WeaponInstance w = WeaponInstance.fromNbt(list.getCompound(i));
-                data.weapons.put(w.uuid, w);
-            }
+        ListTag weapList = nbt.getListOrEmpty("weapons");
+        for (int i = 0; i < weapList.size(); i++) {
+            WeaponInstance w = WeaponInstance.fromNbt(weapList.getCompoundOrEmpty(i));
+            data.weapons.put(w.uuid, w);
         }
-        if (nbt.contains("artifacts", NbtElement.LIST_TYPE)) {
-            NbtList list = nbt.getList("artifacts", NbtElement.COMPOUND_TYPE);
-            for (int i = 0; i < list.size(); i++) {
-                ArtifactInstance a = ArtifactInstance.fromNbt(list.getCompound(i));
-                data.artifacts.put(a.uuid, a);
-            }
+        ListTag artList = nbt.getListOrEmpty("artifacts");
+        for (int i = 0; i < artList.size(); i++) {
+            ArtifactInstance a = ArtifactInstance.fromNbt(artList.getCompoundOrEmpty(i));
+            data.artifacts.put(a.uuid, a);
         }
-        if (nbt.contains("banners", NbtElement.LIST_TYPE)) {
-            NbtList list = nbt.getList("banners", NbtElement.STRING_TYPE);
-            for (int i = 0; i < list.size(); i++) {
-                String raw = list.getString(i);
-                String migrated = com.genshincraft.gacha.BannerRegistry.migrateLegacyBannerId(raw);
-                if (migrated != null && com.genshincraft.gacha.BannerRegistry.exists(migrated)) {
-                    data.unlockedBanners.add(migrated);
-                }
+        ListTag bannerList = nbt.getListOrEmpty("banners");
+        for (int i = 0; i < bannerList.size(); i++) {
+            String raw = bannerList.getStringOr(i, "");
+            String migrated = com.genshincraft.gacha.BannerRegistry.migrateLegacyBannerId(raw);
+            if (migrated != null && com.genshincraft.gacha.BannerRegistry.exists(migrated)) {
+                data.unlockedBanners.add(migrated);
             }
         }
         if (nbt.contains("pity")) {
-            data.pity = PityState.fromNbt(nbt.getCompound("pity"));
+            data.pity = PityState.fromNbt(nbt.getCompoundOrEmpty("pity"));
         }
-        if (nbt.contains("expPool")) data.characterExpPool = nbt.getInt("expPool");
-        if (nbt.contains("tBooks")) data.talentBooks = nbt.getInt("tBooks");
-        if (nbt.contains("crowns")) data.crowns = nbt.getInt("crowns");
-        if (nbt.contains("wOre")) data.weaponOre = nbt.getInt("wOre");
-        if (nbt.contains("aEss")) data.artifactEssence = nbt.getInt("aEss");
-        if (nbt.contains("mora")) data.mora = nbt.getInt("mora");
+        data.characterExpPool = nbt.getIntOr("expPool", data.characterExpPool);
+        data.talentBooks = nbt.getIntOr("tBooks", data.talentBooks);
+        data.crowns = nbt.getIntOr("crowns", data.crowns);
+        data.weaponOre = nbt.getIntOr("wOre", data.weaponOre);
+        data.artifactEssence = nbt.getIntOr("aEss", data.artifactEssence);
+        data.mora = nbt.getIntOr("mora", data.mora);
         if (nbt.contains("gems")) {
-            NbtCompound gemsTag = nbt.getCompound("gems");
+            CompoundTag gemsTag = nbt.getCompoundOrEmpty("gems");
             for (Element el : Element.sevenElements()) {
-                data.elementalGems.put(el, gemsTag.getInt(el.id()));
+                data.elementalGems.put(el, gemsTag.getIntOr(el.id(), 0));
             }
         }
 

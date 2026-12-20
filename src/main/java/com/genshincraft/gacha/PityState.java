@@ -1,6 +1,6 @@
 package com.genshincraft.gacha;
 
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * Tracks per-player Genshin Impact pity & 50/50 guarantee counters SHARED across ALL banners
@@ -14,8 +14,8 @@ public class PityState {
         public boolean fourStarGuaranteed = false;
         public int totalPulls = 0;
 
-        public NbtCompound toNbt() {
-            NbtCompound nbt = new NbtCompound();
+        public CompoundTag toNbt() {
+            CompoundTag nbt = new CompoundTag();
             nbt.putInt("p5", fiveStarPity);
             nbt.putInt("p4", fourStarPity);
             nbt.putBoolean("g5", fiveStarGuaranteed);
@@ -24,18 +24,17 @@ public class PityState {
             return nbt;
         }
 
-        public static PoolPity fromNbt(NbtCompound nbt) {
+        public static PoolPity fromNbt(CompoundTag nbt) {
             PoolPity p = new PoolPity();
-            p.fiveStarPity = nbt.getInt("p5");
-            p.fourStarPity = nbt.getInt("p4");
-            p.fiveStarGuaranteed = nbt.getBoolean("g5");
-            p.fourStarGuaranteed = nbt.getBoolean("g4");
-            p.totalPulls = nbt.getInt("tot");
+            p.fiveStarPity = nbt.getIntOr("p5", 0);
+            p.fourStarPity = nbt.getIntOr("p4", 0);
+            p.fiveStarGuaranteed = nbt.getBooleanOr("g5", false);
+            p.fourStarGuaranteed = nbt.getBooleanOr("g4", false);
+            p.totalPulls = nbt.getIntOr("tot", 0);
             return p;
         }
     }
 
-    /** Single per-player pity pool shared across ALL banners (Character, Weapon & Standard). */
     public PoolPity shared = new PoolPity();
     public int starglitter = 0;
     public int stardust = 0;
@@ -44,23 +43,22 @@ public class PityState {
         return shared;
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.put("shared", shared.toNbt());
         nbt.putInt("glitter", starglitter);
         nbt.putInt("dust", stardust);
         return nbt;
     }
 
-    public static PityState fromNbt(NbtCompound nbt) {
+    public static PityState fromNbt(CompoundTag nbt) {
         PityState s = new PityState();
         if (nbt.contains("shared")) {
-            s.shared = PoolPity.fromNbt(nbt.getCompound("shared"));
+            s.shared = PoolPity.fromNbt(nbt.getCompoundOrEmpty("shared"));
         } else {
-            // Backwards-compatible migration from older split-pool saves: keep highest pity & guarantees!
             for (String key : new String[]{"charEv", "weapEv", "std"}) {
                 if (nbt.contains(key)) {
-                    PoolPity old = PoolPity.fromNbt(nbt.getCompound(key));
+                    PoolPity old = PoolPity.fromNbt(nbt.getCompoundOrEmpty(key));
                     s.shared.fiveStarPity = Math.max(s.shared.fiveStarPity, old.fiveStarPity);
                     s.shared.fourStarPity = Math.max(s.shared.fourStarPity, old.fourStarPity);
                     s.shared.fiveStarGuaranteed |= old.fiveStarGuaranteed;
@@ -69,8 +67,8 @@ public class PityState {
                 }
             }
         }
-        s.starglitter = nbt.getInt("glitter");
-        s.stardust = nbt.getInt("dust");
+        s.starglitter = nbt.getIntOr("glitter", 0);
+        s.stardust = nbt.getIntOr("dust", 0);
         return s;
     }
 }

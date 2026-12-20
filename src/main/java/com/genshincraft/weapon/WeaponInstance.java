@@ -1,6 +1,6 @@
 package com.genshincraft.weapon;
 
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
 
 import java.util.UUID;
 
@@ -12,7 +12,7 @@ public class WeaponInstance {
     public final String weaponId;
     public int level;
     public int ascension;
-    public int refinement; // 1..5
+    public int refinement;
 
     public WeaponInstance(UUID uuid, String weaponId, int level, int ascension, int refinement) {
         this.uuid = uuid;
@@ -64,9 +64,9 @@ public class WeaponInstance {
         return true;
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
-        nbt.putUuid("uuid", uuid);
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
+        nbt.putString("uuid", uuid.toString());
         nbt.putString("id", weaponId);
         nbt.putInt("lv", level);
         nbt.putInt("asc", ascension);
@@ -74,14 +74,20 @@ public class WeaponInstance {
         return nbt;
     }
 
-    public static WeaponInstance fromNbt(NbtCompound nbt) {
-        UUID id = nbt.containsUuid("uuid") ? nbt.getUuid("uuid") : UUID.randomUUID();
+    public static WeaponInstance fromNbt(CompoundTag nbt) {
+        UUID id;
+        try {
+            String s = nbt.getStringOr("uuid", "");
+            id = s.isEmpty() ? UUID.randomUUID() : UUID.fromString(s);
+        } catch (IllegalArgumentException e) {
+            id = UUID.randomUUID();
+        }
         return new WeaponInstance(
                 id,
-                nbt.getString("id"),
-                Math.max(1, nbt.getInt("lv")),
-                nbt.getInt("asc"),
-                Math.max(1, nbt.getInt("ref"))
+                nbt.getStringOr("id", "dull_blade"),
+                Math.max(1, nbt.getIntOr("lv", 1)),
+                nbt.getIntOr("asc", 0),
+                Math.max(1, nbt.getIntOr("ref", 1))
         );
     }
 }

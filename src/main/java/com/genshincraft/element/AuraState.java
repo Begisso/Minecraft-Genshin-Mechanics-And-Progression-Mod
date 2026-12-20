@@ -1,6 +1,6 @@
 package com.genshincraft.element;
 
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -370,11 +370,11 @@ public class AuraState {
         return new TickEvents(ecTick, burnTick);
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
-        NbtCompound auraTag = new NbtCompound();
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
+        CompoundTag auraTag = new CompoundTag();
         for (Map.Entry<Element, GaugeEntry> e : auras.entrySet()) {
-            NbtCompound ge = new NbtCompound();
+            CompoundTag ge = new CompoundTag();
             ge.putFloat("g", e.getValue().gauge);
             ge.putFloat("d", e.getValue().decayPerSecond);
             auraTag.put(e.getKey().id(), ge);
@@ -392,25 +392,23 @@ public class AuraState {
         return nbt;
     }
 
-    public static AuraState fromNbt(NbtCompound nbt) {
+    public static AuraState fromNbt(CompoundTag nbt) {
         AuraState state = new AuraState();
-        if (nbt.contains("auras")) {
-            NbtCompound auraTag = nbt.getCompound("auras");
-            for (String key : auraTag.getKeys()) {
-                Element el = Element.fromId(key);
-                NbtCompound ge = auraTag.getCompound(key);
-                state.setAura(el, ge.getFloat("g"), Math.max(0.05f, ge.getFloat("d")));
-            }
+        CompoundTag auraTag = nbt.getCompoundOrEmpty("auras");
+        for (String key : auraTag.keySet()) {
+            Element el = Element.fromId(key);
+            CompoundTag ge = auraTag.getCompoundOrEmpty(key);
+            state.setAura(el, ge.getFloatOr("g", 0f), Math.max(0.05f, ge.getFloatOr("d", 0.1f)));
         }
-        state.frozenGauge = nbt.getFloat("frozen");
-        state.quickenGauge = nbt.getFloat("quicken");
-        state.burningTicks = nbt.getInt("burning");
-        state.superconductTicks = nbt.getInt("superconduct");
-        state.seedOfSkandhaTicks = nbt.getInt("skandha");
-        state.shieldElement = Element.fromId(nbt.getString("shieldEl"));
-        state.shieldHp = nbt.getFloat("shieldHp");
-        state.shieldMaxHp = nbt.getFloat("shieldMax");
-        state.shieldDurationTicks = nbt.getInt("shieldDur");
+        state.frozenGauge = nbt.getFloatOr("frozen", 0f);
+        state.quickenGauge = nbt.getFloatOr("quicken", 0f);
+        state.burningTicks = nbt.getIntOr("burning", 0);
+        state.superconductTicks = nbt.getIntOr("superconduct", 0);
+        state.seedOfSkandhaTicks = nbt.getIntOr("skandha", 0);
+        state.shieldElement = Element.fromId(nbt.getStringOr("shieldEl", "geo"));
+        state.shieldHp = nbt.getFloatOr("shieldHp", 0f);
+        state.shieldMaxHp = nbt.getFloatOr("shieldMax", 0f);
+        state.shieldDurationTicks = nbt.getIntOr("shieldDur", 0);
         return state;
     }
 }

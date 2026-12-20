@@ -4,58 +4,56 @@ import com.genshincraft.character.AbilityExecutor;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.element.Element;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
-import net.minecraft.world.World;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.level.Level;
 
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Soulbound token occupying hotbar slots 1-4 (indices 0-3).
- * Cannot be dropped, moved to chests, or lost on death.
- * Right-click casts Elemental Skill; Left-click performs Normal/Charged Attack; Q/G casts Burst!
  */
 public class CharacterSlotItem extends Item {
-    public CharacterSlotItem(Settings settings) {
-        super(settings);
+    public CharacterSlotItem(Properties properties) {
+        super(properties);
     }
 
     @Override
-    public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        ItemStack stack = user.getStackInHand(hand);
-        if (!world.isClient && user instanceof ServerPlayerEntity sp) {
+    public InteractionResult use(Level level, Player user, InteractionHand hand) {
+        if (!level.isClientSide() && user instanceof ServerPlayer sp) {
             AbilityExecutor.castElementalSkill(sp);
         }
-        return TypedActionResult.success(stack, world.isClient());
+        return InteractionResult.SUCCESS;
     }
 
     public static String getCharacterId(ItemStack stack) {
-        NbtComponent comp = stack.get(DataComponentTypes.CUSTOM_DATA);
+        CustomData comp = stack.get(DataComponents.CUSTOM_DATA);
         if (comp == null) return "traveler_anemo";
-        NbtCompound nbt = comp.copyNbt();
-        String id = nbt.getString("charId");
+        CompoundTag nbt = comp.copyTag();
+        String id = nbt.getStringOr("charId", "");
         return id.isEmpty() ? "traveler_anemo" : id;
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         String id = getCharacterId(stack);
         CharacterDef def = CharacterRegistry.get(id);
         Element el = def.element();
-        tooltip.add(Text.literal(el.displayName() + " · " + def.weaponType().displayName() + " · " + def.rarity() + "★")
-                .styled(s -> s.withColor(el.rgbColor())));
-        tooltip.add(Text.literal("Left-Click: Basic Attack · Hold LMB: Charged Attack").styled(s -> s.withColor(0xCCCCCC)));
-        tooltip.add(Text.literal("E: " + def.skillName() + " (Skill)").styled(s -> s.withColor(0x99E6FF)));
-        tooltip.add(Text.literal("Q: " + def.burstName() + " (Ultimate)").styled(s -> s.withColor(0xFFD966)));
-        tooltip.add(Text.literal("C: Character Menu · J: Wish · B: Minecraft Bag").styled(s -> s.withColor(0xAAAAAA)));
+        tooltip.accept(Component.literal(el.displayName() + " · " + def.weaponType().displayName() + " · " + def.rarity() + "★")
+                .withStyle(s -> s.withColor(el.rgbColor())));
+        tooltip.accept(Component.literal("Left-Click: Basic Attack · Hold LMB: Charged Attack").withStyle(s -> s.withColor(0xCCCCCC)));
+        tooltip.accept(Component.literal("E: " + def.skillName() + " (Skill)").withStyle(s -> s.withColor(0x99E6FF)));
+        tooltip.accept(Component.literal("Q: " + def.burstName() + " (Ultimate)").withStyle(s -> s.withColor(0xFFD966)));
+        tooltip.accept(Component.literal("C: Character Menu · J: Wish · B: Minecraft Bag").withStyle(s -> s.withColor(0xAAAAAA)));
     }
 }

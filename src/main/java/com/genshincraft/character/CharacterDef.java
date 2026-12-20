@@ -89,10 +89,16 @@ public record CharacterDef(
     }
 
     private static double interpolateStat(double lv1, double lv90, int level, int ascension) {
-        int lv = Math.max(1, Math.min(90, level));
+        int lv = Math.max(1, Math.min(100, level));
         int asc = Math.max(0, Math.min(6, ascension));
-        double t = (lv - 1) / 89.0;
-        return lv1 + (lv90 - lv1) * (0.85 * t + 0.15 * (asc / 6.0));
+        double baseLv = Math.min(90, lv);
+        double t = (baseLv - 1) / 89.0;
+        double stat = lv1 + (lv90 - lv1) * (0.85 * t + 0.15 * (asc / 6.0));
+        // Masterless Stella Fortuna (Nether Star) Level Break beyond Lv.90: +4% at Lv.95, +8% at Lv.100!
+        if (lv > 90) {
+            stat *= 1.0 + ((lv - 90) / 10.0) * 0.08;
+        }
+        return stat;
     }
 
     public double ascensionStatAt(int ascension) {

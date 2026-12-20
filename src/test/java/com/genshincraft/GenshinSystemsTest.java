@@ -173,12 +173,14 @@ public class GenshinSystemsTest {
 
     @Test
     void testFullRosterArtifactSetsAndWeaponsCoverage() {
-        // Verify full 104 characters, 42 artifact sets, 60 weapons, and individual 5* banners + Standard & Weapons!
-        assertEquals(104, CharacterRegistry.count(), "Expected all 104 playable characters!");
+        // Verify full 130 playable characters (including Snezhnaya & Nod-Krai!), 42 artifact sets, 60 weapons, and individual 5* banners!
+        assertEquals(130, CharacterRegistry.count(), "Expected all 130 playable characters including Snezhnaya & Nod-Krai!");
         assertEquals(42, ArtifactSet.values().length, "Expected all 42 Genshin artifact sets!");
         assertEquals(60, com.genshincraft.weapon.WeaponRegistry.all().size(), "Expected all 60 weapons!");
         assertEquals(2 + CharacterRegistry.allPullableFiveStars().size(), BannerRegistry.all().size(),
                 "Expected Standard + Weapons + 1 individual banner per pullable 5* character!");
+        assertTrue(CharacterRegistry.byRegionAndRarity("Snezhnaya", 5).size() >= 8, "Snezhnaya 5* characters must be present!");
+        assertTrue(CharacterRegistry.byRegionAndRarity("Nod-Krai", 5).size() >= 6, "Nod-Krai 5* characters must be present!");
 
         // Verify EVERY SINGLE character's skin & portrait exists and obeys anti-powercreep bounds!
         for (CharacterDef def : CharacterRegistry.all()) {
@@ -269,5 +271,69 @@ public class GenshinSystemsTest {
         assertTrue(target.level >= 4, "Feeding 10x 3* artifacts should push a 5* artifact past Lv.+4!");
         assertTrue(target.substats.size() >= Math.min(4, initialSubCount));
         assertTrue(target.fodderExpValue() > 3780, "Leveled artifact should carry over 80% invested EXP!");
+    }
+
+    @Test
+    void testVanillaFriendlyProgressionQuartzLapisSpecialtiesAndNetherStar() {
+        // 1. Verify 1 Nether Quartz = 20,000 EXP (1 Hero's Wit) & Lv.1->90 takes ~419 Quartz!
+        assertEquals(20_000, com.genshincraft.economy.MinecraftProgressionMaterials.QUARTZ_CHAR_EXP);
+        long totalExpTo90 = 0;
+        for (int lv = 1; lv < 90; lv++) {
+            totalExpTo90 += com.genshincraft.economy.MinecraftProgressionMaterials.charExpForNextLevel(lv);
+        }
+        double quartzTo90 = totalExpTo90 / 20_000.0;
+        assertTrue(quartzTo90 >= 400 && quartzTo90 <= 440, "Total Quartz 1->90 should match ~419 Hero's Wit, got " + quartzTo90);
+
+        CharacterInstance c = new CharacterInstance("furina");
+        int gained = c.addCharacterExp(20_000); // 1 Quartz at Lv.1 jumps several levels!
+        assertTrue(gained >= 5 && c.level <= 20);
+
+        // 2. Verify Lapis Lazuli Blocks total EXACTLY 46 from Asc 0 -> Asc 6 (Lv.90)!
+        int totalLapis = 0;
+        int totalSpecialty = 0;
+        for (int asc = 0; asc < 6; asc++) {
+            totalLapis += com.genshincraft.economy.MinecraftProgressionMaterials.ascensionLapisBlockCost(asc);
+            totalSpecialty += com.genshincraft.economy.MinecraftProgressionMaterials.ascensionSpecialtyCost(asc);
+        }
+        assertEquals(46, totalLapis, "Total Lapis Lazuli Blocks from Asc 0->6 must be exactly 46!");
+        assertEquals(168, totalSpecialty, "Total Local Specialty collectibles from Asc 0->6 must be exactly 168!");
+
+        // Verify Local Specialties distribute across multiple distinct vanilla collectibles deterministically
+        java.util.Set<String> seenSpecs = new java.util.HashSet<>();
+        for (CharacterDef def : CharacterRegistry.all()) {
+            var s1 = com.genshincraft.economy.MinecraftProgressionMaterials.localSpecialtyFor(def.id());
+            var s2 = com.genshincraft.economy.MinecraftProgressionMaterials.localSpecialtyFor(def.id());
+            assertEquals(s1.name(), s2.name());
+            seenSpecs.add(s1.name());
+        }
+        assertTrue(seenSpecs.size() >= 15, "Local Specialties should span a wide variety of flowers/shrooms/fungi!");
+
+        // 3. Verify Nether Star (Masterless Stella Fortuna) rules:
+        //    - C6 5* dupe grants 1 Nether Star + 5 Fates!
+        //    - hasAnyC6FiveStar() is false until at least one 5* is C6
+        //    - Once met, ANY character (even C0 4*!) can break Lv.90->95 (1 Star) and Lv.95->100 (2 Stars)!
+        PlayerGenshinData data = new PlayerGenshinData();
+        assertFalse(data.hasAnyC6FiveStar());
+
+        CharacterInstance furina = data.unlockOrUpgradeCharacter("furina", false);
+        furina.constellation = 6;
+        assertTrue(data.hasAnyC6FiveStar());
+
+        GachaEngine.PullOutcome c6Dupe = data.applyGachaReward(true, "furina", 5);
+        assertEquals(1, c6Dupe.netherStarsGained(), "C6 5* dupe MUST grant 1 Nether Star!");
+        assertEquals(5, c6Dupe.refundedFates());
+
+        CharacterInstance barbara = data.roster.get("barbara"); // C0 4*!
+        barbara.ascension = 6;
+        barbara.level = 90;
+        assertTrue(barbara.canLevelBreak());
+        assertEquals(1, barbara.netherStarsForLevelBreak());
+        assertTrue(barbara.applyLevelBreak());
+        assertEquals(95, barbara.level);
+        assertEquals(2, barbara.netherStarsForLevelBreak());
+        assertTrue(barbara.applyLevelBreak());
+        assertEquals(100, barbara.level);
+        assertFalse(barbara.canLevelBreak());
+        assertTrue(barbara.def().baseHpAt(100, 6) > barbara.def().baseHpAt(90, 6));
     }
 }

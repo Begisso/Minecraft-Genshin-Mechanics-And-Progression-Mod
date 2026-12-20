@@ -21,6 +21,7 @@ public final class CharacterRegistry {
     static {
         CharacterCatalogA.registerAll(CharacterRegistry::register);
         CharacterCatalogB.registerAll(CharacterRegistry::register);
+        CharacterCatalogC.registerAll(CharacterRegistry::register);
     }
 
     private CharacterRegistry() {}

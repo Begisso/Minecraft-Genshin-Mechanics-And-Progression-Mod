@@ -7,6 +7,7 @@ import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
+import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.element.Element;
 import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
@@ -15,14 +16,17 @@ import com.genshincraft.item.ModItems;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.weapon.WeaponInstance;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,8 +34,10 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * Processes all Client -> Server Genshin gameplay packets using Gold-as-Mora (1 Gold Nugget = 10,000 Mora)
- * and authentic Artifact-to-Artifact feeding!
+ * Processes all Client -> Server Genshin gameplay packets using vanilla-friendly progression:
+ * - Nether Quartz = 1 Hero's Wit (Purple Book = 20,000 Character EXP!)
+ * - Gold = Mora (1 Gold Nugget = 10,000 Mora)
+ * - Redstone / Amethyst = Artifact EXP; Glowstone / Amethyst = Weapon EXP
  */
 public final class GenshinServerHandler {
     private static final Random RNG = new Random();
@@ -39,8 +45,8 @@ public final class GenshinServerHandler {
     private GenshinServerHandler() {}
 
     public static void registerReceivers() {
-        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.CastAbilityPayload.ID, (payload, ctx) -> {
-            ServerPlayerEntity player = ctx.player();
+        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.CastAbilityPayload.TYPE, (payload, ctx) -> {
+            ServerPlayer player = ctx.player();
             ctx.server().execute(() -> {
                 switch (payload.action()) {
                     case GenshinNetworking.CastAbilityPayload.NORMAL -> AbilityExecutor.performNormalAttack(player, false);
@@ -52,29 +58,29 @@ public final class GenshinServerHandler {
             });
         });
 
-        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.SwitchPartyPayload.ID, (payload, ctx) -> {
-            ServerPlayerEntity player = ctx.player();
+        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.SwitchPartyPayload.TYPE, (payload, ctx) -> {
+            ServerPlayer player = ctx.player();
             ctx.server().execute(() -> PartyManager.switchActiveSlot(player, payload.slotIndex(), false));
         });
 
-        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.PerformWishPayload.ID, (payload, ctx) -> {
-            ServerPlayerEntity player = ctx.player();
+        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.PerformWishPayload.TYPE, (payload, ctx) -> {
+            ServerPlayer player = ctx.player();
             ctx.server().execute(() -> handleWish(player, payload.bannerId(), payload.targetFiveStarId(), payload.count()));
         });
 
-        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.CharacterActionPayload.ID, (payload, ctx) -> {
-            ServerPlayerEntity player = ctx.player();
+        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.CharacterActionPayload.TYPE, (payload, ctx) -> {
+            ServerPlayer player = ctx.player();
             ctx.server().execute(() -> handleCharacterAction(player, payload));
         });
     }
 
-    private static void handleWish(ServerPlayerEntity player, String bannerId, String targetFiveStarId, int requestedCount) {
+    private static void handleWish(ServerPlayer player, String bannerId, String targetFiveStarId, int requestedCount) {
         int count = requestedCount >= 10 ? 10 : 1;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
 
         if (!data.unlockedBanners.contains(bannerId)) {
-            player.sendMessage(Text.literal("You must find this Banner item via exploration first!")
-                    .styled(s -> s.withColor(0xFF6666)), true);
+            player.sendOverlayMessage(Component.literal("You must find this Banner item via exploration first!")
+                    .withStyle(s -> s.withColor(0xFF6666)));
             return;
         }
         BannerDef banner = BannerRegistry.get(bannerId);
@@ -82,8 +88,8 @@ public final class GenshinServerHandler {
         if (!player.isCreative()) {
             int available = countItem(player.getInventory(), ModItems.INTERTWINED_FATE);
             if (available < count) {
-                player.sendMessage(Text.literal("Not enough Intertwined Fates! Need " + count + " (have " + available
-                        + "). Craft with 5 Diamonds in a '+' cross!").styled(s -> s.withColor(0xFF7766)), true);
+                player.sendOverlayMessage(Component.literal("Not enough Intertwined Fates! Need " + count + " (have " + available
+                        + "). Craft with 5 Diamonds in a '+' cross!").withStyle(s -> s.withColor(0xFF7766)));
                 return;
             }
             consumeItem(player.getInventory(), ModItems.INTERTWINED_FATE, count);
@@ -91,33 +97,43 @@ public final class GenshinServerHandler {
 
         List<GachaEngine.PullOutcome> outcomes = new ArrayList<>(count);
         int totalRefundedFates = 0;
+        int totalNetherStars = 0;
         int highestRarity = 3;
 
         for (int i = 0; i < count; i++) {
             GachaEngine.PullOutcome out = GachaEngine.rollOnce(banner, targetFiveStarId, data.pity, RNG, data::applyGachaReward);
             outcomes.add(out);
             totalRefundedFates += out.refundedFates();
+            totalNetherStars += out.netherStarsGained();
             if (out.rarity() > highestRarity) highestRarity = out.rarity();
         }
 
         if (totalRefundedFates > 0) {
             ItemStack refund = new ItemStack(ModItems.INTERTWINED_FATE, totalRefundedFates);
-            if (!player.getInventory().insertStack(refund)) {
-                player.dropItem(refund, false);
+            if (!player.getInventory().add(refund)) {
+                player.drop(refund, false, Prediction.SERVER_ONLY);
             }
+        }
+        if (totalNetherStars > 0) {
+            ItemStack stars = new ItemStack(Items.NETHER_STAR, totalNetherStars);
+            if (!player.getInventory().add(stars)) {
+                player.drop(stars, false, Prediction.SERVER_ONLY);
+            }
+            player.sendSystemMessage(Component.literal("★ Masterless Stella Fortuna! Received " + totalNetherStars
+                    + "× Nether Star from C6 5★ duplicate!").withStyle(s -> s.withColor(0xFFD740)));
         }
 
         float pitch = highestRarity == 5 ? 1.0f : (highestRarity == 4 ? 1.35f : 1.7f);
-        player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
-                highestRarity == 5 ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.ENTITY_PLAYER_LEVELUP,
-                SoundCategory.PLAYERS, 0.9f, pitch);
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                highestRarity == 5 ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value() : SoundEvents.PLAYER_LEVELUP,
+                SoundSource.PLAYERS, 0.9f, pitch);
 
-        NbtCompound resultTag = new NbtCompound();
+        CompoundTag resultTag = new CompoundTag();
         resultTag.putString("bannerId", banner.id());
         resultTag.putInt("highest", highestRarity);
-        NbtList list = new NbtList();
+        ListTag list = new ListTag();
         for (GachaEngine.PullOutcome o : outcomes) {
-            NbtCompound item = new NbtCompound();
+            CompoundTag item = new CompoundTag();
             item.putBoolean("isChar", o.isCharacter());
             item.putString("id", o.rewardId());
             item.putString("name", o.displayName());
@@ -134,41 +150,88 @@ public final class GenshinServerHandler {
         ServerPlayNetworking.send(player, new GenshinNetworking.WishResultPayload(resultTag));
     }
 
-    private static void handleCharacterAction(ServerPlayerEntity player, GenshinNetworking.CharacterActionPayload payload) {
+    private static void handleCharacterAction(ServerPlayer player, GenshinNetworking.CharacterActionPayload payload) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         String action = payload.action();
         CharacterInstance ci = data.roster.get(payload.targetId());
 
         switch (action) {
             case "LEVEL_UP" -> {
+                // Nether Quartz = 1 Purple Book (Hero's Wit = 20,000 Character EXP)!
                 if (ci == null) return;
                 int cap = ci.maxLevelForAscension();
                 if (ci.level >= cap) {
-                    player.sendMessage(Text.literal("Ascend to unlock levels past Lv." + cap + "!")
-                            .styled(s -> s.withColor(0xFFAA66)), true);
+                    player.sendOverlayMessage(Component.literal("Ascend to unlock levels past Lv." + cap + "!")
+                            .withStyle(s -> s.withColor(0xFFAA66)));
                     return;
                 }
-                int levels = Math.max(1, Math.min(5, payload.value()));
-                int costPerLv = 150 + ci.level * 15;
-                int actualLevels = 0;
-                for (int i = 0; i < levels && ci.level < cap; i++) {
-                    if (!player.isCreative() && data.characterExpPool < costPerLv) break;
-                    if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
-                        if (actualLevels == 0) {
-                            player.sendMessage(Text.literal("Need 10,000 Mora (1 Gold Nugget) per level! Go mine Gold!")
-                                    .styled(s -> s.withColor(0xFFD740)), true);
+                int requestedQuartz = Math.max(1, Math.min(20, payload.value()));
+                int availQuartz = countItem(player.getInventory(), Items.QUARTZ);
+                int toSpend = player.isCreative() ? requestedQuartz : Math.min(requestedQuartz, availQuartz);
+                if (toSpend <= 0) {
+                    player.sendOverlayMessage(Component.literal("Need Nether Quartz to level up! (1 Quartz = 1 Hero's Wit / 20,000 EXP)")
+                            .withStyle(s -> s.withColor(0xFF7766)));
+                    return;
+                }
+                // Calculate exact Quartz needed so we never waste extra Quartz past the ascension cap!
+                int usedQuartz = 0;
+                int totalLevelsGained = 0;
+                for (int q = 0; q < toSpend && ci.level < cap; q++) {
+                    // 1 Gold Nugget (10,000 Mora) every 2 Quartz (or 10,000 Mora for the first Quartz)
+                    if (q % 2 == 0 && !GoldMoraEconomy.spendMora(player, 10_000L)) {
+                        if (usedQuartz == 0) {
+                            player.sendOverlayMessage(Component.literal("Need 10,000 Mora (1 Gold Nugget) to infuse Quartz!")
+                                    .withStyle(s -> s.withColor(0xFFD740)));
+                            return;
                         }
                         break;
                     }
-                    if (!player.isCreative()) data.characterExpPool -= costPerLv;
-                    ci.level++;
-                    actualLevels++;
+                    if (!player.isCreative()) consumeItem(player.getInventory(), Items.QUARTZ, 1);
+                    usedQuartz++;
+                    totalLevelsGained += ci.addCharacterExp(MinecraftProgressionMaterials.QUARTZ_CHAR_EXP);
                 }
-                if (actualLevels == 0 && data.characterExpPool < costPerLv && !player.isCreative()) {
-                    player.sendMessage(Text.literal("Need " + costPerLv + " EXP (have " + data.characterExpPool + ")! Farm Night Ley Lines!")
-                            .styled(s -> s.withColor(0xFF7766)), true);
+                if (usedQuartz > 0) {
+                    int gainedExp = usedQuartz * MinecraftProgressionMaterials.QUARTZ_CHAR_EXP;
+                    player.sendOverlayMessage(Component.literal("✦ Infused " + usedQuartz + " Quartz (+" + gainedExp
+                            + " EXP) -> Lv." + ci.level + (totalLevelsGained > 0 ? " (+" + totalLevelsGained + " Lv!)" : ""))
+                            .withStyle(s -> s.withColor(0x99FFCC)));
+                }
+                if (ci == data.getActiveCharacter()) {
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
+                }
+                PartyManager.enforceHotbarSlots(player);
+            }
+            case "LEVEL_BREAK" -> {
+                // Masterless Stella Fortuna = Nether Star (Lv.90->95: 1 Nether Star, Lv.95->100: 2 Nether Stars)
+                // Requirement: player MUST have at least ONE 5-star character at C6; target does NOT need to be C6!
+                if (ci == null || !ci.canLevelBreak()) return;
+                if (!player.isCreative() && !data.hasAnyC6FiveStar()) {
+                    player.sendOverlayMessage(Component.literal("Nether Star requires at least ONE 5★ character at C6 in your roster!")
+                            .withStyle(s -> s.withColor(0xFF6666)));
                     return;
                 }
+                int starCost = ci.netherStarsForLevelBreak();
+                int ownedStars = countItem(player.getInventory(), Items.NETHER_STAR);
+                if (!player.isCreative() && ownedStars < starCost) {
+                    player.sendOverlayMessage(Component.literal("Need " + starCost + " Nether Star(s) for Lv."
+                            + (ci.level == 90 ? 95 : 100) + " (have " + ownedStars + ")!").withStyle(s -> s.withColor(0xFF7766)));
+                    return;
+                }
+                long moraCost = starCost * 50_000L;
+                if (!GoldMoraEconomy.spendMora(player, moraCost)) {
+                    player.sendOverlayMessage(Component.literal("Need " + GoldMoraEconomy.formatMora(moraCost) + " Mora ("
+                            + GoldMoraEconomy.nuggetsRequiredFor(moraCost) + " Gold Nuggets) for Level Break!")
+                            .withStyle(s -> s.withColor(0xFFD740)));
+                    return;
+                }
+                if (!player.isCreative()) {
+                    consumeItem(player.getInventory(), Items.NETHER_STAR, starCost);
+                }
+                ci.applyLevelBreak();
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value(), SoundSource.PLAYERS, 1.0f, 1.2f);
+                player.sendSystemMessage(Component.literal("★ Masterless Fortuna Break! " + ci.def().displayName()
+                        + " reached Lv." + ci.level + "!").withStyle(s -> s.withColor(0xFFD740)));
                 if (ci == data.getActiveCharacter()) {
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
                 }
@@ -179,41 +242,58 @@ public final class GenshinServerHandler {
                 Element el = ci.def().element();
                 int gemCost = ci.ascension + 1;
                 long moraCost = (ci.ascension + 1) * 20_000L;
-                net.minecraft.item.Item mobDrop = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropFor(el);
-                String mobDropName = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropNameFor(el);
-                int mobDropCost = com.genshincraft.economy.MinecraftProgressionMaterials.ascensionMonsterDropCost(ci.ascension);
+                Item mobDrop = MinecraftProgressionMaterials.monsterDropFor(el);
+                String mobDropName = MinecraftProgressionMaterials.monsterDropNameFor(el);
+                int mobDropCost = MinecraftProgressionMaterials.ascensionMonsterDropCost(ci.ascension);
+                int lapisCost = MinecraftProgressionMaterials.ascensionLapisBlockCost(ci.ascension);
+                MinecraftProgressionMaterials.LocalSpecialty spec = MinecraftProgressionMaterials.localSpecialtyFor(ci.characterId);
+                int specCost = MinecraftProgressionMaterials.ascensionSpecialtyCost(ci.ascension);
 
                 int ownedGems = data.elementalGems.getOrDefault(el, 0);
                 int ownedDrops = countItem(player.getInventory(), mobDrop);
+                int ownedLapis = countItem(player.getInventory(), Items.LAPIS_BLOCK);
+                int ownedSpec = countItem(player.getInventory(), spec.item());
                 if (!player.isCreative()) {
                     if (ownedGems < gemCost) {
-                        player.sendMessage(Text.literal("Need " + gemCost + " " + el.displayName() + " Gems (have " + ownedGems + ")!")
-                                .styled(s -> s.withColor(0xFF7766)), true);
+                        player.sendOverlayMessage(Component.literal("Need " + gemCost + " " + el.displayName() + " Gems (have " + ownedGems + ")!")
+                                .withStyle(s -> s.withColor(0xFF7766)));
                         return;
                     }
                     if (ownedDrops < mobDropCost) {
-                        player.sendMessage(Text.literal("Need " + mobDropCost + " " + mobDropName + " (have " + ownedDrops + ") to Ascend!")
-                                .styled(s -> s.withColor(0xFF7766)), true);
+                        player.sendOverlayMessage(Component.literal("Need " + mobDropCost + " " + mobDropName + " (have " + ownedDrops + ") to Ascend!")
+                                .withStyle(s -> s.withColor(0xFF7766)));
+                        return;
+                    }
+                    if (lapisCost > 0 && ownedLapis < lapisCost) {
+                        player.sendOverlayMessage(Component.literal("Need " + lapisCost + " Lapis Lazuli Blocks (have " + ownedLapis + ") to Ascend!")
+                                .withStyle(s -> s.withColor(0x5588FF)));
+                        return;
+                    }
+                    if (specCost > 0 && ownedSpec < specCost) {
+                        player.sendOverlayMessage(Component.literal("Need " + specCost + " " + spec.name() + " (have " + ownedSpec + ") to Ascend!")
+                                .withStyle(s -> s.withColor(0x88FF99)));
                         return;
                     }
                 }
                 if (!GoldMoraEconomy.spendMora(player, moraCost)) {
-                    player.sendMessage(Text.literal("Need " + GoldMoraEconomy.formatMora(moraCost) + " Mora ("
+                    player.sendOverlayMessage(Component.literal("Need " + GoldMoraEconomy.formatMora(moraCost) + " Mora ("
                             + GoldMoraEconomy.nuggetsRequiredFor(moraCost) + " Gold Nuggets) to Ascend!")
-                            .styled(s -> s.withColor(0xFFD740)), true);
+                            .withStyle(s -> s.withColor(0xFFD740)));
                     return;
                 }
                 if (!player.isCreative()) {
                     data.elementalGems.put(el, ownedGems - gemCost);
                     consumeItem(player.getInventory(), mobDrop, mobDropCost);
+                    if (lapisCost > 0) consumeItem(player.getInventory(), Items.LAPIS_BLOCK, lapisCost);
+                    if (specCost > 0) consumeItem(player.getInventory(), spec.item(), specCost);
                 }
                 ci.ascension++;
                 if (ci.ascension == 1) {
-                    player.sendMessage(Text.literal("★ Unlocked A1 Passive: " + ci.def().a1Name() + "!")
-                            .styled(s -> s.withColor(0xFFD966)), false);
+                    player.sendSystemMessage(Component.literal("★ Unlocked A1 Passive: " + ci.def().a1Name() + "!")
+                            .withStyle(s -> s.withColor(0xFFD966)));
                 } else if (ci.ascension == 4) {
-                    player.sendMessage(Text.literal("★ Unlocked A4 Passive: " + ci.def().a4Name() + "!")
-                            .styled(s -> s.withColor(0xFFD966)), false);
+                    player.sendSystemMessage(Component.literal("★ Unlocked A4 Passive: " + ci.def().a4Name() + "!")
+                            .withStyle(s -> s.withColor(0xFFD966)));
                 }
                 if (ci == data.getActiveCharacter()) {
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
@@ -230,32 +310,32 @@ public final class GenshinServerHandler {
                 Element el = ci.def().element();
                 int bookCost = Math.max(1, cur / 2);
                 long moraCost = cur * 10_000L;
-                net.minecraft.item.Item mobDrop = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropFor(el);
-                String mobDropName = com.genshincraft.economy.MinecraftProgressionMaterials.monsterDropNameFor(el);
-                int mobDropCost = com.genshincraft.economy.MinecraftProgressionMaterials.talentMonsterDropCost(cur);
+                Item mobDrop = MinecraftProgressionMaterials.monsterDropFor(el);
+                String mobDropName = MinecraftProgressionMaterials.monsterDropNameFor(el);
+                int mobDropCost = MinecraftProgressionMaterials.talentMonsterDropCost(cur);
                 boolean needsCrown = (cur == 9);
                 if (!player.isCreative()) {
                     if (data.talentBooks < bookCost) {
-                        player.sendMessage(Text.literal("Need " + bookCost + " Talent Books (farm Night Ley Lines)!").styled(s -> s.withColor(0xFF7766)), true);
+                        player.sendOverlayMessage(Component.literal("Need " + bookCost + " Talent Books (found in chests & mob drops)!").withStyle(s -> s.withColor(0xFF7766)));
                         return;
                     }
                     int ownedDrops = countItem(player.getInventory(), mobDrop);
                     if (ownedDrops < mobDropCost) {
-                        player.sendMessage(Text.literal("Need " + mobDropCost + " " + mobDropName + " (have " + ownedDrops + ")!").styled(s -> s.withColor(0xFF7766)), true);
+                        player.sendOverlayMessage(Component.literal("Need " + mobDropCost + " " + mobDropName + " (have " + ownedDrops + ")!").withStyle(s -> s.withColor(0xFF7766)));
                         return;
                     }
-                    if (needsCrown && data.crowns < 1) {
-                        player.sendMessage(Text.literal("Lv.10 Talent requires 1 Crown of Insight!").styled(s -> s.withColor(0xFFD740)), true);
+                    if (needsCrown && countItem(player.getInventory(), Items.DRAGON_HEAD) < 1) {
+                        player.sendOverlayMessage(Component.literal("Lv.10 Talent requires 1 Ender Dragon Head (Crown)!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, moraCost)) {
-                        player.sendMessage(Text.literal("Need " + GoldMoraEconomy.formatMora(moraCost) + " Mora ("
-                                + GoldMoraEconomy.nuggetsRequiredFor(moraCost) + " Gold Nuggets)!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need " + GoldMoraEconomy.formatMora(moraCost) + " Mora ("
+                                + GoldMoraEconomy.nuggetsRequiredFor(moraCost) + " Gold Nuggets)!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
                     data.talentBooks -= bookCost;
                     consumeItem(player.getInventory(), mobDrop, mobDropCost);
-                    if (needsCrown) data.crowns -= 1;
+                    if (needsCrown) consumeItem(player.getInventory(), Items.DRAGON_HEAD, 1);
                 }
                 switch (action) {
                     case "TALENT_NA" -> ci.normalTalent++;
@@ -285,21 +365,21 @@ public final class GenshinServerHandler {
                     UUID wId = UUID.fromString(payload.extraId());
                     WeaponInstance w = data.weapons.get(wId);
                     if (w == null) return;
-                    int glowCost = com.genshincraft.economy.MinecraftProgressionMaterials.GLOWSTONE_PER_WEAPON_UPGRADE;
-                    int ownedGlow = countItem(player.getInventory(), net.minecraft.item.Items.GLOWSTONE_DUST);
+                    int glowCost = MinecraftProgressionMaterials.GLOWSTONE_PER_WEAPON_UPGRADE;
+                    int ownedGlow = countItem(player.getInventory(), Items.GLOWSTONE_DUST);
                     boolean useGlow = ownedGlow >= glowCost;
                     if (!player.isCreative() && !useGlow && data.weaponOre < 3) {
-                        player.sendMessage(Text.literal("Need " + glowCost + " Glowstone Dust (have " + ownedGlow
-                                + ") or 3 Weapon Ore to level weapon!").styled(s -> s.withColor(0xFF7766)), true);
+                        player.sendOverlayMessage(Component.literal("Need " + glowCost + " Glowstone Dust (have " + ownedGlow
+                                + ") or 3 Weapon Ore to level weapon!").withStyle(s -> s.withColor(0xFF7766)));
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, 20_000L)) {
-                        player.sendMessage(Text.literal("Need 20,000 Mora (2 Gold Nuggets) to level weapon!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need 20,000 Mora (2 Gold Nuggets) to level weapon!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
                     if (w.levelUp(5)) {
                         if (!player.isCreative()) {
-                            if (useGlow) consumeItem(player.getInventory(), net.minecraft.item.Items.GLOWSTONE_DUST, glowCost);
+                            if (useGlow) consumeItem(player.getInventory(), Items.GLOWSTONE_DUST, glowCost);
                             else data.weaponOre -= 3;
                         }
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
@@ -307,25 +387,24 @@ public final class GenshinServerHandler {
                 } catch (IllegalArgumentException ignored) {}
             }
             case "LEVEL_WEAPON_AMETHYST" -> {
-                // 1 Amethyst Shard = +6 Weapon Levels (~10x Glowstone Dust!) + 20k Mora
                 try {
                     UUID wId = UUID.fromString(payload.extraId());
                     WeaponInstance w = data.weapons.get(wId);
                     if (w == null) return;
-                    int ownedAm = countItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD);
+                    int ownedAm = countItem(player.getInventory(), Items.AMETHYST_SHARD);
                     if (!player.isCreative() && ownedAm < 1) {
-                        player.sendMessage(Text.literal("Need 1 Amethyst Shard (10× Weapon EXP)!").styled(s -> s.withColor(0xD499FF)), true);
+                        player.sendOverlayMessage(Component.literal("Need 1 Amethyst Shard (10× Weapon EXP)!").withStyle(s -> s.withColor(0xD499FF)));
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, 20_000L)) {
-                        player.sendMessage(Text.literal("Need 20,000 Mora (2 Gold Nuggets) to level weapon!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need 20,000 Mora (2 Gold Nuggets) to level weapon!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
-                    int lvDelta = com.genshincraft.economy.MinecraftProgressionMaterials.AMETHYST_WEAPON_LEVELS_PER_SHARD;
+                    int lvDelta = MinecraftProgressionMaterials.AMETHYST_WEAPON_LEVELS_PER_SHARD;
                     if (w.levelUp(lvDelta)) {
-                        if (!player.isCreative()) consumeItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD, 1);
-                        player.sendMessage(Text.literal("★ Infused 1 Amethyst Shard (10× EXP!) -> "
-                                + w.def().displayName() + " Lv." + w.level + "!").styled(s -> s.withColor(0xD499FF)), true);
+                        if (!player.isCreative()) consumeItem(player.getInventory(), Items.AMETHYST_SHARD, 1);
+                        player.sendOverlayMessage(Component.literal("★ Infused 1 Amethyst Shard (10× EXP!) -> "
+                                + w.def().displayName() + " Lv." + w.level + "!").withStyle(s -> s.withColor(0xD499FF)));
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                     }
                 } catch (IllegalArgumentException ignored) {}
@@ -346,17 +425,17 @@ public final class GenshinServerHandler {
                         }
                     }
                     if (dupUuid == null) {
-                        player.sendMessage(Text.literal("Need an unequipped duplicate copy to Refine!").styled(s -> s.withColor(0xFF7766)), true);
+                        player.sendOverlayMessage(Component.literal("Need an unequipped duplicate copy to Refine!").withStyle(s -> s.withColor(0xFF7766)));
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, 20_000L)) {
-                        player.sendMessage(Text.literal("Need 20,000 Mora (2 Gold Nuggets) to Refine!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need 20,000 Mora (2 Gold Nuggets) to Refine!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
                     data.weapons.remove(dupUuid);
                     targetW.refine();
-                    player.sendMessage(Text.literal("★ Refined " + targetW.def().displayName() + " to R" + targetW.refinement + "!")
-                            .styled(s -> s.withColor(0xFFD966)), true);
+                    player.sendOverlayMessage(Component.literal("★ Refined " + targetW.def().displayName() + " to R" + targetW.refinement + "!")
+                            .withStyle(s -> s.withColor(0xFFD966)));
                 } catch (IllegalArgumentException ignored) {}
             }
             case "EQUIP_ARTIFACT" -> {
@@ -369,102 +448,94 @@ public final class GenshinServerHandler {
                 } catch (IllegalArgumentException ignored) {}
             }
             case "FEED_ARTIFACT" -> {
-                // targetId = target artifact UUID, extraId = fodder artifact UUID
                 try {
                     UUID targetUuid = UUID.fromString(payload.targetId());
                     UUID fodderUuid = UUID.fromString(payload.extraId());
                     ArtifactInstance target = data.artifacts.get(targetUuid);
                     if (target == null || target.level >= target.maxLevel()) return;
                     if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
-                        player.sendMessage(Text.literal("Need 10,000 Mora (1 Gold Nugget) to feed artifact!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need 10,000 Mora (1 Gold Nugget) to feed artifact!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
                     ArtifactInstance.FeedResult res = data.feedArtifactToTarget(targetUuid, fodderUuid, RNG);
                     if (res != null && res.expGained() > 0) {
                         String bonus = res.bonusMultiplier() > 1 ? " (★ ×" + res.bonusMultiplier() + " BONUS!)" : "";
-                        player.sendMessage(Text.literal("Fed Artifact -> +" + res.expGained() + " EXP" + bonus + " [Lv.+" + target.level + "]")
-                                .styled(s -> s.withColor(res.bonusMultiplier() > 1 ? 0xFFFFD740 : 0xFF99FFCC)), true);
+                        player.sendOverlayMessage(Component.literal("Fed Artifact -> +" + res.expGained() + " EXP" + bonus + " [Lv.+" + target.level + "]")
+                                .withStyle(s -> s.withColor(res.bonusMultiplier() > 1 ? 0xFFD740 : 0x99FFCC)));
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                     }
                 } catch (IllegalArgumentException ignored) {}
             }
             case "AUTO_FEED_ARTIFACT" -> {
-                // extraId = target artifact UUID, value = maxFodderRarity (3 for 1*-3*, 4 for 1*-4*)
                 try {
                     UUID targetUuid = UUID.fromString(payload.extraId());
                     ArtifactInstance target = data.artifacts.get(targetUuid);
                     if (target == null || target.level >= target.maxLevel()) return;
                     int maxRar = Math.max(1, Math.min(4, payload.value()));
                     if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
-                        player.sendMessage(Text.literal("Need 10,000 Mora (1 Gold Nugget) to feed artifacts!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need 10,000 Mora (1 Gold Nugget) to feed artifacts!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
                     int fed = data.autoFeedFodder(targetUuid, maxRar, 6, RNG);
                     if (fed > 0) {
-                        player.sendMessage(Text.literal("★ Fed " + fed + "× (1★-" + maxRar + "★) artifacts -> Lv.+" + target.level + "/" + target.maxLevel() + "!")
-                                .styled(s -> s.withColor(0x99FFCC)), true);
+                        player.sendOverlayMessage(Component.literal("★ Fed " + fed + "× (1★-" + maxRar + "★) artifacts -> Lv.+" + target.level + "/" + target.maxLevel() + "!")
+                                .withStyle(s -> s.withColor(0x99FFCC)));
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                     } else {
-                        player.sendMessage(Text.literal("No unequipped 1★-" + maxRar + "★ fodder artifacts! Kill mobs or farm Night Trees!")
-                                .styled(s -> s.withColor(0xFF7766)), true);
+                        player.sendOverlayMessage(Component.literal("No unequipped 1★-" + maxRar + "★ fodder artifacts! Kill mobs or farm Night Artifact Trees!")
+                                .withStyle(s -> s.withColor(0xFF7766)));
                     }
                 } catch (IllegalArgumentException ignored) {}
             }
             case "FEED_REDSTONE_ARTIFACT" -> {
-                // Redstone Dust = pure Artifact EXP! (Up to 16 Redstone Dust * 250 = +4,000 EXP + 10k Mora)
                 try {
                     UUID targetUuid = UUID.fromString(payload.extraId());
                     ArtifactInstance target = data.artifacts.get(targetUuid);
                     if (target == null || target.level >= target.maxLevel()) return;
-                    int availRed = countItem(player.getInventory(), net.minecraft.item.Items.REDSTONE);
+                    int availRed = countItem(player.getInventory(), Items.REDSTONE);
                     int spendRed = player.isCreative() ? 16 : Math.min(16, availRed);
                     if (spendRed <= 0) {
-                        player.sendMessage(Text.literal("Need Redstone Dust for pure Artifact EXP!").styled(s -> s.withColor(0xFF5555)), true);
+                        player.sendOverlayMessage(Component.literal("Need Redstone Dust for pure Artifact EXP!").withStyle(s -> s.withColor(0xFF5555)));
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
-                        player.sendMessage(Text.literal("Need 10,000 Mora (1 Gold Nugget) to infuse Redstone!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need 10,000 Mora (1 Gold Nugget) to infuse Redstone!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
-                    if (!player.isCreative()) {
-                        consumeItem(player.getInventory(), net.minecraft.item.Items.REDSTONE, spendRed);
-                    }
+                    if (!player.isCreative()) consumeItem(player.getInventory(), Items.REDSTONE, spendRed);
                     double r = RNG.nextDouble();
                     int mult = r < 0.01 ? 5 : (r < 0.10 ? 2 : 1);
-                    int expGain = spendRed * com.genshincraft.economy.MinecraftProgressionMaterials.REDSTONE_EXP_PER_DUST * mult;
+                    int expGain = spendRed * MinecraftProgressionMaterials.REDSTONE_EXP_PER_DUST * mult;
                     target.addExp(expGain, mult, RNG);
                     String bonus = mult > 1 ? " (★ ×" + mult + "!)" : "";
-                    player.sendMessage(Text.literal("Infused " + spendRed + " Redstone -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
-                            .styled(s -> s.withColor(0xFF6666)), true);
+                    player.sendOverlayMessage(Component.literal("Infused " + spendRed + " Redstone -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
+                            .withStyle(s -> s.withColor(0xFF6666)));
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                 } catch (IllegalArgumentException ignored) {}
             }
             case "FEED_AMETHYST_ARTIFACT" -> {
-                // Amethyst Shard = 10x pure Artifact EXP (2,500 EXP per shard, up to 4 shards = +10,000 EXP + 10k Mora!)
                 try {
                     UUID targetUuid = UUID.fromString(payload.extraId());
                     ArtifactInstance target = data.artifacts.get(targetUuid);
                     if (target == null || target.level >= target.maxLevel()) return;
-                    int availAm = countItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD);
+                    int availAm = countItem(player.getInventory(), Items.AMETHYST_SHARD);
                     int spendAm = player.isCreative() ? 4 : Math.min(4, availAm);
                     if (spendAm <= 0) {
-                        player.sendMessage(Text.literal("Need Amethyst Shards for 10× pure Artifact EXP!").styled(s -> s.withColor(0xD499FF)), true);
+                        player.sendOverlayMessage(Component.literal("Need Amethyst Shards for 10× pure Artifact EXP!").withStyle(s -> s.withColor(0xD499FF)));
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
-                        player.sendMessage(Text.literal("Need 10,000 Mora (1 Gold Nugget) to infuse Amethyst!").styled(s -> s.withColor(0xFFD740)), true);
+                        player.sendOverlayMessage(Component.literal("Need 10,000 Mora (1 Gold Nugget) to infuse Amethyst!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
-                    if (!player.isCreative()) {
-                        consumeItem(player.getInventory(), net.minecraft.item.Items.AMETHYST_SHARD, spendAm);
-                    }
+                    if (!player.isCreative()) consumeItem(player.getInventory(), Items.AMETHYST_SHARD, spendAm);
                     double r = RNG.nextDouble();
                     int mult = r < 0.01 ? 5 : (r < 0.10 ? 2 : 1);
-                    int expGain = spendAm * com.genshincraft.economy.MinecraftProgressionMaterials.AMETHYST_ARTIFACT_EXP_PER_SHARD * mult;
+                    int expGain = spendAm * MinecraftProgressionMaterials.AMETHYST_ARTIFACT_EXP_PER_SHARD * mult;
                     target.addExp(expGain, mult, RNG);
                     String bonus = mult > 1 ? " (★ ×" + mult + "!)" : "";
-                    player.sendMessage(Text.literal("★ Infused " + spendAm + " Amethyst -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
-                            .styled(s -> s.withColor(0xD499FF)), true);
+                    player.sendOverlayMessage(Component.literal("★ Infused " + spendAm + " Amethyst -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
+                            .withStyle(s -> s.withColor(0xD499FF)));
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                 } catch (IllegalArgumentException ignored) {}
             }
@@ -472,33 +543,23 @@ public final class GenshinServerHandler {
                 ArtifactSet set = ArtifactSet.fromId(payload.extraId());
                 ArtifactInstance created = data.strongboxRecycle(set, RNG);
                 if (created != null) {
-                    player.sendMessage(Text.literal("★ Strongbox forged 5★ " + set.displayName() + " "
+                    player.sendOverlayMessage(Component.literal("★ Strongbox forged 5★ " + set.displayName() + " "
                             + created.slot.name() + " (" + created.mainStat.label() + ")!")
-                            .styled(s -> s.withColor(0xFFD740)), true);
+                            .withStyle(s -> s.withColor(0xFFD740)));
                 } else {
-                    player.sendMessage(Text.literal("Strongbox needs 3 unequipped +0 5★ Artifacts!").styled(s -> s.withColor(0xFF7766)), true);
-                }
-            }
-            case "CONVERT_XP" -> {
-                if (player.experienceLevel >= 1 || player.isCreative()) {
-                    if (!player.isCreative()) player.addExperienceLevels(-1);
-                    data.characterExpPool += 600;
-                    player.sendMessage(Text.literal("Converted 1 Minecraft XP Level -> +600 Character EXP!")
-                            .styled(s -> s.withColor(0x99FF99)), true);
-                } else {
-                    player.sendMessage(Text.literal("Need at least 1 Minecraft XP Level!").styled(s -> s.withColor(0xFF7766)), true);
+                    player.sendOverlayMessage(Component.literal("Strongbox needs 3 unequipped +0 5★ Artifacts!").withStyle(s -> s.withColor(0xFF7766)));
                 }
             }
             case "BUY_FATE_STARGLITTER" -> {
                 if (data.pity.starglitter >= 5) {
                     data.pity.starglitter -= 5;
                     ItemStack fate = new ItemStack(ModItems.INTERTWINED_FATE, 1);
-                    if (!player.getInventory().insertStack(fate)) player.dropItem(fate, false);
-                    player.sendMessage(Text.literal("Exchanged 5 Starglitter -> 1 Intertwined Fate!")
-                            .styled(s -> s.withColor(0x70D6FF)), true);
+                    if (!player.getInventory().add(fate)) player.drop(fate, false, Prediction.SERVER_ONLY);
+                    player.sendOverlayMessage(Component.literal("Exchanged 5 Starglitter -> 1 Intertwined Fate!")
+                            .withStyle(s -> s.withColor(0x70D6FF)));
                 } else {
-                    player.sendMessage(Text.literal("Need 5 Masterless Starglitter (have " + data.pity.starglitter + ")!")
-                            .styled(s -> s.withColor(0xFF7766)), true);
+                    player.sendOverlayMessage(Component.literal("Need 5 Masterless Starglitter (have " + data.pity.starglitter + ")!")
+                            .withStyle(s -> s.withColor(0xFF7766)));
                 }
             }
             default -> {}
@@ -507,22 +568,22 @@ public final class GenshinServerHandler {
         PartyManager.syncToClient(player);
     }
 
-    public static int countItem(PlayerInventory inv, net.minecraft.item.Item item) {
+    public static int countItem(Inventory inv, Item item) {
         int total = 0;
-        for (int i = 0; i < inv.size(); i++) {
-            ItemStack st = inv.getStack(i);
-            if (st.isOf(item)) total += st.getCount();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.is(item)) total += st.getCount();
         }
         return total;
     }
 
-    public static void consumeItem(PlayerInventory inv, net.minecraft.item.Item item, int count) {
+    public static void consumeItem(Inventory inv, Item item, int count) {
         int remaining = count;
-        for (int i = 0; i < inv.size() && remaining > 0; i++) {
-            ItemStack st = inv.getStack(i);
-            if (st.isOf(item)) {
+        for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.is(item)) {
                 int take = Math.min(remaining, st.getCount());
-                st.decrement(take);
+                st.shrink(take);
                 remaining -= take;
             }
         }

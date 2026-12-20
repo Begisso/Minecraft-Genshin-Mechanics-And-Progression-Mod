@@ -1,6 +1,6 @@
 @echo off
 setlocal
-for /d %%D in ("%~dp0.toolchain\jdk-21*") do (
+for /d %%D in ("%~dp0.toolchain\jdk-25*") do (
     set "JAVA_HOME=%%D"
     set "PATH=%%D\bin;%PATH%"
 )

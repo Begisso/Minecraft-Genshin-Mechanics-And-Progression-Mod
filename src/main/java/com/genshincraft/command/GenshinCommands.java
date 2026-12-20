@@ -7,27 +7,28 @@ import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.element.Element;
 import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
-import com.genshincraft.item.BannerItem;
+import com.genshincraft.item.CharacterBannerItem;
 import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.world.DomainChallengeManager;
+import com.genshincraft.world.NightEventManager;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.item.ItemStack;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.Random;
 
-/**
- * Convenient /genshin commands for testing, admin setup, or quick menus.
- */
 public final class GenshinCommands {
     private static final Random RNG = new Random();
 
@@ -35,91 +36,91 @@ public final class GenshinCommands {
 
     public static void init() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            dispatcher.register(CommandManager.literal("genshin")
-                    .then(CommandManager.literal("menu").executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+            dispatcher.register(Commands.literal("genshin")
+                    .then(Commands.literal("menu").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
                         PartyManager.syncToClient(p);
                         ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("character", ""));
                         return 1;
                     }))
-                    .then(CommandManager.literal("wish").executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    .then(Commands.literal("wish").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
                         PartyManager.syncToClient(p);
                         ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("wish", ""));
                         return 1;
                     }))
-                    .then(CommandManager.literal("heal").executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    .then(Commands.literal("heal").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
                         PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
                         data.healEntirePartyFull();
                         PartyManager.applyActiveCharacterStatsToPlayer(p, data, data.getActiveCharacter());
                         PartyManager.enforceHotbarSlots(p);
                         PartyManager.syncToClient(p);
-                        p.sendMessage(Text.literal("★ Party fully healed and revived!").styled(s -> s.withColor(0x88FF99)), false);
+                        p.sendSystemMessage(Component.literal("★ Party fully healed and revived!").withStyle(s -> s.withColor(0x88FF99)));
                         return 1;
                     }))
-                    .then(CommandManager.literal("domain").executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                    .then(Commands.literal("domain").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
                         ArtifactSet[] sets = ArtifactSet.values();
                         DomainChallengeManager.startChallenge(p, sets[RNG.nextInt(sets.length)]);
                         return 1;
                     }))
-                    .then(CommandManager.literal("spawnleyline")
-                            .requires(src -> src.hasPermissionLevel(2))
+                    .then(Commands.literal("spawntree")
+                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                             .executes(ctx -> {
-                                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                                var look = p.getRotationVec(1.0f);
-                                var pos = p.getBlockPos().add((int) Math.round(look.x * 6), 0, (int) Math.round(look.z * 6));
-                                com.genshincraft.world.NightEventManager.spawnSiteAt(p.getServerWorld(), pos,
-                                        com.genshincraft.world.NightEventManager.SiteType.LEY_LINE, p);
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                var look = p.getLookAngle();
+                                var pos = p.blockPosition().offset((int) Math.round(look.x * 7), 0, (int) Math.round(look.z * 7));
+                                NightEventManager.spawnArtifactTreeAt(p.level(), pos, p);
                                 return 1;
                             }))
-                    .then(CommandManager.literal("spawntree")
-                            .requires(src -> src.hasPermissionLevel(2))
-                            .executes(ctx -> {
-                                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                                var look = p.getRotationVec(1.0f);
-                                var pos = p.getBlockPos().add((int) Math.round(look.x * 7), 0, (int) Math.round(look.z * 7));
-                                com.genshincraft.world.NightEventManager.spawnSiteAt(p.getServerWorld(), pos,
-                                        com.genshincraft.world.NightEventManager.SiteType.PETRIFIED_TREE, p);
-                                return 1;
-                            }))
-                    .then(CommandManager.literal("giveresin")
-                            .requires(src -> src.hasPermissionLevel(2))
-                            .then(CommandManager.argument("amount", IntegerArgumentType.integer(1, 256))
+                    .then(Commands.literal("givecopper")
+                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 256))
                                     .executes(ctx -> {
-                                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
                                         int amt = IntegerArgumentType.getInteger(ctx, "amount");
-                                        p.getInventory().insertStack(new ItemStack(ModItems.RESIN_GRAIN, amt));
-                                        p.sendMessage(Text.literal("Granted " + amt + " Resin Grains!").styled(s -> s.withColor(0x5CE0FF)), false);
+                                        p.getInventory().add(new ItemStack(Items.COPPER_NUGGET, amt));
+                                        p.sendSystemMessage(Component.literal("Granted " + amt + " Copper Nuggets!").withStyle(s -> s.withColor(0xE88B5A)));
                                         return 1;
                                     })))
-                    .then(CommandManager.literal("givefate")
-                            .requires(src -> src.hasPermissionLevel(2))
-                            .then(CommandManager.argument("amount", IntegerArgumentType.integer(1, 180))
+                    .then(Commands.literal("givequartz")
+                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 256))
                                     .executes(ctx -> {
-                                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
                                         int amt = IntegerArgumentType.getInteger(ctx, "amount");
-                                        p.getInventory().insertStack(new ItemStack(ModItems.INTERTWINED_FATE, amt));
-                                        p.sendMessage(Text.literal("Granted " + amt + " Intertwined Fates!").styled(s -> s.withColor(0x70D6FF)), false);
+                                        p.getInventory().add(new ItemStack(Items.QUARTZ, amt));
+                                        p.sendSystemMessage(Component.literal("Granted " + amt + " Nether Quartz (Hero's Wit EXP)!").withStyle(s -> s.withColor(0xE8E0FF)));
                                         return 1;
                                     })))
-                    .then(CommandManager.literal("givebanner")
-                            .requires(src -> src.hasPermissionLevel(2))
-                            .then(CommandManager.argument("id", StringArgumentType.word())
+                    .then(Commands.literal("givefate")
+                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 180))
                                     .executes(ctx -> {
-                                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        int amt = IntegerArgumentType.getInteger(ctx, "amount");
+                                        p.getInventory().add(new ItemStack(ModItems.INTERTWINED_FATE, amt));
+                                        p.sendSystemMessage(Component.literal("Granted " + amt + " Intertwined Fates!").withStyle(s -> s.withColor(0x70D6FF)));
+                                        return 1;
+                                    })))
+                    .then(Commands.literal("givebanner")
+                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .then(Commands.argument("id", StringArgumentType.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
                                         String id = StringArgumentType.getString(ctx, "id").toLowerCase();
                                         if ("standard".equals(id)) {
-                                            p.getInventory().insertStack(new ItemStack(ModItems.BANNER_STANDARD));
+                                            p.getInventory().add(new ItemStack(ModItems.BANNER_STANDARD));
                                         } else if ("weapons".equals(id) || "banner_weapons".equals(id)) {
-                                            p.getInventory().insertStack(new ItemStack(ModItems.BANNER_WEAPONS));
+                                            p.getInventory().add(new ItemStack(ModItems.BANNER_WEAPONS));
                                         } else if ("random".equals(id)) {
                                             BannerDef rolled = BannerRegistry.rollRandomCharacterBanner("", RNG);
-                                            p.getInventory().insertStack(com.genshincraft.item.CharacterBannerItem.createStack(rolled));
-                                            p.sendMessage(Text.literal("★ Rolled " + rolled.displayName() + " [4★: "
-                                                    + com.genshincraft.item.CharacterBannerItem.formatFourStarNames(rolled.featuredFourStars()) + "]")
-                                                    .styled(s -> s.withColor(rolled.themeColor() & 0xFFFFFF)), false);
+                                            p.getInventory().add(CharacterBannerItem.createStack(rolled));
+                                            int col = rolled.themeColor() & 0xFFFFFF;
+                                            p.sendSystemMessage(Component.literal("★ Rolled " + rolled.displayName() + " [4★: "
+                                                    + CharacterBannerItem.formatFourStarNames(rolled.featuredFourStars()) + "]")
+                                                    .withStyle(s -> s.withColor(col)));
                                         } else if ("all".equals(id)) {
                                             PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
                                             data.unlockedBanners.add(BannerRegistry.STANDARD_ID);
@@ -128,25 +129,25 @@ public final class GenshinCommands {
                                                 data.unlockedBanners.add(BannerRegistry.rollCharacterBanner(cid, RNG).id());
                                             }
                                             PartyManager.syncToClient(p);
-                                            p.sendMessage(Text.literal("★ Unlocked Standard, Weapon & all "
+                                            p.sendSystemMessage(Component.literal("★ Unlocked Standard, Weapon & all "
                                                     + CharacterRegistry.allPullableFiveStars().size() + " individual 5★ Character Banners!")
-                                                    .styled(s -> s.withColor(0xFFD740)), false);
+                                                    .withStyle(s -> s.withColor(0xFFD740)));
                                         } else if (CharacterRegistry.exists(id) && CharacterRegistry.get(id).rarity() == 5 && !id.startsWith("traveler_")) {
-                                            // Rolls a fresh set of 3 random 4* rate-ups every time!
                                             BannerDef rolled = BannerRegistry.rollCharacterBanner(id, RNG);
-                                            p.getInventory().insertStack(com.genshincraft.item.CharacterBannerItem.createStack(rolled));
-                                            p.sendMessage(Text.literal("★ Created " + rolled.displayName() + " [4★: "
-                                                    + com.genshincraft.item.CharacterBannerItem.formatFourStarNames(rolled.featuredFourStars()) + "]")
-                                                    .styled(s -> s.withColor(rolled.themeColor() & 0xFFFFFF)), false);
+                                            p.getInventory().add(CharacterBannerItem.createStack(rolled));
+                                            int col = rolled.themeColor() & 0xFFFFFF;
+                                            p.sendSystemMessage(Component.literal("★ Created " + rolled.displayName() + " [4★: "
+                                                    + CharacterBannerItem.formatFourStarNames(rolled.featuredFourStars()) + "]")
+                                                    .withStyle(s -> s.withColor(col)));
                                         } else {
-                                            p.sendMessage(Text.literal("Usage: /genshin givebanner <character_id | random | standard | weapons | all> (e.g. furina, hu_tao, mavuika, nahida)"), false);
+                                            p.sendSystemMessage(Component.literal("Usage: /genshin givebanner <character_id | random | standard | weapons | all> (e.g. furina, hu_tao, mavuika, nahida)"));
                                         }
                                         return 1;
                                     })))
-                    .then(CommandManager.literal("unlockall")
-                            .requires(src -> src.hasPermissionLevel(2))
+                    .then(Commands.literal("unlockall")
+                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                             .executes(ctx -> {
-                                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
                                 PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
                                 for (CharacterDef def : CharacterRegistry.all()) {
                                     data.unlockOrUpgradeCharacter(def.id(), true);
@@ -160,19 +161,18 @@ public final class GenshinCommands {
                                     ArtifactInstance art = ArtifactGenerator.generateRandom(set, 5, RNG);
                                     data.artifacts.put(art.uuid, art);
                                 }
-                                data.characterExpPool += 50000;
                                 data.talentBooks += 50;
                                 data.crowns += 6;
                                 data.artifactEssence += 80;
                                 data.weaponOre += 80;
-                                for (com.genshincraft.element.Element el : com.genshincraft.element.Element.sevenElements()) {
+                                for (Element el : Element.sevenElements()) {
                                     data.elementalGems.merge(el, 25, Integer::sum);
                                 }
                                 PartyManager.enforceHotbarSlots(p);
                                 PartyManager.syncToClient(p);
-                                p.sendMessage(Text.literal("★ Unlocked all " + CharacterRegistry.count() + " rebalanced characters, all "
-                                                + CharacterRegistry.allPullableFiveStars().size() + " individual 5★ character banners, 42 artifact sets & mats!")
-                                        .styled(s -> s.withColor(0xFFD740)), false);
+                                p.sendSystemMessage(Component.literal("★ Unlocked all " + CharacterRegistry.count() + " rebalanced characters, all "
+                                                + CharacterRegistry.allPullableFiveStars().size() + " individual 5★ banners, 42 artifact sets & mats!")
+                                        .withStyle(s -> s.withColor(0xFFD740)));
                                 return 1;
                             }))
             );

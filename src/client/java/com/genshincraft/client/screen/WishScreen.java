@@ -13,16 +13,15 @@ import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.network.GenshinServerHandler;
 import com.genshincraft.weapon.WeaponRegistry;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,11 +29,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Razor-sharp (zero 1.21 blur!) Genshin Wishing Screen supporting:
- * - Individual 5-star Character Event Banners (with paginated & element-filterable sidebar)
- * - Multiple editions of the SAME 5-star character banner (#1, #2, ...) with DIFFERENT 3x 4-star rate-ups!
- * - Shared Character Event pity across all Character Event banners (separate Weapon & Standard pity)
- * - Standard ("Wanderlust Invocation") & Weapon ("Epitome Invocation") banners
+ * Razor-sharp (zero blur!) Genshin Wishing Screen for Minecraft 26.4.1:
+ * - Individual 5-star Character Event Banners + duplicate editions (#1, #2...) with DIFFERENT 3x 4-star rate-ups!
+ * - Shared per-player pity across ALL banners!
  */
 public class WishScreen extends Screen {
     private static final int BANNERS_PER_PAGE = 8;
@@ -42,21 +39,21 @@ public class WishScreen extends Screen {
     private String selectedBannerId;
     private int targetWeaponIndex = 0;
     private int bannerPage = 0;
-    private int filterIdx = 0; // 0=ALL, 1..7=sevenElements(), 8=Std/Wep
+    private int filterIdx = 0;
 
     public WishScreen(String initialBannerId) {
-        super(Text.literal("GenshinCraft — Wish"));
+        super(Component.literal("GenshinCraft — Wish"));
         this.selectedBannerId = initialBannerId == null ? "" : initialBannerId;
     }
 
     @Override
     protected void init() {
-        rebuildWidgets();
+        populateWidgets();
     }
 
     public void refreshAfterSync() {
-        clearChildren();
-        rebuildWidgets();
+        clearWidgets();
+        populateWidgets();
     }
 
     private String currentWeaponTargetId(BannerDef banner) {
@@ -86,10 +83,6 @@ public class WishScreen extends Screen {
         return out;
     }
 
-    /**
-     * Computes edition numbering for duplicate banners of the same 5-star character:
-     * returns a map of bannerId -> edition index (1..N) ONLY when a player owns >= 2 editions of that character!
-     */
     private Map<String, Integer> computeEditionNumbers(PlayerGenshinData data) {
         Map<String, Integer> totals = new HashMap<>();
         for (String bid : data.unlockedBanners) {
@@ -114,7 +107,7 @@ public class WishScreen extends Screen {
         return "El: " + Element.sevenElements()[(filterIdx - 1) % 7].displayName();
     }
 
-    private void rebuildWidgets() {
+    private void populateWidgets() {
         PlayerGenshinData data = ClientGenshinState.playerData;
         if (data == null) return;
 
@@ -123,22 +116,17 @@ public class WishScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        // Filter button on left sidebar
-        addDrawableChild(ButtonWidget.builder(Text.literal(filterLabel()), b -> {
+        addRenderableWidget(Button.builder(Component.literal(filterLabel()), b -> {
             filterIdx = (filterIdx + 1) % 9;
             bannerPage = 0;
             refreshAfterSync();
-        }).dimensions(left + 6, top + 18, 110, 16).build());
+        }).bounds(left + 6, top + 18, 110, 16).build());
 
         List<String> visible = filteredBanners(data);
         if (selectedBannerId.isEmpty() || !data.unlockedBanners.contains(selectedBannerId)) {
-            if (!visible.isEmpty()) {
-                selectedBannerId = visible.get(0);
-            } else if (!data.unlockedBanners.isEmpty()) {
-                selectedBannerId = data.unlockedBanners.iterator().next();
-            } else {
-                selectedBannerId = "";
-            }
+            if (!visible.isEmpty()) selectedBannerId = visible.get(0);
+            else if (!data.unlockedBanners.isEmpty()) selectedBannerId = data.unlockedBanners.iterator().next();
+            else selectedBannerId = "";
         }
 
         int totalPages = Math.max(1, (visible.size() + BANNERS_PER_PAGE - 1) / BANNERS_PER_PAGE);
@@ -146,7 +134,6 @@ public class WishScreen extends Screen {
         int startIdx = bannerPage * BANNERS_PER_PAGE;
         Map<String, Integer> editions = computeEditionNumbers(data);
 
-        // Left sidebar paginated banner list (8 per page; 16x16 portrait drawn at left + 6, button at left + 24)
         for (int i = 0; i < BANNERS_PER_PAGE && (startIdx + i) < visible.size(); i++) {
             String bid = visible.get(startIdx + i);
             BannerDef bDef = BannerRegistry.get(bid);
@@ -161,28 +148,24 @@ public class WishScreen extends Screen {
             } else {
                 label = "Standard";
             }
-            if (bid.equals(selectedBannerId)) {
-                label = "> " + label;
-            }
-            addDrawableChild(ButtonWidget.builder(Text.literal(label), btn -> {
+            if (bid.equals(selectedBannerId)) label = "> " + label;
+            addRenderableWidget(Button.builder(Component.literal(label), btn -> {
                 selectedBannerId = bid;
                 targetWeaponIndex = 0;
                 refreshAfterSync();
-            }).dimensions(left + 24, top + 38 + i * 21, 92, 19).build());
+            }).bounds(left + 24, top + 38 + i * 21, 92, 19).build());
         }
 
-        // Sidebar pagination controls
         int pageY = top + panelH - 22;
-        addDrawableChild(ButtonWidget.builder(Text.literal("<"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("<"), b -> {
             bannerPage = (bannerPage - 1 + totalPages) % totalPages;
             refreshAfterSync();
-        }).dimensions(left + 6, pageY, 24, 16).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal(">"), b -> {
+        }).bounds(left + 6, pageY, 24, 16).build());
+        addRenderableWidget(Button.builder(Component.literal(">"), b -> {
             bannerPage = (bannerPage + 1) % totalPages;
             refreshAfterSync();
-        }).dimensions(left + 92, pageY, 24, 16).build());
+        }).bounds(left + 92, pageY, 24, 16).build());
 
-        // Right panel controls
         int cx = left + 126;
         int btnY = top + panelH - 25;
 
@@ -192,57 +175,53 @@ public class WishScreen extends Screen {
                     ? currentWeaponTargetId(banner)
                     : (banner.featuredFiveStars().isEmpty() ? "" : banner.featuredFiveStars().get(0));
 
-            // Weapon banner keeps 5* target weapon picker
             if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT && banner.featuredFiveStars().size() > 1) {
-                addDrawableChild(ButtonWidget.builder(Text.literal("< Prev 5★"), b -> {
+                addRenderableWidget(Button.builder(Component.literal("< Prev 5★"), b -> {
                     targetWeaponIndex = Math.floorMod(targetWeaponIndex - 1, banner.featuredFiveStars().size());
                     refreshAfterSync();
-                }).dimensions(cx + 4, top + 74, 62, 16).build());
+                }).bounds(cx + 4, top + 74, 62, 16).build());
 
-                addDrawableChild(ButtonWidget.builder(Text.literal("Next 5★ >"), b -> {
+                addRenderableWidget(Button.builder(Component.literal("Next 5★ >"), b -> {
                     targetWeaponIndex = Math.floorMod(targetWeaponIndex + 1, banner.featuredFiveStars().size());
                     refreshAfterSync();
-                }).dimensions(left + panelW - 70, top + 74, 62, 16).build());
+                }).bounds(left + panelW - 70, top + 74, 62, 16).build());
             }
 
-            addDrawableChild(ButtonWidget.builder(Text.literal("★ Wish ×1"), b ->
+            addRenderableWidget(Button.builder(Component.literal("★ Wish ×1"), b ->
                     ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 1))
-            ).dimensions(cx + 156, btnY, 72, 19).build());
+            ).bounds(cx + 156, btnY, 72, 19).build());
 
-            addDrawableChild(ButtonWidget.builder(Text.literal("★ Wish ×10"), b ->
+            addRenderableWidget(Button.builder(Component.literal("★ Wish ×10"), b ->
                     ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 10))
-            ).dimensions(cx + 231, btnY, 73, 19).build());
+            ).bounds(cx + 231, btnY, 73, 19).build());
         }
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("5 Glit -> 1 Fate"), b ->
+        addRenderableWidget(Button.builder(Component.literal("5 Glit -> 1 Fate"), b ->
                 ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload("BUY_FATE_STARGLITTER", "", "", 1))
-        ).dimensions(cx, btnY, 86, 19).build());
+        ).bounds(cx, btnY, 86, 19).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Characters"), b -> {
-            if (this.client != null) this.client.setScreen(new CharacterMenuScreen());
-        }).dimensions(cx + 89, btnY, 64, 19).build());
+        addRenderableWidget(Button.builder(Component.literal("Characters"), b -> {
+            if (this.minecraft != null) this.minecraft.gui.setScreen(new CharacterMenuScreen());
+        }).bounds(cx + 89, btnY, 64, 19).build());
     }
 
     @Override
-    protected void applyBlur(float delta) {
-        // Disable Minecraft 1.21 menu blur so text, portraits & icons stay razor-sharp!
+    protected void extractBlurredBackground(GuiGraphicsExtractor g) {
+        // Zero Gaussian menu blur!
     }
 
     @Override
-    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        // Intentionally no-op: we draw clean dark dim before panel in render() so super.render()
-        // renders child buttons cleanly on top with ZERO blur and ZERO dim-over-panel!
+    public void extractBackground(GuiGraphicsExtractor g) {
+        // Drawn manually before panel so super.extractRenderState only renders buttons crisply on top!
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, this.width, this.height, 0xAA0A0D16);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        g.fill(0, 0, this.width, this.height, 0xAA0A0D16);
 
         PlayerGenshinData data = ClientGenshinState.playerData;
         if (data == null) {
-            super.render(ctx, mouseX, mouseY, delta);
+            super.extractRenderState(g);
             return;
         }
 
@@ -254,19 +233,16 @@ public class WishScreen extends Screen {
         int rightW = panelW - 132;
 
         int borderCol = selectedBannerId.isEmpty() ? 0xFF6B8BFF : BannerRegistry.get(selectedBannerId).themeColor();
-        ctx.fill(left, top, left + panelW, top + panelH, 0xF2121626);
-        ctx.drawBorder(left, top, panelW, panelH, borderCol);
-        // Sidebar divider
-        ctx.fill(left + 120, top, left + 121, top + panelH, 0x55FFFFFF);
+        g.fill(left, top, left + panelW, top + panelH, 0xF2121626);
+        g.outline(left, top, panelW, panelH, borderCol);
+        g.fill(left + 120, top, left + 121, top + panelH, 0x55FFFFFF);
 
-        // Sidebar header + page counter
-        ctx.drawText(textRenderer, "Banners (" + data.unlockedBanners.size() + ")", left + 8, top + 6, 0xFFFFD966, true);
+        g.text(font, "Banners (" + data.unlockedBanners.size() + ")", left + 8, top + 6, 0xFFFFD966, true);
         List<String> visible = filteredBanners(data);
         int totalPages = Math.max(1, (visible.size() + BANNERS_PER_PAGE - 1) / BANNERS_PER_PAGE);
         String pageStr = (bannerPage + 1) + "/" + totalPages;
-        ctx.drawText(textRenderer, pageStr, left + 61 - textRenderer.getWidth(pageStr) / 2, top + panelH - 18, 0xFFCCCCCC, false);
+        g.text(font, pageStr, left + 61 - font.width(pageStr) / 2, top + panelH - 18, 0xFFCCCCCC, false);
 
-        // Sidebar 16x16 portrait icons next to each banner button!
         int startIdx = bannerPage * BANNERS_PER_PAGE;
         for (int i = 0; i < BANNERS_PER_PAGE && (startIdx + i) < visible.size(); i++) {
             String bid = visible.get(startIdx + i);
@@ -275,86 +251,84 @@ public class WishScreen extends Screen {
             if (bDef.kind() == BannerDef.BannerKind.CHARACTER_EVENT && !bDef.featuredFiveStars().isEmpty()) {
                 String cid = bDef.featuredFiveStars().get(0);
                 Identifier portrait = CharacterSkinManager.getPortraitForCharacter(cid);
-                ctx.drawTexture(portrait, left + 6, iconY, 0, 0, 16, 16, 16, 16);
+                g.blit(GuiPipeline.TEXTURED, portrait, left + 6, iconY, 0f, 0f, 16, 16, 16, 16);
                 if (bid.equals(selectedBannerId)) {
-                    ctx.drawBorder(left + 5, iconY - 1, 18, 18, 0xFFFFD740);
+                    g.outline(left + 5, iconY - 1, 18, 18, 0xFFFFD740);
                 }
             } else if (bDef.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
                 String wid = bDef.featuredFiveStars().isEmpty() ? "wolfs_gravestone" : bDef.featuredFiveStars().get(0);
-                ctx.drawTexture(CharacterSkinManager.getWeaponIcon(wid), left + 6, iconY, 0, 0, 16, 16, 16, 16);
+                g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wid), left + 6, iconY, 0f, 0f, 16, 16, 16, 16);
             } else {
-                ctx.fill(left + 6, iconY, left + 22, iconY + 16, 0xCC2A3C6E);
-                ctx.drawBorder(left + 6, iconY, 16, 16, 0xFF6B8BFF);
-                ctx.drawText(textRenderer, "★", left + 11, iconY + 4, 0xFFFFD740, false);
+                g.fill(left + 6, iconY, left + 22, iconY + 16, 0xCC2A3C6E);
+                g.outline(left + 6, iconY, 16, 16, 0xFF6B8BFF);
+                g.text(font, "★", left + 11, iconY + 4, 0xFFFFD740, false);
             }
         }
 
-        int fates = (this.client != null && this.client.player != null)
-                ? GenshinServerHandler.countItem(this.client.player.getInventory(), ModItems.INTERTWINED_FATE)
-                : 0;
+        int fates = (this.minecraft != null && this.minecraft.player != null)
+                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), ModItems.INTERTWINED_FATE) : 0;
 
         if (selectedBannerId.isEmpty()) {
-            ctx.drawText(textRenderer, "No Wish Banners Discovered Yet!", cx + 6, top + 16, 0xFFFFD740, true);
-            ctx.drawText(textRenderer, "Explore chests across Minecraft to find individual", cx + 6, top + 32, 0xFFCCCCCC, false);
-            ctx.drawText(textRenderer, "5★ Character Event Banners, Standard & Weapons!", cx + 6, top + 43, 0xFFCCCCCC, false);
-            ctx.drawText(textRenderer, "• Villages/Dungeons -> Mondstadt 5★ Banners", cx + 6, top + 62, 0xFF64E2B7, false);
-            ctx.drawText(textRenderer, "• Mineshafts/Strongholds -> Liyue 5★ Banners", cx + 6, top + 74, 0xFFF3BA44, false);
-            ctx.drawText(textRenderer, "• Shipwrecks/Portals -> Inazuma 5★ Banners", cx + 6, top + 86, 0xFFB86BFF, false);
-            ctx.drawText(textRenderer, "• Temples/Pyramids/Mansions -> Sumeru 5★", cx + 6, top + 98, 0xFF9BE043, false);
-            ctx.drawText(textRenderer, "• Treasure/Ruins/Trials -> Fontaine 5★", cx + 6, top + 110, 0xFF39B5FF, false);
-            ctx.drawText(textRenderer, "• Nether/Bastions/Ancient Cities -> Natlan 5★", cx + 6, top + 122, 0xFFFF6830, false);
-            ctx.drawText(textRenderer, "Duplicate character banners roll DIFFERENT 4★ trios!", cx + 6, top + 144, 0xFFD499FF, true);
-            ctx.drawText(textRenderer, "Craft Fates: 5 Diamonds in a '+' cross!", cx + 6, top + 160, 0xFF70D6FF, true);
+            g.text(font, "No Wish Banners Discovered Yet!", cx + 6, top + 14, 0xFFFFD740, true);
+            g.text(font, "Find individual 5★ Character Banners in chests:", cx + 6, top + 28, 0xFFCCCCCC, false);
+            g.text(font, "• Villages/Dungeons -> Mondstadt 5★ Banners", cx + 6, top + 44, 0xFF64E2B7, false);
+            g.text(font, "• Mineshafts/Strongholds -> Liyue 5★ Banners", cx + 6, top + 56, 0xFFF3BA44, false);
+            g.text(font, "• Shipwrecks/Portals -> Inazuma 5★ Banners", cx + 6, top + 68, 0xFFB86BFF, false);
+            g.text(font, "• Temples/Pyramids/Mansions -> Sumeru 5★", cx + 6, top + 80, 0xFF9BE043, false);
+            g.text(font, "• Treasure/Ruins/Trials -> Fontaine 5★", cx + 6, top + 92, 0xFF39B5FF, false);
+            g.text(font, "• Nether/Bastions/Ancient Cities -> Natlan 5★", cx + 6, top + 104, 0xFFFF6830, false);
+            g.text(font, "• Snowy Villages/Igloos/Ice Boxes -> Snezhnaya 5★", cx + 6, top + 116, 0xFF9BE8FF, false);
+            g.text(font, "Duplicate character banners roll DIFFERENT 4★ trios!", cx + 6, top + 136, 0xFFD499FF, true);
+            g.text(font, "Pity is SHARED across ALL banners (per player)!", cx + 6, top + 150, 0xFF99FFCC, true);
+            g.text(font, "Craft Fates: 5 Diamonds in a '+' cross!", cx + 6, top + 164, 0xFF70D6FF, true);
         } else {
             BannerDef banner = BannerRegistry.get(selectedBannerId);
             PityState.PoolPity pool = data.pity.forKind(banner.kind());
             int hardPity = banner.kind() == BannerDef.BannerKind.WEAPON_EVENT ? 80 : 90;
             Map<String, Integer> editions = computeEditionNumbers(data);
 
-            // === HEADER CARD ===
-            ctx.fill(cx, top + 6, cx + rightW, top + 58, 0xCC1B2238);
-            ctx.drawBorder(cx, top + 6, rightW, 52, banner.themeColor());
+            g.fill(cx, top + 6, cx + rightW, top + 58, 0xCC1B2238);
+            g.outline(cx, top + 6, rightW, 52, banner.themeColor());
 
             if (banner.kind() == BannerDef.BannerKind.CHARACTER_EVENT && !banner.featuredFiveStars().isEmpty()) {
                 String charId = banner.featuredFiveStars().get(0);
                 CharacterDef cDef = CharacterRegistry.get(charId);
                 Identifier portrait = CharacterSkinManager.getPortraitForCharacter(charId);
-                ctx.drawTexture(portrait, cx + 6, top + 13, 0, 0, 38, 38, 38, 38);
-                ctx.drawBorder(cx + 5, top + 12, 40, 40, cDef.element().argbColor());
+                g.blit(GuiPipeline.TEXTURED, portrait, cx + 6, top + 13, 0f, 0f, 38, 38, 38, 38);
+                g.outline(cx + 5, top + 12, 40, 40, cDef.element().argbColor());
 
                 Integer ed = editions.get(selectedBannerId);
                 String title = banner.displayName() + (ed != null ? "  [Edition #" + ed + "]" : "");
-                ctx.drawText(textRenderer, trim(title, 37), cx + 52, top + 11, banner.themeColor() & 0xFFFFFF, true);
-                ctx.drawText(textRenderer, "★ 5★: " + cDef.displayName() + " (" + cDef.element().displayName() + " " + cDef.weaponType().displayName() + ")",
+                g.text(font, trim(title, 37), cx + 52, top + 11, banner.themeColor() | 0xFF000000, true);
+                g.text(font, "★ 5★: " + cDef.displayName() + " (" + cDef.element().displayName() + " " + cDef.weaponType().displayName() + ")",
                         cx + 52, top + 24, 0xFFFFD740, false);
                 String guar = pool.fiveStarGuaranteed ? "★ GUARANTEED!" : "50/50";
-                ctx.drawText(textRenderer, "Shared Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10",
+                g.text(font, "Shared Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10",
                         cx + 52, top + 38, 0xFFFFE088, false);
             } else if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
                 String wid = currentWeaponTargetId(banner);
-                ctx.drawTexture(CharacterSkinManager.getWeaponIcon(wid), cx + 6, top + 13, 0, 0, 38, 38, 38, 38);
-                ctx.drawBorder(cx + 5, top + 12, 40, 40, 0xFFEAC85C);
-                ctx.drawText(textRenderer, banner.displayName(), cx + 52, top + 11, 0xFFEAC85C, true);
-                ctx.drawText(textRenderer, "Target 5★: " + trim(WeaponRegistry.get(wid).displayName(), 28),
+                g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wid), cx + 6, top + 13, 0f, 0f, 38, 38, 38, 38);
+                g.outline(cx + 5, top + 12, 40, 40, 0xFFEAC85C);
+                g.text(font, banner.displayName(), cx + 52, top + 11, 0xFFEAC85C, true);
+                g.text(font, "Target 5★: " + trim(WeaponRegistry.get(wid).displayName(), 28),
                         cx + 52, top + 24, 0xFFFFD740, false);
                 String guar = pool.fiveStarGuaranteed ? "★ GUARANTEED!" : "75/25";
-                ctx.drawText(textRenderer, "Shared Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10",
+                g.text(font, "Shared Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10",
                         cx + 52, top + 38, 0xFFFFE088, false);
             } else {
-                ctx.fill(cx + 6, top + 13, cx + 44, top + 51, 0xCC24345E);
-                ctx.drawBorder(cx + 5, top + 12, 40, 40, 0xFF6B8BFF);
-                ctx.drawText(textRenderer, "★", cx + 21, top + 28, 0xFFFFD740, true);
-                ctx.drawText(textRenderer, banner.displayName(), cx + 52, top + 11, 0xFF8AB4FF, true);
-                ctx.drawText(textRenderer, "All Standard 5★ Characters & Weapons", cx + 52, top + 24, 0xFFDDDDFF, false);
-                ctx.drawText(textRenderer, "Shared Pity: " + pool.fiveStarPity + "/" + hardPity + " | 4★ Pity: " + pool.fourStarPity + "/10",
+                g.fill(cx + 6, top + 13, cx + 44, top + 51, 0xCC24345E);
+                g.outline(cx + 5, top + 12, 40, 40, 0xFF6B8BFF);
+                g.text(font, "★", cx + 21, top + 28, 0xFFFFD740, true);
+                g.text(font, banner.displayName(), cx + 52, top + 11, 0xFF8AB4FF, true);
+                g.text(font, "All Standard 5★ Characters & Weapons", cx + 52, top + 24, 0xFFDDDDFF, false);
+                g.text(font, "Shared Pity: " + pool.fiveStarPity + "/" + hardPity + " | 4★ Pity: " + pool.fourStarPity + "/10",
                         cx + 52, top + 38, 0xFFFFE088, false);
             }
 
-            // === 4-STAR RATE-UP SHOWCASE STRIP ===
-            ctx.fill(cx, top + 62, cx + rightW, top + 96, 0xB8181D30);
-            ctx.drawBorder(cx, top + 62, rightW, 34, 0x886878AA);
+            g.fill(cx, top + 62, cx + rightW, top + 96, 0xB8181D30);
+            g.outline(cx, top + 62, rightW, 34, 0x886878AA);
             if (banner.kind() == BannerDef.BannerKind.CHARACTER_EVENT) {
-                ctx.drawText(textRenderer, "✦ 4★ Rate-Ups on THIS Banner (50% on 4★):", cx + 5, top + 65, 0xFFD499FF, false);
+                g.text(font, "✦ 4★ Rate-Ups on THIS Banner (50% on 4★):", cx + 5, top + 65, 0xFFD499FF, false);
                 List<String> fours = banner.featuredFourStars();
                 int slotW = (rightW - 12) / 3;
                 for (int i = 0; i < Math.min(3, fours.size()); i++) {
@@ -362,76 +336,73 @@ public class WishScreen extends Screen {
                     CharacterDef fDef = CharacterRegistry.get(fid);
                     int fx = cx + 4 + i * (slotW + 2);
                     int fy = top + 76;
-                    ctx.fill(fx, fy, fx + slotW, fy + 18, 0xAA242A40);
-                    ctx.drawTexture(CharacterSkinManager.getPortraitForCharacter(fid), fx + 1, fy + 1, 0, 0, 16, 16, 16, 16);
-                    ctx.drawText(textRenderer, trim(fDef.displayName(), 11), fx + 20, fy + 5, fDef.element().rgbColor(), false);
+                    g.fill(fx, fy, fx + slotW, fy + 18, 0xAA242A40);
+                    g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getPortraitForCharacter(fid), fx + 1, fy + 1, 0f, 0f, 16, 16, 16, 16);
+                    g.text(font, trim(fDef.displayName(), 11), fx + 20, fy + 5, fDef.element().argbColor(), false);
                 }
             } else if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
                 String wid = currentWeaponTargetId(banner);
                 int idx = Math.floorMod(targetWeaponIndex, Math.max(1, banner.featuredFiveStars().size())) + 1;
                 String label = trim(WeaponRegistry.get(wid).displayName(), 22) + " (" + idx + "/" + banner.featuredFiveStars().size() + ")";
-                ctx.drawText(textRenderer, "Choose Featured 5★ Signature Weapon:", cx + 5, top + 64, 0xFFEAC85C, false);
-                ctx.drawText(textRenderer, label, cx + (rightW - textRenderer.getWidth(label)) / 2, top + 78, 0xFFFFD740, true);
+                g.text(font, "Choose Featured 5★ Signature Weapon:", cx + 5, top + 64, 0xFFEAC85C, false);
+                g.text(font, label, cx + (rightW - font.width(label)) / 2, top + 78, 0xFFFFD740, true);
             } else {
-                ctx.drawText(textRenderer, "Standard Pool: Diluc, Jean, Mona, Qiqi, Keqing, Tighnari, Dehya, Mizuki", cx + 5, top + 68, 0xFF99CCFF, false);
-                ctx.drawText(textRenderer, "+ All 4★ Characters & 5★/4★ Weapons (Shared Per-Player Pity)", cx + 5, top + 81, 0xFFCCCCCC, false);
+                g.text(font, "Standard Pool: Diluc, Jean, Mona, Qiqi, Keqing, Tighnari, Dehya, Mizuki", cx + 5, top + 68, 0xFF99CCFF, false);
+                g.text(font, "+ All 4★ Characters & 5★/4★ Weapons (Shared Per-Player Pity)", cx + 5, top + 81, 0xFFCCCCCC, false);
             }
 
-            // === CURRENCIES LINE ===
-            ctx.drawText(textRenderer,
+            g.text(font,
                     "Fates: " + fates + "   |   Starglitter: " + data.pity.starglitter + "   |   Stardust: " + data.pity.stardust,
                     cx + 4, top + 100, 0xFF70D6FF, true);
 
-            // === PULL RESULTS GRID OR INFO ===
-            NbtCompound res = ClientGenshinState.lastWishResult;
-            if (res != null && res.contains("pulls", NbtElement.LIST_TYPE)) {
-                NbtList pulls = res.getList("pulls", NbtElement.COMPOUND_TYPE);
+            CompoundTag res = ClientGenshinState.lastWishResult;
+            if (res != null && res.contains("pulls")) {
+                ListTag pulls = res.getListOrEmpty("pulls");
                 int gridY = top + 113;
                 int cardW = (rightW - 4) / 2;
                 for (int i = 0; i < Math.min(10, pulls.size()); i++) {
-                    NbtCompound p = pulls.getCompound(i);
-                    int rarity = p.getInt("rarity");
-                    String id = p.getString("id");
-                    String name = p.getString("name");
-                    boolean isChar = p.getBoolean("isChar");
-                    boolean isNew = p.getBoolean("isNew");
-                    int c = p.getInt("c");
-                    int refund = p.getInt("refund");
+                    CompoundTag p = pulls.getCompoundOrEmpty(i);
+                    int rarity = p.getIntOr("rarity", 3);
+                    String id = p.getStringOr("id", "");
+                    String name = p.getStringOr("name", "");
+                    boolean isChar = p.getBooleanOr("isChar", false);
+                    boolean isNew = p.getBooleanOr("isNew", false);
+                    int c = p.getIntOr("c", 0);
+                    int refund = p.getIntOr("refund", 0);
 
                     int px = cx + (i % 2) * (cardW + 4);
                     int py = gridY + (i / 2) * 19;
 
                     int bg = rarity == 5 ? 0xCC6E4B10 : (rarity == 4 ? 0xCC3B1E66 : 0xCC1A2B45);
                     int txtCol = rarity == 5 ? 0xFFFFD740 : (rarity == 4 ? 0xFFD499FF : 0xFF88CCFF);
-                    ctx.fill(px, py, px + cardW, py + 17, bg);
+                    g.fill(px, py, px + cardW, py + 17, bg);
 
                     Identifier icon = isChar
                             ? CharacterSkinManager.getPortraitForCharacter(id)
                             : CharacterSkinManager.getWeaponIcon(id);
-                    ctx.drawTexture(icon, px + 2, py + 1, 0, 0, 15, 15, 15, 15);
+                    g.blit(GuiPipeline.TEXTURED, icon, px + 2, py + 1, 0f, 0f, 15, 15, 15, 15);
 
                     String suffix = isChar ? (isNew ? " NEW" : (refund > 0 ? " +" + refund + "F" : " C" + c)) : "";
                     String line = rarity + "★ " + trim(name, 14) + suffix;
-                    ctx.drawText(textRenderer, line, px + 20, py + 5, txtCol, false);
+                    g.text(font, line, px + 20, py + 5, txtCol, false);
                 }
             } else {
-                ctx.drawText(textRenderer, "Rates: 5★ 0.6% (Soft Pity 74, Hard 90, 50/50) · 4★ 5.1% (Hard 10)",
+                g.text(font, "Rates: 5★ 0.6% (Soft Pity 74, Hard 90, 50/50) · 4★ 5.1% (Hard 10)",
                         cx + 4, top + 118, 0xFFCCCCCC, false);
-                ctx.drawText(textRenderer, "Pity & 50/50 guarantee are SHARED across ALL banners",
+                g.text(font, "Pity & 50/50 guarantee are SHARED across ALL banners",
                         cx + 4, top + 132, 0xFF99FFCC, false);
-                ctx.drawText(textRenderer, "per player (Character, Weapon & Standard banners)!",
+                g.text(font, "per player (Character, Weapon & Standard banners)!",
                         cx + 4, top + 143, 0xFF99FFCC, false);
-                ctx.drawText(textRenderer, "Tip: Finding the same 5★ character banner again can roll a",
+                g.text(font, "Tip: Finding the same 5★ character banner again can roll a",
                         cx + 4, top + 160, 0xFFD499FF, false);
-                ctx.drawText(textRenderer, "different 4★ trio — collect multiple editions & pick your best!",
+                g.text(font, "different 4★ trio — collect multiple editions & pick your best!",
                         cx + 4, top + 171, 0xFFD499FF, false);
-                ctx.drawText(textRenderer, "Dupes unlock Constellations C1-C6; C6+ refunds Fates!",
+                g.text(font, "Dupes unlock Constellations C1-C6; C6+ refunds Fates!",
                         cx + 4, top + 188, 0xFFFFE088, false);
             }
         }
 
-        // Render buttons cleanly ON TOP (renderBackground is a no-op so zero blur!)
-        super.render(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(g);
     }
 
     private static String trim(String s, int max) {
@@ -440,7 +411,7 @@ public class WishScreen extends Screen {
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

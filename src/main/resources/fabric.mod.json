@@ -3,7 +3,7 @@
   "id": "genshincraft",
   "version": "${version}",
   "name": "GenshinCraft",
-  "description": "Authentic Genshin Impact mechanics adapted for Minecraft: 7-element Gauge Unit reactions, rebalanced characters with live skin swapping on hotbar slots 1-4, exploration banners, Intertwined Fate wishing, artifacts, weapons, and talent progression.",
+  "description": "Authentic Genshin Impact mechanics adapted for vanilla-friendly Minecraft 26.4.1: 7-element Gauge Unit reactions, 104 rebalanced characters with live skin swapping on hotbar slots 1-4, individual character banners with randomized 4-star rate-ups, Quartz leveling, Copper Nugget artifact trees, Gold-as-Mora, 42 artifact sets, and 60 weapons.",
   "authors": [
     "GenshinCraft"
   ],
@@ -26,9 +26,9 @@
     }
   ],
   "depends": {
-    "fabricloader": ">=0.16.0",
-    "minecraft": "~1.21.1",
-    "java": ">=21",
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25",
     "fabric-api": "*"
   }
 }

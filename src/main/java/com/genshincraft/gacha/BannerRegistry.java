@@ -166,7 +166,10 @@ public final class BannerRegistry {
     public static BannerDef rollRandomCharacterBanner(String region, Random rng) {
         List<String> pool5;
         if (region != null && !region.isBlank() && !"any".equalsIgnoreCase(region)) {
-            pool5 = CharacterRegistry.byRegionAndRarity(region, 5);
+            pool5 = new ArrayList<>(CharacterRegistry.byRegionAndRarity(region, 5));
+            if ("Snezhnaya".equalsIgnoreCase(region)) {
+                pool5.addAll(CharacterRegistry.byRegionAndRarity("Nod-Krai", 5));
+            }
             if (pool5.isEmpty()) {
                 pool5 = CharacterRegistry.allPullableFiveStars();
             }
@@ -210,6 +213,7 @@ public final class BannerRegistry {
             case "Sumeru" -> "Jungle Temples, Desert Pyramids & Woodland Mansions";
             case "Fontaine" -> "Buried Treasure, Underwater Ruins & Trial Chambers";
             case "Natlan" -> "Nether Fortresses, Bastion Remnants & Ancient Cities";
+            case "Snezhnaya", "Nod-Krai" -> "Snowy Villages, Igloos & Ancient City Ice Boxes";
             default -> "Structure Chests across Minecraft";
         };
     }
