@@ -16,11 +16,11 @@ import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.world.DomainChallengeManager;
 import com.genshincraft.world.NightEventManager;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionCheck;
@@ -77,40 +77,40 @@ public final class GenshinCommands {
                             }))
                     .then(Commands.literal("givecopper")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 256))
+                            .then(Commands.argument("amount", IntegerArgument.integer(1, 256))
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
-                                        int amt = IntegerArgumentType.getInteger(ctx, "amount");
+                                        int amt = IntegerArgument.getInteger(ctx, "amount");
                                         p.getInventory().add(new ItemStack(Items.COPPER_NUGGET, amt));
                                         p.sendSystemMessage(Component.literal("Granted " + amt + " Copper Nuggets!").withStyle(s -> s.withColor(0xE88B5A)));
                                         return 1;
                                     })))
                     .then(Commands.literal("givequartz")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 256))
+                            .then(Commands.argument("amount", IntegerArgument.integer(1, 256))
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
-                                        int amt = IntegerArgumentType.getInteger(ctx, "amount");
+                                        int amt = IntegerArgument.getInteger(ctx, "amount");
                                         p.getInventory().add(new ItemStack(Items.QUARTZ, amt));
                                         p.sendSystemMessage(Component.literal("Granted " + amt + " Nether Quartz (Hero's Wit EXP)!").withStyle(s -> s.withColor(0xE8E0FF)));
                                         return 1;
                                     })))
                     .then(Commands.literal("givefate")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                            .then(Commands.argument("amount", IntegerArgumentType.integer(1, 180))
+                            .then(Commands.argument("amount", IntegerArgument.integer(1, 180))
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
-                                        int amt = IntegerArgumentType.getInteger(ctx, "amount");
+                                        int amt = IntegerArgument.getInteger(ctx, "amount");
                                         p.getInventory().add(new ItemStack(ModItems.INTERTWINED_FATE, amt));
                                         p.sendSystemMessage(Component.literal("Granted " + amt + " Intertwined Fates!").withStyle(s -> s.withColor(0x70D6FF)));
                                         return 1;
                                     })))
                     .then(Commands.literal("givebanner")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                            .then(Commands.argument("id", StringArgumentType.word())
+                            .then(Commands.argument("id", StringArgument.word())
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
-                                        String id = StringArgumentType.getString(ctx, "id").toLowerCase();
+                                        String id = StringArgument.getString(ctx, "id").toLowerCase();
                                         if ("standard".equals(id)) {
                                             p.getInventory().add(new ItemStack(ModItems.BANNER_STANDARD));
                                         } else if ("weapons".equals(id) || "banner_weapons".equals(id)) {
