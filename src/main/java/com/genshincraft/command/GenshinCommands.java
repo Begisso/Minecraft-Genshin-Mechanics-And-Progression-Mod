@@ -23,6 +23,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -66,7 +67,7 @@ public final class GenshinCommands {
                         return 1;
                     }))
                     .then(Commands.literal("spawntree")
-                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .executes(ctx -> {
                                 ServerPlayer p = ctx.getSource().getPlayerOrException();
                                 var look = p.getLookAngle();
@@ -75,7 +76,7 @@ public final class GenshinCommands {
                                 return 1;
                             }))
                     .then(Commands.literal("givecopper")
-                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 256))
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
@@ -85,7 +86,7 @@ public final class GenshinCommands {
                                         return 1;
                                     })))
                     .then(Commands.literal("givequartz")
-                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 256))
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
@@ -95,7 +96,7 @@ public final class GenshinCommands {
                                         return 1;
                                     })))
                     .then(Commands.literal("givefate")
-                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("amount", IntegerArgumentType.integer(1, 180))
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
@@ -105,7 +106,7 @@ public final class GenshinCommands {
                                         return 1;
                                     })))
                     .then(Commands.literal("givebanner")
-                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("id", StringArgumentType.word())
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
@@ -145,7 +146,7 @@ public final class GenshinCommands {
                                         return 1;
                                     })))
                     .then(Commands.literal("unlockall")
-                            .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .executes(ctx -> {
                                 ServerPlayer p = ctx.getSource().getPlayerOrException();
                                 PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
