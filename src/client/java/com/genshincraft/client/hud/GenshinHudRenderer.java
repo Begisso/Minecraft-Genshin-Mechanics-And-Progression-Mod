@@ -46,7 +46,7 @@ public final class GenshinHudRenderer {
         int startY = h / 2 - 58;
 
         if (data.combatSwapLockTicks > 0) {
-            String lockTxt = "⚔ Swap Lock: " + String.format("%.1fs", data.combatSwapLockTicks / 20.0);
+            String lockTxt = "⚔ Team Lock: " + String.format("%.1fs", data.combatSwapLockTicks / 20.0);
             int lw = font.width(lockTxt) + 8;
             int lx = startX + cardW - lw;
             int ly = startY - 14;

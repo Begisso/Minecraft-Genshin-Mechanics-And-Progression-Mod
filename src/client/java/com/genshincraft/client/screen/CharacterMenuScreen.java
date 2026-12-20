@@ -423,6 +423,17 @@ public class CharacterMenuScreen extends Screen {
         g.outline(left, top, panelW, panelH, def.element().argbColor());
         g.fill(left + 105, top, left + 106, top + panelH, 0x55FFFFFF);
 
+        if (data.combatSwapLockTicks > 0) {
+            String lockBanner = "⚔ In combat — changing team units locked for "
+                    + String.format("%.1fs", data.combatSwapLockTicks / 20.0);
+            int bw = font.width(lockBanner) + 10;
+            int bx = left + (panelW - bw) / 2;
+            int by = Math.max(2, top - 13);
+            g.fill(bx, by, bx + bw, by + 11, 0xDD3A1210);
+            g.outline(bx, by, bw, 11, 0xFFFF6644);
+            g.text(font, lockBanner, bx + 5, by + 2, 0xFFFF9977, true);
+        }
+
         String rosterHdr = fit("Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ")", 96);
         g.text(font, rosterHdr, left + 7, top + 7, 0xFFFFD966, true);
 

@@ -131,25 +131,11 @@ public class GenshinCraftClient implements ClientModInitializer {
 
             int sel = client.player.getInventory().getSelectedSlot();
             if (sel != lastSelectedHotbarSlot) {
+                lastSelectedHotbarSlot = sel;
+                attackHoldTicks = 0;
                 if (sel >= 0 && sel < 4 && ClientGenshinState.playerData != null
                         && sel != ClientGenshinState.playerData.activePartyIndex) {
-                    if (ClientGenshinState.playerData.combatSwapLockTicks > 0) {
-                        // Snap back to active character slot immediately while 20s combat swap lock is active!
-                        int lockedSlot = ClientGenshinState.playerData.activePartyIndex;
-                        client.player.getInventory().setSelectedSlot(lockedSlot);
-                        lastSelectedHotbarSlot = lockedSlot;
-                        client.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
-                                "⚔ In combat! Cannot swap units for "
-                                        + String.format("%.1fs", ClientGenshinState.playerData.combatSwapLockTicks / 20.0))
-                                .withStyle(s -> s.withColor(0xFF7755)));
-                    } else {
-                        lastSelectedHotbarSlot = sel;
-                        attackHoldTicks = 0;
-                        ClientPlayNetworking.send(new GenshinNetworking.SwitchPartyPayload(sel));
-                    }
-                } else {
-                    lastSelectedHotbarSlot = sel;
-                    attackHoldTicks = 0;
+                    ClientPlayNetworking.send(new GenshinNetworking.SwitchPartyPayload(sel));
                 }
             }
 
