@@ -27,7 +27,9 @@ public record WeaponDef(
         int lv = Math.max(1, Math.min(90, level));
         int asc = Math.max(0, Math.min(6, ascension));
         double t = (lv - 1) / 89.0;
-        return baseAtkLv1 + (baseAtkLv90 - baseAtkLv1) * (0.85 * t + 0.15 * (asc / 6.0));
+        double progress = 0.55 * t + 0.45 * t * t;
+        double lv1Scaled = baseAtkLv1 * 0.45;
+        return lv1Scaled + (baseAtkLv90 - lv1Scaled) * (0.82 * progress + 0.18 * (asc / 6.0));
     }
 
     public double secondaryAt(int level) {

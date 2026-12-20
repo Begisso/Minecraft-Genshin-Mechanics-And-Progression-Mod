@@ -77,23 +77,24 @@ public record CharacterDef(
     }
 
     public double baseHpAt(int level, int ascension) {
-        return interpolateStat(hpLv1, hpLv90, level, ascension);
+        return interpolateStat(hpLv1, hpLv90, level, ascension, false);
     }
 
     public double baseAtkAt(int level, int ascension) {
-        return interpolateStat(atkLv1, atkLv90, level, ascension);
+        return interpolateStat(atkLv1, atkLv90, level, ascension, true);
     }
 
     public double baseDefAt(int level, int ascension) {
-        return interpolateStat(defLv1, defLv90, level, ascension);
+        return interpolateStat(defLv1, defLv90, level, ascension, true);
     }
 
-    private static double interpolateStat(double lv1, double lv90, int level, int ascension) {
+    private static double interpolateStat(double lv1, double lv90, int level, int ascension, boolean genshinCurve) {
         int lv = Math.max(1, Math.min(100, level));
         int asc = Math.max(0, Math.min(6, ascension));
         double baseLv = Math.min(90, lv);
         double t = (baseLv - 1) / 89.0;
-        double stat = lv1 + (lv90 - lv1) * (0.85 * t + 0.15 * (asc / 6.0));
+        double progress = genshinCurve ? (0.55 * t + 0.45 * t * t) : t;
+        double stat = lv1 + (lv90 - lv1) * (0.82 * progress + 0.18 * (asc / 6.0));
         // Masterless Stella Fortuna (Nether Star) Level Break beyond Lv.90: +4% at Lv.95, +8% at Lv.100!
         if (lv > 90) {
             stat *= 1.0 + ((lv - 90) / 10.0) * 0.08;
@@ -112,10 +113,17 @@ public record CharacterDef(
     }
 
     public double extractScalingValue(ComputedStats stats) {
+        return extractScalingValue(stats, 90);
+    }
+
+    public double extractScalingValue(ComputedStats stats, int level) {
+        double t = (Math.max(1, Math.min(90, level)) - 1) / 89.0;
+        double curve = 0.45 * t + 0.55 * t * t;
         return switch (scalingStat) {
-            case HP -> stats.maxHp() * 0.45;  // Normalizes ~44 HP -> ~20 effective scaling matching ATK!
+            // Keeps Lv.1 Minecraft HP hearts survival-safe (~20 HP) while matching Genshin's humble Lv.1->Lv.90 damage curve!
+            case HP -> stats.maxHp() * (0.14 + 0.31 * curve);
             case DEF -> stats.totalDef();
-            case EM -> stats.totalAtk() + stats.em() * 0.03;
+            case EM -> stats.totalAtk() + stats.em() * (0.008 + 0.022 * curve);
             case ATK -> stats.totalAtk();
         };
     }
@@ -153,9 +161,10 @@ public record CharacterDef(
         // Standardized Anti-Powercreep Stat Budgets!
         double hp1 = scale == ScalingStat.HP ? (five ? 21.0 : 20.0) : (five ? 19.0 : 18.0);
         double hp90 = scale == ScalingStat.HP ? (five ? 47.0 : 44.0) : (role == CharacterRole.HEALER_SUPPORT ? 43.0 : (five ? 41.0 : 38.0));
-        double atk1 = role == CharacterRole.HYPERCARRY ? (five ? 5.0 : 4.6) : (five ? 4.6 : 4.3);
+        // Authentic Genshin Base ATK/DEF Lv.1 -> Lv.90 (~9.5x growth), keeping Lv.90 endgame peak identical!
+        double atk1 = role == CharacterRole.HYPERCARRY ? (five ? 2.0 : 1.85) : (five ? 1.85 : 1.70);
         double atk90 = role == CharacterRole.HYPERCARRY ? (five ? 18.6 : 16.8) : (five ? 16.8 : 15.5);
-        double def1 = scale == ScalingStat.DEF ? 5.2 : 4.3;
+        double def1 = scale == ScalingStat.DEF ? 2.1 : 1.8;
         double def90 = scale == ScalingStat.DEF ? (five ? 19.6 : 19.0) : (five ? 15.5 : 14.8);
 
         double ascMax = switch (ascStat) {

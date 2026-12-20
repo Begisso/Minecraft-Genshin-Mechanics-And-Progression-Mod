@@ -302,22 +302,22 @@ public final class StatCalculator {
             resMult = 1.0 / (4.0 * netRes + 1.0);
         }
 
-        double rawDmg = Math.max(0.5, withBonus * critMult * amplifyingMultiplier * defMult * resMult);
+        double rawDmg = Math.max(0.15, withBonus * critMult * amplifyingMultiplier * defMult * resMult);
         double finalDmg = scaleToVanillaMinecraft(rawDmg);
         return new DamageRoll(finalDmg, isCrit);
     }
 
     /**
-     * Smooth, strictly monotonic Vanilla-Minecraft Damage Curve:
+     * Smooth, strictly monotonic Genshin-Curved Vanilla-Minecraft Damage Formula:
      * Keeps Minecraft mobs at 100% vanilla HP (Zombie 20, Enderman 40, Ravager 100, Dragon 200, Wither 300, Warden 500)
-     * while tuning BOTH early-game starter hits and maxed Lv.90 builds directly to vanilla Minecraft combat feel:
-     * - Lv.1 Starter: ~1.5-2.3 NA, ~3.0 Skill, ~4.0-5.5 Burst (wood/stone sword feel!)
-     * - Lv.50 Midgame: ~6.0 NA, ~9.2 Skill, ~12.7-16.5 Burst (iron/diamond/netherite feel!)
-     * - Lv.90 Full Build: ~16-20 NA, ~23-30 Skill, ~32-39 Raw Burst, ~52-62 Melt/Vape Burst!
+     * while faithfully preserving Genshin Impact's steep accelerating Lv.1 -> Lv.90 progression curve:
+     * - Lv.1 Starter: ~0.4-0.6 NA, ~0.8 Skill, ~1.2-2.0 Burst (truly weak Lv.1 rookie — encourages leveling & gear!)
+     * - Lv.40-50 Midgame: ~3.5-5.0 NA, ~5.5-7.5 Skill, ~13-20 Melt Burst (stone/iron/diamond sword tier!)
+     * - Lv.90 Full Build: ~13-15 NA, ~18-22 Skill, ~27-33 Raw Burst, ~55-60 C0 / ~68-73 C6 Melt/Vape Burst!
      */
     public static double scaleToVanillaMinecraft(double rawDmg) {
-        if (rawDmg <= 0.5) return 0.5;
-        return rawDmg <= 4.0 ? (0.58 * rawDmg) : 2.32 * Math.pow(rawDmg / 4.0, 0.47);
+        if (rawDmg <= 0.15) return 0.15;
+        return 0.284 * Math.pow(rawDmg, 0.65);
     }
 
     private static void addStat(EnumMap<StatType, Double> map, StatType stat, double value) {

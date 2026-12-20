@@ -442,22 +442,23 @@ public class GenshinSystemsTest {
 
     @Test
     void testVanillaHpBalancedDamageAndCombatSwapLock() {
-        // 1. Tight Vanilla-Minecraft damage balance curve (BOTH starter Lv.1 AND full-build Lv.90!):
-        //    - Lv.1 starter NA (raw ~2.6) -> ~1.5 DMG (wood/stone sword feel vs 20 HP Zombie!)
-        //    - Lv.50 midgame NA (raw ~30) -> ~6.0 DMG (iron sword!)
-        //    - Full-built Lv.90 Melt Burst (raw ~3049) -> ~52.5 DMG (boss-appropriate vs 200 Dragon / 300 Wither / 500 Warden!)
-        double lv1Na = StatCalculator.scaleToVanillaMinecraft(2.6);
-        assertTrue(lv1Na >= 1.2 && lv1Na <= 2.2, "Lv.1 starter NA should feel like early Minecraft (~1.5 DMG), got " + lv1Na);
-        double lv90Na = StatCalculator.scaleToVanillaMinecraft(260.0);
-        assertTrue(lv90Na >= 12.0 && lv90Na <= 20.0, "Lv.90 full-build NA should sit in 12-20 DMG range, got " + lv90Na);
-        double lv90Melt = StatCalculator.scaleToVanillaMinecraft(3049.0);
-        assertTrue(lv90Melt >= 45.0 && lv90Melt <= 65.0, "Lv.90 full-build Melt Burst should sit in 45-65 DMG range, got " + lv90Melt);
-        assertTrue(StatCalculator.scaleToVanillaMinecraft(4301.0) > lv90Melt, "C6 must strictly out-damage C0!");
+        // 1. Authentic Genshin Lv.1 -> Lv.90 scaling curve mapped onto Vanilla-Minecraft HP:
+        //    - Lv.1 starter NA (raw ~1.5-2.2) -> ~0.35-0.55 DMG (humble Lv.1 rookie, NOT overkilling zombies!)
+        //    - Full-built Lv.90 NA (raw ~340) -> ~12-16 DMG (Sharpness V Netherite tier!)
+        //    - Full-built Lv.90 Melt Burst (raw ~3500) -> ~55-62 DMG (~3.5 Bursts Dragon / ~5.3 Wither / ~8.8 Warden!)
+        double lv1Na = StatCalculator.scaleToVanillaMinecraft(1.8);
+        assertTrue(lv1Na >= 0.25 && lv1Na <= 0.70, "Lv.1 starter NA should be humble (~0.4-0.5 DMG), got " + lv1Na);
+        double lv90Na = StatCalculator.scaleToVanillaMinecraft(340.0);
+        assertTrue(lv90Na >= 10.0 && lv90Na <= 17.0, "Lv.90 full-build NA should sit in 10-17 DMG range, got " + lv90Na);
+        assertTrue(lv90Na / lv1Na >= 20.0, "Lv.90 NA should scale >= 20x above Lv.1 NA (authentic Genshin progression!), got " + (lv90Na / lv1Na));
+        double lv90Melt = StatCalculator.scaleToVanillaMinecraft(3500.0);
+        assertTrue(lv90Melt >= 50.0 && lv90Melt <= 65.0, "Lv.90 full-build Melt Burst should sit in 50-65 DMG range, got " + lv90Melt);
+        assertTrue(StatCalculator.scaleToVanillaMinecraft(4850.0) > lv90Melt, "C6 must strictly out-damage C0!");
 
-        // Transformative reactions stay in lockstep with vanilla HP curve (~20 Bloom, ~30 Hyperbloom at Lv.90 900 EM)
+        // Transformative reactions follow official Genshin Lv.1 (1.2%) -> Lv.90 (100%) curve (~20 Bloom, ~30 Hyperbloom at Lv.90 900 EM)
         double lv1Bloom = ReactionCalculator.computeTransformativeDamage(ReactionType.BLOOM, 1, 0, 0);
         double lv90Hyperbloom = ReactionCalculator.computeTransformativeDamage(ReactionType.HYPERBLOOM, 90, 900, 0);
-        assertTrue(lv1Bloom >= 0.6 && lv1Bloom <= 1.5, "Lv.1 Bloom should be gentle (~0.9 DMG), got " + lv1Bloom);
+        assertTrue(lv1Bloom > 0.01 && lv1Bloom <= 0.15, "Lv.1 Bloom should match Genshin's 1.2% early multiplier, got " + lv1Bloom);
         assertTrue(lv90Hyperbloom >= 24.0 && lv90Hyperbloom <= 36.0, "Lv.90 900-EM Hyperbloom should sit in 24-36 DMG, got " + lv90Hyperbloom);
 
         // 2. 20-second (400 tick) combat swap lock + all-4-KO triggers death (no alive slot left)

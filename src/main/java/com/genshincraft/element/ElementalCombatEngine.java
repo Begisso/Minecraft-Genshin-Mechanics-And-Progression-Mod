@@ -342,7 +342,7 @@ public final class ElementalCombatEngine {
         AuraState aura = GenshinAttachments.getAura(target);
         double netRes = 0.10 - aura.getTotalResShred(element);
         double resMult = netRes < 0 ? (1.0 - netRes / 2.0) : (1.0 - Math.min(0.75, netRes));
-        double finalDmg = Math.max(0.5, rawDamage * resMult);
+        double finalDmg = Math.max(0.15, rawDamage * resMult);
 
         target.setInvulnerableTime(0);
         DamageSource source = attacker != null

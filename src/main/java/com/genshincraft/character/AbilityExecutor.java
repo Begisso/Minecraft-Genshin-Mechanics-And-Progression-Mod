@@ -58,7 +58,7 @@ public final class AbilityExecutor {
             ci.skillRecastStep = 0;
             ci.skillRecastWindowTicks = 0;
             consumeSkillChargeOrStartCd(data, ci, def.skillCooldownTicks());
-            double sc = def.extractScalingValue(stats);
+            double sc = def.extractScalingValue(stats, ci.level);
             double tf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent());
             Vec3 pos = player.position();
             AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, 6.5f, 0.55f);
@@ -106,7 +106,7 @@ public final class AbilityExecutor {
         double reach = nilouSwordWave ? 8.0 : (clorindePistol ? 14.0 : def.weaponType().attackReach());
         boolean ranged = nilouSwordWave || clorindePistol || def.weaponType().isRanged();
 
-        double scaling = def.extractScalingValue(stats);
+        double scaling = def.extractScalingValue(stats, ci.level);
         double mv = charged ? def.chargedMultiplier() : def.normalMultiplier() * (1.0 + data.normalComboStep * 0.08);
         if (nilouSwordWave) mv *= 1.35;
         double talentFactor = CharacterDef.talentLevelFactor(ci.normalTalent);
@@ -192,7 +192,7 @@ public final class AbilityExecutor {
             CharacterInstance r = data.roster.get("raiden");
             ComputedStats st = data.computeStats(r);
             ElementalCombatEngine.dealElementalHit(world, player, target, r, st,
-                    Element.ELECTRO, r.def().extractScalingValue(st), 0.90,
+                    Element.ELECTRO, r.def().extractScalingValue(st, r.level), 0.90,
                     CharacterDef.talentLevelFactor(r.effectiveSkillTalent()), 1.0f,
                     "raiden_eye", false, false, false, false);
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
@@ -244,7 +244,7 @@ public final class AbilityExecutor {
 
         ComputedStats stats = data.computeStats(ci);
         ServerLevel world = player.level();
-        double scaling = def.extractScalingValue(stats);
+        double scaling = def.extractScalingValue(stats, ci.level);
         double talentFactor = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent());
         Element el = def.element();
         Vec3 pos = player.position();
@@ -495,7 +495,7 @@ public final class AbilityExecutor {
 
         ServerLevel world = player.level();
         ComputedStats stats = data.computeStats(ci);
-        double scaling = def.extractScalingValue(stats);
+        double scaling = def.extractScalingValue(stats, ci.level);
         double talentFactor = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent());
         Element el = def.element();
         boolean isNahida = "nahida".equals(ci.characterId);
@@ -609,7 +609,7 @@ public final class AbilityExecutor {
     private static void advanceNilouPirouette(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
                                               CharacterInstance ci, ComputedStats stats, boolean usedSkillKey) {
         CharacterDef def = ci.def();
-        double scaling = def.extractScalingValue(stats);
+        double scaling = def.extractScalingValue(stats, ci.level);
         double tf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent());
         Vec3 pos = player.position();
         Vec3 look = player.getLookAngle();
@@ -1227,7 +1227,7 @@ public final class AbilityExecutor {
         ci.burstCooldownTicks = def.burstCooldownTicks();
         ComputedStats stats = data.computeStats(ci);
         ServerLevel world = player.level();
-        double scaling = def.extractScalingValue(stats);
+        double scaling = def.extractScalingValue(stats, ci.level);
         double talentFactor = CharacterDef.talentLevelFactor(ci.effectiveBurstTalent());
         Element el = def.element();
         Vec3 pos = player.position();
@@ -1285,7 +1285,7 @@ public final class AbilityExecutor {
                 if ("mavuika".equals(ci.characterId)) data.mavuikaBuffTicks = 200;
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, def.weaponType(), el, 3, true, null);
                 ComputedStats infused = data.computeStats(ci);
-                double infScale = def.extractScalingValue(infused);
+                double infScale = def.extractScalingValue(infused, ci.level);
                 for (LivingEntity mob : targets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, infused, el,
                             infScale, def.burstMultiplier(), talentFactor, 2.0f,

@@ -48,14 +48,16 @@ public final class ReactionCalculator {
     }
 
     /**
-     * Minecraft-adapted Level Multiplier curve for Transformative & Additive reactions.
-     * Lv.1 = 0.45 (~0.9-1.4 starter reaction bonus), Lv.50 = 0.99 (~6-9 DMG), Lv.90 = 1.65 (~20 Bloom / ~30-33 Hyperbloom / ~45 Lunar-Bloom CRIT).
-     * Balanced directly alongside vanilla Minecraft mob HP and the Lv.1-Lv.90 direct damage curve.
+     * Authentic Genshin Transformative Level Multiplier curve (17.17 at Lv.1 -> 1446.85 at Lv.90 = 84x growth!),
+     * normalized directly to vanilla-Minecraft endgame balance (Lv.90 = 1.65 -> ~20 Bloom, ~30 Hyperbloom, ~45 Lunar-Bloom CRIT):
+     * Lv.1 = 1.2% (0.020), Lv.20 = 6.7% (0.110), Lv.40 = 19.0% (0.313), Lv.50 = 28.6% (0.472),
+     * Lv.70 = 56.9% (0.939), Lv.80 = 76.4% (1.261), Lv.90 = 100% (1.650)!
      */
     public static double levelMultiplier(int characterLevel) {
         int lv = Math.max(1, Math.min(90, characterLevel));
         double t = (lv - 1) / 89.0;
-        return 0.45 + 0.70 * t + 0.50 * t * t;
+        double genshinNorm = 0.012 + 0.16 * t + 0.35 * t * t + 0.478 * t * t * t;
+        return 1.65 * genshinNorm;
     }
 
     /** Authentic Genshin EM bonus for Amplifying reactions (Vaporize, Melt). */
@@ -97,7 +99,7 @@ public final class ReactionCalculator {
     }
 
     public static float computeCrystallizeShield(int attackerLevel, double attackerEm) {
-        return (float) (levelMultiplier(attackerLevel) * 5.0 * (1.0 + crystallizeEmBonus(attackerEm)));
+        return (float) ((1.8 + levelMultiplier(attackerLevel) * 4.2) * (1.0 + crystallizeEmBonus(attackerEm)));
     }
 
     /**
