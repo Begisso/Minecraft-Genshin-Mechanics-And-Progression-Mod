@@ -163,14 +163,16 @@ public final class DomainChallengeManager {
             data.artifacts.put(fodder.uuid, fodder);
         }
         data.talentBooks += 2;
+        data.dustOfAzoth += 4;
         for (Element el : Element.sevenElements()) {
-            if (RNG.nextDouble() < 0.45) data.elementalGems.merge(el, 1, Integer::sum);
+            if (RNG.nextDouble() < 0.50) data.addGems(el, com.genshincraft.economy.MinecraftProgressionMaterials.TIER_GRAIN, 1);
+            if (RNG.nextDouble() < 0.25) data.addGems(el, com.genshincraft.economy.MinecraftProgressionMaterials.TIER_SHARD, 1);
         }
 
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 1.1f);
         player.sendSystemMessage(Component.literal(sb.toString()).withStyle(s -> s.withColor(0xFFD740)));
-        player.sendSystemMessage(Component.literal("+3 Fodder Artifacts · +2 Talent Books · Elemental Gems (Mine Quartz for Char EXP & Gold for Mora!)")
+        player.sendSystemMessage(Component.literal("+3 Fodder Artifacts · +2 Talent Books · Elemental Grains/Shards & +4 Dust of Azoth Powder!")
                 .withStyle(s -> s.withColor(0x99FFCC)));
         PartyManager.syncToClient(player);
     }

@@ -308,8 +308,11 @@ public final class GenshinCommands {
                                 data.crowns += 6;
                                 data.artifactEssence += 80;
                                 data.weaponOre += 80;
+                                data.dustOfAzoth += 200;
                                 for (Element el : Element.sevenElements()) {
-                                    data.elementalGems.merge(el, 25, Integer::sum);
+                                    for (int tier = 0; tier < 4; tier++) {
+                                        data.addGems(el, tier, 25);
+                                    }
                                 }
                                 PartyManager.enforceHotbarSlots(p);
                                 PartyManager.syncToClient(p);

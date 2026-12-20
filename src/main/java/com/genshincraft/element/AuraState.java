@@ -55,6 +55,7 @@ public class AuraState {
     private final EnumMap<Element, Integer> resShredTicks = new EnumMap<>(Element.class);
     private final EnumMap<Element, Double> resShredAmount = new EnumMap<>(Element.class);
     private int seedOfSkandhaTicks = 0; // Nahida E mark
+    private int qiqiTalismanTicks = 0;  // Qiqi Burst / A4 Fortune-Preserving Talisman mark
 
     // Shield (for players or shielded entities)
     private Element shieldElement = Element.GEO;
@@ -210,6 +211,14 @@ public class AuraState {
 
     public void applySeedOfSkandha(int ticks) {
         this.seedOfSkandhaTicks = Math.max(this.seedOfSkandhaTicks, ticks);
+    }
+
+    public boolean hasQiqiTalisman() {
+        return qiqiTalismanTicks > 0;
+    }
+
+    public void applyQiqiTalisman(int ticks) {
+        this.qiqiTalismanTicks = Math.max(this.qiqiTalismanTicks, ticks);
     }
 
     // Shield management
@@ -382,6 +391,7 @@ public class AuraState {
 
         if (superconductTicks > 0) superconductTicks--;
         if (seedOfSkandhaTicks > 0) seedOfSkandhaTicks--;
+        if (qiqiTalismanTicks > 0) qiqiTalismanTicks--;
 
         for (Element el : Element.values()) {
             int rem = resShredTicks.getOrDefault(el, 0);

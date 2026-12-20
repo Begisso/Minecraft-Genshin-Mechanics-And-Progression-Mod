@@ -203,20 +203,20 @@ public class WishScreen extends Screen {
         int rightW = panelW - 136;
         int btnY = top + panelH - 24;
 
-        // Bottom bar cleanly distributed across rightW
+        // Bottom bar cleanly distributed across rightW (Starglitter->Fate, Stardust->Powder, Wish x1, Wish x10)
         int gap = 4;
-        int b1W = Math.min(86, (rightW - gap * 3) * 27 / 100);
-        int b2W = Math.min(68, (rightW - gap * 3) * 21 / 100);
-        int b3W = Math.min(78, (rightW - gap * 3) * 25 / 100);
+        int b1W = Math.min(76, (rightW - gap * 3) * 24 / 100);
+        int b2W = Math.min(82, (rightW - gap * 3) * 26 / 100);
+        int b3W = Math.min(76, (rightW - gap * 3) * 24 / 100);
         int b4W = rightW - b1W - b2W - b3W - gap * 3;
 
-        addRenderableWidget(Button.builder(Component.literal(fit("5 Glit -> Fate", b1W - 6)), b ->
+        addRenderableWidget(Button.builder(Component.literal(fit("5 Glit->Fate", b1W - 4)), b ->
                 ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload("BUY_FATE_STARGLITTER", "", "", 1))
         ).bounds(cx, btnY, b1W, 19).build());
 
-        addRenderableWidget(Button.builder(Component.literal(fit("Characters", b2W - 6)), b -> {
-            if (this.minecraft != null) this.minecraft.gui.setScreen(new CharacterMenuScreen());
-        }).bounds(cx + b1W + gap, btnY, b2W, 19).build());
+        addRenderableWidget(Button.builder(Component.literal(fit("5 Dust->10 Pwd", b2W - 4)), b ->
+                ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload("BUY_POWDER_STARDUST", "", "", 1))
+        ).bounds(cx + b1W + gap, btnY, b2W, 19).build());
 
         if (!selectedBannerId.isEmpty()) {
             BannerDef banner = BannerRegistry.get(selectedBannerId);

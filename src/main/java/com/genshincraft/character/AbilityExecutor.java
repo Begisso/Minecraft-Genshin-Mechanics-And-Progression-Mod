@@ -40,6 +40,23 @@ import java.util.Set;
 public final class AbilityExecutor {
     private AbilityExecutor() {}
 
+    /**
+     * Computes authentic Barbara Skill (Let the Show Begin♪) party heal per Normal or Charged Attack hit:
+     * Charged Attacks restore 4× the HP of Normal Attacks, scaling with Barbara's Max HP, Skill Talent, and Healing Bonus!
+     */
+    public static float computeBarbaraBasicHeal(ComputedStats stats, int skillTalent, boolean charged) {
+        double tf = CharacterDef.talentLevelFactor(skillTalent);
+        double base = charged ? (1.40 + stats.maxHp() * 0.18) : (0.38 + stats.maxHp() * 0.045);
+        return (float) (base * tf * (1.0 + stats.healingBonus()));
+    }
+
+    private static boolean hasActiveDeployable(PlayerGenshinData data, String kindPrefix) {
+        for (PlayerGenshinData.ActiveDeployable dep : data.deployables) {
+            if (dep.kind.startsWith(kindPrefix) && dep.remainingTicks > 0) return true;
+        }
+        return false;
+    }
+
     public static void performNormalAttack(ServerPlayer player, boolean charged) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         if (data.normalAttackCooldownTicks > 0) return;
@@ -181,11 +198,34 @@ public final class AbilityExecutor {
             if ("raiden".equals(ci.characterId) && ci.infusionTicks > 0) {
                 for (int i = 0; i < 4; i++) data.getPartyCharacter(i).addEnergy(2.5f, 1.0);
             }
+            // Authentic Barbara Let the Show Begin♪: Normal & Charged Attacks during Melody Loop heal ENTIRE party (4× on Charged)!
+            if ("barbara".equals(ci.characterId) && data.barbaraLoopTicks > 0) {
+                float barbHeal = computeBarbaraBasicHeal(stats, ci.effectiveSkillTalent(), charged);
+                PartyManager.healEntireParty(player, barbHeal, false);
+                world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.5, player.getZ(),
+                        charged ? 6 : 2, 0.45, 0.3, 0.45, 0.02);
+            }
+            // Authentic Qiqi Herald of Frost: Normal & Charged Attacks during Skill heal ENTIRE party (ATK-scaling),
+            // and Qiqi A4 (A Glimpse into Arcanum) applies a 6s Fortune-Preserving Talisman on hit!
+            if ("qiqi".equals(ci.characterId)) {
+                if (hasActiveDeployable(data, "heal_ring_qiqi")) {
+                    float qiqiHeal = (float) ((charged ? 1.25 : 0.70) + stats.totalAtk() * (charged ? 0.14 : 0.08))
+                            * (float) (1.0 + stats.healingBonus());
+                    PartyManager.healEntireParty(player, qiqiHeal, false);
+                    world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.5, player.getZ(),
+                            2, 0.4, 0.3, 0.4, 0.02);
+                }
+                if (ci.hasA4Passive() && world.getRandom().nextFloat() < 0.50f) {
+                    GenshinAttachments.getAura(target).applyQiqiTalisman(120);
+                }
+            }
             if (("noelle".equals(ci.characterId) && GenshinAttachments.getAura(player).hasShield())
                     || "jean".equals(ci.characterId)
                     || ("kokomi".equals(ci.characterId) && ci.infusionTicks > 0)) {
-                float healAmt = (float) (1.1 + scaling * 0.10) * (float) (1.0 + stats.healingBonus());
+                float healAmt = (float) (0.85 + scaling * 0.09) * (float) (1.0 + stats.healingBonus());
                 PartyManager.healEntireParty(player, healAmt, false);
+                world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.5, player.getZ(),
+                        2, 0.4, 0.3, 0.4, 0.02);
             }
             if ("traveler_anemo".equals(ci.characterId) && data.normalComboStep == 3 && ci.hasA1Passive()) {
                 ElementalCombatEngine.dealElementalHit(world, player, target, ci, stats,
@@ -317,6 +357,13 @@ public final class AbilityExecutor {
         }
 
         // === 3. GENERAL SKILL STYLE EXECUTION (WITH RICH VFX + HOLD BOOST) ===
+        // Shenhe Spring Spirit Summoning: Tap = 5 Icy Quills, Hold = 7 Icy Quills (buffs all party Cryo hits!)
+        if ("shenhe".equals(ci.characterId)) {
+            data.shenheQuillCharges = held ? 7 : 5;
+            data.shenheQuillBonus = stats.totalAtk() * (held ? 0.55 : 0.45) * talentFactor;
+            GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.2, pos.z,
+                    "ICY QUILLS ×" + data.shenheQuillCharges + "!", Element.CRYO.argbColor(), true, true);
+        }
         int cd = computeAdjustedSkillCd(data, ci, def.skillCooldownTicks() + (held ? 40 : 0));
         consumeSkillChargeOrStartCd(data, ci, cd);
         double holdMult = held ? 1.38 : 1.0;
@@ -2069,23 +2116,44 @@ public final class AbilityExecutor {
                 if ("furina".equals(ci.characterId)) {
                     data.furinaBurstTicks = 300;
                     data.furinaHasC1 = ci.constellation >= 1;
+                    data.furinaFanfareStacks = ci.constellation >= 1 ? 40 : 0; // Authentic C1 instant Fanfare!
+                }
+                if ("yunjin".equals(ci.characterId)) {
+                    data.yunjinFlagTicks = 240;
+                    data.yunjinFlagBonus = stats.totalDef() * 0.42 * talentFactor;
+                    GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.3, pos.z,
+                            "FLYING CLOUD FLAG!", Element.GEO.argbColor(), true, true);
+                }
+                if ("baizhu".equals(ci.characterId)) {
+                    // Authentic Baizhu Holistic Revivification: Seamless Shield refreshes every 2.5s + Heal + Spiritvein!
+                    GenshinAttachments.getAura(player).grantShield(Element.DENDRO, (float) (3.0 + stats.maxHp() * 0.16), 60, "baizhu");
+                    AbilityVfxEngine.playShieldDome(world, player, Element.DENDRO, 2.2f);
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "baizhu_seamless", "baizhu", Element.DENDRO, pos.x, pos.y, pos.z,
+                            true, 280, 50, stats.maxHp(), 0.14 * talentFactor));
                 }
                 if ("nahida".equals(ci.characterId)) {
                     data.nahidaShrineTicks = 300;
                     data.nahidaEmShare = Math.min(200.0, stats.em() * 0.25 + 60.0);
                 }
-                float burstHeal = (float) (6.5 + stats.maxHp() * 0.30 * talentFactor) * (float) (1.0 + stats.healingBonus());
+                float burstHeal = (float) (4.5 + stats.maxHp() * 0.32 * talentFactor) * (float) (1.0 + stats.healingBonus());
                 if (def.role() == CharacterRole.HEALER_SUPPORT || "bennett".equals(ci.characterId) || "xilonen".equals(ci.characterId)) {
                     PartyManager.healEntireParty(player, burstHeal, false);
+                    int pulseInterval = "bennett".equals(ci.characterId) ? 20 : 36; // Authentic 1s Bennett Burst ticks!
                     replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
                             "heal_pulse_" + ci.characterId, ci.characterId, el, pos.x, pos.y, pos.z,
-                            true, 200, 40, stats.maxHp(), 0.08));
+                            true, 240, pulseInterval, stats.maxHp(), "bennett".equals(ci.characterId) ? 0.12 : 0.09));
                     world.sendParticles(ParticleTypes.HEART, pos.x, pos.y + 1.5, pos.z, 14, 1.4, 0.7, 1.4, 0.04);
                 }
                 for (LivingEntity mob : targets) {
                     if ("nahida".equals(ci.characterId)) {
                         GenshinAttachments.getAura(mob).applySeedOfSkandha(500);
                         AbilityVfxEngine.playCameraLockMark(world, mob, Element.DENDRO);
+                    }
+                    if ("qiqi".equals(ci.characterId)) {
+                        // Authentic Qiqi Burst marks all hit enemies with 15s Fortune-Preserving Talisman!
+                        GenshinAttachments.getAura(mob).applyQiqiTalisman(300);
+                        AbilityVfxEngine.playCameraLockMark(world, mob, Element.CRYO);
                     }
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.burstMultiplier(), talentFactor, 2.0f,
@@ -2162,13 +2230,28 @@ public final class AbilityExecutor {
             if (owner == null) continue;
             ComputedStats ownerStats = data.computeStats(owner);
 
-            if (dep.kind.startsWith("heal_pulse_")) {
+            if ("baizhu_seamless".equals(dep.kind)) {
+                // Authentic Baizhu Seamless Shield refresh + active heal + Dendro Spiritvein attack!
+                GenshinAttachments.getAura(player).grantShield(Element.DENDRO, (float) (2.8 + ownerStats.maxHp() * 0.16), 60, "baizhu");
                 PartyManager.healCharacter(player, data.getActiveCharacter(),
-                        (float) (2.0 + dep.powerStat * dep.multiplier), false);
+                        (float) (1.5 + ownerStats.maxHp() * 0.12) * (float) (1.0 + ownerStats.healingBonus()), false);
+                world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 3, 0.4, 0.3, 0.4, 0.02);
+                AABB bBox = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 16.0, 8.0, 16.0);
+                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, bBox, e -> e.isAlive() && !(e instanceof ServerPlayer));
+                if (!mobs.isEmpty()) {
+                    LivingEntity target = mobs.get(0);
+                    ElementalCombatEngine.dealElementalHit(world, player, target, owner, ownerStats,
+                            Element.DENDRO, owner.def().extractScalingValue(ownerStats, owner.level), 0.95, 1.0, 1.0f,
+                            "baizhu_spiritvein", true, false, true, false);
+                }
+            } else if (dep.kind.startsWith("heal_pulse_")) {
+                PartyManager.healCharacter(player, data.getActiveCharacter(),
+                        (float) (1.4 + dep.powerStat * dep.multiplier) * (float) (1.0 + ownerStats.healingBonus()), false);
                 world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 4, 0.5, 0.3, 0.5, 0.02);
             } else if (dep.kind.startsWith("heal_ring_")) {
                 PartyManager.healCharacter(player, data.getActiveCharacter(),
-                        (float) (1.6 + ownerStats.maxHp() * 0.06), false);
+                        (float) (1.2 + ownerStats.maxHp() * 0.09) * (float) (1.0 + ownerStats.healingBonus()), false);
+                world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 7.5, 4.0, 7.5);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
@@ -2186,6 +2269,27 @@ public final class AbilityExecutor {
                     if (d < best) { best = d; nearest = m; }
                 }
                 if (nearest != null) {
+                    // Authentic Furina Salon Solitaire: gently drains party HP above 50% to fuel Fanfare stacks!
+                    if ("turret_furina".equals(dep.kind)) {
+                        int drainedCount = 0;
+                        for (int pi = 0; pi < 4; pi++) {
+                            CharacterInstance ally = data.getPartyCharacter(pi);
+                            if (ally.ko) continue;
+                            ComputedStats aSt = data.computeStats(ally);
+                            float halfHp = (float) (aSt.maxHp() * 0.50);
+                            if (ally.currentHp > halfHp + 0.25f) {
+                                float drain = (float) (aSt.maxHp() * 0.03);
+                                ally.currentHp = Math.max(halfHp, ally.currentHp - drain);
+                                if (pi == data.activePartyIndex && player.isAlive()) {
+                                    player.setHealth(Math.max(0.5f, ally.currentHp));
+                                }
+                                drainedCount++;
+                            }
+                        }
+                        if (drainedCount > 0 && data.furinaBurstTicks > 0) {
+                            data.furinaFanfareStacks = Math.min(120, data.furinaFanfareStacks + drainedCount * 4);
+                        }
+                    }
                     Vec3 diff = nearest.position().add(0, nearest.getBbHeight() * 0.5, 0).subtract(dep.x, dep.y + 0.8, dep.z);
                     float bYaw = (float) Math.atan2(-diff.x, diff.z);
                     float bPitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));

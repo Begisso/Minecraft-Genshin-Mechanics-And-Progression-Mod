@@ -19,3 +19,8 @@ out/
 # Minecraft run dir
 run/
 *.log
+
+# Office temp files
+~$*.xlsx
+~$*.docx
+

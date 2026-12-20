@@ -52,6 +52,10 @@ public final class ModItems {
             p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.ELEMENTAL_GEMS, p),
             new Item.Properties().stacksTo(64).rarity(Rarity.RARE));
 
+    public static final Item DUST_OF_AZOTH = register("dust_of_azoth",
+            p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.DUST_OF_AZOTH, p),
+            new Item.Properties().stacksTo(64).rarity(Rarity.RARE));
+
     public static final Item NORTHLANDER_BILLET = register("northlander_billet",
             p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.WEAPON_BILLET, p),
             new Item.Properties().stacksTo(16).rarity(Rarity.RARE));
@@ -131,6 +135,7 @@ public final class ModItems {
                         entries.accept(ARTIFACT_ESSENCE);
                         entries.accept(WEAPON_ORE);
                         entries.accept(ELEMENTAL_GEM_BUNDLE);
+                        entries.accept(DUST_OF_AZOTH);
                         entries.accept(SWORD_BILLET);
                         entries.accept(CLAYMORE_BILLET);
                         entries.accept(POLEARM_BILLET);

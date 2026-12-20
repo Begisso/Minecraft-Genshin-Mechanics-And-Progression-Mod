@@ -120,8 +120,8 @@ public record CharacterDef(
         double t = (Math.max(1, Math.min(90, level)) - 1) / 89.0;
         double curve = 0.45 * t + 0.55 * t * t;
         return switch (scalingStat) {
-            // Keeps Lv.1 Minecraft HP hearts survival-safe (~20 HP) while matching Genshin's humble Lv.1->Lv.90 damage curve!
-            case HP -> stats.maxHp() * (0.14 + 0.31 * curve);
+            // Doubled HP multiplier compensates cleanly for halved character HP so HP-scalers keep identical balanced DPS!
+            case HP -> stats.maxHp() * (0.28 + 0.62 * curve);
             case DEF -> stats.totalDef();
             case EM -> stats.totalAtk() + stats.em() * (0.008 + 0.022 * curve);
             case ATK -> stats.totalAtk();

@@ -1,13 +1,10 @@
 package com.genshincraft.economy;
 
+import com.genshincraft.character.WeaponType;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.Random;
 
 /**
  * Vanilla-friendly Minecraft progression mapping:
@@ -206,85 +203,179 @@ public final class MinecraftProgressionMaterials {
         return 3 * Math.max(1, currentTalentLevel);
     }
 
-    /**
-     * Rolls an Elemental Ascension Stone (Gem) drop when mining natural vanilla Minecraft ores (non-Silk-Touch!).
-     * Every element has accessible early- and mid-game natural ore sources.
-     */
-    public static Element rollOreGemDrop(BlockState state, Random rng) {
-        if (state == null || rng == null) return null;
-        if (state.is(Blocks.ANCIENT_DEBRIS)) return Element.PYRO;
-        if (state.is(Blocks.NETHER_GOLD_ORE)) return rng.nextDouble() < 0.25 ? Element.PYRO : null;
-        if (state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE)) {
-            return rng.nextDouble() < 0.10 ? Element.PYRO : null;
-        }
-        if (state.is(Blocks.LAPIS_ORE) || state.is(Blocks.DEEPSLATE_LAPIS_ORE)) {
-            return rng.nextDouble() < 0.35 ? Element.HYDRO : null;
-        }
-        if (state.is(Blocks.REDSTONE_ORE) || state.is(Blocks.DEEPSLATE_REDSTONE_ORE)) {
-            return rng.nextDouble() < 0.22 ? Element.ELECTRO : null;
-        }
-        if (state.is(Blocks.IRON_ORE) || state.is(Blocks.DEEPSLATE_IRON_ORE)) {
-            return rng.nextDouble() < 0.12 ? Element.GEO : null;
-        }
-        if (state.is(Blocks.GOLD_ORE) || state.is(Blocks.DEEPSLATE_GOLD_ORE)) {
-            return rng.nextDouble() < 0.25 ? Element.GEO : null;
-        }
-        if (state.is(Blocks.DIAMOND_ORE) || state.is(Blocks.DEEPSLATE_DIAMOND_ORE)) {
-            return rng.nextDouble() < 0.55 ? Element.CRYO : null;
-        }
-        if (state.is(Blocks.AMETHYST_CLUSTER)) {
-            return rng.nextDouble() < 0.28 ? Element.CRYO : null;
-        }
-        if (state.is(Blocks.EMERALD_ORE) || state.is(Blocks.DEEPSLATE_EMERALD_ORE)) {
-            return rng.nextDouble() < 0.65 ? Element.DENDRO : null;
-        }
-        if (state.is(Blocks.COPPER_ORE) || state.is(Blocks.DEEPSLATE_COPPER_ORE)) {
-            double r = rng.nextDouble();
-            if (r < 0.10) return Element.ANEMO;
-            if (r < 0.18) return Element.DENDRO;
-            return null;
-        }
-        if (state.is(Blocks.NETHER_QUARTZ_ORE)) {
-            double r = rng.nextDouble();
-            if (r < 0.10) return Element.ANEMO;
-            if (r < 0.18) return Element.CRYO;
-            return null;
-        }
-        return null;
-    }
+    // === 4-TIER ELEMENTAL ASCENSION GEMS (Grains -> Shards -> Stones -> Gems) & DUST OF AZOTH POWDER ===
+    public static final int TIER_GRAIN = 0; // Sliver
+    public static final int TIER_SHARD = 1; // Fragment
+    public static final int TIER_STONE = 2; // Chunk
+    public static final int TIER_GEM   = 3; // Gemstone
+    public static final int GEM_TIER_COUNT = 4;
 
-    public static String gemOreHintFor(Element el) {
-        return switch (el) {
-            case PYRO -> "Coal / Nether Gold Ore";
-            case HYDRO -> "Lapis Lazuli Ore";
-            case CRYO -> "Diamond Ore / Amethyst Cluster";
-            case ELECTRO -> "Redstone Ore";
-            case ANEMO -> "Copper / Quartz Ore";
-            case GEO -> "Iron / Gold Ore";
-            case DENDRO -> "Emerald / Copper Ore";
-            default -> "Ores";
+    public static String gemTierName(int tier) {
+        return switch (tier) {
+            case TIER_GRAIN -> "Grain";
+            case TIER_SHARD -> "Shard";
+            case TIER_STONE -> "Stone";
+            case TIER_GEM -> "Gem";
+            default -> "Grain";
         };
     }
 
+    public static String gemTierPlural(int tier) {
+        return switch (tier) {
+            case TIER_GRAIN -> "Grains";
+            case TIER_SHARD -> "Shards";
+            case TIER_STONE -> "Stones";
+            case TIER_GEM -> "Gems";
+            default -> "Grains";
+        };
+    }
+
+    public static String gemTierShort(int tier) {
+        return switch (tier) {
+            case TIER_GRAIN -> "Gr";
+            case TIER_SHARD -> "Sh";
+            case TIER_STONE -> "St";
+            case TIER_GEM -> "Gm";
+            default -> "Gr";
+        };
+    }
+
+    /** Authentic Genshin Impact Ascension Gem Tier schedule (Asc 0->1 Grain, 1->3 Shard, 3->5 Stone, 5->6 Gem). */
+    public static int ascensionGemTier(int currentAscension) {
+        return switch (currentAscension) {
+            case 0 -> TIER_GRAIN;
+            case 1, 2 -> TIER_SHARD;
+            case 3, 4 -> TIER_STONE;
+            default -> TIER_GEM;
+        };
+    }
+
+    /** Authentic Genshin Impact Ascension Gem count schedule: 1 Grain -> 3 Shards -> 6 Shards -> 3 Stones -> 6 Stones -> 6 Gems. */
+    public static int ascensionGemCost(int currentAscension) {
+        return switch (currentAscension) {
+            case 0 -> 1;
+            case 1 -> 3;
+            case 2 -> 6;
+            case 3 -> 3;
+            case 4 -> 6;
+            case 5 -> 6;
+            default -> 0;
+        };
+    }
+
+    /** Authentic Genshin Dust of Azoth Powder cost per gem converted: 1 (Grain), 3 (Shard), 9 (Stone), 27 (Gem). */
+    public static int powderCostForTier(int tier) {
+        return switch (tier) {
+            case TIER_GRAIN -> 1;
+            case TIER_SHARD -> 3;
+            case TIER_STONE -> 9;
+            case TIER_GEM -> 27;
+            default -> 1;
+        };
+    }
+
+    /** Crafts 3 of {@code fromTier} into +1 of {@code fromTier + 1} for {@code element}. */
+    public static boolean craftNextGemTier(PlayerGenshinData data, Element element, int fromTier) {
+        if (data == null || element == null || element == Element.PHYSICAL) return false;
+        if (fromTier < TIER_GRAIN || fromTier >= TIER_GEM) return false;
+        if (data.getGemCount(element, fromTier) < 3) return false;
+        data.consumeGems(element, fromTier, 3);
+        data.addGems(element, fromTier + 1, 1);
+        return true;
+    }
+
     /**
-     * Dust of Azoth–style Elemental Gem Transmutation: converts 1 Gem from the player's highest-stock
-     * OTHER element into +1 Gem of {@code target}. Returns the consumed source Element, or null if none available.
+     * Converts 1 Elemental Gem of {@code tier} from the player's highest-stock OTHER element into +1 of {@code target},
+     * spending Dust of Azoth Powder (1 / 3 / 9 / 27 by tier). Returns the consumed donor Element, or null if impossible.
      */
-    public static Element transmuteGem(PlayerGenshinData data, Element target) {
+    public static Element convertGemWithPowder(PlayerGenshinData data, Element target, int tier, boolean creative) {
         if (data == null || target == null || target == Element.PHYSICAL) return null;
+        if (tier < TIER_GRAIN || tier > TIER_GEM) return null;
+        int powderCost = powderCostForTier(tier);
+        if (!creative && data.dustOfAzoth < powderCost) return null;
         Element donor = null;
         int bestCount = 0;
         for (Element el : Element.sevenElements()) {
             if (el == target) continue;
-            int cnt = data.elementalGems.getOrDefault(el, 0);
+            int cnt = data.getGemCount(el, tier);
             if (cnt > bestCount) {
                 bestCount = cnt;
                 donor = el;
             }
         }
         if (donor == null || bestCount <= 0) return null;
-        data.elementalGems.put(donor, bestCount - 1);
-        data.elementalGems.merge(target, 1, Integer::sum);
+        data.consumeGems(donor, tier, 1);
+        data.addGems(target, tier, 1);
+        if (!creative) {
+            data.dustOfAzoth -= powderCost;
+        }
         return donor;
+    }
+
+    // === WEAPON ASCENSION MATERIALS (Asc 0->1 through Asc 5->6, vanilla Minecraft materials!) ===
+    public static Item weaponAscensionMetal(int currentAscension) {
+        return switch (currentAscension) {
+            case 0 -> Items.COPPER_INGOT;
+            case 1, 2 -> Items.IRON_INGOT;
+            case 3 -> Items.GOLD_INGOT;
+            default -> Items.DIAMOND;
+        };
+    }
+
+    public static String weaponAscensionMetalName(int currentAscension) {
+        return switch (currentAscension) {
+            case 0 -> "Copper Ingot";
+            case 1, 2 -> "Iron Ingot";
+            case 3 -> "Gold Ingot";
+            default -> "Diamond";
+        };
+    }
+
+    public static int weaponAscensionMetalCost(int currentAscension) {
+        return switch (currentAscension) {
+            case 0 -> 4;
+            case 1 -> 6;
+            case 2 -> 10;
+            case 3 -> 8;
+            case 4 -> 4;
+            case 5 -> 8;
+            default -> 0;
+        };
+    }
+
+    public static Item weaponAscensionDrop(WeaponType type) {
+        return switch (type) {
+            case SWORD -> Items.BONE;
+            case CLAYMORE -> Items.ROTTEN_FLESH;
+            case POLEARM -> Items.STRING;
+            case BOW -> Items.GUNPOWDER;
+            case CATALYST -> Items.SPIDER_EYE;
+        };
+    }
+
+    public static String weaponAscensionDropName(WeaponType type) {
+        return switch (type) {
+            case SWORD -> "Bone";
+            case CLAYMORE -> "Rotten Flesh";
+            case POLEARM -> "String";
+            case BOW -> "Gunpowder";
+            case CATALYST -> "Spider Eye";
+        };
+    }
+
+    public static int weaponAscensionDropCost(int currentAscension) {
+        return switch (currentAscension) {
+            case 0 -> 3;
+            case 1 -> 6;
+            case 2 -> 9;
+            case 3 -> 12;
+            case 4 -> 16;
+            case 5 -> 20;
+            default -> 0;
+        };
+    }
+
+    public static long weaponAscensionMoraCost(int currentAscension) {
+        return (Math.max(0, currentAscension) + 1) * 10_000L;
     }
 }

@@ -44,6 +44,7 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.10f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.12f);
                 addItemPool(tableBuilder, ModItems.ELEMENTAL_GEM_BUNDLE, 0.22f);
+                addItemPool(tableBuilder, ModItems.DUST_OF_AZOTH, 0.25f);
             }
 
             // Liyue 5* Character Banners + Weapon Banners
@@ -67,6 +68,7 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.10f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.12f);
                 addItemPool(tableBuilder, ModItems.ELEMENTAL_GEM_BUNDLE, 0.22f);
+                addItemPool(tableBuilder, ModItems.DUST_OF_AZOTH, 0.25f);
             }
 
             // Sumeru 5* Character Banners + Weapon Banners
@@ -101,6 +103,7 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.SEALED_WEAPON, 0.12f);
                 addItemPool(tableBuilder, ModItems.ARTIFACT_RELIQUARY, 0.16f);
                 addItemPool(tableBuilder, ModItems.ELEMENTAL_GEM_BUNDLE, 0.32f);
+                addItemPool(tableBuilder, ModItems.DUST_OF_AZOTH, 0.30f);
                 addRandomBilletPool(tableBuilder, 0.08f);
             }
 
@@ -111,6 +114,7 @@ public final class ModLootTables {
                 addItemPool(tableBuilder, ModItems.INTERTWINED_FATE, 0.12f);
                 addItemPool(tableBuilder, ModItems.TALENT_BOOK, 0.34f);
                 addItemPool(tableBuilder, ModItems.ELEMENTAL_GEM_BUNDLE, 0.28f);
+                addItemPool(tableBuilder, ModItems.DUST_OF_AZOTH, 0.28f);
                 addRandomBilletPool(tableBuilder, 0.08f);
             }
 

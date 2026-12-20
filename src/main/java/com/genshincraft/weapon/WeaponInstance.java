@@ -42,15 +42,24 @@ public class WeaponInstance {
         };
     }
 
+    public boolean canAscend() {
+        return ascension < 6 && level >= maxLevelForAscension();
+    }
+
+    public boolean ascend() {
+        if (!canAscend()) return false;
+        ascension++;
+        return true;
+    }
+
+    /**
+     * Levels the weapon up by {@code delta} levels, stopping strictly at the current Ascension cap
+     * (20 / 40 / 50 / 60 / 70 / 80 / 90) so players must Ascend their weapon to unlock higher caps!
+     */
     public boolean levelUp(int delta) {
         int cap = maxLevelForAscension();
         if (level >= cap) {
-            if (ascension < 6) {
-                ascension++;
-                cap = maxLevelForAscension();
-            } else {
-                return false;
-            }
+            return false;
         }
         int next = Math.min(cap, level + delta);
         if (next == level) return false;

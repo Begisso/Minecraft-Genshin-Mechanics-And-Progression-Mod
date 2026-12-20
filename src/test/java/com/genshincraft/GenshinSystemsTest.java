@@ -10,6 +10,7 @@ import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.character.ComputedStats;
 import com.genshincraft.character.StatCalculator;
 import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
 import com.genshincraft.element.ReactionCalculator;
@@ -18,6 +19,7 @@ import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.gacha.GachaEngine;
 import com.genshincraft.gacha.PityState;
+import com.genshincraft.weapon.WeaponInstance;
 import com.genshincraft.weapon.WeaponRegistry;
 import org.junit.jupiter.api.Test;
 
@@ -908,22 +910,131 @@ public class GenshinSystemsTest {
     }
 
     @Test
-    void testElementalGemTransmutationAndOreHints() {
+    void testFourTierGemsCraftingAndDustOfAzothPowder() {
         PlayerGenshinData data = new PlayerGenshinData();
         for (Element el : Element.sevenElements()) {
-            data.elementalGems.put(el, 0);
-            assertFalse(com.genshincraft.economy.MinecraftProgressionMaterials.gemOreHintFor(el).isBlank());
+            data.elementalGemTiers.put(el, new int[]{0, 0, 0, 0});
         }
-        // Empty pool -> cannot transmute
-        assertNull(com.genshincraft.economy.MinecraftProgressionMaterials.transmuteGem(data, Element.HYDRO));
+        data.dustOfAzoth = 15;
 
-        // Highest-stock OTHER element is chosen as donor
-        data.elementalGems.put(Element.PYRO, 5);
-        data.elementalGems.put(Element.GEO, 2);
-        data.elementalGems.put(Element.HYDRO, 1);
-        Element donor = com.genshincraft.economy.MinecraftProgressionMaterials.transmuteGem(data, Element.HYDRO);
-        assertEquals(Element.PYRO, donor, "Transmutation should consume from the highest-stock OTHER element!");
-        assertEquals(4, data.elementalGems.get(Element.PYRO));
-        assertEquals(2, data.elementalGems.get(Element.HYDRO));
+        // Authentic tier schedule: 1 Grain -> 3 Shards -> 6 Shards -> 3 Stones -> 6 Stones -> 6 Gems
+        assertEquals(MinecraftProgressionMaterials.TIER_GRAIN, MinecraftProgressionMaterials.ascensionGemTier(0));
+        assertEquals(1, MinecraftProgressionMaterials.ascensionGemCost(0));
+        assertEquals(MinecraftProgressionMaterials.TIER_SHARD, MinecraftProgressionMaterials.ascensionGemTier(1));
+        assertEquals(3, MinecraftProgressionMaterials.ascensionGemCost(1));
+        assertEquals(6, MinecraftProgressionMaterials.ascensionGemCost(2));
+        assertEquals(MinecraftProgressionMaterials.TIER_STONE, MinecraftProgressionMaterials.ascensionGemTier(3));
+        assertEquals(3, MinecraftProgressionMaterials.ascensionGemCost(3));
+        assertEquals(6, MinecraftProgressionMaterials.ascensionGemCost(4));
+        assertEquals(MinecraftProgressionMaterials.TIER_GEM, MinecraftProgressionMaterials.ascensionGemTier(5));
+        assertEquals(6, MinecraftProgressionMaterials.ascensionGemCost(5));
+
+        // 3 -> 1 Tier Crafting: Grains -> Shards -> Stones -> Gems
+        data.addGems(Element.HYDRO, MinecraftProgressionMaterials.TIER_GRAIN, 9);
+        assertTrue(MinecraftProgressionMaterials.craftNextGemTier(data, Element.HYDRO, MinecraftProgressionMaterials.TIER_GRAIN));
+        assertTrue(MinecraftProgressionMaterials.craftNextGemTier(data, Element.HYDRO, MinecraftProgressionMaterials.TIER_GRAIN));
+        assertTrue(MinecraftProgressionMaterials.craftNextGemTier(data, Element.HYDRO, MinecraftProgressionMaterials.TIER_GRAIN));
+        assertEquals(0, data.getGemCount(Element.HYDRO, MinecraftProgressionMaterials.TIER_GRAIN));
+        assertEquals(3, data.getGemCount(Element.HYDRO, MinecraftProgressionMaterials.TIER_SHARD));
+        assertTrue(MinecraftProgressionMaterials.craftNextGemTier(data, Element.HYDRO, MinecraftProgressionMaterials.TIER_SHARD));
+        assertEquals(1, data.getGemCount(Element.HYDRO, MinecraftProgressionMaterials.TIER_STONE));
+        assertFalse(MinecraftProgressionMaterials.craftNextGemTier(data, Element.HYDRO, MinecraftProgressionMaterials.TIER_STONE));
+
+        // Dust of Azoth Powder conversion: 1 (Grain), 3 (Shard), 9 (Stone), 27 (Gem)
+        assertEquals(1, MinecraftProgressionMaterials.powderCostForTier(MinecraftProgressionMaterials.TIER_GRAIN));
+        assertEquals(3, MinecraftProgressionMaterials.powderCostForTier(MinecraftProgressionMaterials.TIER_SHARD));
+        assertEquals(9, MinecraftProgressionMaterials.powderCostForTier(MinecraftProgressionMaterials.TIER_STONE));
+        assertEquals(27, MinecraftProgressionMaterials.powderCostForTier(MinecraftProgressionMaterials.TIER_GEM));
+
+        data.addGems(Element.PYRO, MinecraftProgressionMaterials.TIER_SHARD, 4);
+        data.addGems(Element.GEO, MinecraftProgressionMaterials.TIER_SHARD, 1);
+        Element donor = MinecraftProgressionMaterials.convertGemWithPowder(
+                data, Element.HYDRO, MinecraftProgressionMaterials.TIER_SHARD, false);
+        assertEquals(Element.PYRO, donor, "Powder conversion must pick highest-stock OTHER element at the same tier!");
+        assertEquals(3, data.getGemCount(Element.PYRO, MinecraftProgressionMaterials.TIER_SHARD));
+        assertEquals(1, data.getGemCount(Element.HYDRO, MinecraftProgressionMaterials.TIER_SHARD));
+        assertEquals(12, data.dustOfAzoth, "Converting 1 Shard must spend 3 Dust of Azoth Powder!");
+
+        // NBT persistence roundtrip
+        PlayerGenshinData reloaded = PlayerGenshinData.fromNbt(data.toNbt());
+        assertEquals(12, reloaded.dustOfAzoth);
+        assertEquals(1, reloaded.getGemCount(Element.HYDRO, MinecraftProgressionMaterials.TIER_STONE));
+        assertEquals(3, reloaded.getGemCount(Element.PYRO, MinecraftProgressionMaterials.TIER_SHARD));
+    }
+
+    @Test
+    void testWeaponAscensionCapsAndProgression() {
+        WeaponInstance w = WeaponInstance.createNew("wolfs_gravestone");
+        assertEquals(1, w.level);
+        assertEquals(0, w.ascension);
+        assertEquals(20, w.maxLevelForAscension());
+        assertFalse(w.canAscend());
+
+        // Level up to cap -> MUST stop at Lv.20 without auto-ascending!
+        assertTrue(w.levelUp(50));
+        assertEquals(20, w.level);
+        assertEquals(0, w.ascension);
+        assertFalse(w.levelUp(5), "levelUp must stop strictly at current Ascension cap!");
+        assertTrue(w.canAscend());
+
+        // Ascend 0 -> 1 unlocks Lv.40 cap
+        assertTrue(w.ascend());
+        assertEquals(1, w.ascension);
+        assertEquals(40, w.maxLevelForAscension());
+        assertFalse(w.canAscend());
+        assertTrue(w.levelUp(20));
+        assertEquals(40, w.level);
+        assertTrue(w.canAscend());
+
+        // Walk all the way to Asc 6 / Lv.90
+        int[] expectedCaps = {50, 60, 70, 80, 90};
+        for (int cap : expectedCaps) {
+            assertTrue(w.ascend());
+            assertEquals(cap, w.maxLevelForAscension());
+            assertTrue(w.levelUp(20));
+            assertEquals(cap, w.level);
+        }
+        assertEquals(6, w.ascension);
+        assertFalse(w.canAscend());
+        assertFalse(w.levelUp(5));
+    }
+
+    @Test
+    void testHalvedHpAndBarbaraSkillPartyHeal() {
+        // Character HP halved (~10-12 HP at Lv.1, ~18-32 HP at Lv.90 instead of 40-65) while HP-scaler DPS stays intact!
+        CharacterInstance barbLv1 = new CharacterInstance("barbara");
+        ComputedStats st1 = StatCalculator.compute(barbLv1, null, List.of(), List.of(Element.HYDRO, Element.ANEMO, Element.CRYO, Element.PYRO), null);
+        assertTrue(st1.maxHp() >= 8.0 && st1.maxHp() <= 14.0, "Lv.1 Barbara halved HP should be ~10 HP, got " + st1.maxHp());
+
+        CharacterInstance furinaLv90 = new CharacterInstance("furina");
+        furinaLv90.level = 90;
+        furinaLv90.ascension = 6;
+        ComputedStats furinaSt = StatCalculator.compute(furinaLv90, WeaponInstance.createNew("splendor_of_tranquil_waters"),
+                List.of(), List.of(Element.HYDRO, Element.HYDRO, Element.ANEMO, Element.PYRO), null);
+        assertTrue(furinaSt.maxHp() >= 18.0 && furinaSt.maxHp() <= 36.0, "Lv.90 Furina halved HP should be ~22-32 HP, got " + furinaSt.maxHp());
+
+        // Barbara Skill (Let the Show Begin♪): Normal heals party, Charged heals ~4x more!
+        float normHeal = com.genshincraft.character.AbilityExecutor.computeBarbaraBasicHeal(st1, 6, false);
+        float chgHeal = com.genshincraft.character.AbilityExecutor.computeBarbaraBasicHeal(st1, 6, true);
+        assertTrue(normHeal > 0.5f, "Barbara Normal Attack during Skill must heal party!");
+        assertTrue(chgHeal >= normHeal * 3.5f, "Barbara Charged Attack during Skill must heal ~4x Normal Attack!");
+    }
+
+    @Test
+    void testExported3DCharacterModelsParseCleanly() throws Exception {
+        String[] sampleKeys = {"furina", "furina_alt", "kazuha", "nahida", "barbara", "zhongli"};
+        for (String key : sampleKeys) {
+            java.nio.file.Path p = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/" + key + ".gcmodel");
+            assertTrue(java.nio.file.Files.exists(p), "Expected exported 3D model: " + p);
+            try (var is = java.nio.file.Files.newInputStream(p)) {
+                var model = com.genshincraft.model3d.Genshin3DModelData.parse(is);
+                assertTrue(model.totalTriangles >= 1500, key + " should have detailed 3D mesh triangles");
+                assertTrue(model.limbs[com.genshincraft.model3d.Genshin3DModelData.LIMB_HEAD].triCount > 200, key + " head limb missing");
+                assertTrue(model.limbs[com.genshincraft.model3d.Genshin3DModelData.LIMB_BODY].triCount > 200, key + " body limb missing");
+                assertTrue(model.height >= 1.3f && model.height <= 2.0f, key + " height out of range: " + model.height);
+            }
+            java.nio.file.Path tex = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/" + key + ".png");
+            assertTrue(java.nio.file.Files.exists(tex), "Expected 3D diffuse atlas texture: " + tex);
+        }
     }
 }

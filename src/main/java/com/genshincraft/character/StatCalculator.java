@@ -199,13 +199,13 @@ public final class StatCalculator {
             addStat(sums, StatType.HYDRO_DMG, 0.35);     // Balanced compensation for non-crit kit!
         }
         if ("hu_tao".equals(def.id()) && inst.hasA4Passive()) {
-            double estMaxHp = baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0);
+            double estMaxHp = Math.max(6.0, (baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0)) * 0.50);
             if (inst.currentHp > 0.1f && inst.currentHp <= estMaxHp * 0.50) {
                 addStat(sums, StatType.PYRO_DMG, 0.33); // Sanguine Rouge!
             }
         }
         if ("kuki_shinobu".equals(def.id()) && inst.hasA1Passive()) {
-            double estMaxHp = baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0);
+            double estMaxHp = Math.max(6.0, (baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0)) * 0.50);
             if (inst.currentHp > 0.1f && inst.currentHp <= estMaxHp * 0.50) {
                 addStat(sums, StatType.HEALING_BONUS, 0.15); // Breaking Free!
             }
@@ -239,8 +239,8 @@ public final class StatCalculator {
         addStat(sums, StatType.DEF_PCT, buffs.bonusDefPct());
         addStat(sums, StatType.HEALING_BONUS, buffs.bonusHealing());
 
-        // Final aggregate totals
-        double maxHp = baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0);
+        // Final aggregate totals (Character HP halved for sharper vanilla Minecraft survival pacing!)
+        double maxHp = Math.max(6.0, (baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0)) * 0.50);
         double totalAtk = baseAtk * (1.0 + sums.getOrDefault(StatType.ATK_PCT, 0.0)) + sums.getOrDefault(StatType.ATK_FLAT, 0.0);
         double totalDef = baseDef * (1.0 + sums.getOrDefault(StatType.DEF_PCT, 0.0)) + sums.getOrDefault(StatType.DEF_FLAT, 0.0);
         double em = Math.max(0.0, sums.getOrDefault(StatType.EM, 0.0));
@@ -262,9 +262,9 @@ public final class StatCalculator {
             totalAtk += totalDef * conv;
         }
 
-        // Furina A4 HP -> Skill/Hydro DMG scaling
+        // Furina A4 HP -> Skill/Hydro DMG scaling (recalibrated for halved HP so buff stays intact!)
         if ("furina".equals(def.id()) && inst.hasA4Passive()) {
-            addStat(sums, StatType.HYDRO_DMG, Math.min(0.28, (maxHp / 4.0) * 0.02));
+            addStat(sums, StatType.HYDRO_DMG, Math.min(0.28, (maxHp / 2.0) * 0.02));
         }
 
         EnumMap<Element, Double> elBonus = new EnumMap<>(Element.class);

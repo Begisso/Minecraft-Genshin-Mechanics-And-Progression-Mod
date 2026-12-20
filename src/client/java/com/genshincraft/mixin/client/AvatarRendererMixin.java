@@ -3,7 +3,7 @@ package com.genshincraft.mixin.client;
 import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.CharacterModelProfile;
 import com.genshincraft.client.ClientGenshinState;
-import com.genshincraft.client.render.GenshinCharacterFeatureLayer;
+import com.genshincraft.client.render.Genshin3DCharacterLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
@@ -13,16 +13,17 @@ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Adapts the Minecraft player avatar renderer to Genshin character proportions & 3D silhouettes:
- * 1) Attaches {@link GenshinCharacterFeatureLayer} for 3D hats, horns, antlers, ears, capes, braids, tails & Vision.
- * 2) Applies authentic GI-Assets body proportions (Petite Loli / Medium Girl-Boy / Tall Lady-Male) purely visually.
- * 3) Ensures all 3D outer HD skin layers (hair, jacket, sleeves, pants/boots) are always enabled for Genshin characters.
+ * Replaces the local player's blocky avatar with real articulated 3D Genshin Impact character
+ * meshes exported from GI-Assets FBX models ({@link Genshin3DCharacterLayer}), with graceful
+ * fallback to proportioned HD Minecraft skins for unreleased/Nod-Krai characters without FBX files.
  */
 @Mixin(AvatarRenderer.class)
 public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & ClientAvatarEntity>
@@ -34,12 +35,12 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void genshincraft$addCharacter3DLayer(EntityRendererProvider.Context ctx, boolean slim, CallbackInfo ci) {
-        this.addLayer(new GenshinCharacterFeatureLayer(this));
+        this.addLayer(new Genshin3DCharacterLayer(this));
     }
 
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
             at = @At("TAIL"))
-    private void genshincraft$forceOuterHdLayers(AvatarlikeEntity entity, AvatarRenderState state, float partialTick, CallbackInfo ci) {
+    private void genshincraft$prepareGenshinAvatarState(AvatarlikeEntity entity, AvatarRenderState state, float partialTick, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.player == entity && ClientGenshinState.playerData != null) {
             state.showHat = true;
@@ -48,15 +49,28 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             state.showRightSleeve = true;
             state.showLeftPants = true;
             state.showRightPants = true;
+            // Hide blocky vanilla armor boxes & cape on the render snapshot when rendering a real 3D Genshin FBX model
+            // (keep Elytra visible when worn, and never touch actual server armor protection!)
+            if (Genshin3DCharacterLayer.hasActive3DModelFor(state)) {
+                state.headEquipment = ItemStack.EMPTY;
+                if (!state.chestEquipment.is(Items.ELYTRA)) {
+                    state.chestEquipment = ItemStack.EMPTY;
+                }
+                state.legsEquipment = ItemStack.EMPTY;
+                state.feetEquipment = ItemStack.EMPTY;
+                state.showCape = false;
+            }
         }
     }
 
     @Inject(method = "scale(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V",
             at = @At("TAIL"))
-    private void genshincraft$applyGenshinBodyProportions(AvatarRenderState state, PoseStack poseStack, CallbackInfo ci) {
+    private void genshincraft$applyFallbackBodyProportions(AvatarRenderState state, PoseStack poseStack, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || ClientGenshinState.playerData == null) return;
         if (state.id != mc.player.getId()) return;
+        // 3D FBX models already bake exact Genshin body heights (1.44 / 1.72 / 1.88) — only scale skin-fallback chars!
+        if (Genshin3DCharacterLayer.hasActive3DModelFor(state)) return;
         CharacterInstance active = ClientGenshinState.playerData.getActiveCharacter();
         if (active == null) return;
         CharacterModelProfile.BodyScale scale = CharacterModelProfile.bodyScaleFor(active.characterId);

@@ -30,6 +30,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -374,7 +375,7 @@ public final class NightEventManager {
                 continue;
             }
 
-            if (site.timeoutTicks % 15 != 0) continue;
+            if (site.timeoutTicks % 10 != 0) continue;
             double treeX = site.corePos.getX() + 0.5;
             double treeY = site.corePos.getY() + 0.5;
             double treeZ = site.corePos.getZ() + 0.5;
@@ -656,8 +657,12 @@ public final class NightEventManager {
     }
 
     /**
-     * Permanently locks a guardian onto the challenging player anywhere within 128 blocks of the tree,
-     * expanding follow range to 128 blocks and preventing natural despawn.
+     * Permanently locks a guardian onto the challenging player anywhere within 128 blocks —
+     * WORKING THROUGH WALLS, TERRAIN, AND BEHIND THE ARTIFACT TREE TRUNK!
+     * - Sets Follow Range to 128 blocks, Target, Revenge (lastHurtByMob -> bypasses LoS target decay!),
+     *   and Brain memories (ATTACK_TARGET / HURT_BY_ENTITY -> unlocks Breezes & Brain-based mobs!).
+     * - Actively pushes navigation & flanking steering around solid obstacles whenever line-of-sight is blocked,
+     *   while respecting Frozen immobilization.
      */
     public static void enforceGuardianAggro(Mob mob, ServerPlayer player) {
         if (mob == null || player == null || !player.isAlive() || player.isCreative() || player.isSpectator()) return;
@@ -667,8 +672,42 @@ public final class NightEventManager {
         }
         mob.setPersistenceRequired();
         mob.setAggressive(true);
-        if (mob.getTarget() != player) {
-            mob.setTarget(player);
+        mob.setTarget(player);
+        // Revenge-memory lock: prevents vanilla TargetGoal / NearestAttackableTargetGoal from dropping target behind walls!
+        mob.setLastHurtByMob(player);
+        // Brain-based mobs (Breeze, Piglin, etc.): force ATTACK_TARGET & HURT_BY_ENTITY memories directly!
+        mob.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, player);
+        mob.getBrain().setMemory(MemoryModuleType.HURT_BY_ENTITY, player);
+        mob.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, player.getUUID(), 200L);
+
+        // Frozen mobs stay completely locked in place!
+        if (GenshinAttachments.getAura(mob).isFrozen()) return;
+
+        double distSq = mob.distanceToSqr(player);
+        boolean hasLos = mob.getSensing().hasLineOfSight(player);
+
+        // Force movement through/around tree trunks and walls whenever LoS is blocked or pathfinding went idle!
+        if ((!hasLos && distSq > 6.0) || (mob.getNavigation().isDone() && distSq > 16.0)) {
+            mob.getLookControl().setLookAt(player, 30.0f, 30.0f);
+            boolean pathed = mob.getNavigation().moveTo(player, 1.24);
+            boolean aerial = (mob.getType() == EntityTypes.BLAZE
+                    || mob.getType() == EntityTypes.PHANTOM
+                    || mob.getType() == EntityTypes.BREEZE);
+            if (aerial && !hasLos) {
+                // Aerial guardians rise & swoop over the tree/wall directly toward the player!
+                mob.getMoveControl().setWantedPosition(player.getX(), Math.max(player.getY() + 2.8, mob.getY() + 1.2), player.getZ(), 1.28);
+            } else if (!pathed || (!hasLos && mob.getDeltaMovement().horizontalDistanceSqr() < 0.002)) {
+                // Flank cleanly around the giant tree trunk or wall (alternate left/right by mob UUID parity)
+                double dx = player.getX() - mob.getX();
+                double dz = player.getZ() - mob.getZ();
+                double len = Math.max(0.001, Math.hypot(dx, dz));
+                double side = (mob.getUUID().getLeastSignificantBits() & 1L) == 0 ? 1.0 : -1.0;
+                double flankX = mob.getX() + (dx / len) * 5.0 + (-dz / len) * 4.5 * side;
+                double flankZ = mob.getZ() + (dz / len) * 5.0 + (dx / len) * 4.5 * side;
+                if (!mob.getNavigation().moveTo(flankX, player.getY(), flankZ, 1.24)) {
+                    mob.getMoveControl().setWantedPosition(flankX, player.getY(), flankZ, 1.24);
+                }
+            }
         }
     }
 
@@ -684,19 +723,21 @@ public final class NightEventManager {
                         .append("(").append(art.mainStat.label()).append(") ");
             }
         }
-        // Guaranteed Elemental Ascension Stones (+2 active element + 2 random elements) & +2 Talent Books!
+        // Guaranteed tiered Elemental Ascension Gems + Dust of Azoth Powder + Talent Books!
         Element activeEl = data.getActiveCharacter() != null ? data.getActiveCharacter().def().element() : Element.ANEMO;
         if (activeEl == Element.PHYSICAL) activeEl = Element.ANEMO;
-        data.elementalGems.merge(activeEl, 2, Integer::sum);
+        data.addGems(activeEl, MinecraftProgressionMaterials.TIER_SHARD, 2);
+        data.addGems(activeEl, MinecraftProgressionMaterials.TIER_STONE, 1);
         Element[] seven = Element.sevenElements();
         Element bonusEl1 = seven[RNG.nextInt(seven.length)];
         Element bonusEl2 = seven[RNG.nextInt(seven.length)];
-        data.elementalGems.merge(bonusEl1, 1, Integer::sum);
-        data.elementalGems.merge(bonusEl2, 1, Integer::sum);
+        data.addGems(bonusEl1, MinecraftProgressionMaterials.TIER_GRAIN, 2);
+        data.addGems(bonusEl2, MinecraftProgressionMaterials.TIER_SHARD, 1);
+        data.dustOfAzoth += 6;
         data.talentBooks += 2;
 
-        sb.append("+ 4★/3★ Fodder, +2 ").append(activeEl.displayName())
-                .append(" Gems (+2 Random Gems) & +2 Talent Books!");
+        sb.append("+ ").append(activeEl.displayName())
+                .append(" 2 Shards & 1 Stone, +6 Dust of Azoth Powder & +2 Talent Books!");
         player.sendSystemMessage(Component.literal(sb.toString()).withStyle(s -> s.withColor(0xFFD740)));
 
         world.playSound(null, site.corePos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 1.15f);

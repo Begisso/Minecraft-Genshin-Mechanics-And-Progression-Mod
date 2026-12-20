@@ -119,10 +119,24 @@ public final class ElementalCombatEngine {
             critDmg += 0.15;
         }
 
+        double flatKitBonus = 0.0;
+        if (attacker != null) {
+            PlayerGenshinData pDataPre = GenshinAttachments.getPlayerData(attacker);
+            // Shenhe Icy Quills: boosts party Cryo hits with flat ATK-scaled bonus!
+            if (element == Element.CRYO && pDataPre.shenheQuillCharges > 0 && pDataPre.isInParty("shenhe")) {
+                flatKitBonus += pDataPre.shenheQuillBonus;
+                pDataPre.shenheQuillCharges--;
+            }
+            // Yun Jin Flying Cloud Flag: boosts party Normal Attacks with flat DEF-scaled bonus!
+            if (isNormal && pDataPre.yunjinFlagTicks > 0 && pDataPre.isInParty("yunjin")) {
+                flatKitBonus += pDataPre.yunjinFlagBonus;
+            }
+        }
+
         StatCalculator.DamageRoll roll = StatCalculator.calculateDamage(
                 scalingStat, motionValue, talentLevelFactor,
                 charInst.def().constellationPowerFactor(charInst.constellation),
-                appResult.totalAdditiveBonus(), dmgBonus, critRate, critDmg,
+                appResult.totalAdditiveBonus() + flatKitBonus, dmgBonus, critRate, critDmg,
                 appResult.totalAmplifyingMultiplier(), charInst.level, targetLevel,
                 defIgnore, 0.10, aura.getTotalResShred(element), RNG
         );
@@ -206,6 +220,18 @@ public final class ElementalCombatEngine {
             }
         }
 
+        // Qiqi Fortune-Preserving Talisman: hitting a marked enemy heals the attacking active character!
+        if (attacker != null && aura.hasQiqiTalisman()) {
+            PlayerGenshinData pDataTalisman = GenshinAttachments.getPlayerData(attacker);
+            if (pDataTalisman.isInParty("qiqi")) {
+                CharacterInstance qiqi = pDataTalisman.roster.get("qiqi");
+                ComputedStats qSt = pDataTalisman.computeStats(qiqi);
+                float talismanHeal = (float) (1.6 + qSt.totalAtk() * 0.24) * (float) (1.0 + qSt.healingBonus());
+                com.genshincraft.party.PartyManager.healCharacter(attacker, pDataTalisman.getActiveCharacter(), talismanHeal, false);
+                world.sendParticles(ParticleTypes.HEART, attacker.getX(), attacker.getY() + 1.4, attacker.getZ(), 3, 0.35, 0.25, 0.35, 0.02);
+            }
+        }
+
         // Escoffier Hydro+Cryo passive also triggers directly on Hydro/Cryo hits even without a reaction!
         if (attacker != null && (element == Element.HYDRO || element == Element.CRYO)) {
             PlayerGenshinData pDataHit = GenshinAttachments.getPlayerData(attacker);
@@ -279,6 +305,16 @@ public final class ElementalCombatEngine {
                         pData.travelerEmBuffTicks = 160;
                         charInst.currentHp = Math.min((float) stats.maxHp(), charInst.currentHp + (float) (stats.maxHp() * 0.04));
                     }
+                }
+                // Kazuha A4 (Poetics of Fuubutsu): Swirl grants party Elemental DMG Bonus scaling with Kazuha EM!
+                if ("kazuha".equals(charInst.characterId) && charInst.hasA4Passive() && pData != null) {
+                    pData.kazuhaDmgBonusTicks = 160;
+                    pData.kazuhaDmgBonus = Math.min(0.40, stats.em() * 0.0004);
+                }
+                // Sucrose A1/A4: Swirl shares +50 EM (+20% Sucrose EM at A4) with the whole party!
+                if ("sucrose".equals(charInst.characterId) && pData != null) {
+                    pData.sucroseEmShareTicks = 160;
+                    pData.sucroseEmShare = 50.0 + (charInst.hasA4Passive() ? stats.em() * 0.20 : 0.0);
                 }
                 AABB spread = target.getBoundingBox().inflate(5.0);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, spread, e -> e.isAlive() && !(e instanceof ServerPlayer))) {

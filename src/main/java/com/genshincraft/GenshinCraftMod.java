@@ -39,7 +39,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,16 +90,22 @@ public class GenshinCraftMod implements ModInitializer {
             if (entity instanceof ServerPlayer player && killedEntity instanceof LivingEntity mob) {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
 
-                // Small chance to drop an Elemental Ascension Gem or Talent Book from regular mobs so progression flows naturally!
-                if (RNG.nextDouble() < 0.25) {
+                // Tiered Elemental Ascension Gems (Grains / Shards) + Dust of Azoth Powder + Talent Books from mobs!
+                float maxHp = mob.getMaxHealth();
+                if (RNG.nextDouble() < 0.28) {
                     Element el = Element.sevenElements()[RNG.nextInt(7)];
-                    data.elementalGems.merge(el, 1, Integer::sum);
+                    int tier = (maxHp >= 35f && RNG.nextDouble() < 0.30)
+                            ? MinecraftProgressionMaterials.TIER_SHARD
+                            : MinecraftProgressionMaterials.TIER_GRAIN;
+                    data.addGems(el, tier, 1);
+                }
+                if (RNG.nextDouble() < 0.14) {
+                    data.dustOfAzoth += (maxHp >= 35f ? 2 : 1);
                 }
                 if (RNG.nextDouble() < 0.16) {
                     data.talentBooks += 1;
                 }
 
-                float maxHp = mob.getMaxHealth();
                 double dropChance = maxHp >= 100f ? 1.0 : (maxHp >= 35f ? 0.65 : 0.38);
                 if (RNG.nextDouble() < dropChance) {
                     int rarity = rollMobArtifactRarity(maxHp, RNG);
@@ -134,8 +139,15 @@ public class GenshinCraftMod implements ModInitializer {
                 if (maxHp >= 100f) {
                     data.crowns += 1;
                     data.talentBooks += 4;
+                    data.dustOfAzoth += 9;
                     for (Element el : Element.sevenElements()) {
-                        data.elementalGems.merge(el, 2, Integer::sum);
+                        data.addGems(el, MinecraftProgressionMaterials.TIER_GRAIN, 2);
+                        data.addGems(el, MinecraftProgressionMaterials.TIER_SHARD, 2);
+                        data.addGems(el, MinecraftProgressionMaterials.TIER_STONE, 1);
+                    }
+                    Element activeEl = data.getActiveCharacter() != null ? data.getActiveCharacter().def().element() : Element.ANEMO;
+                    if (activeEl != Element.PHYSICAL) {
+                        data.addGems(activeEl, MinecraftProgressionMaterials.TIER_GEM, 1);
                     }
                 }
                 PartyManager.grantElementalParticles(player, Element.PHYSICAL, 2);
@@ -145,7 +157,7 @@ public class GenshinCraftMod implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STOPPING.register(BloomFlashManager::clearAll);
 
-        // Baizhu Special Passive (Herbal Nourishment) + Vanilla Elemental Ore Mining -> Ascension Stones!
+        // Baizhu Special Passive (Herbal Nourishment): collecting flowers/herbs heals active character!
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
             if (player instanceof ServerPlayer sp && world instanceof ServerLevel sw) {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
@@ -153,19 +165,6 @@ public class GenshinCraftMod implements ModInitializer {
                     PartyManager.healCharacter(sp, data.getActiveCharacter(), 2.5f, false);
                     sw.sendParticles(ParticleTypes.HEART, sp.getX(), sp.getY() + 1.5, sp.getZ(), 4, 0.4, 0.3, 0.4, 0.02);
                     PartyManager.syncToClient(sp);
-                }
-                // Prevent Silk Touch replant-mining exploits on ores
-                boolean silkTouch = sp.getMainHandItem().getEnchantments().keySet().stream()
-                        .anyMatch(h -> h.is(Enchantments.SILK_TOUCH));
-                if (!silkTouch) {
-                    Element oreGem = MinecraftProgressionMaterials.rollOreGemDrop(state, RNG);
-                    if (oreGem != null) {
-                        data.elementalGems.merge(oreGem, 1, Integer::sum);
-                        ElementalCombatEngine.spawnElementParticles(sw, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, oreGem, 8);
-                        sp.sendOverlayMessage(Component.literal("✦ Found +1 " + oreGem.displayName() + " Ascension Gem!")
-                                .withStyle(s -> s.withColor(oreGem.rgbColor())));
-                        PartyManager.syncToClient(sp);
-                    }
                 }
             }
         });
@@ -205,6 +204,19 @@ public class GenshinCraftMod implements ModInitializer {
 
                 ServerLevel sw = player.level();
                 ElementalCombatEngine.tickEntityAura(sw, player);
+                // Zhongli Jade Shield continuous -20% ALL RES shred aura on nearby enemies!
+                if (time % 10 == 0) {
+                    var pAura = GenshinAttachments.getAura(player);
+                    if (pAura.hasShield() && "zhongli".equals(pAura.getShieldOwnerCharId())) {
+                        for (LivingEntity nearMob : sw.getEntitiesOfClass(LivingEntity.class,
+                                player.getBoundingBox().inflate(6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            var mAura = GenshinAttachments.getAura(nearMob);
+                            for (Element eType : Element.values()) {
+                                mAura.applyResShred(eType, 0.20, 25);
+                            }
+                        }
+                    }
+                }
                 AABB nearby = player.getBoundingBox().inflate(28.0);
                 for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, nearby,
                         e -> e.isAlive() && !(e instanceof ServerPlayer))) {

@@ -144,7 +144,7 @@ public final class PartyManager {
 
     public static void applyActiveCharacterStatsToPlayer(ServerPlayer player, PlayerGenshinData data, CharacterInstance active) {
         ComputedStats stats = data.computeStats(active);
-        float maxHp = Math.max(10.0f, (float) stats.maxHp());
+        float maxHp = Math.max(6.0f, (float) stats.maxHp());
 
         AttributeInstance attr = player.getAttribute(Attributes.MAX_HEALTH);
         if (attr != null && Math.abs(attr.getBaseValue() - maxHp) > 0.05) {
@@ -205,6 +205,10 @@ public final class PartyManager {
     public static void grantElementalParticles(ServerPlayer player, Element particleElement, int count) {
         if (count <= 0) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        // Barbara A4 (Encore): gaining elemental particles extends Melody Loop by +1s (up to +5s cap)
+        if (data.barbaraLoopTicks > 0 && data.barbaraHasA4 && data.barbaraLoopTicks < 400) {
+            data.barbaraLoopTicks = Math.min(400, data.barbaraLoopTicks + 20);
+        }
         for (int i = 0; i < 4; i++) {
             CharacterInstance ci = data.getPartyCharacter(i);
             if (ci.ko) continue;
@@ -232,6 +236,9 @@ public final class PartyManager {
         float maxHp = (float) st.maxHp();
         float before = target.currentHp;
         target.currentHp = Math.min(maxHp, target.currentHp + amount);
+        if (target.currentHp > before + 0.05f && data.furinaBurstTicks > 0) {
+            data.furinaFanfareStacks = Math.min(120, data.furinaFanfareStacks + 8);
+        }
 
         if (target == data.getActiveCharacter()) {
             player.setHealth(Math.max(0.5f, target.currentHp));

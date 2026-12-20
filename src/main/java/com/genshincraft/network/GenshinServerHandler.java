@@ -272,35 +272,78 @@ public final class GenshinServerHandler {
                 player.sendOverlayMessage(Component.literal("★ " + ci.def().displayName() + " Outfit -> " + activeLook)
                         .withStyle(s -> s.withColor(0xFF99EE)));
             }
-            case "TRANSMUTE_GEM" -> {
-                // Dust of Azoth–style Elemental Gem Conversion: 1 Amethyst Shard + 1 Gem of highest-stock other Element -> +1 Target Element Gem!
+            case "CRAFT_GEM_TIER" -> {
+                // Crafts 3 of tier -> +1 of tier+1 for the selected character's Element (Grains -> Shards -> Stones -> Gems)!
                 if (ci == null) return;
-                Element targetEl = ci.def().element();
-                if (!player.isCreative() && countItem(player.getInventory(), Items.AMETHYST_SHARD) < 1) {
-                    player.sendOverlayMessage(Component.literal("Need 1 Amethyst Shard (Dust of Azoth) to convert an Elemental Gem!")
-                            .withStyle(s -> s.withColor(0xD499FF)));
-                    return;
+                Element targetEl = ci.def().element() == Element.PHYSICAL ? Element.ANEMO : ci.def().element();
+                int fromTier = payload.value();
+                if (fromTier < MinecraftProgressionMaterials.TIER_GRAIN || fromTier >= MinecraftProgressionMaterials.TIER_GEM) {
+                    // Auto-pick the tier right below the needed ascension tier (or highest craftable tier!)
+                    int neededTier = MinecraftProgressionMaterials.ascensionGemTier(ci.ascension);
+                    fromTier = -1;
+                    if (neededTier > 0 && data.getGemCount(targetEl, neededTier - 1) >= 3) {
+                        fromTier = neededTier - 1;
+                    } else {
+                        for (int t = 0; t < MinecraftProgressionMaterials.TIER_GEM; t++) {
+                            if (data.getGemCount(targetEl, t) >= 3) {
+                                fromTier = t;
+                                break;
+                            }
+                        }
+                    }
                 }
-                Element donor = MinecraftProgressionMaterials.transmuteGem(data, targetEl);
-                if (donor == null) {
-                    player.sendOverlayMessage(Component.literal("No other Elemental Gems to convert! Mine "
-                            + MinecraftProgressionMaterials.gemOreHintFor(targetEl) + " or clear Night Trees/Mobs!")
+                if (fromTier < 0 || !MinecraftProgressionMaterials.craftNextGemTier(data, targetEl, fromTier)) {
+                    int neededTier = Math.max(1, MinecraftProgressionMaterials.ascensionGemTier(ci.ascension));
+                    int prevTier = neededTier - 1;
+                    player.sendOverlayMessage(Component.literal("Need 3 " + targetEl.displayName() + " "
+                            + MinecraftProgressionMaterials.gemTierPlural(prevTier) + " (have "
+                            + data.getGemCount(targetEl, prevTier) + ") to craft 1 "
+                            + MinecraftProgressionMaterials.gemTierName(neededTier) + "!")
                             .withStyle(s -> s.withColor(0xFF7766)));
                     return;
                 }
-                if (!player.isCreative()) {
-                    consumeItem(player.getInventory(), Items.AMETHYST_SHARD, 1);
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.35f);
+                player.sendOverlayMessage(Component.literal("✦ Crafted 3 " + targetEl.displayName() + " "
+                        + MinecraftProgressionMaterials.gemTierPlural(fromTier) + " -> +1 "
+                        + MinecraftProgressionMaterials.gemTierName(fromTier + 1) + "!")
+                        .withStyle(s -> s.withColor(targetEl.rgbColor())));
+            }
+            case "CONVERT_GEM_POWDER" -> {
+                // Dust of Azoth Powder converts 1 same-tier gem of another Element -> +1 target Element gem!
+                if (ci == null) return;
+                Element targetEl = ci.def().element() == Element.PHYSICAL ? Element.ANEMO : ci.def().element();
+                int tier = payload.value();
+                if (tier < MinecraftProgressionMaterials.TIER_GRAIN || tier > MinecraftProgressionMaterials.TIER_GEM) {
+                    tier = MinecraftProgressionMaterials.ascensionGemTier(ci.ascension);
+                }
+                int powderCost = MinecraftProgressionMaterials.powderCostForTier(tier);
+                if (!player.isCreative() && data.dustOfAzoth < powderCost) {
+                    player.sendOverlayMessage(Component.literal("Need " + powderCost + " Dust of Azoth Powder (have "
+                            + data.dustOfAzoth + ")! Exchange Stardust in Wish [Y] or loot Chests/Mobs/Night Trees!")
+                            .withStyle(s -> s.withColor(0xD499FF)));
+                    return;
+                }
+                Element donor = MinecraftProgressionMaterials.convertGemWithPowder(data, targetEl, tier, player.isCreative());
+                if (donor == null) {
+                    player.sendOverlayMessage(Component.literal("No other Element has a "
+                            + MinecraftProgressionMaterials.gemTierName(tier) + " to convert with Powder!")
+                            .withStyle(s -> s.withColor(0xFF7766)));
+                    return;
                 }
                 player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.45f);
-                player.sendOverlayMessage(Component.literal("✦ Converted 1 " + donor.displayName()
-                        + " Gem + 1 Amethyst -> +1 " + targetEl.displayName() + " Gem!")
+                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.5f);
+                player.sendOverlayMessage(Component.literal("✦ Dust of Azoth (-" + powderCost + " Powder): 1 "
+                        + donor.displayName() + " -> +1 " + targetEl.displayName() + " "
+                        + MinecraftProgressionMaterials.gemTierName(tier) + "!")
                         .withStyle(s -> s.withColor(targetEl.rgbColor())));
             }
             case "ASCEND" -> {
                 if (ci == null || !ci.canAscend()) return;
-                Element el = ci.def().element();
-                int gemCost = ci.ascension + 1;
+                Element el = ci.def().element() == Element.PHYSICAL ? Element.ANEMO : ci.def().element();
+                int gemTier = MinecraftProgressionMaterials.ascensionGemTier(ci.ascension);
+                int gemCost = MinecraftProgressionMaterials.ascensionGemCost(ci.ascension);
+                String tierPlural = MinecraftProgressionMaterials.gemTierPlural(gemTier);
                 long moraCost = (ci.ascension + 1) * 20_000L;
                 Item mobDrop = MinecraftProgressionMaterials.monsterDropFor(el);
                 String mobDropName = MinecraftProgressionMaterials.monsterDropNameFor(el);
@@ -309,15 +352,15 @@ public final class GenshinServerHandler {
                 MinecraftProgressionMaterials.LocalSpecialty spec = MinecraftProgressionMaterials.localSpecialtyFor(ci.characterId);
                 int specCost = MinecraftProgressionMaterials.ascensionSpecialtyCost(ci.ascension);
 
-                int ownedGems = data.elementalGems.getOrDefault(el, 0);
+                int ownedGems = data.getGemCount(el, gemTier);
                 int ownedDrops = countItem(player.getInventory(), mobDrop);
                 int ownedLapis = countItem(player.getInventory(), Items.LAPIS_BLOCK);
                 int ownedSpec = countItem(player.getInventory(), spec.item());
                 if (!player.isCreative()) {
                     if (ownedGems < gemCost) {
-                        player.sendOverlayMessage(Component.literal("Need " + gemCost + " " + el.displayName()
-                                + " Gems (have " + ownedGems + ")! Mine " + MinecraftProgressionMaterials.gemOreHintFor(el)
-                                + ", clear Night Trees/Mobs, or click Convert Gem!").withStyle(s -> s.withColor(0xFF7766)));
+                        player.sendOverlayMessage(Component.literal("Need " + gemCost + " " + el.displayName() + " "
+                                + tierPlural + " (have " + ownedGems + ")! Craft 3->1, convert with Powder, or clear Night Trees/Mobs!")
+                                .withStyle(s -> s.withColor(0xFF7766)));
                         return;
                     }
                     if (ownedDrops < mobDropCost) {
@@ -346,10 +389,10 @@ public final class GenshinServerHandler {
                     boolean refunded = com.genshincraft.character.CharacterSpecialPassives.hasMaterialRefundPassive(data)
                             && RNG.nextDouble() < 0.15;
                     if (refunded) {
-                        player.sendSystemMessage(Component.literal("★ Alchemical Insight Passive! Ascension Gems & Mob Drops refunded!")
+                        player.sendSystemMessage(Component.literal("★ Alchemical Insight Passive! Ascension " + tierPlural + " & Mob Drops refunded!")
                                 .withStyle(s -> s.withColor(0x99FFCC)));
                     } else {
-                        data.elementalGems.put(el, ownedGems - gemCost);
+                        data.consumeGems(el, gemTier, gemCost);
                         consumeItem(player.getInventory(), mobDrop, mobDropCost);
                     }
                     if (lapisCost > 0) consumeItem(player.getInventory(), Items.LAPIS_BLOCK, lapisCost);
@@ -467,6 +510,12 @@ public final class GenshinServerHandler {
                     UUID wId = UUID.fromString(payload.extraId());
                     WeaponInstance w = data.weapons.get(wId);
                     if (w == null) return;
+                    if (w.canAscend()) {
+                        player.sendOverlayMessage(Component.literal("Weapon reached Lv." + w.maxLevelForAscension()
+                                + " cap! Click ★ Ascend Wpn first!").withStyle(s -> s.withColor(0xFFD740)));
+                        return;
+                    }
+                    if (w.level >= 90) return;
                     int glowCost = MinecraftProgressionMaterials.GLOWSTONE_PER_WEAPON_UPGRADE;
                     int ownedGlow = countItem(player.getInventory(), Items.GLOWSTONE_DUST);
                     boolean useGlow = ownedGlow >= glowCost;
@@ -493,6 +542,12 @@ public final class GenshinServerHandler {
                     UUID wId = UUID.fromString(payload.extraId());
                     WeaponInstance w = data.weapons.get(wId);
                     if (w == null) return;
+                    if (w.canAscend()) {
+                        player.sendOverlayMessage(Component.literal("Weapon reached Lv." + w.maxLevelForAscension()
+                                + " cap! Click ★ Ascend Wpn first!").withStyle(s -> s.withColor(0xFFD740)));
+                        return;
+                    }
+                    if (w.level >= 90) return;
                     int ownedAm = countItem(player.getInventory(), Items.AMETHYST_SHARD);
                     if (!player.isCreative() && ownedAm < 1) {
                         player.sendOverlayMessage(Component.literal("Need 1 Amethyst Shard (10× Weapon EXP)!").withStyle(s -> s.withColor(0xD499FF)));
@@ -509,6 +564,59 @@ public final class GenshinServerHandler {
                                 + w.def().displayName() + " Lv." + w.level + "!").withStyle(s -> s.withColor(0xD499FF)));
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                     }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "ASCEND_WEAPON" -> {
+                try {
+                    UUID wId = UUID.fromString(payload.extraId());
+                    WeaponInstance w = data.weapons.get(wId);
+                    if (w == null || !w.canAscend()) return;
+                    Item metal = MinecraftProgressionMaterials.weaponAscensionMetal(w.ascension);
+                    String metalName = MinecraftProgressionMaterials.weaponAscensionMetalName(w.ascension);
+                    int metalCost = MinecraftProgressionMaterials.weaponAscensionMetalCost(w.ascension);
+                    Item drop = MinecraftProgressionMaterials.weaponAscensionDrop(w.def().weaponType());
+                    String dropName = MinecraftProgressionMaterials.weaponAscensionDropName(w.def().weaponType());
+                    int dropCost = MinecraftProgressionMaterials.weaponAscensionDropCost(w.ascension);
+                    long moraCost = MinecraftProgressionMaterials.weaponAscensionMoraCost(w.ascension);
+
+                    if (!player.isCreative()) {
+                        int ownedMetal = countItem(player.getInventory(), metal);
+                        if (ownedMetal < metalCost) {
+                            player.sendOverlayMessage(Component.literal("Need " + metalCost + " " + metalName
+                                    + " (have " + ownedMetal + ") to Ascend weapon!").withStyle(s -> s.withColor(0xFF7766)));
+                            return;
+                        }
+                        int ownedDrop = countItem(player.getInventory(), drop);
+                        if (ownedDrop < dropCost) {
+                            player.sendOverlayMessage(Component.literal("Need " + dropCost + " " + dropName
+                                    + " (have " + ownedDrop + ") to Ascend weapon!").withStyle(s -> s.withColor(0xFF7766)));
+                            return;
+                        }
+                    }
+                    if (!GoldMoraEconomy.spendMora(player, moraCost)) {
+                        player.sendOverlayMessage(Component.literal("Need " + GoldMoraEconomy.formatMora(moraCost)
+                                + " Mora (" + GoldMoraEconomy.nuggetsRequiredFor(moraCost) + " Gold Nuggets) to Ascend weapon!")
+                                .withStyle(s -> s.withColor(0xFFD740)));
+                        return;
+                    }
+                    if (!player.isCreative()) {
+                        consumeItem(player.getInventory(), metal, metalCost);
+                        boolean refunded = com.genshincraft.character.CharacterSpecialPassives.hasMaterialRefundPassive(data)
+                                && RNG.nextDouble() < 0.15;
+                        if (refunded) {
+                            player.sendSystemMessage(Component.literal("★ Alchemical Insight Passive! Weapon Ascension drops refunded!")
+                                    .withStyle(s -> s.withColor(0x99FFCC)));
+                        } else {
+                            consumeItem(player.getInventory(), drop, dropCost);
+                        }
+                    }
+                    w.ascend();
+                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                            SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.75f, 1.3f);
+                    player.sendOverlayMessage(Component.literal("★ Ascended " + w.def().displayName()
+                            + " -> Asc " + w.ascension + "/6 (Cap Lv." + w.maxLevelForAscension() + ")!")
+                            .withStyle(s -> s.withColor(0xFFD740)));
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                 } catch (IllegalArgumentException ignored) {}
             }
             case "REFINE_WEAPON" -> {
@@ -667,6 +775,17 @@ public final class GenshinServerHandler {
                             .withStyle(s -> s.withColor(0x70D6FF)));
                 } else {
                     player.sendOverlayMessage(Component.literal("Need 5 Masterless Starglitter (have " + data.pity.starglitter + ")!")
+                            .withStyle(s -> s.withColor(0xFF7766)));
+                }
+            }
+            case "BUY_POWDER_STARDUST" -> {
+                if (data.pity.stardust >= 5) {
+                    data.pity.stardust -= 5;
+                    data.dustOfAzoth += 10;
+                    player.sendOverlayMessage(Component.literal("✦ Exchanged 5 Stardust -> +10 Dust of Azoth Powder (Total: "
+                            + data.dustOfAzoth + ")!").withStyle(s -> s.withColor(0xD499FF)));
+                } else {
+                    player.sendOverlayMessage(Component.literal("Need 5 Masterless Stardust (have " + data.pity.stardust + ")!")
                             .withStyle(s -> s.withColor(0xFF7766)));
                 }
             }

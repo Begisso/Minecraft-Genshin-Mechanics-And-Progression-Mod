@@ -24,7 +24,8 @@ public class ResourceConsumableItem extends Item {
         CROWN_OF_INSIGHT("Grants +1 Crown of Insight (Lv.10 Talent)", 0xFFFFD740),
         ARTIFACT_ESSENCE("Grants +10 Sanctifying Unction (Artifact EXP)", 0xFFFF9966),
         WEAPON_ORE("Grants +10 Mystic Enhancement Ore (Weapon EXP)", 0xFF70D6FF),
-        ELEMENTAL_GEMS("Grants +3 of ALL 7 Elemental Ascension Gems", 0xFF88FF99),
+        ELEMENTAL_GEMS("Grants +3 Grains & +1 Shard of ALL 7 Elements", 0xFF88FF99),
+        DUST_OF_AZOTH("Grants +10 Dust of Azoth Powder (Converts Elemental Gems)", 0xFFD499FF),
         WEAPON_BILLET("Forges a random 4★ Craftable Weapon!", 0xFFF2C94C),
         SEALED_WEAPON("Unseals a random 3★ or 4★ Weapon (non-banner)!", 0xFF70D6FF),
         ARTIFACT_RELIQUARY("Unseals a rolled 3★-5★ Artifact (any of 42 sets)!", 0xFFFFB25E);
@@ -57,9 +58,11 @@ public class ResourceConsumableItem extends Item {
                 case WEAPON_ORE -> data.weaponOre += 10;
                 case ELEMENTAL_GEMS -> {
                     for (com.genshincraft.element.Element el : com.genshincraft.element.Element.sevenElements()) {
-                        data.elementalGems.merge(el, 3, Integer::sum);
+                        data.addGems(el, com.genshincraft.economy.MinecraftProgressionMaterials.TIER_GRAIN, 3);
+                        data.addGems(el, com.genshincraft.economy.MinecraftProgressionMaterials.TIER_SHARD, 1);
                     }
                 }
+                case DUST_OF_AZOTH -> data.dustOfAzoth += 10;
                 case WEAPON_BILLET -> {
                     com.genshincraft.character.WeaponType[] types = com.genshincraft.character.WeaponType.values();
                     com.genshincraft.weapon.WeaponDef forged = com.genshincraft.weapon.WeaponRegistry.craftableFor(types[level.getRandom().nextInt(types.length)]);

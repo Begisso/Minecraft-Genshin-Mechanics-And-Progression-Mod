@@ -232,37 +232,52 @@ public class CharacterMenuScreen extends Screen {
                             .bounds(btnX, bodyY + 20, btnColW, 18).build());
                 }
 
-                // Dust of Azoth–style one-click Elemental Gem Conversion (1 Other Gem + 1 Amethyst -> +1 Character's Element Gem!)
-                int convW = 114;
-                addRenderableWidget(Button.builder(Component.literal(fit("Convert Gem (1 Ameth)", convW - 6)),
-                                b -> sendAction("TRANSMUTE_GEM", selectedCharId, "", 1))
-                        .bounds(contentX + contentW - convW, bodyY + 141, convW, 15).build());
+                // 4-Tier Gem Crafting (3->1) + Dust of Azoth Powder Element Conversion!
+                int craftW = 68;
+                int convW = 82;
+                int gx = contentX + contentW - craftW - convW - 3;
+                addRenderableWidget(Button.builder(Component.literal(fit("Craft 3->1", craftW - 4)),
+                                b -> sendAction("CRAFT_GEM_TIER", selectedCharId, "", -1))
+                        .bounds(gx, bodyY + 141, craftW, 15).build());
+                addRenderableWidget(Button.builder(Component.literal(fit("Powder Conv", convW - 4)),
+                                b -> sendAction("CONVERT_GEM_POWDER", selectedCharId, "", -1))
+                        .bounds(gx + craftW + 3, bodyY + 141, convW, 15).build());
             }
             case WEAPONS -> {
                 WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
                 if (eq != null) {
                     int btnRowY = bodyY + 41;
-                    int gap = 4;
-                    int w1 = Math.min(100, (contentW - gap * 2) * 32 / 100);
-                    int w2 = Math.min(108, (contentW - gap * 2) * 35 / 100);
-                    int w3 = contentW - w1 - w2 - gap * 2;
-                    Button lvGlow = Button.builder(Component.literal(fit("+5 Lv (8 Glow)", w1 - 6)),
+                    int gap = 3;
+                    int innerW = contentW - 6;
+                    int w1 = innerW * 24 / 100;
+                    int w2 = innerW * 25 / 100;
+                    int w3 = innerW * 27 / 100;
+                    int w4 = innerW - w1 - w2 - w3 - gap * 3;
+
+                    Button lvGlow = Button.builder(Component.literal(fit("+5 (Glow)", w1 - 4)),
                                     b -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5))
-                            .bounds(contentX + 3, btnRowY, w1 - 3, 17).build();
-                    if (eq.level >= 90) lvGlow.active = false;
+                            .bounds(contentX + 3, btnRowY, w1, 17).build();
+                    if (eq.level >= 90 || eq.canAscend()) lvGlow.active = false;
                     addRenderableWidget(lvGlow);
 
-                    Button lvAmeth = Button.builder(Component.literal(fit("+6 Lv (1 Ameth)", w2 - 6)),
+                    Button lvAmeth = Button.builder(Component.literal(fit("+6 (Ameth)", w2 - 4)),
                                     b -> sendAction("LEVEL_WEAPON_AMETHYST", selectedCharId, eq.uuid.toString(), 6))
-                            .bounds(contentX + w1 + gap, btnRowY, w2, 17).build();
-                    if (eq.level >= 90) lvAmeth.active = false;
+                            .bounds(contentX + 3 + w1 + gap, btnRowY, w2, 17).build();
+                    if (eq.level >= 90 || eq.canAscend()) lvAmeth.active = false;
                     addRenderableWidget(lvAmeth);
 
+                    String ascLbl = eq.canAscend() ? "★ Ascend!" : ("Asc " + eq.ascension + "/6");
+                    Button ascBtn = Button.builder(Component.literal(fit(ascLbl, w3 - 4)),
+                                    b -> sendAction("ASCEND_WEAPON", selectedCharId, eq.uuid.toString(), 0))
+                            .bounds(contentX + 3 + w1 + gap + w2 + gap, btnRowY, w3, 17).build();
+                    if (!eq.canAscend()) ascBtn.active = false;
+                    addRenderableWidget(ascBtn);
+
                     int dupes = countUnequippedWeaponDupes(data, eq);
-                    String refLbl = eq.refinement >= 5 ? "Max R5" : ("Refine R" + eq.refinement + "->" + (eq.refinement + 1) + " (" + dupes + ")");
-                    Button refBtn = Button.builder(Component.literal(fit(refLbl, w3 - 6)),
+                    String refLbl = eq.refinement >= 5 ? "Max R5" : ("R" + eq.refinement + "->" + (eq.refinement + 1) + " (" + dupes + ")");
+                    Button refBtn = Button.builder(Component.literal(fit(refLbl, w4 - 4)),
                                     b -> sendAction("REFINE_WEAPON", selectedCharId, eq.uuid.toString(), 1))
-                            .bounds(contentX + w1 + gap + w2 + gap, btnRowY, w3 - 3, 17).build();
+                            .bounds(contentX + 3 + w1 + gap + w2 + gap + w3 + gap, btnRowY, w4, 17).build();
                     if (eq.refinement >= 5) refBtn.active = false;
                     addRenderableWidget(refBtn);
                 }
@@ -274,20 +289,22 @@ public class CharacterMenuScreen extends Screen {
                 int maxShow = Math.min(visibleSlots, compatible.size());
                 int start = Math.max(0, Math.min(listScroll, Math.max(0, compatible.size() - visibleSlots)));
                 boolean needsScroll = compatible.size() > visibleSlots;
-                int listBtnW = contentW - 21 - (needsScroll ? 23 : 0);
+                int listBtnX = contentX + 40; // Room for 19px weapon icon + 17px owner portrait badge!
+                int listBtnW = contentW - 40 - (needsScroll ? 22 : 0);
 
                 for (int i = 0; i < maxShow; i++) {
                     WeaponInstance w = compatible.get(start + i);
                     WeaponDef wDef = w.def();
-                    boolean equippedHere = w.uuid.equals(ci.equippedWeaponUuid);
-                    String otherOwner = equippedHere ? "" : ownerNameOfWeapon(data, w.uuid, ci.characterId);
-                    String prefix = (equippedHere ? "[EQ] " : "") + wDef.rarity() + "★ ";
-                    String suffix = " · " + shortStat(wDef.secondaryStat()) + " Lv." + w.level + " R" + w.refinement
-                            + (otherOwner.isEmpty() ? "" : " [" + otherOwner + "]");
-                    String btnTxt = fitMiddle(prefix, wDef.displayName(), suffix, listBtnW - 8);
+                    String ownerId = ownerIdOfWeapon(data, w.uuid);
+                    boolean equippedHere = ci.characterId.equals(ownerId);
+                    String ownerTag = ownerId.isEmpty() ? ""
+                            : (equippedHere ? "[EQ] " : "[" + shortCharName(CharacterRegistry.get(ownerId).displayName()) + "] ");
+                    String prefix = ownerTag + wDef.rarity() + "★ ";
+                    String suffix = " Lv." + w.level + "/" + w.maxLevelForAscension() + " R" + w.refinement;
+                    String btnTxt = fitMiddle(prefix, wDef.displayName(), suffix, listBtnW - 6);
                     Button wBtn = Button.builder(Component.literal(btnTxt),
                                     b -> sendAction("EQUIP_WEAPON", selectedCharId, w.uuid.toString(), 0))
-                            .bounds(contentX + 21, rowY + i * rowStep, listBtnW, 17).build();
+                            .bounds(listBtnX, rowY + i * rowStep, listBtnW, 17).build();
                     if (equippedHere) wBtn.active = false;
                     addRenderableWidget(wBtn);
                 }
@@ -358,26 +375,28 @@ public class CharacterMenuScreen extends Screen {
                             refreshAfterSync();
                         }).bounds(contentX + contentW - togW, subBodyY - 1, togW, 12).build());
 
-                        // Right: Bag artifacts (filtered to selected slot by default — click to EQUIP safely!)
+                        // Right: Bag artifacts (filtered to selected slot by default — shows WHO equips each piece!)
                         ArtifactSlot activeSlot = ArtifactSlot.byIndex(Math.max(0, Math.min(4, selectedEnhanceSlot)));
                         List<ArtifactInstance> bagArts = filteredBagArtifacts(data, ci, activeSlot, filterBagBySlot);
                         boolean hasScroll = bagArts.size() > 5;
                         int start = Math.max(0, Math.min(listScroll, Math.max(0, bagArts.size() - 5)));
-                        int bagBtnW = Math.max(40, rightColW - 20 - (hasScroll ? 18 : 0));
+                        int bagBtnX = rightColX + 38; // 19px artifact icon + 17px owner portrait badge!
+                        int bagBtnW = Math.max(40, rightColW - 38 - (hasScroll ? 18 : 0));
                         int maxShow = Math.min(5, bagArts.size());
                         for (int i = 0; i < maxShow; i++) {
                             ArtifactInstance art = bagArts.get(start + i);
-                            boolean wornHere = art.uuid.equals(ci.equippedArtifactUuids[art.slot.index()]);
-                            String otherOwner = wornHere ? "" : ownerNameOfArtifact(data, art.uuid, ci.characterId);
-                            String prefix = (wornHere ? "[EQ] " : "") + art.rarity + "★ +" + art.level + " ";
-                            String suffix = otherOwner.isEmpty() ? "" : (" [" + otherOwner + "]");
+                            String ownerId = ownerIdOfArtifact(data, art.uuid);
+                            boolean wornHere = ci.characterId.equals(ownerId);
+                            String ownerTag = ownerId.isEmpty() ? ""
+                                    : (wornHere ? "[EQ] " : "[" + shortCharName(CharacterRegistry.get(ownerId).displayName()) + "] ");
+                            String prefix = ownerTag + art.rarity + "★ +" + art.level + " ";
                             String body = filterBagBySlot
                                     ? (art.mainStat.label() + " · " + art.set.displayName())
                                     : (slotShort(art.slot) + " " + art.mainStat.label());
-                            String label = fitMiddle(prefix, body, suffix, bagBtnW - 6);
+                            String label = fit(prefix + body, bagBtnW - 6);
                             Button eqBtn = Button.builder(Component.literal(label), b ->
                                     sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0)
-                            ).bounds(rightColX + 19, subBodyY + 12 + i * 22, bagBtnW, 19).build();
+                            ).bounds(bagBtnX, subBodyY + 12 + i * 22, bagBtnW, 19).build();
                             if (wornHere) eqBtn.active = false;
                             addRenderableWidget(eqBtn);
                         }
@@ -593,7 +612,11 @@ public class CharacterMenuScreen extends Screen {
             expLine = "EXP: " + ci.xp + "/" + nextReq + "  (Quartz or Minecraft XP orbs)";
         } else if (ci.canAscend()) {
             int lapis = MinecraftProgressionMaterials.ascensionLapisBlockCost(ci.ascension);
-            expLine = "Ready to Ascend! (" + lapis + " Lapis Blk + Specialty + Gems)";
+            int gTier = MinecraftProgressionMaterials.ascensionGemTier(ci.ascension);
+            int gNeed = MinecraftProgressionMaterials.ascensionGemCost(ci.ascension);
+            int gHave = data.getGemCount(def.element(), gTier);
+            expLine = "Ascend: " + gHave + "/" + gNeed + " " + def.element().displayName() + " "
+                    + MinecraftProgressionMaterials.gemTierPlural(gTier) + " · " + lapis + " Lapis Blk · Spec";
         } else if (ci.canLevelBreak()) {
             String altHint = com.genshincraft.character.AlternateSkinRegistry.hasAlternateSkin(ci.characterId)
                     ? (" · Lv.100 Unlocks " + com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId) + "!")
@@ -646,8 +669,13 @@ public class CharacterMenuScreen extends Screen {
 
         g.fill(x, sy + 56, x + w, sy + 57, 0x44FFFFFF);
 
-        // Materials & Resonance
-        int gems = data.elementalGems.getOrDefault(def.element(), 0);
+        // Materials (4-Tier Gems: Grains -> Shards -> Stones -> Gems + Dust of Azoth Powder) & Resonance
+        Element el = def.element();
+        int g0 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_GRAIN);
+        int g1 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_SHARD);
+        int g2 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_STONE);
+        int g3 = data.getGemCount(el, MinecraftProgressionMaterials.TIER_GEM);
+        String gemSummary = g0 + "Gr·" + g1 + "Sh·" + g2 + "St·" + g3 + "Gm";
         long goldMora = (this.minecraft != null && this.minecraft.player != null)
                 ? GoldMoraEconomy.getTotalMora(this.minecraft.player.getInventory()) : 0L;
         int quartzCount = (this.minecraft != null && this.minecraft.player != null)
@@ -656,8 +684,8 @@ public class CharacterMenuScreen extends Screen {
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.LAPIS_BLOCK) : 0;
         int starCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.NETHER_STAR) : 0;
-        Item mDrop = MinecraftProgressionMaterials.monsterDropFor(def.element());
-        String mDropName = MinecraftProgressionMaterials.monsterDropNameFor(def.element());
+        Item mDrop = MinecraftProgressionMaterials.monsterDropFor(el);
+        String mDropName = MinecraftProgressionMaterials.monsterDropNameFor(el);
         int mDropCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), mDrop) : 0;
         MinecraftProgressionMaterials.LocalSpecialty spec = MinecraftProgressionMaterials.localSpecialtyFor(ci.characterId);
@@ -669,15 +697,18 @@ public class CharacterMenuScreen extends Screen {
         int row1X = x;
         row1X = drawItemMatChip(g, row1X, my, Items.QUARTZ, String.valueOf(quartzCount), 0xFFE8E0FF, x + w);
         row1X = drawItemMatChip(g, row1X, my, Items.LAPIS_BLOCK, String.valueOf(lapisCount), 0xFF70A8FF, x + w);
-        row1X = drawTexMatChip(g, row1X, my, CharacterSkinManager.getElementGemIcon(def.element()), String.valueOf(gems), def.element().argbColor(), x + w);
+        row1X = drawTexMatChip(g, row1X, my, CharacterSkinManager.getElementGemIcon(el), gemSummary, el.argbColor(), x + w);
         drawTexMatChip(g, row1X, my, CharacterSkinManager.MORA_ICON, GoldMoraEconomy.formatMora(goldMora), 0xFFFFE066, x + w);
 
         int halfW = (w - 6) / 2;
         drawItemMatChip(g, x, my + 13, spec.item(), spec.name() + " " + specOwned + "/" + specReq, 0xFF99FFCC, x + halfW + 18);
         drawItemMatChip(g, x + halfW + 22, my + 13, mDrop, mDropName + " " + mDropCount, 0xFFD8E6FF, x + w);
 
-        String starStatus = starCount + (data.hasAnyC6FiveStar() ? " (Lv.95/100 Ready)" : " (Need C6 5★)");
-        drawItemMatChip(g, x, my + 26, Items.NETHER_STAR, starStatus, 0xFFD4BBFF, x + w);
+        int powderMaxX = x + w - 156;
+        int row3X = drawItemMatChip(g, x, my + 26, com.genshincraft.item.ModItems.DUST_OF_AZOTH,
+                "Powder: " + data.dustOfAzoth, 0xFFD499FF, powderMaxX);
+        String starShort = starCount + (data.hasAnyC6FiveStar() ? "★" : "");
+        drawItemMatChip(g, row3X, my + 26, Items.NETHER_STAR, starShort, 0xFFFFEE99, powderMaxX);
 
         String resLine = stats.activeResonances().isEmpty() ? "Resonance: None" : "Resonance: " + String.join(", ", stats.activeResonances());
         g.text(font, fit(resLine, w), x, my + 40, 0xFFFFD966, false);
@@ -697,14 +728,23 @@ public class CharacterMenuScreen extends Screen {
             drawRarityIconFrame(g, x + 3, y + 2, 36, wDef.rarity(), CharacterSkinManager.getWeaponIcon(wDef.id()), rarCol);
 
             int textW = w - 46;
-            g.text(font, fit(wDef.displayName() + " (" + wDef.rarity() + "★ " + wDef.weaponType().displayName() + ")", textW),
+            g.text(font, fit(wDef.displayName() + " (" + wDef.rarity() + "★ " + wDef.weaponType().displayName() + ") · On " + shortCharName(def.displayName()), textW),
                     x + 43, y + 4, rarCol, true);
-            g.text(font, fit(String.format("Lv.%d/%d · R%d · ATK +%.1f · %s %s",
-                    eq.level, eq.maxLevelForAscension(), eq.refinement,
+            g.text(font, fit(String.format("Lv.%d/%d (Asc %d/6) · R%d · ATK +%.1f · %s %s",
+                    eq.level, eq.maxLevelForAscension(), eq.ascension, eq.refinement,
                     wDef.baseAtkAt(eq.level, eq.ascension),
                     wDef.secondaryStat().label(), wDef.secondaryStat().formatValue(wDef.secondaryAt(eq.level))), textW),
                     x + 43, y + 15, 0xFFCCEEFF, false);
-            g.text(font, fit("Passive: " + wDef.passiveDesc(), textW), x + 43, y + 26, 0xFFB8C4D8, false);
+            if (eq.canAscend()) {
+                String ascReq = "★ Ascend: " + MinecraftProgressionMaterials.weaponAscensionMetalCost(eq.ascension) + " "
+                        + MinecraftProgressionMaterials.weaponAscensionMetalName(eq.ascension) + " + "
+                        + MinecraftProgressionMaterials.weaponAscensionDropCost(eq.ascension) + " "
+                        + MinecraftProgressionMaterials.weaponAscensionDropName(wDef.weaponType()) + " + "
+                        + GoldMoraEconomy.formatMora(MinecraftProgressionMaterials.weaponAscensionMoraCost(eq.ascension));
+                g.text(font, fit(ascReq, textW), x + 43, y + 26, 0xFFFFE066, true);
+            } else {
+                g.text(font, fit("Passive: " + wDef.passiveDesc(), textW), x + 43, y + 26, 0xFFB8C4D8, false);
+            }
         } else {
             g.text(font, "No weapon equipped — click one below to equip!", x + 6, y + 14, 0xFFFF8888, true);
         }
@@ -729,9 +769,13 @@ public class CharacterMenuScreen extends Screen {
             WeaponInstance wep = compatible.get(start + i);
             int iconY = rowY + i * rowStep;
             int wCol = rarityBorderColor(wep.def().rarity());
+            String ownerId = ownerIdOfWeapon(data, wep.uuid);
+            boolean eqHere = ci.characterId.equals(ownerId);
             drawRarityIconFrame(g, x, iconY - 1, 19, wep.def().rarity(),
                     CharacterSkinManager.getWeaponIcon(wep.weaponId),
-                    wep.uuid.equals(ci.equippedWeaponUuid) ? 0xFF88FF99 : wCol);
+                    eqHere ? 0xFF88FF99 : wCol);
+            // Crisp mini Character Portrait badge showing EXACTLY who equips this weapon!
+            drawEquipOwnerBadge(g, x + 21, iconY, ownerId, eqHere);
         }
     }
 
@@ -788,8 +832,13 @@ public class CharacterMenuScreen extends Screen {
                 for (int i = 0; i < maxShow; i++) {
                     ArtifactInstance art = bagArts.get(start + i);
                     int ry = sy + 12 + i * 22;
+                    String ownerId = ownerIdOfArtifact(data, art.uuid);
+                    boolean wornHere = ci.characterId.equals(ownerId);
                     drawRarityIconFrame(g, rightColX, ry, 19, art.rarity,
-                            CharacterSkinManager.getArtifactIcon(art.set, art.slot), rarityBorderColor(art.rarity));
+                            CharacterSkinManager.getArtifactIcon(art.set, art.slot),
+                            wornHere ? 0xFF88FF99 : rarityBorderColor(art.rarity));
+                    // Crisp mini Character Portrait badge showing EXACTLY who equips this artifact!
+                    drawEquipOwnerBadge(g, rightColX + 20, ry + 1, ownerId, wornHere);
                 }
 
                 // Bottom Summary Box: Selected Slot's Full Substats + Active Set Names!
@@ -1008,6 +1057,38 @@ public class CharacterMenuScreen extends Screen {
             if (a.rarity == 5 && a.level == 0 && !equipped.contains(a.uuid)) count++;
         }
         return count;
+    }
+
+    /**
+     * Draws a crisp 17×17 mini Character Portrait badge next to any equipped Weapon or Artifact
+     * (green border = equipped on current character, cyan/gold border = equipped on another character,
+     * dim empty frame = unequipped in bag) so players instantly see who equips what!
+     */
+    private static void drawEquipOwnerBadge(GuiGraphicsExtractor g, int x, int y, String ownerId, boolean isSelectedChar) {
+        if (ownerId == null || ownerId.isEmpty()) {
+            g.fill(x + 1, y + 1, x + 16, y + 16, 0x55101420);
+            g.outline(x, y, 17, 17, 0x44505C72);
+            return;
+        }
+        Identifier portrait = CharacterSkinManager.getPortraitForCharacter(ownerId);
+        g.blit(GuiPipeline.TEXTURED, portrait, x + 1, y + 1, 0f, 0f, 15, 15, 15, 15);
+        g.outline(x, y, 17, 17, isSelectedChar ? 0xFF66FF99 : 0xFF55DDFF);
+    }
+
+    private String ownerIdOfWeapon(PlayerGenshinData data, UUID weaponUuid) {
+        for (CharacterInstance c : data.roster.values()) {
+            if (weaponUuid.equals(c.equippedWeaponUuid)) return c.characterId;
+        }
+        return "";
+    }
+
+    private String ownerIdOfArtifact(PlayerGenshinData data, UUID artUuid) {
+        for (CharacterInstance c : data.roster.values()) {
+            for (UUID eq : c.equippedArtifactUuids) {
+                if (artUuid.equals(eq)) return c.characterId;
+            }
+        }
+        return "";
     }
 
     private String ownerNameOfWeapon(PlayerGenshinData data, UUID weaponUuid, String excludeCharId) {

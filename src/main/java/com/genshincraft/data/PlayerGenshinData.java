@@ -59,7 +59,9 @@ public class PlayerGenshinData {
     public int weaponOre = 20;
     public int artifactEssence = 15;
     public int mora = 5000;
-    public final EnumMap<Element, Integer> elementalGems = new EnumMap<>(Element.class);
+    public int dustOfAzoth = 18;
+    /** 4-tier Elemental Ascension Gems per Element: [0]=Grain, [1]=Shard, [2]=Stone, [3]=Gem */
+    public final EnumMap<Element, int[]> elementalGemTiers = new EnumMap<>(Element.class);
     public final Set<String> unlockedRecipes = new LinkedHashSet<>();
 
     // Transient active combat deployables / team buffs (not persisted across restarts)
@@ -76,6 +78,7 @@ public class PlayerGenshinData {
     public boolean barbaraHasA4 = false;
     public int furinaBurstTicks = 0;
     public boolean furinaHasC1 = false;
+    public int furinaFanfareStacks = 0;
     public int xilonenSampleTicks = 0;
     public int nahidaShrineTicks = 0;
     public double nahidaEmShare = 0.0;
@@ -90,6 +93,14 @@ public class PlayerGenshinData {
     public int xingqiuRaincutterTicks = 0;
     public int raidenEyeTicks = 0;
     public int travelerEmBuffTicks = 0;
+    public int kazuhaDmgBonusTicks = 0;
+    public double kazuhaDmgBonus = 0.0;
+    public int sucroseEmShareTicks = 0;
+    public double sucroseEmShare = 0.0;
+    public int shenheQuillCharges = 0;
+    public double shenheQuillBonus = 0.0;
+    public int yunjinFlagTicks = 0;
+    public double yunjinFlagBonus = 0.0;
     public int normalComboStep = 0;
     public int comboResetTicks = 0;
     public int normalAttackCooldownTicks = 0;
@@ -129,9 +140,29 @@ public class PlayerGenshinData {
 
     public PlayerGenshinData() {
         for (Element el : Element.sevenElements()) {
-            elementalGems.put(el, 3);
+            elementalGemTiers.put(el, new int[]{3, 0, 0, 0});
         }
         ensureInitialized();
+    }
+
+    public int getGemCount(Element el, int tier) {
+        if (el == null || el == Element.PHYSICAL || tier < 0 || tier >= 4) return 0;
+        int[] arr = elementalGemTiers.computeIfAbsent(el, k -> new int[4]);
+        return arr[tier];
+    }
+
+    public void addGems(Element el, int tier, int delta) {
+        if (el == null || el == Element.PHYSICAL || tier < 0 || tier >= 4 || delta <= 0) return;
+        int[] arr = elementalGemTiers.computeIfAbsent(el, k -> new int[4]);
+        arr[tier] += delta;
+    }
+
+    public boolean consumeGems(Element el, int tier, int amount) {
+        if (el == null || el == Element.PHYSICAL || tier < 0 || tier >= 4 || amount <= 0) return false;
+        int[] arr = elementalGemTiers.computeIfAbsent(el, k -> new int[4]);
+        if (arr[tier] < amount) return false;
+        arr[tier] -= amount;
+        return true;
     }
 
     /**
@@ -193,13 +224,18 @@ public class PlayerGenshinData {
         double flatAtk = bennettFieldTicks > 0 ? bennettBaseAtkBuff : 0.0;
         double em = (barbaraLoopTicks > 0 && barbaraHasA4 ? 120.0 : 0.0)
                 + (nahidaShrineTicks > 0 ? nahidaEmShare : 0.0)
-                + (travelerEmBuffTicks > 0 ? 80.0 : 0.0);
-        double allDmg = (furinaBurstTicks > 0 ? (furinaHasC1 ? 0.35 : 0.25) : 0.0)
+                + (travelerEmBuffTicks > 0 ? 80.0 : 0.0)
+                + (sucroseEmShareTicks > 0 ? sucroseEmShare : 0.0);
+        double furinaFanfareDmg = furinaBurstTicks > 0
+                ? Math.min(0.45, (furinaHasC1 ? 0.25 : 0.15) + furinaFanfareStacks * 0.0025)
+                : 0.0;
+        double allDmg = furinaFanfareDmg
                 + (mavuikaBuffTicks > 0 ? 0.20 : 0.0)
-                + (barbaraLoopTicks > 0 && barbaraHasA4 ? 0.15 : 0.0);
+                + (barbaraLoopTicks > 0 && barbaraHasA4 ? 0.15 : 0.0)
+                + (kazuhaDmgBonusTicks > 0 ? kazuhaDmgBonus : 0.0);
         double critRate = foodAtkBuffTicks > 0 ? foodCritRate : 0.0;
         double defPct = foodDefBuffTicks > 0 ? foodDefPct : 0.0;
-        double heal = furinaBurstTicks > 0 ? 0.15 : 0.0;
+        double heal = furinaBurstTicks > 0 ? Math.min(0.30, 0.12 + furinaFanfareStacks * 0.0015) : 0.0;
         return new StatCalculator.ActiveTeamBuffs(atkPct, flatAtk, em, allDmg, critRate, defPct, heal);
     }
 
@@ -363,6 +399,27 @@ public class PlayerGenshinData {
         if (furinaBurstTicks > 0 && !inParty.contains("furina")) {
             furinaBurstTicks = 0;
             furinaHasC1 = false;
+            furinaFanfareStacks = 0;
+            cleared++;
+        }
+        if (kazuhaDmgBonusTicks > 0 && !inParty.contains("kazuha")) {
+            kazuhaDmgBonusTicks = 0;
+            kazuhaDmgBonus = 0.0;
+            cleared++;
+        }
+        if (sucroseEmShareTicks > 0 && !inParty.contains("sucrose")) {
+            sucroseEmShareTicks = 0;
+            sucroseEmShare = 0.0;
+            cleared++;
+        }
+        if (shenheQuillCharges > 0 && !inParty.contains("shenhe")) {
+            shenheQuillCharges = 0;
+            shenheQuillBonus = 0.0;
+            cleared++;
+        }
+        if (yunjinFlagTicks > 0 && !inParty.contains("yunjin")) {
+            yunjinFlagTicks = 0;
+            yunjinFlagBonus = 0.0;
             cleared++;
         }
         if (xilonenSampleTicks > 0 && !inParty.contains("xilonen")) {
@@ -640,7 +697,22 @@ public class PlayerGenshinData {
         }
         if (furinaBurstTicks > 0) {
             furinaBurstTicks--;
-            if (furinaBurstTicks == 0) furinaHasC1 = false;
+            if (furinaBurstTicks == 0) {
+                furinaHasC1 = false;
+                furinaFanfareStacks = 0;
+            }
+        }
+        if (kazuhaDmgBonusTicks > 0) {
+            kazuhaDmgBonusTicks--;
+            if (kazuhaDmgBonusTicks == 0) kazuhaDmgBonus = 0.0;
+        }
+        if (sucroseEmShareTicks > 0) {
+            sucroseEmShareTicks--;
+            if (sucroseEmShareTicks == 0) sucroseEmShare = 0.0;
+        }
+        if (yunjinFlagTicks > 0) {
+            yunjinFlagTicks--;
+            if (yunjinFlagTicks == 0) yunjinFlagBonus = 0.0;
         }
         if (xilonenSampleTicks > 0) xilonenSampleTicks--;
         if (nahidaShrineTicks > 0) {
@@ -715,14 +787,16 @@ public class PlayerGenshinData {
         nbt.putInt("wOre", weaponOre);
         nbt.putInt("aEss", artifactEssence);
         nbt.putInt("mora", mora);
+        nbt.putInt("azoth", dustOfAzoth);
         nbt.putInt("swapLock", combatSwapLockTicks);
         nbt.putInt("barbC6Cd", barbaraC6CooldownTicks);
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
-            gemsTag.putInt(el.id(), elementalGems.getOrDefault(el, 0));
+            int[] arr = elementalGemTiers.computeIfAbsent(el, k -> new int[4]);
+            gemsTag.putIntArray(el.id(), arr);
         }
-        nbt.put("gems", gemsTag);
+        nbt.put("gemTiers", gemsTag);
         return nbt;
     }
 
@@ -783,12 +857,24 @@ public class PlayerGenshinData {
         data.weaponOre = nbt.getIntOr("wOre", data.weaponOre);
         data.artifactEssence = nbt.getIntOr("aEss", data.artifactEssence);
         data.mora = nbt.getIntOr("mora", data.mora);
+        data.dustOfAzoth = Math.max(0, nbt.getIntOr("azoth", data.dustOfAzoth));
         data.combatSwapLockTicks = Math.max(0, nbt.getIntOr("swapLock", 0));
         data.barbaraC6CooldownTicks = Math.max(0, nbt.getIntOr("barbC6Cd", 0));
-        if (nbt.contains("gems")) {
+        if (nbt.contains("gemTiers")) {
+            CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
+            for (Element el : Element.sevenElements()) {
+                int[] raw = gemsTag.getIntArray(el.id()).orElse(new int[]{0, 0, 0, 0});
+                int[] fixed = new int[4];
+                for (int t = 0; t < Math.min(4, raw.length); t++) {
+                    fixed[t] = Math.max(0, raw[t]);
+                }
+                data.elementalGemTiers.put(el, fixed);
+            }
+        } else if (nbt.contains("gems")) {
+            // Migrate legacy single-tier gem counts into Tier 0 Grains so existing players keep their gems
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gems");
             for (Element el : Element.sevenElements()) {
-                data.elementalGems.put(el, gemsTag.getIntOr(el.id(), 0));
+                data.elementalGemTiers.put(el, new int[]{Math.max(0, gemsTag.getIntOr(el.id(), 0)), 0, 0, 0});
             }
         }
 
