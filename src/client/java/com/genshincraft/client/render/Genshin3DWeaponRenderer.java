@@ -36,6 +36,13 @@ public final class Genshin3DWeaponRenderer {
     private static final float KEY_LY = -0.78f;
     private static final float KEY_LZ = -0.57f;
     private static final float DEG2RAD = (float) (Math.PI / 180.0);
+    private static final float TWO_PI = (float) (Math.PI * 2.0);
+
+    // Smooth dt-integrated catalyst spin angles (NEVER multiply elapsed wall-time by changing speed!)
+    private static float tpCatalystSpin = 0.0f;
+    private static long tpLastFrameNs = 0L;
+    private static float fpCatalystSpin = 0.0f;
+    private static long fpLastFrameNs = 0L;
 
     private Genshin3DWeaponRenderer() {}
 
@@ -112,18 +119,23 @@ public final class Genshin3DWeaponRenderer {
             if (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive) {
                 activeFlare = 1.0f;
             }
-            float bob = (float) Math.sin(timeSec * 2.4f) * 0.032f;
-            float orbitX = anchor.backX() - (0.33f + 0.09f * activeFlare);
+            float bob = (float) Math.sin(timeSec * 2.2f) * 0.030f;
+            float orbitX = anchor.backX() - (0.35f + 0.08f * activeFlare);
             float orbitY = anchor.backY() - 0.08f + bob - 0.04f * activeFlare;
-            float orbitZ = anchor.backZ() + 0.07f - 0.42f * activeFlare;
+            float orbitZ = anchor.backZ() + 0.07f - 0.38f * activeFlare;
 
-            float spinY = timeSec * (0.95f + 2.8f * activeFlare);
-            float tiltX = (14.0f + 10.0f * activeFlare) * DEG2RAD;
-            float tiltZ = (float) Math.sin(timeSec * 1.6f) * 0.10f;
+            // Smooth dt-integrated rotation: calm ~30 deg/s idle, graceful ~100 deg/s cast flourish (zero RPM explosion!)
+            long nowNs = System.nanoTime();
+            float dt = tpLastFrameNs == 0L ? 0.016f : Math.max(0.0f, Math.min(0.05f, (nowNs - tpLastFrameNs) * 1.0e-9f));
+            tpLastFrameNs = nowNs;
+            tpCatalystSpin = (tpCatalystSpin + dt * (0.55f + 1.25f * activeFlare)) % TWO_PI;
+
+            float tiltX = (14.0f + 8.0f * activeFlare) * DEG2RAD;
+            float tiltZ = (float) Math.sin(timeSec * 1.6f) * 0.08f;
 
             weaponMat.set(boneMats[Genshin3DModelData.LIMB_BODY])
                     .translate(orbitX, orbitY, orbitZ)
-                    .rotateY(spinY)
+                    .rotateY(tpCatalystSpin)
                     .rotateX(tiltX)
                     .rotateZ(tiltZ)
                     .scale(hScale);
@@ -245,9 +257,13 @@ public final class Genshin3DWeaponRenderer {
 
         if (cat == Genshin3DWeaponData.CAT_CATALYST) {
             float flare = Math.max(combinedSwing, Math.max(castPulse, holdingCharge ? 0.9f : 0.0f));
+            long nowNs = System.nanoTime();
+            float dt = fpLastFrameNs == 0L ? 0.016f : Math.max(0.0f, Math.min(0.05f, (nowNs - fpLastFrameNs) * 1.0e-9f));
+            fpLastFrameNs = nowNs;
+            fpCatalystSpin = (fpCatalystSpin + dt * (0.55f + 1.30f * flare)) % TWO_PI;
             poseStack.translate(side * (0.48f - 0.14f * flare), -0.34f + breathY + equipDrop + 0.08f * flare, -0.82f - 0.16f * flare);
             poseStack.rotate(new Quaternionf()
-                    .rotateY(timeSec * (1.2f + 3.2f * flare))
+                    .rotateY(fpCatalystSpin)
                     .rotateX(16.0f * DEG2RAD)
                     .rotateZ(180.0f * DEG2RAD)); // Flip entity -Y up -> camera +Y up!
             poseStack.scale(0.85f, 0.85f, 0.85f);

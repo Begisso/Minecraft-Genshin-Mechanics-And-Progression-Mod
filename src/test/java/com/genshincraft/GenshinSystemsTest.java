@@ -1048,7 +1048,7 @@ public class GenshinSystemsTest {
 
     @Test
     void testExported3DCharacterModelsParseCleanly() throws Exception {
-        String[] sampleKeys = {"barbara", "barbara_alt", "traveler_anemo", "bennett"};
+        String[] sampleKeys = {"barbara", "barbara_alt", "kaeya", "traveler_anemo", "amber"};
         for (String key : sampleKeys) {
             java.nio.file.Path p = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/" + key + ".gcmodel");
             assertTrue(java.nio.file.Files.exists(p), "Expected exported GCM2 3D model: " + p);
@@ -1058,16 +1058,27 @@ public class GenshinSystemsTest {
                 assertTrue(model.triCount >= 10000, key + " should keep full undecimated triangles");
                 assertTrue(model.height >= 1.3f && model.height <= 2.0f, key + " height out of range: " + model.height);
                 boolean hasFaceVerts = false;
-                boolean hasArmVerts = false;
+                int armVerts = 0;
+                int forearmHeadBugVerts = 0;
+                float shoulderY = Math.max(model.pivotY[com.genshincraft.model3d.Genshin3DModelData.LIMB_RIGHT_ARM],
+                        model.pivotY[com.genshincraft.model3d.Genshin3DModelData.LIMB_LEFT_ARM]);
                 for (int v = 0; v < model.vertCount; v++) {
                     if (model.isFace[v]) hasFaceVerts = true;
-                    if (model.limb0[v] == com.genshincraft.model3d.Genshin3DModelData.LIMB_RIGHT_ARM
-                            || model.limb0[v] == com.genshincraft.model3d.Genshin3DModelData.LIMB_LEFT_ARM) {
-                        hasArmVerts = true;
+                    byte l0 = model.limb0[v];
+                    if (l0 == com.genshincraft.model3d.Genshin3DModelData.LIMB_RIGHT_ARM
+                            || l0 == com.genshincraft.model3d.Genshin3DModelData.LIMB_LEFT_ARM) {
+                        armVerts++;
+                    }
+                    // Regression guard: Forearms ("forEARm") must NEVER be classified as LIMB_HEAD!
+                    float vx = Math.abs(model.pos[v * 3]);
+                    float vy = model.pos[v * 3 + 1];
+                    if (l0 == com.genshincraft.model3d.Genshin3DModelData.LIMB_HEAD && vx > 0.24f && vy > shoulderY + 0.16f) {
+                        forearmHeadBugVerts++;
                     }
                 }
                 assertTrue(hasFaceVerts, key + " must include Face/Face_Eye vertices!");
-                assertTrue(hasArmVerts, key + " must have smooth arm bone weights!");
+                assertTrue(armVerts >= 600, key + " must have full upper+forearm+hand vertices skinned to arms, got " + armVerts);
+                assertTrue(forearmHeadBugVerts < 25, key + " has forearm vertices misclassified as HEAD: " + forearmHeadBugVerts);
             }
             java.nio.file.Path tex = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/" + key + ".png");
             assertTrue(java.nio.file.Files.exists(tex), "Expected 3D diffuse atlas texture: " + tex);

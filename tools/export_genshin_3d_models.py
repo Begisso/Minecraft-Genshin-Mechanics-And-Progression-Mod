@@ -230,38 +230,46 @@ def is_right_name(nl):
 
 def classify_bone_to_limb(arm_data, bone_name):
     """
-    Walks the real Blender Armature parent hierarchy from leaf -> root so EVERY glove,
-    cuff, sleeve, bracelet, finger, and armor plate parented to UpperArm/Forearm/Hand
-    stays 100% locked to its arm limb, and every hair/hat/ear bone stays 100% locked to HEAD!
+    Walks the real Blender Armature parent hierarchy from leaf -> root so EVERY forearm,
+    glove, cuff, sleeve, bracelet, finger, thumb (including DMZ), and armor plate parented
+    to UpperArm/Forearm/Hand stays 100% locked to its arm limb, and every hair/hat/ear bone
+    parented to Head stays 100% locked to HEAD!
+    CRITICAL: Checks Arm & Leg structural bones BEFORE Head accessory tokens so 'forEARm'
+    can NEVER collide with 'ear'!
     """
     b = arm_data.bones.get(bone_name)
     visited = set()
     while b is not None and b.name not in visited:
         visited.add(b.name)
         nl = b.name.lower()
-        # Check exact structural bones first!
-        if "head" in nl or "neck" in nl or "hair" in nl or "eye" in nl or "brow" in nl or "tooth" in nl or "ear" in nl or "hat" in nl:
-            return LIMB_HEAD
-        if any(k in nl for k in ("upperarm", "forearm", "hand", "finger", "wrist", "armtwist", "elbow", "glove", "cuff", "sleeve")):
+        # 1. Exact Arm & Hand bones FIRST (catches Forearm, UpperArm, Hand, Finger, Thumb/DMZ, Wrist, Twist, Sleeve, Cuff, Glove!)
+        if any(k in nl for k in ("upperarm", "forearm", "hand", "finger", "wrist", "armtwist", "foretwist", "elbow", "glove", "cuff", "sleeve", "dmz")):
             if is_left_name(nl):
                 return LIMB_LEFT_ARM
             if is_right_name(nl):
                 return LIMB_RIGHT_ARM
+        # 2. Exact Leg & Foot bones SECOND
         if any(k in nl for k in ("thigh", "calf", "foot", "toe", "knee", "ankle", "shin", "leg")):
             if is_left_name(nl):
                 return LIMB_LEFT_LEG
             if is_right_name(nl):
                 return LIMB_RIGHT_LEG
+        # 3. Head & Neck structural bones (all ears, eyes, hair, hats, ribbons are children of Bip001 Head!)
+        if any(k in nl for k in ("head", "neck", "hair", "eyebone", "eyelash", "eyebrow", "tooth", "+ear", "ear_", "_ear", " hat", "+hat")):
+            return LIMB_HEAD
+        # 4. Stop at Spine/Pelvis/Clavicle so torso/cape/skirt/chest bones stay locked to BODY
+        if any(k in nl for k in ("spine", "pelvis", "clavicle")):
+            return LIMB_BODY
         b = b.parent
 
     # Fallback by raw name if bone isn't in armature
     nl = bone_name.lower()
-    if any(k in nl for k in ("head", "hair", "eye", "neck", "hat")):
-        return LIMB_HEAD
-    if any(k in nl for k in ("upperarm", "forearm", "hand", "finger", "wrist", "glove", "sleeve")):
+    if any(k in nl for k in ("upperarm", "forearm", "hand", "finger", "wrist", "glove", "sleeve", "cuff", "dmz")):
         return LIMB_LEFT_ARM if is_left_name(nl) else (LIMB_RIGHT_ARM if is_right_name(nl) else LIMB_BODY)
     if any(k in nl for k in ("thigh", "calf", "foot", "toe", "leg")):
         return LIMB_LEFT_LEG if is_left_name(nl) else (LIMB_RIGHT_LEG if is_right_name(nl) else LIMB_BODY)
+    if any(k in nl for k in ("head", "hair", "eyebone", "neck", "+hat", "+ear")):
+        return LIMB_HEAD
     return LIMB_BODY
 
 
@@ -308,7 +316,7 @@ def find_bone_world_pos(arm_obj, candidates):
     return None
 
 
-def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key, render_preview=False):
+def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key, render_preview=False, skip_existing_atlas=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=fbx_path)
 
@@ -343,9 +351,10 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
     os.makedirs(OUT_MODELS_DIR, exist_ok=True)
     os.makedirs(OUT_TEX_DIR, exist_ok=True)
     atlas_png = os.path.join(OUT_TEX_DIR, f"{out_key}.png")
-    if not build_2x2_atlas(tex_folder, fallback_tex_folder, atlas_png):
-        print(f"SKIP {out_key}: could not build atlas")
-        return False
+    if not (skip_existing_atlas and os.path.isfile(atlas_png)):
+        if not build_2x2_atlas(tex_folder, fallback_tex_folder, atlas_png):
+            print(f"SKIP {out_key}: could not build atlas")
+            return False
 
     # Measure full model bounds in Blender world space (in rest pose)
     min_z = 1e9
@@ -425,6 +434,14 @@ def export_character(char_id, fbx_path, tex_folder, fallback_tex_folder, out_key
         blender_to_mc(b_r_hip,  feet_z, scale),  # LIMB_RIGHT_LEG
         blender_to_mc(b_l_hip,  feet_z, scale),  # LIMB_LEFT_LEG
     ]
+
+    # Safety assertion: verify Forearms & Hands map strictly to ARM limbs (NEVER HEAD/BODY!)
+    for b in arm_obj.data.bones:
+        bl = b.name.lower()
+        if "forearm" in bl or " hand" in bl:
+            cl = classify_bone_to_limb(arm_obj.data, b.name)
+            if cl not in (LIMB_LEFT_ARM, LIMB_RIGHT_ARM):
+                print(f"BONE_WARN {out_key}: {b.name} classified as {cl}!")
 
     # Build indexed smooth-skinned unified mesh (ZERO decimation on standard Genshin meshes!)
     unique_verts = []    # list of (sx, sy, sz, bnx, bny, bnz, su, sv, packed_limbs, w0_byte)
@@ -629,6 +646,7 @@ def main():
     args = argv[argv.index("--") + 1:] if "--" in argv else []
     only = None
     preview = "--preview" in args
+    skip_atlas = "--skip-existing-atlas" in args
     if "--only" in args:
         idx = args.index("--only")
         if idx + 1 < len(args):
@@ -650,14 +668,14 @@ def main():
             continue
         def_dir = os.path.join(char_dir, "Default") if os.path.isdir(os.path.join(char_dir, "Default")) else char_dir
         fbx = find_fbx(def_dir) or find_fbx(char_dir)
-        if fbx and export_character(cid, fbx, def_dir, char_dir, cid, render_preview=preview):
+        if fbx and export_character(cid, fbx, def_dir, char_dir, cid, render_preview=preview, skip_existing_atlas=skip_atlas):
             ok += 1
 
         if cid in ALT_SUBFOLDERS:
             alt_dir = os.path.join(char_dir, ALT_SUBFOLDERS[cid])
             if os.path.isdir(alt_dir):
                 alt_fbx = find_fbx(alt_dir) or fbx
-                if alt_fbx and export_character(cid, alt_fbx, alt_dir, def_dir, f"{cid}_alt", render_preview=preview):
+                if alt_fbx and export_character(cid, alt_fbx, alt_dir, def_dir, f"{cid}_alt", render_preview=preview, skip_existing_atlas=skip_atlas):
                     alt_ok += 1
 
     print(f"=== 3D EXPORT COMPLETE (GCM2): default={ok}, alt={alt_ok} ===")

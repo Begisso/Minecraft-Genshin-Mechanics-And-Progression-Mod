@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SwingAnimationType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -62,9 +63,17 @@ public abstract class ItemInHandLayerMixin<S extends ArmedEntityRenderState, M e
         poseStack.rotateDegrees(Axis.XP, -90.0f);
         poseStack.rotateDegrees(Axis.YP, 180.0f);
         boolean isLeft = (arm == HumanoidArm.LEFT);
-        // Fine palm centering (replaces Steve's -10/16 shoulder-to-wrist offset since we are ALREADY at the palm!)
-        poseStack.translate(isLeft ? -0.015f : 0.015f, 0.045f, -0.015f);
-        poseStack.scale(handScale, handScale, handScale);
+        boolean isShield = stack != null && stack.getItem() instanceof ShieldItem;
+        if (isShield) {
+            // Position shield cleanly outside the forearm (clear of wide dresses/skirts!) and rotate flat forward when blocking
+            float outX = isLeft ? -0.075f : 0.075f;
+            poseStack.translate(outX, 0.04f, -0.02f);
+            poseStack.scale(handScale * 0.82f, handScale * 0.82f, handScale * 0.82f);
+        } else {
+            // Fine palm centering (replaces Steve's -10/16 shoulder-to-wrist offset since we are ALREADY at the palm!)
+            poseStack.translate(isLeft ? -0.015f : 0.015f, 0.045f, -0.015f);
+            poseStack.scale(handScale, handScale, handScale);
+        }
 
         if (state.currentSwing != null
                 && state.currentSwing.hand().asArm(state.mainArm) == arm

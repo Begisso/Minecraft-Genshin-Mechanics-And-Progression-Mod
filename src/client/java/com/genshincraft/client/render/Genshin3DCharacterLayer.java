@@ -193,12 +193,12 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         float lArmY = parent.leftArm.yRot * (lHasVanillaPose ? 1.0f : 0.75f);
         float lArmZ = parent.leftArm.zRot;
 
-        // If holding a vanilla item (tools, blocks, food, shield) slightly lift resting forearm so it looks gripped & alive!
+        // If holding a vanilla item (tools, blocks, food, shield) slightly lift forearm outward/forward clear of skirts!
         if (rHasVanillaPose && state.rightArmPose == HumanoidModel.ArmPose.ITEM && state.swingAnimation <= 0.001f && !state.isUsingItem) {
-            rArmX = Math.min(rArmX, -0.34f);
+            rArmX = Math.min(rArmX, -0.38f);
         }
         if (lHasVanillaPose && state.leftArmPose == HumanoidModel.ArmPose.ITEM && !state.isUsingItem) {
-            lArmX = Math.min(lArmX, -0.34f);
+            lArmX = Math.min(lArmX, -0.38f);
         }
 
         // Apply authentic Genshin Impact combat arm animations when wielding Character Slots 1-4!
@@ -302,27 +302,22 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
             }
         }
 
-        // Exact per-character rest-pose A-pose inward compensation!
-        // Because the exported FBX rest pose spreads arms outward by restOutR/L (~19 deg),
-        // smoothly rotate inward along Z (when arm is lowered) and Y (when arm is raised forward)
-        // whenever holding, aiming, swinging, or casting — keeping tools & weapons dead-straight in front!
-        float rRaise = computeArmRaiseFactor(rArmX, rHasVanillaPose || genshinControllingR);
-        float lRaise = computeArmRaiseFactor(lArmX, lHasVanillaPose || genshinControllingL);
+        // Skirt-safe forward-aim alignment:
+        // NEVER pull lowered arms inward along Z (which stabs hands/shields straight through wide dresses like Barbara/Furina!).
+        // Instead, keep lowered arms cleanly outside the dress, and ONLY smoothly align yaw (Y) inward once the arm
+        // is raised forward in front of the chest (-armX > 0.50 rad) so bows/weapons/blocking aim straight ahead!
+        float rFwdRaise = clamp01((-rArmX - 0.50f) / 0.80f);
+        float lFwdRaise = clamp01((-lArmX - 0.50f) / 0.80f);
 
-        float rCosDown = Math.max(0.0f, (float) Math.cos(rArmX));
-        float rSinFwd = clamp01((float) -Math.sin(rArmX));
-        rArmZ -= restOutR * rRaise * rCosDown * 0.88f;
-        rArmY -= restOutR * rRaise * rSinFwd * 0.92f;
-        if (!rHasVanillaPose && !genshinControllingR) {
-            rArmZ -= Math.abs(rArmX) * 0.06f; // tiny outward skirt clearance only during relaxed walking
+        rArmY -= restOutR * rFwdRaise * 0.72f;
+        lArmY += restOutL * lFwdRaise * 0.72f;
+
+        // Subtle outward skirt clearance whenever arms hang near the hips (idle, walking, or holding a side-slung shield/tool!)
+        if (rFwdRaise < 0.35f) {
+            rArmZ += (0.06f + Math.abs(rArmX) * 0.06f) * (1.0f - rFwdRaise);
         }
-
-        float lCosDown = Math.max(0.0f, (float) Math.cos(lArmX));
-        float lSinFwd = clamp01((float) -Math.sin(lArmX));
-        lArmZ += restOutL * lRaise * lCosDown * 0.88f;
-        lArmY += restOutL * lRaise * lSinFwd * 0.92f;
-        if (!lHasVanillaPose && !genshinControllingL) {
-            lArmZ += Math.abs(lArmX) * 0.06f;
+        if (lFwdRaise < 0.35f) {
+            lArmZ -= (0.06f + Math.abs(lArmX) * 0.06f) * (1.0f - lFwdRaise);
         }
 
         buildPivotMatrix(tmp,
@@ -386,10 +381,10 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         poseStack.scale(AVATAR_SCALE_COMPENSATION, AVATAR_SCALE_COMPENSATION, AVATAR_SCALE_COMPENSATION);
         poseStack.translate(0.0f, -FEET_Y, 0.0f);
 
-        // Concatenate live animated arm matrix -> translate directly to palm -> cancel rest-pose arm tilt!
+        // Concatenate live animated arm matrix -> translate directly to palm (follow natural forearm axis cleanly!)
         Matrix4f palmLocal = new Matrix4f(armMat)
                 .translate(hx, hy, hz)
-                .rotateZ(isRight ? -restOut * 0.85f : restOut * 0.85f);
+                .rotateZ(isRight ? -restOut * 0.35f : restOut * 0.35f);
         poseStack.mulPose(palmLocal);
 
         // Return proportional item scale matching anime hand size (Loli ~0.68x, Medium ~0.78x, Tall ~0.85x)
