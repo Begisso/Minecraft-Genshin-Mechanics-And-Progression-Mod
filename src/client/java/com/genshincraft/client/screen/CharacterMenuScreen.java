@@ -27,6 +27,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
@@ -543,16 +544,22 @@ public class CharacterMenuScreen extends Screen {
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), spec.item()) : 0;
         int specReq = MinecraftProgressionMaterials.ascensionSpecialtyCost(ci.ascension);
 
-        int my = sy + 61;
-        g.text(font, fit("Quartz: " + quartzCount + " | Lapis: " + lapisCount + " | Gems: " + gems + " | Mora: " + GoldMoraEconomy.formatMora(goldMora), w),
-                x, my, 0xFFFFE066, false);
-        g.text(font, fit("Specialty: " + spec.name() + " " + specOwned + "/" + specReq + " | " + mDropName + ": " + mDropCount, w),
-                x, my + 12, 0xFF99FFCC, false);
-        g.text(font, fit("Nether Stars: " + starCount + (data.hasAnyC6FiveStar() ? " (Lv.95/100 Unlocked)" : " (Need any C6 5★)"), w),
-                x, my + 24, 0xFFD4BBFF, false);
+        int my = sy + 60;
+        int row1X = x;
+        row1X = drawItemMatChip(g, row1X, my, Items.QUARTZ, String.valueOf(quartzCount), 0xFFE8E0FF, x + w);
+        row1X = drawItemMatChip(g, row1X, my, Items.LAPIS_BLOCK, String.valueOf(lapisCount), 0xFF70A8FF, x + w);
+        row1X = drawTexMatChip(g, row1X, my, CharacterSkinManager.getElementGemIcon(def.element()), String.valueOf(gems), def.element().argbColor(), x + w);
+        drawTexMatChip(g, row1X, my, CharacterSkinManager.MORA_ICON, GoldMoraEconomy.formatMora(goldMora), 0xFFFFE066, x + w);
+
+        int halfW = (w - 6) / 2;
+        drawItemMatChip(g, x, my + 13, spec.item(), spec.name() + " " + specOwned + "/" + specReq, 0xFF99FFCC, x + halfW + 18);
+        drawItemMatChip(g, x + halfW + 22, my + 13, mDrop, mDropName + " " + mDropCount, 0xFFD8E6FF, x + w);
+
+        String starStatus = starCount + (data.hasAnyC6FiveStar() ? " (Lv.95/100 Ready)" : " (Need C6 5★)");
+        drawItemMatChip(g, x, my + 26, Items.NETHER_STAR, starStatus, 0xFFD4BBFF, x + w);
 
         String resLine = stats.activeResonances().isEmpty() ? "Resonance: None" : "Resonance: " + String.join(", ", stats.activeResonances());
-        g.text(font, fit(resLine, w), x, my + 36, 0xFFFFD966, false);
+        g.text(font, fit(resLine, w), x, my + 40, 0xFFFFD966, false);
     }
 
     private void renderWeapons(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
@@ -580,8 +587,11 @@ public class CharacterMenuScreen extends Screen {
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.GLOWSTONE_DUST) : 0;
         int amCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.AMETHYST_SHARD) : 0;
-        g.text(font, fit("Compatible " + def.weaponType().displayName() + "s  (Glowstone: " + glowCount + " | Amethyst: " + amCount + ")", w),
-                x, y + 62, 0xFFFFD966, false);
+        String wepHdr = fit("Compatible " + def.weaponType().displayName() + "s:", Math.max(80, w - 115));
+        g.text(font, wepHdr, x, y + 61, 0xFFFFD966, false);
+        int matX = x + font.width(wepHdr) + 8;
+        matX = drawItemMatChip(g, matX, y + 59, Items.GLOWSTONE_DUST, String.valueOf(glowCount), 0xFFFFE077, x + w);
+        drawItemMatChip(g, matX, y + 59, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
 
         List<WeaponInstance> compatible = new ArrayList<>();
         for (WeaponInstance wep : data.weapons.values()) {
@@ -656,9 +666,12 @@ public class CharacterMenuScreen extends Screen {
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.REDSTONE) : 0;
         int amCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.AMETHYST_SHARD) : 0;
-        String setsTxt = "Sets: " + stats.activeTwoPieceSets().size() + "x2pc " + stats.activeFourPieceSets().size()
-                + "x4pc | Bag: " + data.artifacts.size() + " | Red: " + redCount + " | Ameth: " + amCount;
-        g.text(font, fit(setsTxt, w), x, y + 151, 0xFFFFD966, false);
+        String setsTxt = fit("Sets: " + stats.activeTwoPieceSets().size() + "x2pc " + stats.activeFourPieceSets().size()
+                + "x4pc | Bag: " + data.artifacts.size(), Math.max(90, w - 110));
+        g.text(font, setsTxt, x, y + 151, 0xFFFFD966, false);
+        int artMatX = x + font.width(setsTxt) + 8;
+        artMatX = drawItemMatChip(g, artMatX, y + 149, Items.REDSTONE, String.valueOf(redCount), 0xFFFF7070, x + w);
+        drawItemMatChip(g, artMatX, y + 149, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
     }
 
     private void renderTalents(GuiGraphicsExtractor g, int x, int y, int w,
@@ -705,8 +718,10 @@ public class CharacterMenuScreen extends Screen {
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), tDrop) : 0;
         int dragonHeads = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.DRAGON_HEAD) : 0;
-        g.text(font, fit("Books: " + data.talentBooks + " | Dragon Heads: " + dragonHeads + " | " + tDropName + ": " + tDropCnt, w),
-                x, y + 150, 0xFFFFD966, false);
+        int tMatX = x;
+        tMatX = drawTexMatChip(g, tMatX, y + 149, CharacterSkinManager.TALENT_BOOK_ICON, "Books " + data.talentBooks, 0xFFFFD966, x + w);
+        tMatX = drawItemMatChip(g, tMatX, y + 149, Items.DRAGON_HEAD, "Crown " + dragonHeads, 0xFFD499FF, x + w);
+        drawItemMatChip(g, tMatX, y + 149, tDrop, tDropName + " " + tDropCnt, 0xFF99FFCC, x + w);
     }
 
     private void drawTalentBadge(GuiGraphicsExtractor g, int x, int y, String charId, String kind, int borderCol) {
@@ -785,6 +800,29 @@ public class CharacterMenuScreen extends Screen {
         if (!current.isEmpty() && lineIdx < maxLines) {
             g.text(font, fit(current.toString(), maxPx), x, y + lineIdx * 9, color, false);
         }
+    }
+
+    private int drawItemMatChip(GuiGraphicsExtractor g, int x, int y, Item item, String label, int color, int maxRightX) {
+        if (x + 16 >= maxRightX) return x;
+        int iconSize = 12;
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        float sc = iconSize / 16.0f;
+        g.pose().scale(sc, sc);
+        g.fakeItem(new ItemStack(item), 0, 0);
+        g.pose().popMatrix();
+        String fitted = fit(label, Math.max(0, maxRightX - (x + iconSize + 2)));
+        g.text(font, fitted, x + iconSize + 2, y + 2, color, false);
+        return x + iconSize + 2 + font.width(fitted) + 8;
+    }
+
+    private int drawTexMatChip(GuiGraphicsExtractor g, int x, int y, Identifier tex, String label, int color, int maxRightX) {
+        if (x + 16 >= maxRightX) return x;
+        int iconSize = 12;
+        g.blit(GuiPipeline.TEXTURED, tex, x, y, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
+        String fitted = fit(label, Math.max(0, maxRightX - (x + iconSize + 2)));
+        g.text(font, fitted, x + iconSize + 2, y + 2, color, false);
+        return x + iconSize + 2 + font.width(fitted) + 8;
     }
 
     private String fit(String text, int maxPx) {

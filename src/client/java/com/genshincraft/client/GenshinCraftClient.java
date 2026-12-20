@@ -3,6 +3,7 @@ package com.genshincraft.client;
 import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.client.hud.GenshinHudRenderer;
 import com.genshincraft.client.hud.WorldOverlayRenderer;
+import com.genshincraft.client.render.DendroCoreRenderer;
 import com.genshincraft.client.render.SimpleOrbEntityRenderer;
 import com.genshincraft.client.screen.CharacterMenuScreen;
 import com.genshincraft.client.screen.WishScreen;
@@ -53,7 +54,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                 "key.genshincraft.bag", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, KEY_CATEGORY));
 
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.DENDRO_CORE,
-                ctx -> new SimpleOrbEntityRenderer<>(ctx, true));
+                DendroCoreRenderer::new);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.CRYSTALLIZE_SHARD,
                 ctx -> new SimpleOrbEntityRenderer<>(ctx, false));
 

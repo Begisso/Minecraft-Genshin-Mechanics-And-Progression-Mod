@@ -387,10 +387,12 @@ public class WishScreen extends Screen {
                 g.text(font, fit("+ All 4★ Characters & Weapons (Shared Pity)", poolW), cx + 5, top + 86, 0xFFCCCCCC, false);
             }
 
-            // Currency line
-            g.text(font,
-                    fit("Fates: " + fates + "  |  Starglitter: " + data.pity.starglitter + "  |  Stardust: " + data.pity.stardust, rightW - 8),
-                    cx + 4, top + 102, 0xFF70D6FF, true);
+            // Currency line with official Fate, Starglitter & Stardust icons!
+            int curX = cx + 4;
+            int currencyY = top + 100;
+            curX = drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.FATE_ICON, "Fates: " + fates, 0xFF70D6FF, cx + rightW);
+            curX = drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.STARGLITTER_ICON, "Glitter: " + data.pity.starglitter, 0xFFFFD966, cx + rightW);
+            drawCurrencyChip(g, curX, currencyY, CharacterSkinManager.STARDUST_ICON, "Dust: " + data.pity.stardust, 0xFFB8C8FF, cx + rightW);
 
             CompoundTag res = ClientGenshinState.lastWishResult;
             if (res != null && res.contains("pulls")) {
@@ -457,6 +459,15 @@ public class WishScreen extends Screen {
             curY += 10;
         }
         return curY;
+    }
+
+    private int drawCurrencyChip(GuiGraphicsExtractor g, int x, int y, Identifier tex, String label, int color, int maxRightX) {
+        if (x + 16 >= maxRightX) return x;
+        int iconSize = 12;
+        g.blit(GuiPipeline.TEXTURED, tex, x, y, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
+        String fitted = fit(label, Math.max(0, maxRightX - (x + iconSize + 2)));
+        g.text(font, fitted, x + iconSize + 2, y + 2, color, true);
+        return x + iconSize + 2 + font.width(fitted) + 10;
     }
 
     private String fit(String text, int maxPx) {

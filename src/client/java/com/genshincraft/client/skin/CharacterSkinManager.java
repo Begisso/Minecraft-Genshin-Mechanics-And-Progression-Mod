@@ -4,6 +4,7 @@ import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.artifact.ArtifactSet;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.element.Element;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
@@ -22,7 +23,26 @@ public final class CharacterSkinManager {
     private static final Map<String, Identifier> PORTRAIT_CACHE = new HashMap<>();
     private static final Map<String, Boolean> RESOURCE_EXISTS = new HashMap<>();
 
+    public static final Identifier MORA_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/mora.png");
+    public static final Identifier STARGLITTER_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/starglitter.png");
+    public static final Identifier STARDUST_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/stardust.png");
+    public static final Identifier FATE_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/item/intertwined_fate.png");
+    public static final Identifier TALENT_BOOK_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/item/talent_book.png");
+
     private CharacterSkinManager() {}
+
+    public static Identifier getElementGemIcon(Element element) {
+        String key = switch (element) {
+            case HYDRO -> "hydro";
+            case CRYO -> "cryo";
+            case ELECTRO -> "electro";
+            case ANEMO -> "anemo";
+            case GEO -> "geo";
+            case DENDRO -> "dendro";
+            default -> "pyro";
+        };
+        return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/gem_" + key + ".png");
+    }
 
     public static PlayerSkin getSkinForCharacter(String characterId) {
         return SKIN_CACHE.computeIfAbsent(characterId, id -> {

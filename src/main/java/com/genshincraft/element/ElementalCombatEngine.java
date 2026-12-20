@@ -219,12 +219,39 @@ public final class ElementalCombatEngine {
                 List<DendroCoreEntity> existing = world.getEntitiesOfClass(DendroCoreEntity.class,
                         target.getBoundingBox().inflate(16.0), DendroCoreEntity::isAlive);
                 if (existing.size() >= 5) existing.get(0).discard();
+
+                DendroCoreEntity.BloomVariant variant = resolveBloomVariant(pData, charInst);
+                double bonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60 : 0.0;
+                double lunarCritRate = 0.0;
+                double lunarCritDmg = 1.0;
+
+                if (variant == DendroCoreEntity.BloomVariant.BOUNTIFUL && pData != null && pData.roster.containsKey("nilou")) {
+                    ComputedStats nilouStats = pData.computeStats(pData.roster.get("nilou"));
+                    // Nilou A4: scales Bountiful Core DMG up to +150% based on Max HP!
+                    bonus += Math.min(1.50, Math.max(0.30, (nilouStats.maxHp() - 20.0) * 0.03));
+                } else if (variant == DendroCoreEntity.BloomVariant.LUNAR_BLOOM) {
+                    lunarCritRate = 0.25;
+                    lunarCritDmg = 1.00;
+                    if (pData != null && pData.roster.containsKey("lauma")) {
+                        ComputedStats laumaStats = pData.computeStats(pData.roster.get("lauma"));
+                        lunarCritRate = Math.min(0.60, 0.25 + laumaStats.em() * 0.0003);
+                        bonus += Math.min(0.80, laumaStats.em() * 0.0008);
+                    }
+                } else if (variant == DendroCoreEntity.BloomVariant.KAVEH_RUPTURE) {
+                    bonus += 0.45;
+                } else if (variant == DendroCoreEntity.BloomVariant.SEED_OF_DECEIT) {
+                    lunarCritRate = 0.30;
+                    lunarCritDmg = 1.10;
+                    bonus += 0.35;
+                }
+
                 DendroCoreEntity core = new DendroCoreEntity(ModEntities.DENDRO_CORE, world);
                 core.snapTo(
                         target.getX() + (RNG.nextDouble() - 0.5) * 1.4,
                         target.getY() + 0.1,
                         target.getZ() + (RNG.nextDouble() - 0.5) * 1.4, 0, 0);
-                core.configure(attacker != null ? attacker.getUUID() : null, charInst.level, stats.em());
+                core.configure(attacker != null ? attacker.getUUID() : null, charInst.level, stats.em(),
+                        variant, bonus, lunarCritRate, lunarCritDmg, false);
                 world.addFreshEntity(core);
             }
             case CRYSTALLIZE -> {
@@ -346,6 +373,49 @@ public final class ElementalCombatEngine {
             case PHYSICAL -> ParticleTypes.CRIT;
         };
         world.sendParticles(particle, x, y, z, count, 0.35, 0.35, 0.35, 0.05);
+    }
+
+    public static DendroCoreEntity.BloomVariant resolveBloomVariant(PlayerGenshinData pData, CharacterInstance active) {
+        if (pData == null) return DendroCoreEntity.BloomVariant.STANDARD;
+
+        boolean hasNefer = false;
+        boolean hasNilou = false;
+        boolean hasLunarEnabler = false;
+        boolean hasNodKraiAlly = false;
+        boolean strictlyHydroDendro = true;
+        int partyMembers = 0;
+
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = pData.getPartyCharacter(i);
+            if (m == null) continue;
+            partyMembers++;
+            String cid = m.characterId;
+            Element el = m.def().element();
+            if ("nefer".equals(cid)) hasNefer = true;
+            if ("nilou".equals(cid)) hasNilou = true;
+            if ("lauma".equals(cid) || "columbina".equals(cid)) hasLunarEnabler = true;
+            if ("Nod-Krai".equalsIgnoreCase(m.def().region()) && !"nefer".equals(cid)) hasNodKraiAlly = true;
+            if (el != Element.HYDRO && el != Element.DENDRO) strictlyHydroDendro = false;
+        }
+
+        String activeId = active != null ? active.characterId : "";
+        // 1. Nefer (Ascendant Gleam / active) transforms Blooms into Seeds of Deceit (even overriding Bountiful Cores!)
+        if (hasNefer && ("nefer".equals(activeId) || hasNodKraiAlly || hasLunarEnabler)) {
+            return DendroCoreEntity.BloomVariant.SEED_OF_DECEIT;
+        }
+        // 2. Nilou (strict Hydro + Dendro party, or Nilou active) creates Bountiful Cores!
+        if (hasNilou && ((partyMembers > 0 && strictlyHydroDendro) || "nilou".equals(activeId))) {
+            return DendroCoreEntity.BloomVariant.BOUNTIFUL;
+        }
+        // 3. Lauma / Columbina (Nod-Krai Moonsign) creates Lunar-Bloom Cores that can CRIT!
+        if (hasLunarEnabler) {
+            return DendroCoreEntity.BloomVariant.LUNAR_BLOOM;
+        }
+        // 4. Kaveh on-field creates Architect Rupture Cores!
+        if ("kaveh".equals(activeId)) {
+            return DendroCoreEntity.BloomVariant.KAVEH_RUPTURE;
+        }
+        return DendroCoreEntity.BloomVariant.STANDARD;
     }
 
     public static int estimateMobLevel(LivingEntity mob) {

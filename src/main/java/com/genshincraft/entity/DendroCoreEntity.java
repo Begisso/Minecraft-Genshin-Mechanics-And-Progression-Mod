@@ -1,11 +1,17 @@
 package com.genshincraft.entity;
 
+import com.genshincraft.data.GenshinAttachments;
+import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.element.ReactionCalculator;
 import com.genshincraft.element.ReactionType;
 import com.genshincraft.network.GenshinNetworking;
+import com.genshincraft.party.PartyManager;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,17 +28,76 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 /**
- * In-world Dendro Core spawned by Bloom (Hydro + Dendro).
- * Explodes after 6s (120 ticks) for Bloom AoE DMG, OR reacts immediately when hit by Pyro (Burgeon) or Electro (Hyperbloom)!
+ * In-world 3D Physalis-fruit Dendro Core with EVERY Genshin character-specific Bloom variant:
+ * - STANDARD: Classic 6s Physalis Dendro Core (explodes for Bloom or reacts to Burgeon / Hyperbloom)
+ * - BOUNTIFUL (Nilou): Larger emerald-aqua lotus Physalis, rapid detonation (0.6s), huge 6.5m AoE, HP-scaled bonus, immune to Burgeon/Hyperbloom
+ * - KAVEH_RUPTURE (Kaveh): Blueprint-gold Physalis with +45% Bloom DMG, instant E-scan rupture & EM self-healing
+ * - LUNAR_BLOOM (Lauma / Columbina): Moonlit silver-jade Physalis that CAN CRIT & shreds Dendro/Hydro RES (inherited by Hyperbloom/Burgeon!)
+ * - SEED_OF_DECEIT (Nefer): Shadowy obsidian-gold Physalis that does NOT prematurely explode; absorbed by Nefer's CA/Skill/Burst for Lunar-Bloom Phantasm blasts!
  */
 public class DendroCoreEntity extends Entity {
+    public enum BloomVariant {
+        STANDARD(0, "standard", "Dendro Core", 120, 4.5, 0xFF9DF065, true),
+        BOUNTIFUL(1, "bountiful", "Bountiful Core", 12, 6.5, 0xFF44FFD2, false),
+        KAVEH_RUPTURE(2, "kaveh", "Rupture Core", 100, 5.2, 0xFFC6FF66, true),
+        LUNAR_BLOOM(3, "lunar", "Lunar-Bloom Core", 120, 5.0, 0xFFA8FFF4, true),
+        SEED_OF_DECEIT(4, "deceit", "Seed of Deceit", 200, 5.0, 0xFFEBC04E, false);
+
+        public final int id;
+        public final String key;
+        public final String displayName;
+        public final int defaultLifetimeTicks;
+        public final double explosionRadius;
+        public final int argbColor;
+        public final boolean allowsTransformativeTrigger;
+
+        BloomVariant(int id, String key, String displayName, int defaultLifetimeTicks,
+                     double explosionRadius, int argbColor, boolean allowsTransformativeTrigger) {
+            this.id = id;
+            this.key = key;
+            this.displayName = displayName;
+            this.defaultLifetimeTicks = defaultLifetimeTicks;
+            this.explosionRadius = explosionRadius;
+            this.argbColor = argbColor;
+            this.allowsTransformativeTrigger = allowsTransformativeTrigger;
+        }
+
+        public static BloomVariant byId(int id) {
+            for (BloomVariant v : values()) {
+                if (v.id == id) return v;
+            }
+            return STANDARD;
+        }
+
+        public static BloomVariant byKey(String key) {
+            if (key == null) return STANDARD;
+            String k = key.toLowerCase();
+            for (BloomVariant v : values()) {
+                if (v.key.equals(k)) return v;
+            }
+            return STANDARD;
+        }
+    }
+
+    private static final EntityDataAccessor<Integer> VARIANT_ID =
+            SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> MAX_AGE_TICKS =
+            SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.INT);
+
+    private static final Random RNG = new Random();
+
     private int ageTicks = 0;
-    private final int maxAgeTicks = 120;
+    private int maxAgeTicks = 120;
     private int ownerLevel = 1;
     private double ownerEm = 0.0;
+    private double bloomDmgBonus = 0.0;
+    private double lunarCritRate = 0.0;
+    private double lunarCritDmg = 1.0;
+    private boolean showcaseOnly = false;
     private UUID ownerUuid;
 
     public DendroCoreEntity(EntityType<?> type, Level level) {
@@ -41,13 +106,37 @@ public class DendroCoreEntity extends Entity {
     }
 
     public void configure(UUID ownerUuid, int ownerLevel, double ownerEm) {
+        configure(ownerUuid, ownerLevel, ownerEm, BloomVariant.STANDARD, 0.0, 0.0, 1.0, false);
+    }
+
+    public void configure(UUID ownerUuid, int ownerLevel, double ownerEm,
+                          BloomVariant variant, double bloomDmgBonus,
+                          double lunarCritRate, double lunarCritDmg, boolean showcaseOnly) {
         this.ownerUuid = ownerUuid;
-        this.ownerLevel = ownerLevel;
-        this.ownerEm = ownerEm;
+        this.ownerLevel = Math.max(1, ownerLevel);
+        this.ownerEm = Math.max(0.0, ownerEm);
+        this.bloomDmgBonus = Math.max(0.0, bloomDmgBonus);
+        this.lunarCritRate = Math.max(0.0, Math.min(1.0, lunarCritRate));
+        this.lunarCritDmg = Math.max(0.5, lunarCritDmg);
+        this.showcaseOnly = showcaseOnly;
+        this.maxAgeTicks = showcaseOnly ? 400 : variant.defaultLifetimeTicks;
+        this.entityData.set(VARIANT_ID, variant.id);
+        this.entityData.set(MAX_AGE_TICKS, this.maxAgeTicks);
+    }
+
+    public BloomVariant getVariant() {
+        return BloomVariant.byId(this.entityData.get(VARIANT_ID));
+    }
+
+    public int getSyncedMaxAgeTicks() {
+        return Math.max(1, this.entityData.get(MAX_AGE_TICKS));
     }
 
     @Override
-    protected void defineSynchedData(SynchedEntityData.Builder builder) {}
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(VARIANT_ID, BloomVariant.STANDARD.id);
+        builder.define(MAX_AGE_TICKS, 120);
+    }
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
@@ -59,30 +148,140 @@ public class DendroCoreEntity extends Entity {
         super.tick();
         ageTicks++;
         if (this.level() instanceof ServerLevel sw) {
+            BloomVariant variant = getVariant();
             if (ageTicks % 4 == 0) {
-                sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.3, getZ(), 2, 0.2, 0.15, 0.2, 0.01);
+                switch (variant) {
+                    case STANDARD -> sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.35, getZ(), 2, 0.2, 0.15, 0.2, 0.01);
+                    case BOUNTIFUL -> {
+                        sw.sendParticles(ParticleTypes.GLOW, getX(), getY() + 0.38, getZ(), 3, 0.28, 0.2, 0.28, 0.02);
+                        sw.sendParticles(ParticleTypes.SPLASH, getX(), getY() + 0.35, getZ(), 2, 0.22, 0.15, 0.22, 0.02);
+                    }
+                    case KAVEH_RUPTURE -> {
+                        sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.35, getZ(), 2, 0.2, 0.15, 0.2, 0.01);
+                        sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.38, getZ(), 1, 0.22, 0.18, 0.22, 0.01);
+                    }
+                    case LUNAR_BLOOM -> {
+                        sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.42, getZ(), 2, 0.22, 0.18, 0.22, 0.01);
+                        sw.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY() + 0.32, getZ(), 1, 0.2, 0.12, 0.2, 0.01);
+                    }
+                    case SEED_OF_DECEIT -> {
+                        sw.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 0.36, getZ(), 1, 0.18, 0.15, 0.18, 0.01);
+                        sw.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 0.45, getZ(), 2, 0.24, 0.2, 0.24, 0.02);
+                    }
+                }
             }
             if (ageTicks >= maxAgeTicks) {
-                explodeBloom(sw);
+                if (showcaseOnly || variant == BloomVariant.SEED_OF_DECEIT) {
+                    // Seeds of Deceit never prematurely explode on their own; they gently fade if unabsorbed!
+                    sw.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 0.4, getZ(), 12, 0.35, 0.25, 0.35, 0.04);
+                    discard();
+                } else {
+                    explodeBloom(sw, false);
+                }
             }
         }
     }
 
-    private void explodeBloom(ServerLevel sw) {
-        double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.BLOOM, ownerLevel, ownerEm, 0.0);
+    private void explodeBloom(ServerLevel sw, boolean forcedByKaveh) {
+        BloomVariant variant = getVariant();
+        double bonus = bloomDmgBonus + (forcedByKaveh ? 0.45 : 0.0);
+        double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.BLOOM, ownerLevel, ownerEm, bonus);
+
+        boolean didCrit = false;
+        if (variant == BloomVariant.LUNAR_BLOOM && lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate) {
+            dmg *= (1.0 + lunarCritDmg);
+            didCrit = true;
+        }
+
         ServerPlayer owner = ownerUuid == null ? null : sw.getServer().getPlayerList().getPlayer(ownerUuid);
-        AABB area = getBoundingBox().inflate(4.5);
+        AABB area = getBoundingBox().inflate(variant.explosionRadius);
         for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+            if (variant == BloomVariant.LUNAR_BLOOM) {
+                AuraState aura = GenshinAttachments.getAura(mob);
+                aura.applyResShred(Element.DENDRO, 0.20, 160);
+                aura.applyResShred(Element.HYDRO, 0.20, 160);
+            }
             ElementalCombatEngine.dealRawReactionDamage(sw, owner, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
         }
-        sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.3, getZ(), 2, 0.4, 0.3, 0.4, 0.02);
-        sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.3, getZ(), 18, 1.5, 0.6, 1.5, 0.08);
-        sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.6f, 1.5f);
+
+        // Kaveh's A1 Passive: Bloom explosions heal Kaveh based on EM!
+        if (owner != null) {
+            PlayerGenshinData pData = GenshinAttachments.getPlayerData(owner);
+            if ("kaveh".equals(pData.getActiveCharacter().characterId)) {
+                float heal = (float) Math.max(1.5, 1.5 + ownerEm * 0.008);
+                PartyManager.healCharacter(owner, pData.getActiveCharacter(), heal, false);
+            }
+        }
+
+        sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.35, getZ(), variant == BloomVariant.BOUNTIFUL ? 4 : 2, 0.5, 0.3, 0.5, 0.02);
+        switch (variant) {
+            case BOUNTIFUL -> {
+                sw.sendParticles(ParticleTypes.GLOW, getX(), getY() + 0.4, getZ(), 28, 2.2, 0.8, 2.2, 0.12);
+                sw.sendParticles(ParticleTypes.SPLASH, getX(), getY() + 0.4, getZ(), 20, 2.0, 0.7, 2.0, 0.12);
+                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), "BOUNTIFUL BLOOM!", variant.argbColor, true, true);
+                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.85f, 1.35f);
+            }
+            case KAVEH_RUPTURE -> {
+                sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.4, getZ(), 22, 1.7, 0.7, 1.7, 0.10);
+                sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.4, getZ(), 14, 1.5, 0.6, 1.5, 0.08);
+                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(), "RUPTURE!", variant.argbColor, forcedByKaveh, true);
+                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.4f);
+            }
+            case LUNAR_BLOOM -> {
+                sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.45, getZ(), 24, 1.8, 0.8, 1.8, 0.10);
+                sw.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY() + 0.4, getZ(), 16, 1.5, 0.7, 1.5, 0.08);
+                String label = didCrit ? "★ LUNAR-BLOOM CRIT! ★" : "LUNAR-BLOOM!";
+                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), label, variant.argbColor, didCrit, true);
+                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9f, 1.65f);
+            }
+            default -> {
+                sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.3, getZ(), 18, 1.5, 0.6, 1.5, 0.08);
+                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.6f, 1.5f);
+            }
+        }
         discard();
     }
 
+    /** Kaveh's Elemental Skill / Burst immediately scans and ruptures eligible Dendro Cores! */
+    public void triggerKavehRupture(ServerLevel sw, ServerPlayer kavehPlayer, int kavehLevel, double kavehEm) {
+        BloomVariant variant = getVariant();
+        if (variant == BloomVariant.SEED_OF_DECEIT) return; // Seeds of Deceit cannot be ruptured by Kaveh
+        this.ownerUuid = kavehPlayer.getUUID();
+        this.ownerLevel = Math.max(this.ownerLevel, kavehLevel);
+        this.ownerEm = Math.max(this.ownerEm, kavehEm);
+        if (variant == BloomVariant.STANDARD) {
+            this.entityData.set(VARIANT_ID, BloomVariant.KAVEH_RUPTURE.id);
+        }
+        explodeBloom(sw, true);
+    }
+
+    /** Nefer consumes Seeds of Deceit via Charged Attack / Skill / Burst for massive Lunar-Bloom Phantasm damage! */
+    public boolean consumeSeedOfDeceit(ServerLevel sw, ServerPlayer neferPlayer, int neferLevel, double neferEm, double reactionBonus) {
+        if (getVariant() != BloomVariant.SEED_OF_DECEIT) return false;
+        double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.HYPERBLOOM, neferLevel, neferEm, reactionBonus + 0.35);
+        boolean crit = RNG.nextDouble() < Math.max(0.30, lunarCritRate);
+        if (crit) dmg *= (1.0 + Math.max(1.0, lunarCritDmg));
+
+        AABB area = getBoundingBox().inflate(5.5);
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+            ElementalCombatEngine.dealRawReactionDamage(sw, neferPlayer, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
+        }
+        sw.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 0.45, getZ(), 18, 1.6, 0.7, 1.6, 0.08);
+        sw.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 0.5, getZ(), 26, 1.8, 0.8, 1.8, 0.12);
+        sw.playSound(null, getX(), getY(), getZ(), SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 0.85f, 1.6f);
+        GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.05, getZ(),
+                crit ? "★ PHANTASM BLOOM CRIT! ★" : "PHANTASM BLOOM!", BloomVariant.SEED_OF_DECEIT.argbColor, crit, true);
+        discard();
+        return true;
+    }
+
     public void triggerBurgeon(ServerLevel sw, ServerPlayer triggerPlayer, int triggerLevel, double triggerEm, double reactionBonus) {
-        double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.BURGEON, triggerLevel, triggerEm, reactionBonus);
+        BloomVariant variant = getVariant();
+        if (!variant.allowsTransformativeTrigger) return;
+        double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.BURGEON, triggerLevel, triggerEm, reactionBonus + bloomDmgBonus);
+        boolean lunarCrit = (variant == BloomVariant.LUNAR_BLOOM && lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate);
+        if (lunarCrit) dmg *= (1.0 + lunarCritDmg);
+
         AABB area = getBoundingBox().inflate(5.5);
         for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
             ElementalCombatEngine.dealRawReactionDamage(sw, triggerPlayer, mob, dmg, Element.DENDRO, ReactionType.BURGEON);
@@ -90,12 +289,18 @@ public class DendroCoreEntity extends Entity {
         sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.4, getZ(), 4, 0.8, 0.5, 0.8, 0.05);
         sw.sendParticles(ParticleTypes.FLAME, getX(), getY() + 0.4, getZ(), 24, 1.8, 0.8, 1.8, 0.12);
         sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.9f, 1.1f);
-        GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.9, getZ(), "BURGEON!", ReactionType.BURGEON.argbColor(), false, true);
+        GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.9, getZ(),
+                lunarCrit ? "★ LUNAR BURGEON CRIT! ★" : "BURGEON!", ReactionType.BURGEON.argbColor(), lunarCrit, true);
         discard();
     }
 
     public void triggerHyperbloom(ServerLevel sw, ServerPlayer triggerPlayer, int triggerLevel, double triggerEm, double reactionBonus) {
-        double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.HYPERBLOOM, triggerLevel, triggerEm, reactionBonus);
+        BloomVariant variant = getVariant();
+        if (!variant.allowsTransformativeTrigger) return;
+        double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.HYPERBLOOM, triggerLevel, triggerEm, reactionBonus + bloomDmgBonus);
+        boolean lunarCrit = (variant == BloomVariant.LUNAR_BLOOM && lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate);
+        if (lunarCrit) dmg *= (1.0 + lunarCritDmg);
+
         AABB search = getBoundingBox().inflate(14.0);
         List<LivingEntity> candidates = sw.getEntitiesOfClass(LivingEntity.class, search,
                 e -> e.isAlive() && !(e instanceof ServerPlayer) && (e instanceof Monster || e.getLastHurtByMob() != null || e.getMaxHealth() > 4f));
@@ -118,6 +323,10 @@ public class DendroCoreEntity extends Entity {
                 sw.sendParticles(ParticleTypes.ELECTRIC_SPARK, px, py, pz, 1, 0.05, 0.05, 0.05, 0.01);
             }
             ElementalCombatEngine.dealRawReactionDamage(sw, triggerPlayer, nearest, dmg, Element.DENDRO, ReactionType.HYPERBLOOM);
+            if (lunarCrit) {
+                GenshinNetworking.broadcastPopup(sw, nearest.getX(), nearest.getY() + nearest.getBbHeight() + 0.6, nearest.getZ(),
+                        "★ LUNAR HYPERBLOOM CRIT! ★", BloomVariant.LUNAR_BLOOM.argbColor, true, true);
+            }
         }
         sw.playSound(null, getX(), getY(), getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.9f, 1.7f);
         discard();
@@ -126,8 +335,16 @@ public class DendroCoreEntity extends Entity {
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         ageTicks = input.getIntOr("age", 0);
+        maxAgeTicks = Math.max(1, input.getIntOr("maxAge", 120));
         ownerLevel = Math.max(1, input.getIntOr("lv", 1));
         ownerEm = input.getDoubleOr("em", 0.0);
+        bloomDmgBonus = input.getDoubleOr("bonus", 0.0);
+        lunarCritRate = input.getDoubleOr("lcr", 0.0);
+        lunarCritDmg = input.getDoubleOr("lcd", 1.0);
+        showcaseOnly = input.getBooleanOr("showcase", false);
+        int vid = input.getIntOr("variant", 0);
+        this.entityData.set(VARIANT_ID, BloomVariant.byId(vid).id);
+        this.entityData.set(MAX_AGE_TICKS, maxAgeTicks);
         String ownerStr = input.getStringOr("owner", "");
         if (!ownerStr.isEmpty()) {
             try { ownerUuid = UUID.fromString(ownerStr); } catch (IllegalArgumentException ignored) {}
@@ -137,8 +354,14 @@ public class DendroCoreEntity extends Entity {
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
         output.putInt("age", ageTicks);
+        output.putInt("maxAge", maxAgeTicks);
         output.putInt("lv", ownerLevel);
         output.putDouble("em", ownerEm);
+        output.putDouble("bonus", bloomDmgBonus);
+        output.putDouble("lcr", lunarCritRate);
+        output.putDouble("lcd", lunarCritDmg);
+        output.putBoolean("showcase", showcaseOnly);
+        output.putInt("variant", getVariant().id);
         if (ownerUuid != null) output.putString("owner", ownerUuid.toString());
     }
 }

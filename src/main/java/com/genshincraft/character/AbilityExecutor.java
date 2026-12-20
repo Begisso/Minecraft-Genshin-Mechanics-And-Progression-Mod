@@ -108,6 +108,11 @@ public final class AbilityExecutor {
             if (def.weaponType() == WeaponType.BOW) break;
         }
 
+        // Nefer Charged Attack absorbs up to 3 nearby Seeds of Deceit for Lunar-Bloom Phantasm bursts!
+        if (charged && "nefer".equals(ci.characterId)) {
+            consumeNeferSeeds(world, player, ci, stats, 3);
+        }
+
         if (!targets.isEmpty()) {
             PartyManager.grantElementalParticles(player, Element.PHYSICAL, 1);
             PartyManager.syncToClient(player);
@@ -308,7 +313,7 @@ public final class AbilityExecutor {
                 if ("kaveh".equals(ci.characterId)) {
                     for (DendroCoreEntity core : world.getEntitiesOfClass(DendroCoreEntity.class,
                             player.getBoundingBox().inflate(10.0), DendroCoreEntity::isAlive)) {
-                        core.triggerBurgeon(world, player, ci.level, stats.em(), 0.45);
+                        core.triggerKavehRupture(world, player, ci.level, stats.em());
                     }
                 }
                 List<LivingEntity> front = findTargetsInFront(world, player, 6.0, false);
@@ -321,6 +326,10 @@ public final class AbilityExecutor {
                     }
                 }
             }
+        }
+
+        if ("nefer".equals(ci.characterId)) {
+            consumeNeferSeeds(world, player, ci, stats, 3);
         }
 
         PartyManager.grantElementalParticles(player, el, def.skillParticles());
@@ -453,10 +462,37 @@ public final class AbilityExecutor {
             }
         }
 
+        if ("kaveh".equals(ci.characterId)) {
+            for (DendroCoreEntity core : world.getEntitiesOfClass(DendroCoreEntity.class,
+                    player.getBoundingBox().inflate(11.0), DendroCoreEntity::isAlive)) {
+                core.triggerKavehRupture(world, player, ci.level, stats.em());
+            }
+        }
+        if ("nefer".equals(ci.characterId)) {
+            consumeNeferSeeds(world, player, ci, stats, 5);
+        }
+
         ElementalCombatEngine.spawnElementParticles(world, pos.x, pos.y + 1.2, pos.z, el, 36);
         world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.WITHER_SPAWN, SoundSource.PLAYERS, 0.45f, 1.6f);
         GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.6, pos.z, "★ " + def.burstName().toUpperCase() + " ★", el.argbColor(), true, true);
         PartyManager.syncToClient(player);
+    }
+
+    private static void consumeNeferSeeds(ServerLevel world, ServerPlayer player,
+                                          CharacterInstance ci, ComputedStats stats, int maxSeeds) {
+        double bonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60 : 0.0;
+        int consumed = 0;
+        for (DendroCoreEntity core : world.getEntitiesOfClass(DendroCoreEntity.class,
+                player.getBoundingBox().inflate(10.0), DendroCoreEntity::isAlive)) {
+            if (core.consumeSeedOfDeceit(world, player, ci.level, stats.em(), bonus)) {
+                consumed++;
+                if (consumed >= maxSeeds) break;
+            }
+        }
+        if (consumed > 0) {
+            float heal = (float) (consumed * (1.4 + stats.em() * 0.004));
+            PartyManager.healCharacter(player, ci, heal, false);
+        }
     }
 
     public static void tickDeployables(ServerPlayer player) {

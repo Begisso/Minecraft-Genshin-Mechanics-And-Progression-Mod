@@ -336,4 +336,56 @@ public class GenshinSystemsTest {
         assertFalse(barbara.canLevelBreak());
         assertTrue(barbara.def().baseHpAt(100, 6) > barbara.def().baseHpAt(90, 6));
     }
+
+    @Test
+    void testCharacterSpecificBloomVariants() {
+        // 1. Default party -> STANDARD Physalis Dendro Core
+        PlayerGenshinData data = new PlayerGenshinData();
+        data.unlockOrUpgradeCharacter("nahida", false);
+        data.unlockOrUpgradeCharacter("xingqiu", false);
+        data.unlockOrUpgradeCharacter("nilou", false);
+        data.unlockOrUpgradeCharacter("kaveh", false);
+        data.unlockOrUpgradeCharacter("lauma", false);
+        data.unlockOrUpgradeCharacter("nefer", false);
+        data.unlockOrUpgradeCharacter("columbina", false);
+
+        data.party[0] = "nahida";
+        data.party[1] = "xingqiu";
+        data.party[2] = "amber";
+        data.party[3] = "kaeya";
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.STANDARD,
+                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("nahida")));
+
+        // 2. Nilou strict Hydro+Dendro party -> BOUNTIFUL Core!
+        data.party[0] = "nilou";
+        data.party[1] = "nahida";
+        data.party[2] = "xingqiu";
+        data.party[3] = "barbara";
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.BOUNTIFUL,
+                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("nahida")));
+
+        // 3. Kaveh on-field -> KAVEH_RUPTURE Core!
+        data.party[0] = "kaveh";
+        data.party[1] = "xingqiu";
+        data.party[2] = "amber";
+        data.party[3] = "barbara";
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.KAVEH_RUPTURE,
+                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("kaveh")));
+
+        // 4. Lauma in party -> LUNAR_BLOOM Core!
+        data.party[0] = "lauma";
+        data.party[1] = "xingqiu";
+        data.party[2] = "amber";
+        data.party[3] = "barbara";
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.LUNAR_BLOOM,
+                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("xingqiu")));
+
+        // 5. Nefer + Nilou + Lauma -> SEED_OF_DECEIT overrides Bountiful Core (authentic Ascendant Gleam!)
+        data.party[0] = "nefer";
+        data.party[1] = "nilou";
+        data.party[2] = "lauma";
+        data.party[3] = "columbina";
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.SEED_OF_DECEIT,
+                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("nilou")));
+    }
 }

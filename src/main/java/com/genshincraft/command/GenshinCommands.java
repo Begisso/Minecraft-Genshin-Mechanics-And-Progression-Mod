@@ -8,6 +8,8 @@ import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
+import com.genshincraft.entity.DendroCoreEntity;
+import com.genshincraft.entity.ModEntities;
 import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.item.CharacterBannerItem;
@@ -75,6 +77,39 @@ public final class GenshinCommands {
                                 NightEventManager.spawnArtifactTreeAt(p.level(), pos, p);
                                 return 1;
                             }))
+                    .then(Commands.literal("spawnbloom")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .then(Commands.argument("type", StringArgument.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        String type = StringArgument.getString(ctx, "type").toLowerCase();
+                                        var look = p.getLookAngle();
+                                        var right = new net.minecraft.world.phys.Vec3(-look.z, 0, look.x).normalize();
+                                        if ("all".equals(type)) {
+                                            DendroCoreEntity.BloomVariant[] all = DendroCoreEntity.BloomVariant.values();
+                                            for (int i = 0; i < all.length; i++) {
+                                                double offset = (i - 2) * 1.5;
+                                                DendroCoreEntity core = new DendroCoreEntity(ModEntities.DENDRO_CORE, p.level());
+                                                core.snapTo(
+                                                        p.getX() + look.x * 3.5 + right.x * offset,
+                                                        p.getY() + 0.2,
+                                                        p.getZ() + look.z * 3.5 + right.z * offset, 0, 0);
+                                                core.configure(p.getUUID(), 90, 800, all[i], 0.5, 0.3, 1.0, true);
+                                                p.level().addFreshEntity(core);
+                                            }
+                                            p.sendSystemMessage(Component.literal("★ Spawned all 5 3D Physalis Bloom variants (Standard, Nilou Bountiful, Kaveh Rupture, Lauma Lunar-Bloom, Nefer Seed of Deceit) for 20s!")
+                                                    .withStyle(s -> s.withColor(0x9DF065)));
+                                        } else {
+                                            DendroCoreEntity.BloomVariant v = DendroCoreEntity.BloomVariant.byKey(type);
+                                            DendroCoreEntity core = new DendroCoreEntity(ModEntities.DENDRO_CORE, p.level());
+                                            core.snapTo(p.getX() + look.x * 3.0, p.getY() + 0.2, p.getZ() + look.z * 3.0, 0, 0);
+                                            core.configure(p.getUUID(), 90, 800, v, 0.5, 0.3, 1.0, true);
+                                            p.level().addFreshEntity(core);
+                                            p.sendSystemMessage(Component.literal("★ Spawned 3D " + v.displayName + " (20s preview)!")
+                                                    .withStyle(s -> s.withColor(v.argbColor & 0xFFFFFF)));
+                                        }
+                                        return 1;
+                                    })))
                     .then(Commands.literal("givecopper")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("amount", IntegerArgument.integer(1, 256))
