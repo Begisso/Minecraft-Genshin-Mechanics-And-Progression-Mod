@@ -97,6 +97,11 @@ public final class ClientGenshinState {
     public static String viewfinderCharId = "";
     public static final Set<Integer> viewfinderLockedIds = new LinkedHashSet<>();
 
+    // Live Hold-Attack Morph/Beam & Hold-Run Alternate Sprint state
+    public static boolean activeHoldAttackChannel = false;
+    public static boolean activeAlternateSprint = false;
+    public static int sprintHoldTicks = 0;
+
     private ClientGenshinState() {}
 
     public static void clearSkillHoldState() {
@@ -105,6 +110,12 @@ public final class ClientGenshinState {
         viewfinderActive = false;
         viewfinderCharId = "";
         viewfinderLockedIds.clear();
+    }
+
+    public static void clearHoldAndSprintState() {
+        activeHoldAttackChannel = false;
+        activeAlternateSprint = false;
+        sprintHoldTicks = 0;
     }
 
     public static void updatePlayer(CompoundTag dataTag, int activeSlot, float sHp, float sMax, String sEl) {
@@ -161,6 +172,7 @@ public final class ClientGenshinState {
         BLOOM_FLASHES.clear();
         ACTIVE_VFX.clear();
         clearSkillHoldState();
+        clearHoldAndSprintState();
         lastWishResult = null;
     }
 }

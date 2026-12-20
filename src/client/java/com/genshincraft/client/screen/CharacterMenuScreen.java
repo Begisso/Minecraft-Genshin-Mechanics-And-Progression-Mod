@@ -6,7 +6,9 @@ import com.genshincraft.artifact.ArtifactSlot;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.character.CharacterSpecialPassives;
 import com.genshincraft.character.ComputedStats;
+import com.genshincraft.character.HoldAttackAndSprintRules;
 import com.genshincraft.character.StatType;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.GenshinCraftClient;
@@ -540,7 +542,7 @@ public class CharacterMenuScreen extends Screen {
             case OVERVIEW -> renderOverview(g, contentX, bodyY, contentW, data, ci, def, stats);
             case WEAPONS -> renderWeapons(g, contentX, bodyY, contentW, assignY, data, ci, def);
             case ARTIFACTS -> renderArtifacts(g, contentX, bodyY, contentW, data, ci, stats);
-            case TALENTS -> renderTalents(g, contentX, bodyY, contentW, data, ci, def);
+            case TALENTS -> renderTalents(g, contentX, bodyY, contentW, assignY, data, ci, def);
             case CONSTELLATIONS -> renderConstellations(g, contentX, bodyY, contentW, assignY, ci, def);
         }
 
@@ -1018,19 +1020,25 @@ public class CharacterMenuScreen extends Screen {
         return names.isEmpty() ? "None (equip 2 or 4 matching pieces!)" : String.join(" + ", names);
     }
 
-    private void renderTalents(GuiGraphicsExtractor g, int x, int y, int w,
+    private void renderTalents(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
                                PlayerGenshinData data, CharacterInstance ci, CharacterDef def) {
         String skillKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
         String burstKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
         int btnW = 104;
         int activeTextW = Math.max(80, w - btnW - 28);
 
+        int naBonus = CharacterSpecialPassives.bonusPartyNormalTalent(data);
+        int skillBonus = CharacterSpecialPassives.bonusPartySkillTalent(data);
+        String naLbl = "Normal Attack  Lv." + (ci.normalTalent + naBonus) + (naBonus > 0 ? " (+" + naBonus + ")" : "");
+        String skLbl = skillKey + ": " + def.skillName() + " Lv." + (ci.effectiveSkillTalent() + skillBonus)
+                + (skillBonus > 0 ? " (+" + skillBonus + ")" : "");
+
         drawTalentBadge(g, x, y + 2, ci.characterId, "na", def.element().argbColor());
-        g.text(font, fit("Normal Attack  Lv." + ci.normalTalent, activeTextW), x + 22, y + 7, 0xFFFFFFFF, true);
+        g.text(font, fit(naLbl, activeTextW), x + 22, y + 2, 0xFFFFFFFF, true);
+        g.text(font, fit(HoldAttackAndSprintRules.holdAttackLabel(ci.characterId), activeTextW), x + 22, y + 12, 0xFFAADDEE, false);
 
         drawTalentBadge(g, x, y + 26, ci.characterId, "skill", def.element().argbColor());
-        g.text(font, fit(skillKey + ": " + def.skillName() + " Lv." + ci.effectiveSkillTalent(), activeTextW),
-                x + 22, y + 26, def.element().argbColor(), true);
+        g.text(font, fit(skLbl, activeTextW), x + 22, y + 26, def.element().argbColor(), true);
         g.text(font, fit(def.skillDesc(), activeTextW), x + 22, y + 36, 0xFFAAAAAA, false);
 
         drawTalentBadge(g, x, y + 51, ci.characterId, "burst", 0xFFFFD740);
@@ -1038,34 +1046,56 @@ public class CharacterMenuScreen extends Screen {
                 x + 22, y + 51, 0xFFFFD740, true);
         g.text(font, fit(def.burstDesc(), activeTextW), x + 22, y + 61, 0xFFAAAAAA, false);
 
-        g.fill(x, y + 74, x + w, y + 75, 0x44FFFFFF);
+        g.fill(x, y + 73, x + w, y + 74, 0x44FFFFFF);
 
         int passiveTextW = w - 24;
         int a1Col = ci.hasA1Passive() ? 0xFF88FF99 : 0xFF888899;
         int a4Col = ci.hasA4Passive() ? 0xFF88FF99 : 0xFF888899;
 
-        drawTalentBadge(g, x, y + 79, ci.characterId, "a1", a1Col);
+        drawTalentBadge(g, x, y + 77, ci.characterId, "a1", a1Col);
         g.text(font, fit("A1 [" + (ci.hasA1Passive() ? "ON" : "Asc1") + "] " + def.a1Name(), passiveTextW),
-                x + 22, y + 79, a1Col, true);
-        drawWrapped(g, def.a1Desc(), x + 22, y + 89, passiveTextW, 2, 0xFFCCCCCC);
+                x + 22, y + 77, a1Col, true);
+        drawWrapped(g, def.a1Desc(), x + 22, y + 87, passiveTextW, 2, 0xFFCCCCCC);
 
-        drawTalentBadge(g, x, y + 112, ci.characterId, "a4", a4Col);
+        drawTalentBadge(g, x, y + 107, ci.characterId, "a4", a4Col);
         g.text(font, fit("A4 [" + (ci.hasA4Passive() ? "ON" : "Asc4") + "] " + def.a4Name(), passiveTextW),
-                x + 22, y + 112, a4Col, true);
-        drawWrapped(g, def.a4Desc(), x + 22, y + 122, passiveTextW, 2, 0xFFCCCCCC);
+                x + 22, y + 107, a4Col, true);
+        drawWrapped(g, def.a4Desc(), x + 22, y + 117, passiveTextW, 2, 0xFFCCCCCC);
 
-        g.fill(x, y + 145, x + w, y + 146, 0x44FFFFFF);
+        // Special Utility/Combat Passive + Alternate Sprint card!
+        int curY = y + 138;
+        String spDesc = CharacterSpecialPassives.specialPassiveDescription(ci.characterId);
+        String sprintDesc = HoldAttackAndSprintRules.sprintLabel(ci.characterId);
+        if ((!spDesc.isEmpty() || !sprintDesc.isEmpty()) && curY + 34 < assignY) {
+            int boxH = (!spDesc.isEmpty() && !sprintDesc.isEmpty()) ? 31 : 21;
+            g.fill(x, curY, x + w, curY + boxH, 0xBB162230);
+            g.outline(x, curY, w, boxH, 0x8866DDAA);
+            int ty = curY + 3;
+            if (!spDesc.isEmpty()) {
+                g.text(font, fit("★ Special: " + spDesc, w - 8), x + 4, ty, 0xFF88FFAA, true);
+                ty += 10;
+            }
+            if (!sprintDesc.isEmpty()) {
+                g.text(font, fit("✦ " + sprintDesc, w - 8), x + 4, ty, 0xFF77EEFF, false);
+            }
+            curY += boxH + 4;
+        } else {
+            g.fill(x, curY + 2, x + w, curY + 3, 0x44FFFFFF);
+            curY += 6;
+        }
 
-        Item tDrop = MinecraftProgressionMaterials.monsterDropFor(def.element());
-        String tDropName = MinecraftProgressionMaterials.monsterDropNameFor(def.element());
-        int tDropCnt = (this.minecraft != null && this.minecraft.player != null)
-                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), tDrop) : 0;
-        int dragonHeads = (this.minecraft != null && this.minecraft.player != null)
-                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.DRAGON_HEAD) : 0;
-        int tMatX = x;
-        tMatX = drawTexMatChip(g, tMatX, y + 149, CharacterSkinManager.TALENT_BOOK_ICON, "Books " + data.talentBooks, 0xFFFFD966, x + w);
-        tMatX = drawItemMatChip(g, tMatX, y + 149, Items.DRAGON_HEAD, "Crown " + dragonHeads, 0xFFD499FF, x + w);
-        drawItemMatChip(g, tMatX, y + 149, tDrop, tDropName + " " + tDropCnt, 0xFF99FFCC, x + w);
+        if (curY + 14 < assignY) {
+            Item tDrop = MinecraftProgressionMaterials.monsterDropFor(def.element());
+            String tDropName = MinecraftProgressionMaterials.monsterDropNameFor(def.element());
+            int tDropCnt = (this.minecraft != null && this.minecraft.player != null)
+                    ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), tDrop) : 0;
+            int dragonHeads = (this.minecraft != null && this.minecraft.player != null)
+                    ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.DRAGON_HEAD) : 0;
+            int tMatX = x;
+            tMatX = drawTexMatChip(g, tMatX, curY, CharacterSkinManager.TALENT_BOOK_ICON, "Books " + data.talentBooks, 0xFFFFD966, x + w);
+            tMatX = drawItemMatChip(g, tMatX, curY, Items.DRAGON_HEAD, "Crown " + dragonHeads, 0xFFD499FF, x + w);
+            drawItemMatChip(g, tMatX, curY, tDrop, tDropName + " " + tDropCnt, 0xFF99FFCC, x + w);
+        }
     }
 
     private void drawTalentBadge(GuiGraphicsExtractor g, int x, int y, String charId, String kind, int borderCol) {

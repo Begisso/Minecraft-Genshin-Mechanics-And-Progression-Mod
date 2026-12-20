@@ -2,6 +2,7 @@ package com.genshincraft.client;
 
 import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.HoldAttackAndSprintRules;
 import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.client.hud.GenshinHudRenderer;
 import com.genshincraft.client.hud.WorldOverlayRenderer;
@@ -147,6 +148,13 @@ public class GenshinCraftClient implements ClientModInitializer {
             if (sel != lastSelectedHotbarSlot) {
                 lastSelectedHotbarSlot = sel;
                 attackHoldTicks = 0;
+                if (ClientGenshinState.activeHoldAttackChannel) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE));
+                }
+                if (ClientGenshinState.sprintHoldTicks >= 4) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SPRINT_RELEASE));
+                }
+                ClientGenshinState.clearHoldAndSprintState();
                 if (sel >= 0 && sel < 4 && ClientGenshinState.playerData != null
                         && sel != ClientGenshinState.playerData.activePartyIndex) {
                     ClientPlayNetworking.send(new GenshinNetworking.SwitchPartyPayload(sel));
@@ -231,18 +239,55 @@ public class GenshinCraftClient implements ClientModInitializer {
             ItemStack held = client.player.getMainHandItem();
             boolean inCombatSlot = sel >= 0 && sel < 4 && held.getItem() instanceof CharacterSlotItem;
             boolean attackHeld = inCombatSlot && client.gui.screen() == null && client.options.keyAttack.isDown();
+            CharacterInstance curChar = ClientGenshinState.playerData != null
+                    ? ClientGenshinState.playerData.getActiveCharacter() : null;
+            String curCharId = curChar != null ? curChar.characterId : "";
+            boolean continuousHoldAttack = HoldAttackAndSprintRules.isContinuousHoldAttack(curCharId);
 
             if (attackHeld) {
                 attackHoldTicks++;
                 if (attackHoldTicks == 1) {
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
+                } else if (continuousHoldAttack) {
+                    if (attackHoldTicks >= 7) {
+                        ClientGenshinState.activeHoldAttackChannel = true;
+                        if (attackHoldTicks == 7 || (attackHoldTicks - 7) % 4 == 0) {
+                            if (HoldAttackAndSprintRules.holdAttackStyle(curCharId) == HoldAttackAndSprintRules.HoldAttackStyle.CLAYMORE_SPIN) {
+                                client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                            }
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_HOLD_TICK));
+                        }
+                    }
                 } else if (attackHoldTicks == 8 || (attackHoldTicks > 8 && (attackHoldTicks - 8) % 14 == 0)) {
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED));
                 }
             } else {
+                if (ClientGenshinState.activeHoldAttackChannel) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE));
+                    ClientGenshinState.activeHoldAttackChannel = false;
+                }
                 attackHoldTicks = 0;
+            }
+
+            // Hold-Run / Hold-Shift Alternate Sprint & Genshin Dash I-Frames
+            boolean runHeld = client.gui.screen() == null
+                    && client.options.keySprint.isDown()
+                    && !client.player.isSpectator()
+                    && !client.player.isPassenger();
+            if (runHeld) {
+                ClientGenshinState.sprintHoldTicks++;
+                ClientGenshinState.activeAlternateSprint = HoldAttackAndSprintRules.hasAlternateSprint(curCharId);
+                if (ClientGenshinState.sprintHoldTicks == 1 || ClientGenshinState.sprintHoldTicks % 4 == 0) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SPRINT_TICK));
+                }
+            } else if (ClientGenshinState.sprintHoldTicks > 0) {
+                if (ClientGenshinState.sprintHoldTicks >= 4) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SPRINT_RELEASE));
+                }
+                ClientGenshinState.sprintHoldTicks = 0;
+                ClientGenshinState.activeAlternateSprint = false;
             }
         });
     }

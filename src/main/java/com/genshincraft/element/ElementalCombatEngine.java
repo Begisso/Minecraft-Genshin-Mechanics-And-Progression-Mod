@@ -161,8 +161,16 @@ public final class ElementalCombatEngine {
 
         if (!appResult.reactions().isEmpty()) {
             PlayerGenshinData pData = attacker != null ? GenshinAttachments.getPlayerData(attacker) : null;
-            for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
-                handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r);
+            if (pData != null) {
+                com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(pData, aura, element, null);
+                for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
+                    com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(pData, aura, element, r.type());
+                    handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r);
+                }
+            } else {
+                for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
+                    handleReactionEffects(world, attacker, null, charInst, stats, target, aura, r);
+                }
             }
             if (aura.hasSeedOfSkandha() && attacker != null && pData != null && pData.isInParty("nahida")
                     && pData.nahidaTriKarmaCooldownTicks <= 0) {
@@ -181,6 +189,12 @@ public final class ElementalCombatEngine {
             if (pData != null && element == Element.PYRO && pData.isInParty("mavuika") && pData.roster.get("mavuika").hasA1Passive()) {
                 pData.mavuikaBuffTicks = Math.max(pData.mavuikaBuffTicks, 200);
             }
+        }
+
+        // Escoffier Hydro+Cryo passive also triggers directly on Hydro/Cryo hits even without a reaction!
+        if (attacker != null && (element == Element.HYDRO || element == Element.CRYO)) {
+            PlayerGenshinData pDataHit = GenshinAttachments.getPlayerData(attacker);
+            com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(pDataHit, aura, element, null);
         }
 
         syncEntityAura(world, target, aura);

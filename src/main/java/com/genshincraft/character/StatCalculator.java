@@ -190,7 +190,26 @@ public final class StatCalculator {
             }
         }
 
-        // Permanent A4 Passives & Constellations stat contributions
+        // Permanent A4 Passives, Character Special Passives & Constellations stat contributions
+        if ("arlecchino".equals(def.id())) {
+            addStat(sums, StatType.PYRO_DMG, 0.40); // Balemoon Alone May Know!
+        }
+        if ("kokomi".equals(def.id())) {
+            addStat(sums, StatType.HEALING_BONUS, 0.25); // Flawless Strategy: +25% Heal, -100% CRIT Rate!
+            addStat(sums, StatType.HYDRO_DMG, 0.35);     // Balanced compensation for non-crit kit!
+        }
+        if ("hu_tao".equals(def.id()) && inst.hasA4Passive()) {
+            double estMaxHp = baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0);
+            if (inst.currentHp > 0.1f && inst.currentHp <= estMaxHp * 0.50) {
+                addStat(sums, StatType.PYRO_DMG, 0.33); // Sanguine Rouge!
+            }
+        }
+        if ("kuki_shinobu".equals(def.id()) && inst.hasA1Passive()) {
+            double estMaxHp = baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0);
+            if (inst.currentHp > 0.1f && inst.currentHp <= estMaxHp * 0.50) {
+                addStat(sums, StatType.HEALING_BONUS, 0.15); // Breaking Free!
+            }
+        }
         if (inst.hasA4Passive()) {
             switch (def.id()) {
                 case "xingqiu" -> addStat(sums, StatType.HYDRO_DMG, 0.20);
@@ -226,7 +245,8 @@ public final class StatCalculator {
         double totalDef = baseDef * (1.0 + sums.getOrDefault(StatType.DEF_PCT, 0.0)) + sums.getOrDefault(StatType.DEF_FLAT, 0.0);
         double em = Math.max(0.0, sums.getOrDefault(StatType.EM, 0.0));
         double er = 1.0 + sums.getOrDefault(StatType.ER_PCT, 0.0);
-        double critRate = Math.min(1.0, Math.max(0.0, 0.05 + sums.getOrDefault(StatType.CRIT_RATE, 0.0)));
+        double critRate = "kokomi".equals(def.id()) ? 0.0
+                : Math.min(1.0, Math.max(0.0, 0.05 + sums.getOrDefault(StatType.CRIT_RATE, 0.0)));
         double critDmg = Math.max(0.50, 0.50 + sums.getOrDefault(StatType.CRIT_DMG, 0.0));
         double healingBonus = sums.getOrDefault(StatType.HEALING_BONUS, 0.0);
         double allDmgBonus = buffs.bonusAllDmg();

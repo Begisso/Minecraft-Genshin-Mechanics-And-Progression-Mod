@@ -27,7 +27,9 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityCombatEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -141,6 +143,18 @@ public class GenshinCraftMod implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STOPPING.register(BloomFlashManager::clearAll);
 
+        // Baizhu Special Passive (Herbal Nourishment): Harvesting flowers/mushrooms/fungi/lily pads heals active character!
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+            if (player instanceof ServerPlayer sp && world instanceof ServerLevel sw && AbilityExecutor.isNahidaHarvestable(state)) {
+                PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
+                if (data.isInParty("baizhu")) {
+                    PartyManager.healCharacter(sp, data.getActiveCharacter(), 2.5f, false);
+                    sw.sendParticles(ParticleTypes.HEART, sp.getX(), sp.getY() + 1.5, sp.getZ(), 4, 0.4, 0.3, 0.4, 0.02);
+                    PartyManager.syncToClient(sp);
+                }
+            }
+        });
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             DomainChallengeManager.tick(server);
             NightEventManager.tick(server);
@@ -168,6 +182,9 @@ public class GenshinCraftMod implements ModInitializer {
 
                 if (time % 5 == 0) {
                     PartyManager.enforceHotbarSlots(player);
+                }
+                if (time % 20 == 0) {
+                    com.genshincraft.character.CharacterSpecialPassives.tickPartyUtilityPassives(player, data);
                 }
                 AbilityExecutor.tickDeployables(player);
 

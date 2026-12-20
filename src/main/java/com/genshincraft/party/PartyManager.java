@@ -126,6 +126,8 @@ public final class PartyManager {
 
         data.activePartyIndex = targetSlot;
         data.swapCooldownTicks = force ? 0 : 16;
+        data.activeChannelTicks = 0;
+        data.activeSprintTicks = 0;
 
         applyActiveCharacterStatsToPlayer(player, data, target);
 

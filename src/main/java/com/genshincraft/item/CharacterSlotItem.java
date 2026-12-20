@@ -2,6 +2,8 @@ package com.genshincraft.item;
 
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.character.CharacterSpecialPassives;
+import com.genshincraft.character.HoldAttackAndSprintRules;
 import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.element.Element;
 import net.minecraft.core.component.DataComponents;
@@ -38,9 +40,17 @@ public class CharacterSlotItem extends Item {
         Element el = def.element();
         tooltip.accept(Component.literal(el.displayName() + " · " + def.weaponType().displayName() + " · " + def.rarity() + "★")
                 .withStyle(s -> s.withColor(el.rgbColor())));
-        tooltip.accept(Component.literal("Left-Click: Basic Attack · Hold LMB: Charged Attack").withStyle(s -> s.withColor(0xCCCCCC)));
+        tooltip.accept(Component.literal("LMB: Basic Attack · " + HoldAttackAndSprintRules.holdAttackLabel(id)).withStyle(s -> s.withColor(0xCCCCCC)));
+        String sprintHint = HoldAttackAndSprintRules.sprintLabel(id);
+        if (!sprintHint.isEmpty()) {
+            tooltip.accept(Component.literal(sprintHint).withStyle(s -> s.withColor(0x66EEFF)));
+        }
         tooltip.accept(Component.literal("R: " + def.skillName() + " — " + SkillKitRules.skillInputHint(id)).withStyle(s -> s.withColor(0x99E6FF)));
         tooltip.accept(Component.literal("G: " + def.burstName() + " (Ultimate)").withStyle(s -> s.withColor(0xFFD966)));
+        String specialPassive = CharacterSpecialPassives.specialPassiveDescription(id);
+        if (!specialPassive.isEmpty()) {
+            tooltip.accept(Component.literal("Passive: " + specialPassive).withStyle(s -> s.withColor(0x88FF99)));
+        }
         tooltip.accept(Component.literal("C: Character Menu · J: Wish").withStyle(s -> s.withColor(0xAAAAAA)));
     }
 }

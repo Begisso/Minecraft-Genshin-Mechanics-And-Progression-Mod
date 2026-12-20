@@ -715,4 +715,94 @@ public class GenshinSystemsTest {
                     "Weapon banner pull must NEVER yield a Billet Prototype: " + out.rewardId());
         }
     }
+
+    @Test
+    void testHoldAttackAlternateSprintAndSpecialPassives() {
+        // 1. Hold-Attack continuous channels (Lauma Spirit Envoy Morph, Neuvillette Hydro Pump, Arlecchino Winged Dash, Claymore Spinners)
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.HoldAttackStyle.SPIRIT_ENVOY_MORPH,
+                com.genshincraft.character.HoldAttackAndSprintRules.holdAttackStyle("lauma"));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isContinuousHoldAttack("lauma"));
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.HoldAttackStyle.HYDRO_PUMP_BEAM,
+                com.genshincraft.character.HoldAttackAndSprintRules.holdAttackStyle("neuvillette"));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isContinuousHoldAttack("neuvillette"));
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.HoldAttackStyle.WINGED_DASH,
+                com.genshincraft.character.HoldAttackAndSprintRules.holdAttackStyle("arlecchino"));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isContinuousHoldAttack("noelle"));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isContinuousHoldAttack("ganyu"));
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.HoldAttackStyle.FROSTFLAKE_BLOOM,
+                com.genshincraft.character.HoldAttackAndSprintRules.holdAttackStyle("ganyu"));
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.HoldAttackStyle.WREATH_HOMING,
+                com.genshincraft.character.HoldAttackAndSprintRules.holdAttackStyle("tighnari"));
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.HoldAttackStyle.ARKHE_TOGGLE,
+                com.genshincraft.character.HoldAttackAndSprintRules.holdAttackStyle("furina"));
+
+        // 2. Hold-Run / Hold-Shift Alternate Sprints & water-skimming classification
+        for (String waterSkimmer : new String[]{"ayaka", "mona", "lauma", "arlecchino", "mavuika", "mualani", "furina", "kokomi"}) {
+            var style = com.genshincraft.character.HoldAttackAndSprintRules.alternateSprintStyle(waterSkimmer);
+            assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.hasAlternateSprint(waterSkimmer), waterSkimmer + " should have alternate sprint!");
+            assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.canSkimWater(style), waterSkimmer + " should skim water!");
+        }
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.AlternateSprintStyle.ROLLERBLADE_SKATE,
+                com.genshincraft.character.HoldAttackAndSprintRules.alternateSprintStyle("xilonen"));
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.AlternateSprintStyle.WINDBORNE_HOVER,
+                com.genshincraft.character.HoldAttackAndSprintRules.alternateSprintStyle("wanderer"));
+        assertEquals(com.genshincraft.character.HoldAttackAndSprintRules.AlternateSprintStyle.BUTTERFLY_DASH,
+                com.genshincraft.character.HoldAttackAndSprintRules.alternateSprintStyle("hu_tao"));
+
+        // 3. Character Special Combat Passives: Kokomi (0% CRIT + 25% Healing + 35% Hydro DMG), Arlecchino (+40% Pyro DMG), Hu Tao (<50% HP +33% Pyro DMG)
+        PlayerGenshinData data = new PlayerGenshinData();
+        CharacterInstance kokomi = data.unlockOrUpgradeCharacter("kokomi", true);
+        kokomi.level = 90; kokomi.ascension = 6;
+        ComputedStats kStats = data.computeStats(kokomi);
+        assertEquals(0.0, kStats.critRate(), 0.0001, "Kokomi's Flawless Strategy must lock CRIT Rate to 0%!");
+        assertTrue(kStats.healingBonus() >= 0.25, "Kokomi must gain +25% Healing Bonus!");
+        assertTrue(kStats.dmgBonusFor(Element.HYDRO, false, false) >= 0.35, "Kokomi must gain +35% Hydro DMG compensation!");
+
+        CharacterInstance arle = data.unlockOrUpgradeCharacter("arlecchino", true);
+        arle.level = 90; arle.ascension = 6;
+        ComputedStats aStats = data.computeStats(arle);
+        assertTrue(aStats.dmgBonusFor(Element.PYRO, false, false) >= 0.40, "Arlecchino must gain +40% Pyro DMG Bonus!");
+
+        CharacterInstance hutao = data.unlockOrUpgradeCharacter("hu_tao", true);
+        hutao.level = 90; hutao.ascension = 6;
+        hutao.currentHp = 200f; // Full HP (> 50%)
+        double htHighHpPyro = data.computeStats(hutao).dmgBonusFor(Element.PYRO, false, false);
+        hutao.currentHp = 5f;   // Low HP (<= 50%) -> Sanguine Rouge +33% Pyro DMG!
+        double htLowHpPyro = data.computeStats(hutao).dmgBonusFor(Element.PYRO, false, false);
+        assertEquals(0.33, htLowHpPyro - htHighHpPyro, 0.005, "Hu Tao A4 Sanguine Rouge must grant +33% Pyro DMG below 50% HP!");
+
+        // 4. Party-wide Special Passives: Tartaglia (+1 NA), Skirk (+1 Skill in Hydro/Cryo), Chevreuse (-40% RES), Escoffier (-30% RES), Citlali (-20% RES), Refunds & Double-Cook
+        data.unlockOrUpgradeCharacter("tartaglia", true);
+        data.unlockOrUpgradeCharacter("skirk", true);
+        data.unlockOrUpgradeCharacter("citlali", true);
+        data.unlockOrUpgradeCharacter("escoffier", true);
+        data.unlockOrUpgradeCharacter("chevreuse", true);
+        data.unlockOrUpgradeCharacter("fischl", true);
+        data.unlockOrUpgradeCharacter("xiangling", true);
+        data.unlockOrUpgradeCharacter("mona", true);
+
+        data.party[0] = "tartaglia"; data.party[1] = "skirk"; data.party[2] = "citlali"; data.party[3] = "escoffier";
+        assertEquals(1, com.genshincraft.character.CharacterSpecialPassives.bonusPartyNormalTalent(data));
+        assertEquals(1, com.genshincraft.character.CharacterSpecialPassives.bonusPartySkillTalent(data));
+        assertTrue(com.genshincraft.character.CharacterSpecialPassives.hasDoubleCookPassive(data), "Escoffier grants Culinary Mastery!");
+
+        AuraState hydroCryoTarget = new AuraState();
+        com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(data, hydroCryoTarget, Element.CRYO, ReactionType.FROZEN);
+        assertEquals(0.30, hydroCryoTarget.getTotalResShred(Element.CRYO), 0.001, "Escoffier must shred 30% Cryo RES!");
+        assertEquals(0.30, hydroCryoTarget.getTotalResShred(Element.HYDRO), 0.001, "Escoffier must shred 30% Hydro RES!");
+        assertEquals(0.20, hydroCryoTarget.getTotalResShred(Element.PYRO), 0.001, "Citlali Freeze/Melt must shred 20% Pyro RES!");
+
+        // Strict Pyro + Electro party triggers Chevreuse -40% Pyro/Electro RES on Overloaded (and disables Skirk +1 Skill!)
+        data.party[0] = "chevreuse"; data.party[1] = "arlecchino"; data.party[2] = "fischl"; data.party[3] = "xiangling";
+        assertEquals(0, com.genshincraft.character.CharacterSpecialPassives.bonusPartySkillTalent(data));
+        AuraState overloadTarget = new AuraState();
+        com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(data, overloadTarget, Element.PYRO, ReactionType.OVERLOADED);
+        assertEquals(0.40, overloadTarget.getTotalResShred(Element.PYRO), 0.001, "Chevreuse must shred 40% Pyro RES!");
+        assertEquals(0.40, overloadTarget.getTotalResShred(Element.ELECTRO), 0.001, "Chevreuse must shred 40% Electro RES!");
+
+        // Material refund passive check (Mona)
+        assertFalse(com.genshincraft.character.CharacterSpecialPassives.hasMaterialRefundPassive(data));
+        data.party[3] = "mona";
+        assertTrue(com.genshincraft.character.CharacterSpecialPassives.hasMaterialRefundPassive(data));
+    }
 }

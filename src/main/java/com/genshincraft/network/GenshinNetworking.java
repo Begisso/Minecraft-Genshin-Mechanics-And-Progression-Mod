@@ -168,6 +168,10 @@ public final class GenshinNetworking {
         public static final int SKILL = 2;
         public static final int BURST = 3;
         public static final int SKILL_HOLD = 4;
+        public static final int CHARGED_HOLD_TICK = 5;
+        public static final int CHARGED_RELEASE = 6;
+        public static final int SPRINT_TICK = 7;
+        public static final int SPRINT_RELEASE = 8;
 
         public static final Type<CastAbilityPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "cast_ability"));
         public static final StreamCodec<RegistryFriendlyByteBuf, CastAbilityPayload> CODEC = StreamCodec.composite(

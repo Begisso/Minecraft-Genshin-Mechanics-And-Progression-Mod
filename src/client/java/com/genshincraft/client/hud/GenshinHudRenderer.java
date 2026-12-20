@@ -3,6 +3,7 @@ package com.genshincraft.client.hud;
 import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.ComputedStats;
+import com.genshincraft.character.HoldAttackAndSprintRules;
 import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.GenshinCraftClient;
@@ -202,8 +203,9 @@ public final class GenshinHudRenderer {
             }
         }
 
-        // === 3. ELEMENTAL SHIELD BAR (ABOVE HOTBAR) ===
-        if (ClientGenshinState.shieldHp > 0.05f && ClientGenshinState.shieldMaxHp > 0.05f) {
+        // === 3. ELEMENTAL SHIELD BAR & ACTIVE HOLD-ATTACK / ALTERNATE SPRINT BANNER ===
+        boolean hasShieldBar = ClientGenshinState.shieldHp > 0.05f && ClientGenshinState.shieldMaxHp > 0.05f;
+        if (hasShieldBar) {
             int sw = 120;
             int sh = 6;
             int sx = (w - sw) / 2;
@@ -214,6 +216,20 @@ public final class GenshinHudRenderer {
             g.fill(sx, sy, sx + (int) (sw * ratio), sy + sh, col);
             String label = ClientGenshinState.shieldElement.displayName() + " Shield " + String.format("%.1f", ClientGenshinState.shieldHp);
             g.text(font, label, sx + (sw - font.width(label)) / 2, sy - 10, col, true);
+        }
+
+        if (active != null && (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.activeAlternateSprint)) {
+            boolean fromHold = ClientGenshinState.activeHoldAttackChannel;
+            String stanceTxt = HoldAttackAndSprintRules.hudActiveStateBanner(active.characterId, fromHold);
+            if (!stanceTxt.isEmpty()) {
+                int elCol = active.def().element().argbColor();
+                int bw = font.width(stanceTxt) + 12;
+                int bx = (w - bw) / 2;
+                int by = h - (hasShieldBar ? 74 : 56);
+                g.fill(bx, by, bx + bw, by + 13, 0xCC101824);
+                g.outline(bx, by, bw, 13, elCol);
+                g.text(font, stanceTxt, bx + 6, by + 3, elCol, true);
+            }
         }
 
         // === 4. COMPACT KEYBIND & GOLD MORA / COPPER NUGGETS HEADER WITH ICONS ===

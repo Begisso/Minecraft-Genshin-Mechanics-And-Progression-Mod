@@ -1,6 +1,7 @@
 package com.genshincraft.mixin;
 
 import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.CharacterSpecialPassives;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.food.FoodDef;
@@ -165,9 +166,11 @@ public abstract class FurnaceBlockEntityMixin implements FurnaceCookingAccess {
             if (self.cookingTimer >= self.cookingTotalTime) {
                 self.cookingTimer = 0;
 
-                // Check 25% Character Specialty Dish proc if active party character matches!
+                // Check 25% Character Specialty Dish proc if active party character matches,
+                // AND 15% Culinary Mastery Double-Cook Special Passive (Barbara, Jean, Diona, Noelle, Xiangling, Xinyan, Yun Jin, Escoffier)!
                 FoodDef finalDish = matched;
                 boolean proccedSpecialty = false;
+                boolean proccedBonusDish = false;
                 if (cooker != null) {
                     PlayerGenshinData pData = GenshinAttachments.getPlayerData(cooker);
                     CharacterInstance active = pData.getActiveCharacter();
@@ -177,6 +180,9 @@ public abstract class FurnaceBlockEntityMixin implements FurnaceCookingAccess {
                             finalDish = spec;
                             proccedSpecialty = true;
                         }
+                    }
+                    if (CharacterSpecialPassives.hasDoubleCookPassive(pData) && GENSHIN_COOK_RNG.nextDouble() < 0.15) {
+                        proccedBonusDish = true;
                     }
                 }
 
@@ -192,6 +198,22 @@ public abstract class FurnaceBlockEntityMixin implements FurnaceCookingAccess {
                         // Added straight to inventory
                     } else {
                         net.minecraft.world.Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, crafted);
+                    }
+                }
+
+                if (proccedBonusDish) {
+                    ItemStack bonusDish = GenshinFoodItem.createStack(matched.id(), 1);
+                    ItemStack curOut = self.items.get(2);
+                    if (ItemStack.isSameItemSameComponents(curOut, bonusDish) && curOut.getCount() < curOut.getMaxStackSize()) {
+                        curOut.grow(1);
+                    } else if (cooker != null && cooker.getInventory().add(bonusDish)) {
+                        // Added directly to cooker inventory
+                    } else {
+                        net.minecraft.world.Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, bonusDish);
+                    }
+                    if (cooker != null) {
+                        cooker.sendOverlayMessage(Component.literal("★ Culinary Mastery! +1 Bonus " + matched.displayName() + "!")
+                                .withStyle(s -> s.withColor(0x88FF99)));
                     }
                 }
 

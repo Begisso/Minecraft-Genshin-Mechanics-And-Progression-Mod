@@ -93,6 +93,10 @@ public class PlayerGenshinData {
     public int normalComboStep = 0;
     public int comboResetTicks = 0;
     public int normalAttackCooldownTicks = 0;
+    public int dashIframeCooldownTicks = 0;
+    public int activeChannelTicks = 0;
+    public int activeSprintTicks = 0;
+    public int noelleDevotionCooldownTicks = 0;
 
     public static final class ActiveDeployable {
         public final String kind;         // "oz", "kaeya_icicles", "collei_zone", "barbara_ring", "mavuika_ring", "furina_salon", "bennett_field", "xilonen_heal"
@@ -615,6 +619,10 @@ public class PlayerGenshinData {
         if (combatSwapLockTicks > 0) combatSwapLockTicks--;
         if (barbaraC6CooldownTicks > 0) barbaraC6CooldownTicks--;
         if (normalAttackCooldownTicks > 0) normalAttackCooldownTicks--;
+        if (dashIframeCooldownTicks > 0) dashIframeCooldownTicks--;
+        if (activeChannelTicks > 0) activeChannelTicks--;
+        if (activeSprintTicks > 0) activeSprintTicks--;
+        if (noelleDevotionCooldownTicks > 0) noelleDevotionCooldownTicks--;
         if (comboResetTicks > 0) {
             comboResetTicks--;
             if (comboResetTicks == 0) normalComboStep = 0;

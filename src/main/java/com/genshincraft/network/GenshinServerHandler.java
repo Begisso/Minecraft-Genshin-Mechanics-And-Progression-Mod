@@ -55,6 +55,10 @@ public final class GenshinServerHandler {
                     case GenshinNetworking.CastAbilityPayload.SKILL -> AbilityExecutor.castElementalSkill(player, false);
                     case GenshinNetworking.CastAbilityPayload.SKILL_HOLD -> AbilityExecutor.castElementalSkill(player, true);
                     case GenshinNetworking.CastAbilityPayload.BURST -> AbilityExecutor.castElementalBurst(player);
+                    case GenshinNetworking.CastAbilityPayload.CHARGED_HOLD_TICK -> AbilityExecutor.handleChargedHoldTick(player);
+                    case GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE -> AbilityExecutor.handleChargedRelease(player);
+                    case GenshinNetworking.CastAbilityPayload.SPRINT_TICK -> AbilityExecutor.handleSprintTick(player);
+                    case GenshinNetworking.CastAbilityPayload.SPRINT_RELEASE -> AbilityExecutor.handleSprintRelease(player);
                     default -> {}
                 }
             });
@@ -289,8 +293,15 @@ public final class GenshinServerHandler {
                     return;
                 }
                 if (!player.isCreative()) {
-                    data.elementalGems.put(el, ownedGems - gemCost);
-                    consumeItem(player.getInventory(), mobDrop, mobDropCost);
+                    boolean refunded = com.genshincraft.character.CharacterSpecialPassives.hasMaterialRefundPassive(data)
+                            && RNG.nextDouble() < 0.15;
+                    if (refunded) {
+                        player.sendSystemMessage(Component.literal("★ Alchemical Insight Passive! Ascension Gems & Mob Drops refunded!")
+                                .withStyle(s -> s.withColor(0x99FFCC)));
+                    } else {
+                        data.elementalGems.put(el, ownedGems - gemCost);
+                        consumeItem(player.getInventory(), mobDrop, mobDropCost);
+                    }
                     if (lapisCost > 0) consumeItem(player.getInventory(), Items.LAPIS_BLOCK, lapisCost);
                     if (specCost > 0) consumeItem(player.getInventory(), spec.item(), specCost);
                 }
@@ -340,7 +351,14 @@ public final class GenshinServerHandler {
                                 + GoldMoraEconomy.nuggetsRequiredFor(moraCost) + " Gold Nuggets)!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
                     }
-                    data.talentBooks -= bookCost;
+                    boolean refunded = com.genshincraft.character.CharacterSpecialPassives.hasMaterialRefundPassive(data)
+                            && RNG.nextDouble() < 0.15;
+                    if (refunded) {
+                        player.sendSystemMessage(Component.literal("★ Alchemical Insight Passive! Talent Books refunded!")
+                                .withStyle(s -> s.withColor(0x99FFCC)));
+                    } else {
+                        data.talentBooks -= bookCost;
+                    }
                     consumeItem(player.getInventory(), mobDrop, mobDropCost);
                     if (needsCrown) consumeItem(player.getInventory(), Items.DRAGON_HEAD, 1);
                 }
