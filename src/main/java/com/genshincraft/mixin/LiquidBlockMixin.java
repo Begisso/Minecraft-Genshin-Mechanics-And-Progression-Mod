@@ -40,9 +40,11 @@ public abstract class LiquidBlockMixin {
     @Inject(method = "getCollisionShape", at = @At("HEAD"), cancellable = true)
     private void genshincraft$waterSurfaceCollision(BlockState state, BlockGetter level, BlockPos pos,
                                                     CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-        if (!state.getFluidState().is(FluidTags.WATER)) return;
+        // Check EntityCollisionContext & Player FIRST! During Blocks.<clinit> bootstrap, CollisionContext.empty()
+        // is passed before fluid tags are bound, so FluidTags must NEVER be queried unless a live Player is colliding.
         if (!(context instanceof EntityCollisionContext ecc)) return;
         if (!(ecc.getEntity() instanceof Player player)) return;
+        if (player.level() == null || !state.getFluidState().is(FluidTags.WATER)) return;
         if (!HoldAttackAndSprintRules.canPlayerWalkOnWater(player)) return;
 
         int fluidLevel = Math.max(0, Math.min(7, state.getValue(LiquidBlock.LEVEL)));
