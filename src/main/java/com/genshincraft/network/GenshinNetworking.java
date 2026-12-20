@@ -98,6 +98,23 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    public record BloomFlashPayload(double x, double y, double z, int rgbColor, float radius) implements CustomPacketPayload {
+        public static final Type<BloomFlashPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "bloom_flash"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, BloomFlashPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeDouble(p.x);
+                    buf.writeDouble(p.y);
+                    buf.writeDouble(p.z);
+                    buf.writeInt(p.rgbColor);
+                    buf.writeFloat(p.radius);
+                },
+                buf -> new BloomFlashPayload(buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readInt(), buf.readFloat())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record CastAbilityPayload(int action) implements CustomPacketPayload {
         public static final int NORMAL = 0;
         public static final int CHARGED = 1;
@@ -158,6 +175,7 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(DamagePopupPayload.TYPE, DamagePopupPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(WishResultPayload.TYPE, WishResultPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenScreenPayload.TYPE, OpenScreenPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(BloomFlashPayload.TYPE, BloomFlashPayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SwitchPartyPayload.TYPE, SwitchPartyPayload.CODEC);
@@ -170,6 +188,15 @@ public final class GenshinNetworking {
         DamagePopupPayload payload = new DamagePopupPayload(x, y, z, text, color, crit, reaction);
         for (ServerPlayer p : world.players()) {
             if (p.distanceToSqr(x, y, z) <= 48.0 * 48.0) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    public static void broadcastBloomFlash(ServerLevel world, double x, double y, double z, int rgbColor, float radius) {
+        BloomFlashPayload payload = new BloomFlashPayload(x, y, z, rgbColor, radius);
+        for (ServerPlayer p : world.players()) {
+            if (p.distanceToSqr(x, y, z) <= 64.0 * 64.0) {
                 ServerPlayNetworking.send(p, payload);
             }
         }

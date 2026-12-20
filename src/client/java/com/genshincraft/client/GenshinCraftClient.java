@@ -112,6 +112,11 @@ public class GenshinCraftClient implements ClientModInitializer {
             });
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.BloomFlashPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> ClientGenshinState.addBloomFlash(
+                    payload.x(), payload.y(), payload.z(), payload.rgbColor(), payload.radius()));
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.getConnection() == null) return;
 

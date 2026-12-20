@@ -9,6 +9,8 @@ import com.genshincraft.element.ReactionCalculator;
 import com.genshincraft.element.ReactionType;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.world.BloomFlashManager;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -213,33 +215,75 @@ public class DendroCoreEntity extends Entity {
             }
         }
 
-        sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.35, getZ(), variant == BloomVariant.BOUNTIFUL ? 4 : 2, 0.5, 0.3, 0.5, 0.02);
+        // Rich multi-layered GREEN particle explosion + short GREEN light flash around the blast!
+        int coreRgb;
+        int ringRgb;
+        float flashRadius;
         switch (variant) {
             case BOUNTIFUL -> {
-                sw.sendParticles(ParticleTypes.GLOW, getX(), getY() + 0.4, getZ(), 28, 2.2, 0.8, 2.2, 0.12);
-                sw.sendParticles(ParticleTypes.SPLASH, getX(), getY() + 0.4, getZ(), 20, 2.0, 0.7, 2.0, 0.12);
+                coreRgb = 0xEAFF62;
+                ringRgb = 0x52FF9A;
+                flashRadius = 4.2f;
+                spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 2.2, 42);
+                sw.sendParticles(ParticleTypes.GLOW, getX(), getY() + 0.45, getZ(), 24, 2.0, 0.8, 2.0, 0.12);
                 GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), "BOUNTIFUL BLOOM!", variant.argbColor, true, true);
                 sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.85f, 1.35f);
             }
             case KAVEH_RUPTURE -> {
-                sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.4, getZ(), 22, 1.7, 0.7, 1.7, 0.10);
+                coreRgb = 0xFFE662;
+                ringRgb = 0x7EFF58;
+                flashRadius = 3.4f;
+                spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 1.8, 34);
                 sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.4, getZ(), 14, 1.5, 0.6, 1.5, 0.08);
                 GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(), "RUPTURE!", variant.argbColor, forcedByKaveh, true);
                 sw.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.4f);
             }
             case LUNAR_BLOOM -> {
-                sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.45, getZ(), 24, 1.8, 0.8, 1.8, 0.10);
-                sw.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY() + 0.4, getZ(), 16, 1.5, 0.7, 1.5, 0.08);
+                coreRgb = 0xC8FFF0;
+                ringRgb = 0x62FFAE;
+                flashRadius = 3.6f;
+                spawnGreenExplosionParticles(sw, getX(), getY() + 0.45, getZ(), coreRgb, ringRgb, 1.9, 36);
+                sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.45, getZ(), 20, 1.6, 0.8, 1.6, 0.10);
                 String label = didCrit ? "★ LUNAR-BLOOM CRIT! ★" : "LUNAR-BLOOM!";
                 GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), label, variant.argbColor, didCrit, true);
                 sw.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9f, 1.65f);
             }
             default -> {
-                sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 0.3, getZ(), 18, 1.5, 0.6, 1.5, 0.08);
+                coreRgb = 0xD8FF58;
+                ringRgb = 0x56E85E;
+                flashRadius = 3.1f;
+                spawnGreenExplosionParticles(sw, getX(), getY() + 0.38, getZ(), coreRgb, ringRgb, 1.55, 32);
                 sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.6f, 1.5f);
             }
         }
+        BloomFlashManager.triggerBloomFlash(sw, getX(), getY() + 0.42, getZ(), ringRgb, flashRadius);
         discard();
+    }
+
+    private static void spawnGreenExplosionParticles(ServerLevel sw, double cx, double cy, double cz,
+                                                     int coreRgb, int ringRgb, double radius, int count) {
+        DustParticleOptions coreDust = new DustParticleOptions(coreRgb, 1.75f);
+        DustParticleOptions ringDust = new DustParticleOptions(ringRgb, 2.15f);
+        DustParticleOptions deepGreenDust = new DustParticleOptions(0x28C848, 1.45f);
+
+        // Bright radial lime-green core puff
+        sw.sendParticles(coreDust, cx, cy, cz, count / 2, radius * 0.35, radius * 0.28, radius * 0.35, 0.06);
+        sw.sendParticles(deepGreenDust, cx, cy + 0.1, cz, count / 2, radius * 0.55, radius * 0.35, radius * 0.55, 0.08);
+
+        // Crisp 3D expanding green shockwave ring + dome around the blast!
+        int ringPts = Math.max(16, count);
+        for (int i = 0; i < ringPts; i++) {
+            double ang = (i * Math.PI * 2.0) / ringPts;
+            double rx = cx + Math.cos(ang) * radius * 0.72;
+            double rz = cz + Math.sin(ang) * radius * 0.72;
+            sw.sendParticles(ringDust, rx, cy + 0.08, rz, 1, 0.08, 0.08, 0.08, 0.02);
+            if (i % 2 == 0) {
+                double midX = cx + Math.cos(ang + 0.2) * radius * 0.42;
+                double midZ = cz + Math.sin(ang + 0.2) * radius * 0.42;
+                sw.sendParticles(coreDust, midX, cy + 0.45, midZ, 1, 0.1, 0.12, 0.1, 0.02);
+            }
+        }
+        sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, cx, cy + 0.15, cz, 22, radius * 0.65, 0.55, radius * 0.65, 0.10);
     }
 
     /** Kaveh's Elemental Skill / Burst immediately scans and ruptures eligible Dendro Cores! */
@@ -266,8 +310,9 @@ public class DendroCoreEntity extends Entity {
         for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
             ElementalCombatEngine.dealRawReactionDamage(sw, neferPlayer, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
         }
-        sw.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 0.45, getZ(), 18, 1.6, 0.7, 1.6, 0.08);
-        sw.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 0.5, getZ(), 26, 1.8, 0.8, 1.8, 0.12);
+        spawnGreenExplosionParticles(sw, getX(), getY() + 0.45, getZ(), 0xC8FF55, 0x38D868, 1.9, 32);
+        BloomFlashManager.triggerBloomFlash(sw, getX(), getY() + 0.45, getZ(), 0x48E874, 3.6f);
+        sw.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 0.5, getZ(), 22, 1.6, 0.7, 1.6, 0.10);
         sw.playSound(null, getX(), getY(), getZ(), SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 0.85f, 1.6f);
         GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.05, getZ(),
                 crit ? "★ PHANTASM BLOOM CRIT! ★" : "PHANTASM BLOOM!", BloomVariant.SEED_OF_DECEIT.argbColor, crit, true);

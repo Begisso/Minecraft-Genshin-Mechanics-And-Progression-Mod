@@ -18,12 +18,14 @@ import com.genshincraft.item.PrototypeBilletItem;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.network.GenshinServerHandler;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.world.BloomFlashManager;
 import com.genshincraft.world.DomainChallengeManager;
 import com.genshincraft.world.ModLootTables;
 import com.genshincraft.world.NightEventManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityCombatEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.chat.Component;
@@ -135,9 +137,12 @@ public class GenshinCraftMod implements ModInitializer {
             }
         });
 
+        ServerLifecycleEvents.SERVER_STOPPING.register(BloomFlashManager::clearAll);
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             DomainChallengeManager.tick(server);
             NightEventManager.tick(server);
+            BloomFlashManager.tick(server);
 
             Set<LivingEntity> tickedMobs = new HashSet<>();
             long time = server.overworld().getGameTime();

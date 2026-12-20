@@ -40,7 +40,24 @@ public final class ClientGenshinState {
         }
     }
 
+    public static final class BloomFlash {
+        public final double x, y, z;
+        public final int rgbColor;
+        public final float radius;
+        public final long createdMs;
+
+        public BloomFlash(double x, double y, double z, int rgbColor, float radius) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.rgbColor = rgbColor;
+            this.radius = radius;
+            this.createdMs = System.currentTimeMillis();
+        }
+    }
+
     public static final List<FloatingPopup> POPUPS = new ArrayList<>();
+    public static final List<BloomFlash> BLOOM_FLASHES = new ArrayList<>();
     public static CompoundTag lastWishResult = null;
     public static long lastWishResultTimeMs = 0L;
 
@@ -69,12 +86,18 @@ public final class ClientGenshinState {
         POPUPS.add(new FloatingPopup(x, y, z, text, color, crit, reaction));
     }
 
+    public static void addBloomFlash(double x, double y, double z, int rgbColor, float radius) {
+        if (BLOOM_FLASHES.size() > 32) BLOOM_FLASHES.remove(0);
+        BLOOM_FLASHES.add(new BloomFlash(x, y, z, rgbColor, radius));
+    }
+
     public static void pruneExpired() {
         long now = System.currentTimeMillis();
         Iterator<FloatingPopup> it = POPUPS.iterator();
         while (it.hasNext()) {
             if (now - it.next().createdMs > 1350L) it.remove();
         }
+        BLOOM_FLASHES.removeIf(f -> now - f.createdMs > 460L);
         ENTITY_AURAS.entrySet().removeIf(e -> now - e.getValue().updatedMs() > 8000L);
     }
 
@@ -84,6 +107,7 @@ public final class ClientGenshinState {
         shieldMaxHp = 0f;
         ENTITY_AURAS.clear();
         POPUPS.clear();
+        BLOOM_FLASHES.clear();
         lastWishResult = null;
     }
 }

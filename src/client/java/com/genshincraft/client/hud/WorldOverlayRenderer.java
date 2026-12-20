@@ -1,5 +1,6 @@
 package com.genshincraft.client.hud;
 
+import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.element.Element;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -7,8 +8,11 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -21,6 +25,8 @@ import java.util.Map;
  * - Rising floating damage numbers & Elemental Reaction callouts
  */
 public final class WorldOverlayRenderer {
+    private static final Identifier BLOOM_GLOW_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/entity/bloom_glow.png");
+
     private WorldOverlayRenderer() {}
 
     public static void render(LevelSubmitContext ctx) {
@@ -67,6 +73,44 @@ public final class WorldOverlayRenderer {
         }
 
         long now = System.currentTimeMillis();
+        // Short volumetric GREEN light flash + glowing ground aura around detonating Bloom cores!
+        for (ClientGenshinState.BloomFlash flash : ClientGenshinState.BLOOM_FLASHES) {
+            float progress = Math.min(1.0f, (now - flash.createdMs) / 450.0f);
+            float fade = (1.0f - progress) * (1.0f - progress);
+            float rad = flash.radius * (0.45f + progress * 0.85f);
+            int r = (flash.rgbColor >> 16) & 0xFF;
+            int gCol = (flash.rgbColor >> 8) & 0xFF;
+            int b = flash.rgbColor & 0xFF;
+            int alpha = Math.max(0, Math.min(255, (int) (fade * 195)));
+            if (alpha <= 4) continue;
+
+            // 1. Billboarded green radiant flash sphere
+            poseStack.pushPose();
+            poseStack.translate(flash.x - camPos.x, flash.y - camPos.y, flash.z - camPos.z);
+            poseStack.rotate(camera.orientation);
+            float half = rad * 0.72f;
+            collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+                vc.addVertex(pose, -half, -half, 0f).setColor(r, gCol, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, half, -half, 0f).setColor(r, gCol, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, half, half, 0f).setColor(r, gCol, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, -half, half, 0f).setColor(r, gCol, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            });
+            poseStack.popPose();
+
+            // 2. Horizontal ground green light pool illuminating the ground right under the blast!
+            poseStack.pushPose();
+            poseStack.translate(flash.x - camPos.x, (flash.y - 0.32) - camPos.y, flash.z - camPos.z);
+            float groundHalf = rad;
+            int groundAlpha = Math.max(0, Math.min(255, (int) (fade * 155)));
+            collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+                vc.addVertex(pose, -groundHalf, 0f, -groundHalf).setColor(r, gCol, b, groundAlpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, -groundHalf, 0f, groundHalf).setColor(r, gCol, b, groundAlpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, groundHalf, 0f, groundHalf).setColor(r, gCol, b, groundAlpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, groundHalf, 0f, -groundHalf).setColor(r, gCol, b, groundAlpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            });
+            poseStack.popPose();
+        }
+
         for (ClientGenshinState.FloatingPopup popup : ClientGenshinState.POPUPS) {
             float ageSec = (now - popup.createdMs) / 1000.0f;
             double riseY = popup.y + ageSec * 0.95;
