@@ -20,7 +20,7 @@ import net.minecraft.world.item.Items;
 /**
  * Renders the Genshin Impact HUD overlay on Minecraft 26.4.1:
  * - Right side: 4-slot Party roster (official portraits, live HP bars, Burst Ready badge)
- * - Bottom-right: Active character Skill [E] & Burst [Q] widgets with official Genshin talent icons!
+ * - Bottom-right: Active character Skill [R] & Burst [G] widgets with official Genshin talent icons!
  * - Center-bottom: Active Elemental Shield bar
  * - Top-right: Keybind hints + Gold Mora & vanilla Copper Nuggets count!
  */
@@ -67,8 +67,9 @@ public final class GenshinHudRenderer {
             String keyLabel = "[" + (i + 1) + "]";
             g.text(font, keyLabel, startX - 18, y + 8, active ? 0xFFFFD966 : 0xFFCCCCCC, true);
 
-            String nameStr = def.displayName();
-            if (nameStr.length() > 11) nameStr = nameStr.substring(0, 11);
+            String nameStr = font.width(def.displayName()) <= 64
+                    ? def.displayName()
+                    : font.plainSubstrByWidth(def.displayName(), 60) + ".";
             int nameColor = ci.ko ? 0xFF995555 : (active ? 0xFFFFFFFF : 0xFFD0D8E8);
             g.text(font, nameStr, startX + 28, y + 3, nameColor, true);
 
@@ -156,8 +157,8 @@ public final class GenshinHudRenderer {
             g.text(font, burstKey, burstX + (boxSize - font.width(burstKey)) / 2, boxY + boxSize + 2, 0xFFFFD966, true);
 
             if (active.infusionTicks > 0) {
-                String infText = "✦ " + el.displayName() + " Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")";
-                g.text(font, infText, skillX - 24, boxY - 12, el.argbColor(), true);
+                String infText = "★ " + el.displayName() + " Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")";
+                g.text(font, infText, w - font.width(infText) - 10, boxY - 12, el.argbColor(), true);
             }
         }
 
@@ -178,7 +179,10 @@ public final class GenshinHudRenderer {
         // === 4. COMPACT KEYBIND & GOLD MORA / COPPER NUGGETS HEADER ===
         long mora = GoldMoraEconomy.getTotalMora(client.player.getInventory());
         int copperNuggets = GenshinServerHandler.countItem(client.player.getInventory(), Items.COPPER_NUGGET);
-        String topHint = "[C] Chars  [J] Wish  [B] Bag  |  Mora: " + GoldMoraEconomy.formatMora(mora) + "  Cu Nug: " + copperNuggets;
+        String skKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
+        String brKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
+        String topHint = "[C] Chars  [J] Wish  [" + skKey + "/" + brKey + "] Skills  |  Mora: "
+                + GoldMoraEconomy.formatMora(mora) + "  Copper: " + copperNuggets;
         g.text(font, topHint, w - font.width(topHint) - 6, 6, 0xDDEEEEEE, true);
     }
 }
