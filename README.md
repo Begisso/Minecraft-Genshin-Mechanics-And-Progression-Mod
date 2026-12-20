@@ -36,11 +36,11 @@ A Fabric 1.21.1 mod implementing authentic Genshin Impact combat, elemental reac
 | `1`, `2`, `3`, `4` | Switch active Party Character (live skin swap!) |
 | `Left-Click` *(holding slot 1–4)* | Basic / Normal Attack combo |
 | `Hold Left-Click` *(holding slot 1–4)* | Charged / Hold Attack |
-| `E` *(holding slot 1–4)* / `R` | Cast **Elemental Skill** |
-| `Q` *(holding slot 1–4)* / `G` | Cast **Elemental Burst (Ultimate)** |
+| `R` *(rebindable)* | Cast **Elemental Skill** |
+| `G` *(rebindable)* | Cast **Elemental Burst (Ultimate)** |
 | `C` | Open **Character & Party Menu** (Stats, Weapons, Artifacts + Feeding, Talents/A1/A4, Constellations) |
 | `J` | Open **Wish Screen** |
-| `B` | Open **Minecraft Inventory (Bag)** anytime (or use `E` while holding slots `5–9`) |
+| `E` / `Q` | Standard vanilla Minecraft Inventory & Drop (untouched!) |
 
 ## Helpful Commands
 - `/genshin menu` / `/genshin wish` — Open menus

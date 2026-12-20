@@ -121,11 +121,13 @@ public class GenshinCraftClient implements ClientModInitializer {
                 }
             }
 
-            while (KEY_SKILL.consumeClick()) {
-                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
-            }
-            while (KEY_BURST.consumeClick()) {
-                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.BURST));
+            if (client.gui.screen() == null) {
+                while (KEY_SKILL.consumeClick()) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
+                }
+                while (KEY_BURST.consumeClick()) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.BURST));
+                }
             }
             while (KEY_CHAR_MENU.consumeClick()) {
                 client.gui.setScreen(new CharacterMenuScreen());
@@ -154,5 +156,12 @@ public class GenshinCraftClient implements ClientModInitializer {
                 attackHoldTicks = 0;
             }
         });
+    }
+
+    public static String getKeyLabel(KeyMapping mapping, String fallback) {
+        if (mapping == null) return fallback;
+        String raw = mapping.getTranslatedKeyMessage().getString();
+        if (raw == null || raw.isBlank()) return fallback;
+        return raw.length() <= 4 ? raw.toUpperCase() : raw.substring(0, 4).toUpperCase();
     }
 }

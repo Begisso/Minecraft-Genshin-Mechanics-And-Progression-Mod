@@ -28,8 +28,8 @@
   "item.genshincraft.banner_natlan": "Mystery Natlan Character Banner",
   "item.genshincraft.banner_weapons": "Banner: Epitome Invocation (Weapons)",
   "key.category.genshincraft.genshincraft": "GenshinCraft",
-  "key.genshincraft.skill": "Elemental Skill (Alt — E works on slots 1-4)",
-  "key.genshincraft.burst": "Elemental Burst (Alt — Q works on slots 1-4)",
+  "key.genshincraft.skill": "Elemental Skill",
+  "key.genshincraft.burst": "Elemental Burst (Ultimate)",
   "key.genshincraft.menu": "Open Character & Party Menu",
   "key.genshincraft.wish": "Open Wish Screen",
   "key.genshincraft.bag": "Open Minecraft Inventory (Bag)"

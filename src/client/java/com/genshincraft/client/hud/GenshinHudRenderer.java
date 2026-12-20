@@ -4,6 +4,7 @@ import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.ComputedStats;
 import com.genshincraft.client.ClientGenshinState;
+import com.genshincraft.client.GenshinCraftClient;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
@@ -92,23 +93,26 @@ public final class GenshinHudRenderer {
             if (burstReady && miniBurst != null) {
                 g.blit(GuiPipeline.TEXTURED, miniBurst, bX + 1, bY + 1, 0f, 0f, 12, 12, 12, 12);
             } else {
-                String qIcon = ci.ko ? "X" : (burstReady ? "Q" : String.valueOf((int) ((ci.currentEnergy / def.burstEnergyCost()) * 9)));
-                g.text(font, qIcon, bX + 4, bY + 3, burstReady ? 0xFF111111 : 0xFFCCCCCC, false);
+                String burstKeyShort = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
+                String bIcon = ci.ko ? "X" : (burstReady ? burstKeyShort : String.valueOf((int) ((ci.currentEnergy / def.burstEnergyCost()) * 9)));
+                g.text(font, bIcon, bX + (14 - font.width(bIcon)) / 2, bY + 3, burstReady ? 0xFF111111 : 0xFFCCCCCC, false);
             }
         }
 
-        // === 2. BOTTOM-RIGHT SKILL [E] & BURST [Q] WIDGETS WITH OFFICIAL TALENT ICONS ===
+        // === 2. BOTTOM-RIGHT SKILL [R] & BURST [G] WIDGETS WITH OFFICIAL TALENT ICONS ===
         CharacterInstance active = data.getActiveCharacter();
         if (active != null) {
             CharacterDef def = active.def();
             Element el = def.element();
+            String skillKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
+            String burstKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
 
             int boxSize = 30;
             int burstX = w - boxSize - 10;
             int skillX = burstX - boxSize - 8;
             int boxY = h - boxSize - 16;
 
-            // Elemental Skill box [E]
+            // Elemental Skill box [R]
             boolean skillReady = active.skillCooldownTicks <= 0;
             g.fill(skillX, boxY, skillX + boxSize, boxY + boxSize, skillReady ? 0xCC1E2638 : 0xCC10131C);
             Identifier skillIcon = CharacterSkinManager.getTalentIcon(active.characterId, "skill");
@@ -120,13 +124,13 @@ public final class GenshinHudRenderer {
             }
             g.outline(skillX, boxY, boxSize, boxSize, skillReady ? el.argbColor() : 0xFF555566);
             if (!skillReady || skillIcon == null) {
-                String skillCenter = skillReady ? "E" : String.format("%.1f", active.skillCooldownTicks / 20.0);
+                String skillCenter = skillReady ? skillKey : String.format("%.1f", active.skillCooldownTicks / 20.0);
                 g.text(font, skillCenter, skillX + (boxSize - font.width(skillCenter)) / 2, boxY + 11,
                         skillReady ? el.argbColor() : 0xFFFF8866, true);
             }
-            g.text(font, "  E  ", skillX + 2, boxY + boxSize + 2, 0xFFCCCCCC, true);
+            g.text(font, skillKey, skillX + (boxSize - font.width(skillKey)) / 2, boxY + boxSize + 2, 0xFFCCCCCC, true);
 
-            // Elemental Burst box [Q]
+            // Elemental Burst box [G]
             float energyRatio = Math.min(1f, active.currentEnergy / Math.max(1f, def.burstEnergyCost()));
             boolean burstReady = active.burstCooldownTicks <= 0 && energyRatio >= 1f;
             g.fill(burstX, boxY, burstX + boxSize, boxY + boxSize, 0xCC141824);
@@ -145,11 +149,11 @@ public final class GenshinHudRenderer {
             if (!burstReady || burstIcon == null) {
                 String burstCenter = active.burstCooldownTicks > 0
                         ? String.format("%.1f", active.burstCooldownTicks / 20.0)
-                        : (burstReady ? "★Q★" : (int) (energyRatio * 100) + "%");
+                        : (burstReady ? "★" + burstKey + "★" : (int) (energyRatio * 100) + "%");
                 g.text(font, burstCenter, burstX + (boxSize - font.width(burstCenter)) / 2, boxY + 11,
                         burstReady ? 0xFFFFFFFF : 0xFFE0E0E0, true);
             }
-            g.text(font, "  Q  ", burstX + 2, boxY + boxSize + 2, 0xFFFFD966, true);
+            g.text(font, burstKey, burstX + (boxSize - font.width(burstKey)) / 2, boxY + boxSize + 2, 0xFFFFD966, true);
 
             if (active.infusionTicks > 0) {
                 String infText = "✦ " + el.displayName() + " Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")";

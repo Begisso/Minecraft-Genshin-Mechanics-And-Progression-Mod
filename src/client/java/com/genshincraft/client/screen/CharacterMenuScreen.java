@@ -9,6 +9,7 @@ import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.character.ComputedStats;
 import com.genshincraft.character.StatType;
 import com.genshincraft.client.ClientGenshinState;
+import com.genshincraft.client.GenshinCraftClient;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
@@ -519,16 +520,18 @@ public class CharacterMenuScreen extends Screen {
     }
 
     private void renderTalents(GuiGraphicsExtractor g, int x, int y, PlayerGenshinData data, CharacterInstance ci, CharacterDef def) {
+        String skillKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
+        String burstKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
         // Render official Genshin Talent icons (NA / Skill / Burst / A1 / A4) beside each row!
         drawTalentBadge(g, x, y + 4, ci.characterId, "na", def.element().argbColor());
         g.text(font, "Normal Attack  Lv." + ci.normalTalent, x + 22, y + 8, 0xFFFFFFFF, true);
 
         drawTalentBadge(g, x, y + 30, ci.characterId, "skill", def.element().argbColor());
-        g.text(font, trim("E: " + def.skillName() + " Lv." + ci.effectiveSkillTalent(), 30), x + 22, y + 31, def.element().argbColor(), true);
+        g.text(font, trim(skillKey + ": " + def.skillName() + " Lv." + ci.effectiveSkillTalent(), 30), x + 22, y + 31, def.element().argbColor(), true);
         g.text(font, trim(def.skillDesc(), 36), x + 22, y + 41, 0xFFAAAAAA, false);
 
         drawTalentBadge(g, x, y + 56, ci.characterId, "burst", 0xFFFFD740);
-        g.text(font, trim("Q: " + def.burstName() + " Lv." + ci.effectiveBurstTalent(), 30), x + 22, y + 57, 0xFFFFD740, true);
+        g.text(font, trim(burstKey + ": " + def.burstName() + " Lv." + ci.effectiveBurstTalent(), 30), x + 22, y + 57, 0xFFFFD740, true);
         g.text(font, trim(def.burstDesc(), 36), x + 22, y + 67, 0xFFAAAAAA, false);
 
         int a1Col = ci.hasA1Passive() ? 0xFF88FF99 : 0xFF777788;
@@ -558,8 +561,8 @@ public class CharacterMenuScreen extends Screen {
         } else {
             String fallback = switch (kind) {
                 case "na" -> "NA";
-                case "skill" -> "E";
-                case "burst" -> "Q";
+                case "skill" -> GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
+                case "burst" -> GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
                 case "a1" -> "A1";
                 default -> "A4";
             };
