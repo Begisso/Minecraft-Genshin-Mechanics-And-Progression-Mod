@@ -272,6 +272,31 @@ public final class GenshinServerHandler {
                 player.sendOverlayMessage(Component.literal("★ " + ci.def().displayName() + " Outfit -> " + activeLook)
                         .withStyle(s -> s.withColor(0xFF99EE)));
             }
+            case "TRANSMUTE_GEM" -> {
+                // Dust of Azoth–style Elemental Gem Conversion: 1 Amethyst Shard + 1 Gem of highest-stock other Element -> +1 Target Element Gem!
+                if (ci == null) return;
+                Element targetEl = ci.def().element();
+                if (!player.isCreative() && countItem(player.getInventory(), Items.AMETHYST_SHARD) < 1) {
+                    player.sendOverlayMessage(Component.literal("Need 1 Amethyst Shard (Dust of Azoth) to convert an Elemental Gem!")
+                            .withStyle(s -> s.withColor(0xD499FF)));
+                    return;
+                }
+                Element donor = MinecraftProgressionMaterials.transmuteGem(data, targetEl);
+                if (donor == null) {
+                    player.sendOverlayMessage(Component.literal("No other Elemental Gems to convert! Mine "
+                            + MinecraftProgressionMaterials.gemOreHintFor(targetEl) + " or clear Night Trees/Mobs!")
+                            .withStyle(s -> s.withColor(0xFF7766)));
+                    return;
+                }
+                if (!player.isCreative()) {
+                    consumeItem(player.getInventory(), Items.AMETHYST_SHARD, 1);
+                }
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.45f);
+                player.sendOverlayMessage(Component.literal("✦ Converted 1 " + donor.displayName()
+                        + " Gem + 1 Amethyst -> +1 " + targetEl.displayName() + " Gem!")
+                        .withStyle(s -> s.withColor(targetEl.rgbColor())));
+            }
             case "ASCEND" -> {
                 if (ci == null || !ci.canAscend()) return;
                 Element el = ci.def().element();
@@ -290,8 +315,9 @@ public final class GenshinServerHandler {
                 int ownedSpec = countItem(player.getInventory(), spec.item());
                 if (!player.isCreative()) {
                     if (ownedGems < gemCost) {
-                        player.sendOverlayMessage(Component.literal("Need " + gemCost + " " + el.displayName() + " Gems (have " + ownedGems + ")!")
-                                .withStyle(s -> s.withColor(0xFF7766)));
+                        player.sendOverlayMessage(Component.literal("Need " + gemCost + " " + el.displayName()
+                                + " Gems (have " + ownedGems + ")! Mine " + MinecraftProgressionMaterials.gemOreHintFor(el)
+                                + ", clear Night Trees/Mobs, or click Convert Gem!").withStyle(s -> s.withColor(0xFF7766)));
                         return;
                     }
                     if (ownedDrops < mobDropCost) {

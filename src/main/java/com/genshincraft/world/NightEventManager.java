@@ -684,7 +684,19 @@ public final class NightEventManager {
                         .append("(").append(art.mainStat.label()).append(") ");
             }
         }
-        sb.append("+ 4★ & 5× 3★ Fodder!");
+        // Guaranteed Elemental Ascension Stones (+2 active element + 2 random elements) & +2 Talent Books!
+        Element activeEl = data.getActiveCharacter() != null ? data.getActiveCharacter().def().element() : Element.ANEMO;
+        if (activeEl == Element.PHYSICAL) activeEl = Element.ANEMO;
+        data.elementalGems.merge(activeEl, 2, Integer::sum);
+        Element[] seven = Element.sevenElements();
+        Element bonusEl1 = seven[RNG.nextInt(seven.length)];
+        Element bonusEl2 = seven[RNG.nextInt(seven.length)];
+        data.elementalGems.merge(bonusEl1, 1, Integer::sum);
+        data.elementalGems.merge(bonusEl2, 1, Integer::sum);
+        data.talentBooks += 2;
+
+        sb.append("+ 4★/3★ Fodder, +2 ").append(activeEl.displayName())
+                .append(" Gems (+2 Random Gems) & +2 Talent Books!");
         player.sendSystemMessage(Component.literal(sb.toString()).withStyle(s -> s.withColor(0xFFD740)));
 
         world.playSound(null, site.corePos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 1.15f);

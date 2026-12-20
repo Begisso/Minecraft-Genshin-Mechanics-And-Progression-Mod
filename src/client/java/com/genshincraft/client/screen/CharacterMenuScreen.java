@@ -231,6 +231,12 @@ public class CharacterMenuScreen extends Screen {
                                     b -> sendAction("ASCEND", selectedCharId, "", 0))
                             .bounds(btnX, bodyY + 20, btnColW, 18).build());
                 }
+
+                // Dust of Azoth–style one-click Elemental Gem Conversion (1 Other Gem + 1 Amethyst -> +1 Character's Element Gem!)
+                int convW = 114;
+                addRenderableWidget(Button.builder(Component.literal(fit("Convert Gem (1 Ameth)", convW - 6)),
+                                b -> sendAction("TRANSMUTE_GEM", selectedCharId, "", 1))
+                        .bounds(contentX + contentW - convW, bodyY + 141, convW, 15).build());
             }
             case WEAPONS -> {
                 WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);

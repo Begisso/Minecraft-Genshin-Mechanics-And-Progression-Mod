@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ALA",
+    "LDL",
+    "ALA"
+  ],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "L": "minecraft:lapis_lazuli",
+    "D": "minecraft:diamond"
+  },
+  "result": {
+    "id": "genshincraft:elemental_gem_bundle",
+    "count": 1
+  }
+}

@@ -1,8 +1,13 @@
 package com.genshincraft.economy;
 
+import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.Random;
 
 /**
  * Vanilla-friendly Minecraft progression mapping:
@@ -199,5 +204,87 @@ public final class MinecraftProgressionMaterials {
 
     public static int talentMonsterDropCost(int currentTalentLevel) {
         return 3 * Math.max(1, currentTalentLevel);
+    }
+
+    /**
+     * Rolls an Elemental Ascension Stone (Gem) drop when mining natural vanilla Minecraft ores (non-Silk-Touch!).
+     * Every element has accessible early- and mid-game natural ore sources.
+     */
+    public static Element rollOreGemDrop(BlockState state, Random rng) {
+        if (state == null || rng == null) return null;
+        if (state.is(Blocks.ANCIENT_DEBRIS)) return Element.PYRO;
+        if (state.is(Blocks.NETHER_GOLD_ORE)) return rng.nextDouble() < 0.25 ? Element.PYRO : null;
+        if (state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE)) {
+            return rng.nextDouble() < 0.10 ? Element.PYRO : null;
+        }
+        if (state.is(Blocks.LAPIS_ORE) || state.is(Blocks.DEEPSLATE_LAPIS_ORE)) {
+            return rng.nextDouble() < 0.35 ? Element.HYDRO : null;
+        }
+        if (state.is(Blocks.REDSTONE_ORE) || state.is(Blocks.DEEPSLATE_REDSTONE_ORE)) {
+            return rng.nextDouble() < 0.22 ? Element.ELECTRO : null;
+        }
+        if (state.is(Blocks.IRON_ORE) || state.is(Blocks.DEEPSLATE_IRON_ORE)) {
+            return rng.nextDouble() < 0.12 ? Element.GEO : null;
+        }
+        if (state.is(Blocks.GOLD_ORE) || state.is(Blocks.DEEPSLATE_GOLD_ORE)) {
+            return rng.nextDouble() < 0.25 ? Element.GEO : null;
+        }
+        if (state.is(Blocks.DIAMOND_ORE) || state.is(Blocks.DEEPSLATE_DIAMOND_ORE)) {
+            return rng.nextDouble() < 0.55 ? Element.CRYO : null;
+        }
+        if (state.is(Blocks.AMETHYST_CLUSTER)) {
+            return rng.nextDouble() < 0.28 ? Element.CRYO : null;
+        }
+        if (state.is(Blocks.EMERALD_ORE) || state.is(Blocks.DEEPSLATE_EMERALD_ORE)) {
+            return rng.nextDouble() < 0.65 ? Element.DENDRO : null;
+        }
+        if (state.is(Blocks.COPPER_ORE) || state.is(Blocks.DEEPSLATE_COPPER_ORE)) {
+            double r = rng.nextDouble();
+            if (r < 0.10) return Element.ANEMO;
+            if (r < 0.18) return Element.DENDRO;
+            return null;
+        }
+        if (state.is(Blocks.NETHER_QUARTZ_ORE)) {
+            double r = rng.nextDouble();
+            if (r < 0.10) return Element.ANEMO;
+            if (r < 0.18) return Element.CRYO;
+            return null;
+        }
+        return null;
+    }
+
+    public static String gemOreHintFor(Element el) {
+        return switch (el) {
+            case PYRO -> "Coal / Nether Gold Ore";
+            case HYDRO -> "Lapis Lazuli Ore";
+            case CRYO -> "Diamond Ore / Amethyst Cluster";
+            case ELECTRO -> "Redstone Ore";
+            case ANEMO -> "Copper / Quartz Ore";
+            case GEO -> "Iron / Gold Ore";
+            case DENDRO -> "Emerald / Copper Ore";
+            default -> "Ores";
+        };
+    }
+
+    /**
+     * Dust of Azoth–style Elemental Gem Transmutation: converts 1 Gem from the player's highest-stock
+     * OTHER element into +1 Gem of {@code target}. Returns the consumed source Element, or null if none available.
+     */
+    public static Element transmuteGem(PlayerGenshinData data, Element target) {
+        if (data == null || target == null || target == Element.PHYSICAL) return null;
+        Element donor = null;
+        int bestCount = 0;
+        for (Element el : Element.sevenElements()) {
+            if (el == target) continue;
+            int cnt = data.elementalGems.getOrDefault(el, 0);
+            if (cnt > bestCount) {
+                bestCount = cnt;
+                donor = el;
+            }
+        }
+        if (donor == null || bestCount <= 0) return null;
+        data.elementalGems.put(donor, bestCount - 1);
+        data.elementalGems.merge(target, 1, Integer::sum);
+        return donor;
     }
 }

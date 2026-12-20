@@ -906,4 +906,24 @@ public class GenshinSystemsTest {
         assertEquals(com.genshincraft.character.CharacterModelProfile.HeadAccessory.WITCH_HAT,
                 com.genshincraft.character.CharacterModelProfile.get("klee", true).headAcc());
     }
+
+    @Test
+    void testElementalGemTransmutationAndOreHints() {
+        PlayerGenshinData data = new PlayerGenshinData();
+        for (Element el : Element.sevenElements()) {
+            data.elementalGems.put(el, 0);
+            assertFalse(com.genshincraft.economy.MinecraftProgressionMaterials.gemOreHintFor(el).isBlank());
+        }
+        // Empty pool -> cannot transmute
+        assertNull(com.genshincraft.economy.MinecraftProgressionMaterials.transmuteGem(data, Element.HYDRO));
+
+        // Highest-stock OTHER element is chosen as donor
+        data.elementalGems.put(Element.PYRO, 5);
+        data.elementalGems.put(Element.GEO, 2);
+        data.elementalGems.put(Element.HYDRO, 1);
+        Element donor = com.genshincraft.economy.MinecraftProgressionMaterials.transmuteGem(data, Element.HYDRO);
+        assertEquals(Element.PYRO, donor, "Transmutation should consume from the highest-stock OTHER element!");
+        assertEquals(4, data.elementalGems.get(Element.PYRO));
+        assertEquals(2, data.elementalGems.get(Element.HYDRO));
+    }
 }

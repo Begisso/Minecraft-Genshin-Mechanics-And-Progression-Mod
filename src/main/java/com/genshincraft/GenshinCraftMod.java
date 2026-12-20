@@ -10,6 +10,7 @@ import com.genshincraft.character.ComputedStats;
 import com.genshincraft.command.GenshinCommands;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.entity.ModEntities;
@@ -38,6 +39,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -143,14 +145,27 @@ public class GenshinCraftMod implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STOPPING.register(BloomFlashManager::clearAll);
 
-        // Baizhu Special Passive (Herbal Nourishment): Harvesting flowers/mushrooms/fungi/lily pads heals active character!
+        // Baizhu Special Passive (Herbal Nourishment) + Vanilla Elemental Ore Mining -> Ascension Stones!
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
-            if (player instanceof ServerPlayer sp && world instanceof ServerLevel sw && AbilityExecutor.isNahidaHarvestable(state)) {
+            if (player instanceof ServerPlayer sp && world instanceof ServerLevel sw) {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
-                if (data.isInParty("baizhu")) {
+                if (AbilityExecutor.isNahidaHarvestable(state) && data.isInParty("baizhu")) {
                     PartyManager.healCharacter(sp, data.getActiveCharacter(), 2.5f, false);
                     sw.sendParticles(ParticleTypes.HEART, sp.getX(), sp.getY() + 1.5, sp.getZ(), 4, 0.4, 0.3, 0.4, 0.02);
                     PartyManager.syncToClient(sp);
+                }
+                // Prevent Silk Touch replant-mining exploits on ores
+                boolean silkTouch = sp.getMainHandItem().getEnchantments().keySet().stream()
+                        .anyMatch(h -> h.is(Enchantments.SILK_TOUCH));
+                if (!silkTouch) {
+                    Element oreGem = MinecraftProgressionMaterials.rollOreGemDrop(state, RNG);
+                    if (oreGem != null) {
+                        data.elementalGems.merge(oreGem, 1, Integer::sum);
+                        ElementalCombatEngine.spawnElementParticles(sw, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, oreGem, 8);
+                        sp.sendOverlayMessage(Component.literal("✦ Found +1 " + oreGem.displayName() + " Ascension Gem!")
+                                .withStyle(s -> s.withColor(oreGem.rgbColor())));
+                        PartyManager.syncToClient(sp);
+                    }
                 }
             }
         });
