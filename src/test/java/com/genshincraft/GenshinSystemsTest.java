@@ -1464,5 +1464,10 @@ public class GenshinSystemsTest {
         assertTrue(verifiedOggs >= 600, "Expected 600+ validated OGG files, verified " + verifiedOggs);
         assertEquals("traveler", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("traveler_hydro"));
         assertEquals("furina", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("furina"));
+        // Verify per-element Traveler sound keys exist cleanly without sharing Geo across Anemo/Hydro/Cryo!
+        assertTrue(root.has("char.traveler.na"), "Missing shared Traveler normal attack sound!");
+        assertTrue(root.has("char.traveler_electro.skill"), "Missing Electro Traveler skill sound!");
+        assertTrue(root.has("char.traveler_dendro.burst"), "Missing Dendro Traveler burst sound!");
+        assertTrue(root.has("char.traveler_geo.burst"), "Missing Geo Traveler burst sound!");
     }
 }

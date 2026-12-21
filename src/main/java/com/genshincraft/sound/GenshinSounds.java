@@ -274,8 +274,16 @@ public final class GenshinSounds {
     }
 
     public static SoundEvent getCharacterSound(String charId, String slot) {
-        String key = "char." + normalizeCharAudioKey(charId) + "." + slot;
-        return CHAR_SOUNDS.get(key);
+        if (charId == null || charId.isEmpty() || slot == null) return null;
+        // 1. Check exact character ID first (supports per-element Traveler Skills & Bursts!)
+        SoundEvent exact = CHAR_SOUNDS.get("char." + charId + "." + slot);
+        if (exact != null) return exact;
+        // 2. Shared Normal/Charged sword swings fall back from traveler_<el> -> traveler;
+        //    Skills/Bursts fall back cleanly to verified element.<el>.skill / .burst instead!
+        if ("na".equals(slot) || "ca".equals(slot)) {
+            return CHAR_SOUNDS.get("char." + normalizeCharAudioKey(charId) + "." + slot);
+        }
+        return null;
     }
 
     public static SoundEvent forWeapon(WeaponType type) {
