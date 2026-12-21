@@ -159,6 +159,14 @@ public final class ElementalCombatEngine {
 
         int targetLevel = estimateMobLevel(target);
         double defIgnore = ("raiden".equals(charInst.characterId) && isBurst && charInst.constellation >= 2) ? 0.25 : 0.0;
+        if (attacker != null && aura.isQuickened()) {
+            PlayerGenshinData pDataDef = GenshinAttachments.getPlayerData(attacker);
+            if (pDataDef.isInParty("nahida") && pDataDef.roster.get("nahida") != null
+                    && pDataDef.roster.get("nahida").constellation >= 2) {
+                // Authentic Nahida C2: Quicken / Aggravate / Spread shreds enemy DEF by 30%!
+                defIgnore = Math.min(0.85, defIgnore + 0.30);
+            }
+        }
         double dmgBonus = stats.dmgBonusFor(element, isNormal, isBurst);
         double critRate = stats.critRate();
         double critDmg = stats.critDmg();
@@ -272,12 +280,22 @@ public final class ElementalCombatEngine {
                 CharacterInstance nahida = pData.roster.get("nahida");
                 ComputedStats nStats = pData.computeStats(nahida);
                 double triKarma = (nStats.totalAtk() * 1.40 + nStats.em() * 0.022) * 0.35;
-                // Seed of Skandha links ALL marked enemies within 16 blocks to receive simultaneous Tri-Karma Purification!
+                // Seed of Skandha links ALL marked enemies within 16 blocks to receive simultaneous Tri-Karma Purification + glowing green tethers!
                 AABB linkBox = target.getBoundingBox().inflate(16.0, 6.0, 16.0);
-                for (LivingEntity linked : world.getEntitiesOfClass(LivingEntity.class, linkBox,
-                        e -> e.isAlive() && !(e instanceof ServerPlayer) && GenshinAttachments.getAura(e).hasSeedOfSkandha())) {
+                List<LivingEntity> linkedMobs = world.getEntitiesOfClass(LivingEntity.class, linkBox,
+                        e -> e.isAlive() && !(e instanceof ServerPlayer) && GenshinAttachments.getAura(e).hasSeedOfSkandha());
+                for (LivingEntity linked : linkedMobs) {
                     dealRawReactionDamage(world, attacker, linked, triKarma, Element.DENDRO, ReactionType.SPREAD);
                     spawnElementParticles(world, linked.getX(), linked.getY() + 1.0, linked.getZ(), Element.DENDRO, 10);
+                    if (linked != target) {
+                        Vec3 from = target.position().add(0, target.getBbHeight() * 0.55, 0);
+                        Vec3 diff = linked.position().add(0, linked.getBbHeight() * 0.55, 0).subtract(from);
+                        float tYaw = (float) Math.atan2(-diff.x, diff.z);
+                        float tPitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
+                        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BEAM_SHOT,
+                                from.x, from.y, from.z, tYaw, tPitch,
+                                (float) Math.max(1.0, diff.length()), 0.36f, 0x8CFF48, 1);
+                    }
                 }
             }
             if (pData != null && element == Element.PYRO && pData.isInParty("mavuika") && pData.roster.get("mavuika").hasA1Passive()) {
@@ -404,28 +422,42 @@ public final class ElementalCombatEngine {
                         target.getBoundingBox().inflate(16.0), DendroCoreEntity::isAlive);
                 if (existing.size() >= 5) existing.get(0).discard();
 
+                // Authentic Genshin Lunar-Bloom:
+                // - Lunar-Bloom is the base reaction when a Nod-Krai enabler (Lauma / Columbina / Nefer+Nod-Krai) is in party:
+                //   it generates Verdant Dew (up to 3 crescent moons) AND spawns a regular Bloom core — or Nilou's Bountiful Core
+                //   if Nilou is in a strict Hydro+Dendro party (Nilou + Lauma FULLY STACK!), or Nefer's Seed of Deceit!
+                boolean lunarBloomReaction = hasLunarBloomEnabler(pData);
+                if (lunarBloomReaction && pData != null) {
+                    boolean gainedDew = pData.grantVerdantDew();
+                    GenshinNetworking.broadcastPopup(world,
+                            target.getX(), target.getY() + target.getBbHeight() + 1.25, target.getZ(),
+                            gainedDew ? "☽ LUNAR-BLOOM (+DEW)" : "☽ LUNAR-BLOOM", 0xFF8CFFCE, false, true);
+                    world.sendParticles(ParticleTypes.END_ROD, target.getX(), target.getY() + 0.9, target.getZ(), 6, 0.45, 0.35, 0.45, 0.04);
+                    if (gainedDew && attacker != null) {
+                        com.genshincraft.party.PartyManager.syncToClient(attacker);
+                    }
+                }
+
                 DendroCoreEntity.BloomVariant variant = resolveBloomVariant(pData, charInst);
                 double bonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60 : 0.0;
-                double lunarCritRate = 0.0;
-                double lunarCritDmg = 1.0;
+
+                // Authentic Bloom CRIT stacking (independent of core variant!):
+                // - Nilou alone: 0% Bloom CRIT (Bountiful Cores only!)
+                // - Lauma A1: +15% CRIT Rate / 100% CRIT DMG on Bloom, Bountiful, Hyperbloom, Burgeon!
+                // - Nahida C2: +20% CRIT Rate / 100% CRIT DMG (STACKS with Lauma -> 35% CRIT Rate!)
+                BloomCritProfile critProfile = computeBloomCritProfile(pData);
+                double bloomCritRate = critProfile.critRate();
+                double bloomCritDmg = critProfile.critDmg();
 
                 if (variant == DendroCoreEntity.BloomVariant.BOUNTIFUL && pData != null && pData.isInParty("nilou")) {
                     ComputedStats nilouStats = pData.computeStats(pData.roster.get("nilou"));
                     // Nilou A4: scales Bountiful Core DMG up to +150% based on Max HP!
                     bonus += Math.min(1.50, Math.max(0.30, (nilouStats.maxHp() - 20.0) * 0.03));
-                } else if (variant == DendroCoreEntity.BloomVariant.LUNAR_BLOOM) {
-                    lunarCritRate = 0.25;
-                    lunarCritDmg = 1.00;
-                    if (pData != null && pData.isInParty("lauma")) {
-                        ComputedStats laumaStats = pData.computeStats(pData.roster.get("lauma"));
-                        lunarCritRate = Math.min(0.60, 0.25 + laumaStats.em() * 0.0003);
-                        bonus += Math.min(0.80, laumaStats.em() * 0.0008);
-                    }
                 } else if (variant == DendroCoreEntity.BloomVariant.KAVEH_RUPTURE) {
                     bonus += 0.45;
                 } else if (variant == DendroCoreEntity.BloomVariant.SEED_OF_DECEIT) {
-                    lunarCritRate = 0.30;
-                    lunarCritDmg = 1.10;
+                    bloomCritRate = Math.max(bloomCritRate, 0.30);
+                    bloomCritDmg = Math.max(bloomCritDmg, 1.10);
                     bonus += 0.35;
                 }
 
@@ -435,7 +467,7 @@ public final class ElementalCombatEngine {
                         target.getY() + 0.1,
                         target.getZ() + (RNG.nextDouble() - 0.5) * 1.4, 0, 0);
                 core.configure(attacker != null ? attacker.getUUID() : null, charInst.level, stats.em(),
-                        variant, bonus, lunarCritRate, lunarCritDmg, false);
+                        variant, bonus, bloomCritRate, bloomCritDmg, false);
                 world.addFreshEntity(core);
             }
             case CRYSTALLIZE -> {
@@ -709,6 +741,25 @@ public final class ElementalCombatEngine {
                 GenshinSounds.playReaction(world, entity.position(), ReactionType.BURNING, Element.PYRO);
             }
         }
+        if (events.triggerNilouAeon()) {
+            // Authentic Nilou 2nd Burst Hit (Lingering Aeon — delayed water lotus eruption 2.0s after Burst!)
+            ServerPlayer owner = aura.getNilouAeonOwnerUuid() == null
+                    ? null : world.getServer().getPlayerList().getPlayer(aura.getNilouAeonOwnerUuid());
+            if (owner != null) {
+                PlayerGenshinData nd = GenshinAttachments.getPlayerData(owner);
+                CharacterInstance nilou = nd.roster.get("nilou");
+                if (nilou != null) {
+                    ComputedStats nSt = nd.computeStats(nilou);
+                    com.genshincraft.character.AbilityVfxEngine.playShockwave(world, entity.getX(), entity.getY() + 0.1, entity.getZ(), Element.HYDRO, 5.2f, 0.48f);
+                    GenshinSounds.playCharacterSkill(world, entity.position(), "nilou", Element.HYDRO, false);
+                    dealElementalHit(world, owner, entity, nilou, nSt, Element.HYDRO,
+                            aura.getNilouAeonScaling(), aura.getNilouAeonMult(), 1.0, 2.0f,
+                            "nilou_lingering_aeon", true, false, true, false);
+                    GenshinNetworking.broadcastPopup(world, entity.getX(), entity.getY() + entity.getBbHeight() + 1.05, entity.getZ(),
+                            "★ LINGERING AEON ★", Element.HYDRO.argbColor(), true, true);
+                }
+            }
+        }
         if (aura.isFrozen() && world.getGameTime() % 5 == 0) {
             spawnElementParticles(world, entity.getX(), entity.getY() + 0.7, entity.getZ(), Element.CRYO, 3);
         }
@@ -725,7 +776,7 @@ public final class ElementalCombatEngine {
         List<String> ids = new ArrayList<>();
         for (Element e : aura.getActiveAuraElements()) ids.add(e.id());
         GenshinNetworking.broadcastAura(world, entity.getId(), entity.getX(), entity.getY(), entity.getZ(),
-                ids, aura.isFrozen(), aura.isQuickened(), aura.isBurning(), aura.isElectroStunned());
+                ids, aura.isFrozen(), aura.isQuickened(), aura.isBurning(), aura.isElectroStunned(), aura.hasSeedOfSkandha());
     }
 
     public static void spawnElementParticles(ServerLevel world, double x, double y, double z, Element element, int count) {
@@ -740,6 +791,36 @@ public final class ElementalCombatEngine {
             case PHYSICAL -> ParticleTypes.CRIT;
         };
         world.sendParticles(particle, x, y, z, count, 0.35, 0.35, 0.35, 0.05);
+    }
+
+    public record BloomCritProfile(double critRate, double critDmg) {}
+
+    /**
+     * Authentic Genshin Bloom / Bountiful Core / Hyperbloom / Burgeon CRIT stacking:
+     * - Nilou grants 0% Bloom CRIT (only Bountiful Cores!).
+     * - Lauma A1 (Light for the Frosty Night): +15% CRIT Rate, 100% CRIT DMG.
+     * - Nahida C2 (The Root of All Fullness): +20% CRIT Rate, 100% CRIT DMG.
+     * - Lauma + Nahida C2 STACK (+35% CRIT Rate, 100% CRIT DMG) — including on Nilou's Bountiful Cores!
+     */
+    public static BloomCritProfile computeBloomCritProfile(PlayerGenshinData pData) {
+        if (pData == null) return new BloomCritProfile(0.0, 1.0);
+        double rate = 0.0;
+        double cdmg = 1.0;
+        if (pData.isInParty("lauma")) {
+            rate += 0.15;
+        }
+        if (pData.isInParty("nahida")) {
+            CharacterInstance nahida = pData.roster.get("nahida");
+            if (nahida != null && nahida.constellation >= 2) {
+                rate += 0.20;
+            }
+        }
+        return new BloomCritProfile(Math.min(1.0, rate), cdmg);
+    }
+
+    /** True when the party triggers Lunar-Bloom (base reaction spawning normal/Bountiful core + generating Verdant Dew). */
+    public static boolean hasLunarBloomEnabler(PlayerGenshinData pData) {
+        return pData != null && pData.hasLunarBloomEnabler();
     }
 
     public static DendroCoreEntity.BloomVariant resolveBloomVariant(PlayerGenshinData pData, CharacterInstance active) {
@@ -766,22 +847,19 @@ public final class ElementalCombatEngine {
         }
 
         String activeId = active != null ? active.characterId : "";
-        // 1. Nefer (Ascendant Gleam / active) transforms Blooms into Seeds of Deceit (even overriding Bountiful Cores!)
+        // 1. Nefer (Ascendant Gleam / active) transforms Blooms into Seeds of Deceit (special Nefer Bloom variant!)
         if (hasNefer && ("nefer".equals(activeId) || hasNodKraiAlly || hasLunarEnabler)) {
             return DendroCoreEntity.BloomVariant.SEED_OF_DECEIT;
         }
-        // 2. Nilou (strict Hydro + Dendro party with Golden Chalice's Bounty, or Nilou active/in strict Hydro+Dendro) creates Bountiful Cores!
-        if (hasNilou && ((partyMembers > 0 && strictlyHydroDendro && (pData.nilouBountyTicks > 0 || "nilou".equals(activeId) || true)) || "nilou".equals(activeId))) {
+        // 2. Nilou (strict Hydro + Dendro party) creates Bountiful Cores (fully stacks with Lauma & Nahida C2!)
+        if (hasNilou && ((partyMembers > 0 && strictlyHydroDendro) || "nilou".equals(activeId))) {
             return DendroCoreEntity.BloomVariant.BOUNTIFUL;
         }
-        // 3. Lauma / Columbina (Nod-Krai Moonsign) creates Lunar-Bloom Cores that can CRIT!
-        if (hasLunarEnabler) {
-            return DendroCoreEntity.BloomVariant.LUNAR_BLOOM;
-        }
-        // 4. Kaveh on-field creates Architect Rupture Cores!
+        // 3. Kaveh on-field creates Architect Rupture Cores!
         if ("kaveh".equals(activeId)) {
             return DendroCoreEntity.BloomVariant.KAVEH_RUPTURE;
         }
+        // 4. Lunar-Bloom as a base reaction spawns a regular STANDARD Bloom core (+ Verdant Dew) — no separate Lunar-Bloom core!
         return DendroCoreEntity.BloomVariant.STANDARD;
     }
 

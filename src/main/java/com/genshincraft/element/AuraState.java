@@ -60,6 +60,11 @@ public class AuraState {
     private final EnumMap<Element, Double> resShredAmount = new EnumMap<>(Element.class);
     private int seedOfSkandhaTicks = 0; // Nahida E mark
     private int qiqiTalismanTicks = 0;  // Qiqi Burst / A4 Fortune-Preserving Talisman mark
+    // Nilou Burst delayed 2nd hit (Lingering Aeon — detonates ~2.0s after initial Lotus Burst!)
+    private int nilouLingeringAeonTicks = 0;
+    private java.util.UUID nilouAeonOwnerUuid = null;
+    private double nilouAeonScaling = 0.0;
+    private double nilouAeonMult = 0.0;
 
     // Shield (for players or shielded entities)
     private Element shieldElement = Element.GEO;
@@ -176,6 +181,7 @@ public class AuraState {
                 || superconductTicks > 0
                 || seedOfSkandhaTicks > 0
                 || qiqiTalismanTicks > 0
+                || nilouLingeringAeonTicks > 0
                 || !resShredTicks.isEmpty();
         auras.clear();
         frozenGauge = 0f;
@@ -187,6 +193,8 @@ public class AuraState {
         superconductTicks = 0;
         seedOfSkandhaTicks = 0;
         qiqiTalismanTicks = 0;
+        nilouLingeringAeonTicks = 0;
+        nilouAeonOwnerUuid = null;
         resShredTicks.clear();
         resShredAmount.clear();
         return hadAny;
@@ -282,6 +290,21 @@ public class AuraState {
     public void applyQiqiTalisman(int ticks) {
         this.qiqiTalismanTicks = Math.max(this.qiqiTalismanTicks, ticks);
     }
+
+    public boolean hasNilouLingeringAeon() {
+        return nilouLingeringAeonTicks > 0;
+    }
+
+    public void applyNilouLingeringAeon(int delayTicks, java.util.UUID ownerUuid, double scaling, double mult) {
+        this.nilouLingeringAeonTicks = Math.max(1, delayTicks);
+        this.nilouAeonOwnerUuid = ownerUuid;
+        this.nilouAeonScaling = scaling;
+        this.nilouAeonMult = mult;
+    }
+
+    public java.util.UUID getNilouAeonOwnerUuid() { return nilouAeonOwnerUuid; }
+    public double getNilouAeonScaling() { return nilouAeonScaling; }
+    public double getNilouAeonMult() { return nilouAeonMult; }
 
     // Shield management
     public void grantShield(Element element, float amount, int durationTicks) {
@@ -391,7 +414,7 @@ public class AuraState {
         return ((tracker.hitCount - 1) % 3) == 0;
     }
 
-    public record TickEvents(boolean triggerElectroCharged, boolean triggerBurning) {}
+    public record TickEvents(boolean triggerElectroCharged, boolean triggerBurning, boolean triggerNilouAeon) {}
 
     /**
      * Advances auras, composite effects, debuffs, and shields by 1 server tick (1/20 s).
@@ -455,6 +478,13 @@ public class AuraState {
         if (superconductTicks > 0) superconductTicks--;
         if (seedOfSkandhaTicks > 0) seedOfSkandhaTicks--;
         if (qiqiTalismanTicks > 0) qiqiTalismanTicks--;
+        boolean nilouAeonTrigger = false;
+        if (nilouLingeringAeonTicks > 0) {
+            nilouLingeringAeonTicks--;
+            if (nilouLingeringAeonTicks == 0) {
+                nilouAeonTrigger = true;
+            }
+        }
 
         for (Element el : Element.values()) {
             int rem = resShredTicks.getOrDefault(el, 0);
@@ -475,7 +505,7 @@ public class AuraState {
             }
         }
 
-        return new TickEvents(ecTick, burnTick);
+        return new TickEvents(ecTick, burnTick, nilouAeonTrigger);
     }
 
     public CompoundTag toNbt() {

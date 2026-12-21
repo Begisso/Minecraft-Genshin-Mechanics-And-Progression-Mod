@@ -60,6 +60,8 @@ public final class AbilityExecutor {
     }
 
     private static boolean isPlayerIncapacitated(ServerPlayer player) {
+        PlayerGenshinData pData = GenshinAttachments.getPlayerData(player);
+        if (pData != null && pData.burstAnimTicks > 0) return true;
         var aura = GenshinAttachments.getAuraIfPresent(player);
         return aura != null && (aura.isFrozen() || aura.isElectroStunned());
     }
@@ -190,12 +192,27 @@ public final class AbilityExecutor {
                 clorindePistol ? WeaponType.BOW : def.weaponType(),
                 attackElement, data.normalComboStep, charged,
                 targets.isEmpty() ? null : targets.get(0));
-        if (nilouSwordWave) {
-            Vec3 wavePos = player.getEyePosition().add(player.getLookAngle().scale(3.6)).add(0, -0.3, 0);
-            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
+        // Signature character-accurate attack visuals matching official Genshin gameplay!
+        if ("nahida".equals(ci.characterId) && !charged) {
+            Vec3 kPos = targets.isEmpty()
+                    ? player.getEyePosition().add(player.getLookAngle().scale(4.2))
+                    : targets.get(0).position().add(0, 0.12, 0);
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NAHIDA_KEYCAP,
+                    kPos.x, player.getY() + 0.12, kPos.z,
+                    (float) Math.toRadians(-player.getYRot()), 0f, 1.35f, 0.55f, 0x8CFF52, data.normalComboStep);
+        } else if ("barbara".equals(ci.characterId) && charged) {
+            Vec3 fPos = targets.isEmpty()
+                    ? player.getEyePosition().add(player.getLookAngle().scale(5.5))
+                    : targets.get(0).position();
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_FOUNTAIN,
+                    fPos.x, player.getY() + 0.08, fPos.z, 0f, 0f, 2.8f, 0.72f, 0x62D8FF, 1);
+        } else if ("nilou".equals(ci.characterId)) {
+            Vec3 wavePos = player.getEyePosition().add(player.getLookAngle().scale(nilouSwordWave ? 3.8 : 2.3)).add(0, -0.25, 0);
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NILOU_CRESCENT,
                     wavePos.x, wavePos.y, wavePos.z,
                     (float) Math.toRadians(-player.getYRot()), (float) Math.toRadians(player.getXRot()),
-                    3.8f, 0.36f, Element.HYDRO.rgbColor(), 4);
+                    nilouSwordWave ? 4.4f : 2.7f, nilouSwordWave ? 0.44f : 0.30f,
+                    nilouSwordWave ? 0x4CE2FF : 0xFFE680, data.normalComboStep);
         }
 
         GenshinSounds.playCharacterAttack(world, player.position(), ci.characterId, def.weaponType(), charged, data.normalComboStep);
@@ -607,6 +624,7 @@ public final class AbilityExecutor {
      * AND for Nahida harvests nearby collectible flowers/mushrooms/fungi in her viewfinder cone!
      */
     public static void castViewfinderSkill(ServerPlayer player, List<Integer> lockedEntityIds) {
+        if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || !SkillKitRules.isViewfinderHoldSkill(ci.characterId)) {
@@ -940,6 +958,8 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playBurstPillar(world, impact.x, impact.y, impact.z, Element.PYRO, 5.2f, true);
                 } else if ("nahida".equals(ci.characterId)) {
                     AbilityVfxEngine.playFieldCircle(world, impact.x, impact.y, impact.z, Element.DENDRO, 5.8f, 0.65f);
+                    GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NAHIDA_DRAG_BOX,
+                            impact.x, player.getY() + 0.14, impact.z, yaw, 0f, 3.6f, 0.75f, 0x8CFF48, 0);
                 } else {
                     AbilityVfxEngine.playShockwave(world, impact.x, impact.y, impact.z, el, 5.2f, 0.45f);
                 }
@@ -968,6 +988,7 @@ public final class AbilityExecutor {
      * - Claymore Spinners (Noelle/Razor/Beidou/Xinyan/Chongyun/Mavuika): 360° Spinning Cyclone!
      */
     public static void handleChargedHoldTick(ServerPlayer player) {
+        if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || !HoldAttackAndSprintRules.isContinuousHoldAttack(ci.characterId)) return;
@@ -1149,6 +1170,7 @@ public final class AbilityExecutor {
      * Hold-Run / Hold-Shift Alternate Sprint & Genshin Dash I-Frame handler (called every 4 ticks while holding Run)!
      */
     public static void handleSprintTick(ServerPlayer player) {
+        if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
@@ -1327,6 +1349,7 @@ public final class AbilityExecutor {
      * Never turns into infinite flight — client enforces exactly 1 jump per takeoff and resets on landing!
      */
     public static void handleDoubleJump(ServerPlayer player) {
+        if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || !HoldAttackAndSprintRules.hasMidAirDoubleJump(ci.characterId)) return;
@@ -1462,9 +1485,12 @@ public final class AbilityExecutor {
             data.nilouBountyTicks = 600; // 30s Golden Chalice's Bounty (Bountiful Cores!)
 
             if (usedSkillKey) {
-                // WATER WHEEL -> Tranquility Aura (12s Hydro Ring around active character!)
+                // WATER WHEEL -> Tranquility Aura (12s persistent rippling Hydro lotus pool around active character!)
+                data.nilouWaterRingTicks = 240;
                 AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.HYDRO, 6.0f, 0.90f);
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, 7.0f, 0.55f);
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NILOU_CRESCENT,
+                        pos.x, pos.y + 0.9, pos.z, yaw, 0f, 4.8f, 0.55f, 0x48DCFF, 4);
                 replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
                         "ring_nilou", "nilou", Element.HYDRO, pos.x, pos.y, pos.z,
                         true, 240, 26, scaling, 0.95 * tf));
@@ -1986,6 +2012,61 @@ public final class AbilityExecutor {
                 finishSkillCast(world, player, Element.DENDRO, "Canopy Hunter · Grapple!", 3);
                 return true;
             }
+            case "lauma" -> {
+                // Authentic Lauma Runo: Dawnless Rest of Karsikko!
+                // - Tap E: Dendro AoE + 12s Frostgrove Sanctuary ring (-25% Dendro & Hydro RES shred!)
+                // - Hold E: Consumes up to 3 Verdant Dew stacks -> massive direct Lunar-Bloom nuke + Moon Song stacks (convert to Pale Hymn on Burst) + 12s Frostgrove Sanctuary!
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
+                data.laumaSanctuaryTicks = 240;
+                replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                        "ring_lauma", "lauma", Element.DENDRO, pos.x, pos.y, pos.z,
+                        true, 240, 32, scaling, 1.15 * tf));
+                AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.DENDRO, held ? 7.8f : 6.2f, 0.95f);
+                AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.DENDRO, held ? 8.5f : 6.5f, 0.55f);
+
+                int consumedDew = held ? data.consumeVerdantDew(3) : 0;
+                if (consumedDew > 0) {
+                    data.laumaMoonSongStacks = Math.min(3, data.laumaMoonSongStacks + consumedDew);
+                    GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BLOOM_STAR_BURST,
+                            pos.x, pos.y + 0.6, pos.z, 0f, 0f, 5.8f + consumedDew * 0.8f, 0.65f, 0x72FFCE, 1);
+                }
+
+                double mult = held ? (def.skillMultiplier() * (1.25 + consumedDew * 0.95)) : def.skillMultiplier();
+                double hitRad = held ? 9.5 : 7.0;
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(hitRad, 4.0, hitRad), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    AuraState ma = GenshinAttachments.getAura(mob);
+                    ma.applyResShred(Element.DENDRO, 0.25, 200);
+                    ma.applyResShred(Element.HYDRO, 0.25, 200);
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
+                            scaling, mult, tf, held ? 2.0f : 1.5f,
+                            held ? "lauma_e_hold_lunar" : "lauma_e_tap", true, false, false, false);
+                }
+                String label = held
+                        ? (consumedDew > 0
+                            ? "☽ LUNAR-BLOOM SANCTUARY (" + consumedDew + " DEW · +" + (consumedDew * 6) + " HYMN)!"
+                            : "☽ FROSTGROVE SANCTUARY (HOLD)!")
+                        : "☽ FROSTGROVE SANCTUARY!";
+                finishSkillCast(world, player, Element.DENDRO, label, held ? 4 : 3);
+                return true;
+            }
+            case "columbina" -> {
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
+                int dewUsed = held ? data.consumeVerdantDew(1) : 0;
+                AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.HYDRO, held ? 7.2f : 5.5f, 0.85f);
+                AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, held ? 7.8f : 5.8f, 0.55f);
+                replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                        "turret_columbina", "columbina", Element.HYDRO, pos.x + look.x * 2.2, pos.y + 1.2, pos.z + look.z * 2.2,
+                        false, 280, 26, scaling, (1.25 + dewUsed * 0.45) * tf));
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(held ? 8.5 : 6.5, 4.0, held ? 8.5 : 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
+                            scaling, def.skillMultiplier() * (1.0 + dewUsed * 0.65), tf, 1.5f, "columbina_e", true, false, false, false);
+                }
+                finishSkillCast(world, player, Element.HYDRO,
+                        dewUsed > 0 ? "☽ Moonlit Tide (1 Dew Empowered!)" : def.skillName() + "!", 3);
+                return true;
+            }
             case "yelan", "sayu", "kirara", "mualani" -> {
                 consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 200 : 140));
                 double boost = held ? 1.65 : 1.12;
@@ -2065,6 +2146,13 @@ public final class AbilityExecutor {
 
         ci.currentEnergy = 0f;
         ci.burstCooldownTicks = def.burstCooldownTicks();
+        // Authentic Genshin Elemental Burst Animation Lock + 100% Invulnerability i-frames (~1.4s) + 3rd-person close-up camera!
+        data.burstAnimTicks = PlayerGenshinData.BURST_ANIM_TICKS;
+        data.activeChannelTicks = 0;
+        data.activeSprintTicks = 0;
+        player.setInvulnerableTime(PlayerGenshinData.BURST_ANIM_TICKS);
+        launchPlayer(player, 0.0, Math.min(0.0, player.getDeltaMovement().y), 0.0);
+
         ComputedStats stats = data.computeStats(ci);
         ServerLevel world = player.level();
         double scaling = def.extractScalingValue(stats, ci.level);
@@ -2086,7 +2174,17 @@ public final class AbilityExecutor {
 
         boolean meteorBurst = "zhongli".equals(ci.characterId) || "mavuika".equals(ci.characterId)
                 || "diluc".equals(ci.characterId) || "klee".equals(ci.characterId) || "eula".equals(ci.characterId);
-        AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, el, 8.8f, meteorBurst);
+        if ("lauma".equals(ci.characterId)) {
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.MOON_ANTLER_BURST,
+                    pos.x, pos.y, pos.z, (float) Math.toRadians(-player.getYRot()), 0f, 8.5f, 1.85f, 0x62FFBE, 0);
+            AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.DENDRO, 9.2f, 1.4f);
+        } else if ("barbara".equals(ci.characterId)) {
+            AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.HYDRO, 8.5f, 1.6f);
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_FOUNTAIN,
+                    pos.x, pos.y + 0.1, pos.z, 0f, 0f, 5.5f, 1.25f, 0x72E4FF, 2);
+        } else {
+            AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, el, 8.8f, meteorBurst);
+        }
 
         // Geo Elemental Bursts (2U) shatter all Iron-pickaxe-tier ores in the blast zone!
         if (el == Element.GEO) {
@@ -2115,6 +2213,11 @@ public final class AbilityExecutor {
                             ci.characterId + "_q", true, false, true, def.weaponType().isBlunt());
                     if ("zhongli".equals(ci.characterId) && !ElementalCombatEngine.isFreezeImmune(mob)) {
                         GenshinAttachments.getAura(mob).applyFrozen(2.5f);
+                    }
+                    if ("nilou".equals(ci.characterId)) {
+                        // Authentic Nilou 2nd Burst Hit (Lingering Aeon): marks hit enemies to detonate 2.0s later!
+                        GenshinAttachments.getAura(mob).applyNilouLingeringAeon(40, player.getUUID(),
+                                scaling, def.burstMultiplier() * 0.85 * talentFactor);
                     }
                 }
                 if ("hu_tao".equals(ci.characterId) || "arlecchino".equals(ci.characterId)) {
@@ -2204,6 +2307,20 @@ public final class AbilityExecutor {
                 if ("nahida".equals(ci.characterId)) {
                     data.nahidaShrineTicks = 300;
                     data.nahidaEmShare = Math.min(200.0, stats.em() * 0.25 + 60.0);
+                    data.nahidaShrineX = pos.x;
+                    data.nahidaShrineY = pos.y;
+                    data.nahidaShrineZ = pos.z;
+                }
+                if ("lauma".equals(ci.characterId)) {
+                    // Authentic Lauma Burst (Runo: All Hearts Become the Beating Moon):
+                    // Grants 18 Pale Hymn stacks (+6 per Moon Song stack from Hold-E, up to 36!) for 15s!
+                    int hymnStacks = Math.min(36, 18 + data.laumaMoonSongStacks * 6);
+                    data.laumaMoonSongStacks = 0;
+                    data.laumaPaleHymnStacks = hymnStacks;
+                    data.laumaPaleHymnTicks = 300;
+                    data.laumaPaleHymnBonus = (1.6 + stats.em() * 0.0042) * talentFactor;
+                    GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 3.0, pos.z,
+                            "☽ PALE HYMN ×" + hymnStacks + "!", 0xFF72FFCE, true, true);
                 }
                 float burstHeal = (float) (4.5 + stats.maxHp() * 0.32 * talentFactor) * (float) (1.0 + stats.healingBonus());
                 if (def.role() == CharacterRole.HEALER_SUPPORT || "bennett".equals(ci.characterId) || "xilonen".equals(ci.characterId)) {
@@ -2248,7 +2365,9 @@ public final class AbilityExecutor {
 
     private static void consumeNeferSeeds(ServerLevel world, ServerPlayer player,
                                           CharacterInstance ci, ComputedStats stats, int maxSeeds) {
-        double bonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60 : 0.0;
+        PlayerGenshinData pData = GenshinAttachments.getPlayerData(player);
+        int dewBoost = pData != null ? pData.consumeVerdantDew(1) : 0;
+        double bonus = (stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60 : 0.0) + dewBoost * 0.40;
         int consumed = 0;
         for (DendroCoreEntity core : world.getEntitiesOfClass(DendroCoreEntity.class,
                 player.getBoundingBox().inflate(10.0), DendroCoreEntity::isAlive)) {
@@ -2326,6 +2445,7 @@ public final class AbilityExecutor {
                 world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
                 if ("heal_ring_barbara".equals(dep.kind)) {
                     ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_barbara");
+                    GenshinSounds.play(world, dep.x, dep.y + 0.9, dep.z, GenshinSounds.COMBAT_AURA_PULSE_HYDRO, SoundSource.PLAYERS, 0.36f, 1.15f);
                 }
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 7.5, 4.0, 7.5);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
@@ -2377,8 +2497,18 @@ public final class AbilityExecutor {
                     PartyManager.grantElementalParticles(player, dep.element, 1);
                 }
             } else {
+                if ("ring_nilou".equals(dep.kind)) {
+                    GenshinSounds.play(world, dep.x, dep.y + 0.6, dep.z, GenshinSounds.COMBAT_AURA_PULSE_HYDRO, SoundSource.PLAYERS, 0.34f, 0.96f);
+                } else if ("ring_lauma".equals(dep.kind)) {
+                    GenshinSounds.play(world, dep.x, dep.y + 0.7, dep.z, GenshinSounds.COMBAT_AURA_PULSE_DENDRO, SoundSource.PLAYERS, 0.36f, 1.04f);
+                }
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 9.5, 4.5, 9.5);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    if ("ring_lauma".equals(dep.kind)) {
+                        AuraState ma = GenshinAttachments.getAura(mob);
+                        ma.applyResShred(Element.DENDRO, 0.25, 200);
+                        ma.applyResShred(Element.HYDRO, 0.25, 200);
+                    }
                     ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
                             dep.element, dep.powerStat, dep.multiplier, 1.0, 1.0f,
                             dep.kind, "xiangling".equals(dep.ownerCharId) || "nilou".equals(dep.ownerCharId), false, true, false);

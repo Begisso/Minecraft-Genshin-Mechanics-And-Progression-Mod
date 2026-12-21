@@ -24,6 +24,9 @@ public final class HoldAttackAndSprintRules {
     /** Client-side hook registered in GenshinCraftClient so LivingEntityMixin can apply 0.25s Electro-Charged microstun cleanly! */
     public static IntPredicate clientStunnedEntityPredicate = id -> false;
 
+    /** Client-side hook registered in GenshinCraftClient so LivingEntityMixin locks movement during Elemental Burst animations! */
+    public static IntPredicate clientBurstLockedPredicate = id -> false;
+
     public enum HoldAttackStyle {
         SPIRIT_ENVOY_MORPH,   // Lauma: transforms into luminous Spirit Envoy Stag, high-speed glide + water-skim + Dendro exit burst!
         HYDRO_PUMP_BEAM,      // Neuvillette: continuous piercing Equitable Judgment Hydro Pump laser!

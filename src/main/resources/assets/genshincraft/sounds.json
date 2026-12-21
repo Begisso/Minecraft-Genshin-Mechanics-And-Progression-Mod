@@ -268,6 +268,37 @@
       }
     ]
   },
+  "char.barbara.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/barbara/burst"
+      }
+    ]
+  },
+  "char.barbara.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/barbara/ca"
+      }
+    ]
+  },
+  "char.barbara.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/barbara/na"
+      },
+      {
+        "name": "genshincraft:char/barbara/na_2"
+      }
+    ]
+  },
+  "char.barbara.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/barbara/skill"
+      }
+    ]
+  },
   "char.beidou.ca": {
     "sounds": [
       {
@@ -3340,6 +3371,20 @@
     "sounds": [
       {
         "name": "genshincraft:char/zibai/skill"
+      }
+    ]
+  },
+  "combat.aura_pulse_dendro": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/aura_pulse_dendro"
+      }
+    ]
+  },
+  "combat.aura_pulse_hydro": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/aura_pulse_hydro"
       }
     ]
   },

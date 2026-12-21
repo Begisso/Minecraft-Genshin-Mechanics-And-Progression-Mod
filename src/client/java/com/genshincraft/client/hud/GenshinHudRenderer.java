@@ -204,6 +204,28 @@ public final class GenshinHudRenderer {
                 String infText = "★ " + el.displayName() + " Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")";
                 g.text(font, infText, w - font.width(infText) - 10, boxY - 12, el.argbColor(), true);
             }
+
+            // Authentic Nod-Krai Lunar-Bloom Verdant Dew (3 Crescent Moons) & Lauma Pale Hymn Stacks!
+            if (data.hasLunarBloomEnabler() || data.verdantDewStacks > 0 || data.laumaPaleHymnStacks > 0) {
+                int dewY = boxY - (active.infusionTicks > 0 ? 26 : 14);
+                int moonBoxW = 54;
+                int mx = w - moonBoxW - 10;
+                g.fill(mx - 3, dewY - 2, mx + moonBoxW + 2, dewY + 12, 0xBB0B1A1F);
+                g.outline(mx - 3, dewY - 2, moonBoxW + 5, 14, data.verdantDewStacks > 0 ? 0xFF68FFCE : 0xFF3E5A62);
+                for (int d = 0; d < 3; d++) {
+                    boolean lit = d < data.verdantDewStacks;
+                    int col = lit ? 0xFF7CFFE0 : 0xFF425860;
+                    g.text(font, lit ? "☽" : "☾", mx + 3 + d * 17, dewY + 1, col, true);
+                }
+                if (data.laumaPaleHymnStacks > 0 && data.laumaPaleHymnTicks > 0) {
+                    String hymnTxt = "✦ Pale Hymn ×" + data.laumaPaleHymnStacks;
+                    int hw = font.width(hymnTxt) + 8;
+                    int hx2 = mx - hw - 6;
+                    g.fill(hx2, dewY - 2, hx2 + hw, dewY + 12, 0xCC0D2420);
+                    g.outline(hx2, dewY - 2, hw, 14, 0xFF72FFBE);
+                    g.text(font, hymnTxt, hx2 + 4, dewY + 1, 0xFF98FFE0, true);
+                }
+            }
         }
 
         // === 3. ELEMENTAL SHIELD BAR, PLAYER ELEMENTAL AURAS & ACTIVE STANCE BANNER ===
@@ -395,5 +417,20 @@ public final class GenshinHudRenderer {
 
         // === 7. RICH INLINE-ICON NOTIFICATION TOAST FEED ===
         com.genshincraft.client.ui.InlineIconTextRenderer.renderSystemToasts(g, font);
+
+        // === 8. THIRD-PERSON GENSHIN ELEMENTAL BURST CINEMATIC LETTERBOX ===
+        if (ClientGenshinState.isBurstCinematicActive() && !client.options.getCameraType().isFirstPerson()) {
+            float p = ClientGenshinState.getBurstCinematicProgress();
+            float env = p < 0.16f ? (p / 0.16f) : (p > 0.78f ? Math.max(0f, (1.0f - p) / 0.22f) : 1.0f);
+            int barH = Math.max(2, (int) (h * 0.075f * env));
+            int alpha = Math.max(0, Math.min(210, (int) (env * 195)));
+            int barCol = (alpha << 24);
+            g.fill(0, 0, w, barH, barCol);
+            g.fill(0, h - barH, w, h, barCol);
+            int rimAlpha = Math.max(0, Math.min(180, (int) (env * 165)));
+            int rimCol = (rimAlpha << 24) | (ClientGenshinState.burstCinematicColor & 0xFFFFFF);
+            g.fill(0, barH, w, barH + 1, rimCol);
+            g.fill(0, h - barH - 1, w, h - barH, rimCol);
+        }
     }
 }

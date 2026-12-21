@@ -6,6 +6,7 @@
     "AbstractClientPlayerEntityMixin",
     "AbstractFurnaceScreenMixin",
     "AvatarRendererMixin",
+    "CameraMixin",
     "ChatListenerMixin",
     "DrawContextMixin",
     "FirstPersonHandsAndItemsRendererMixin",

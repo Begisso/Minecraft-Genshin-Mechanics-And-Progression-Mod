@@ -40,10 +40,12 @@ public class PlayerGenshinData {
     public int activePartyIndex = 0;
     public static final int COMBAT_SWAP_LOCK_TICKS = 400; // 20 seconds after taking or dealing damage
     public static final int BARBARA_C6_COOLDOWN_TICKS = 15 * 60 * 20; // 15 minutes (18,000 ticks) authentic Barbara C6 CD
+    public static final int BURST_ANIM_TICKS = 28; // 1.40s authentic Genshin Burst i-frames + movement lock + 3rd-person camera!
 
     public int swapCooldownTicks = 0;
     public int combatSwapLockTicks = 0;
     public int barbaraC6CooldownTicks = 0;
+    public int burstAnimTicks = 0;
 
     public final Map<UUID, WeaponInstance> weapons = new LinkedHashMap<>();
     public final Map<UUID, ArtifactInstance> artifacts = new LinkedHashMap<>();
@@ -92,8 +94,20 @@ public class PlayerGenshinData {
     public int xilonenSampleTicks = 0;
     public int nahidaShrineTicks = 0;
     public double nahidaEmShare = 0.0;
+    public double nahidaShrineX = 0.0;
+    public double nahidaShrineY = 0.0;
+    public double nahidaShrineZ = 0.0;
     public int nahidaTriKarmaCooldownTicks = 0;
     public int nilouBountyTicks = 0;
+    public int nilouWaterRingTicks = 0;
+    // Authentic Nod-Krai Lunar-Bloom Verdant Dew (0..3 crescent moons) & Lauma Frostgrove / Pale Hymn!
+    public int verdantDewStacks = 0;
+    public int verdantDewCooldownTicks = 0;
+    public int laumaMoonSongStacks = 0;
+    public int laumaPaleHymnStacks = 0;
+    public int laumaPaleHymnTicks = 0;
+    public double laumaPaleHymnBonus = 0.0;
+    public int laumaSanctuaryTicks = 0;
     public boolean furinaPneumaMode = false;
     public int keqingStilettoTicks = 0;
     public double keqingStilettoX = 0.0;
@@ -584,6 +598,24 @@ public class PlayerGenshinData {
             nilouBountyTicks = 0;
             cleared++;
         }
+        if (nilouWaterRingTicks > 0 && !inParty.contains("nilou")) {
+            nilouWaterRingTicks = 0;
+            cleared++;
+        }
+        if ((laumaPaleHymnTicks > 0 || laumaPaleHymnStacks > 0 || laumaMoonSongStacks > 0 || laumaSanctuaryTicks > 0)
+                && !inParty.contains("lauma")) {
+            laumaPaleHymnTicks = 0;
+            laumaPaleHymnStacks = 0;
+            laumaPaleHymnBonus = 0.0;
+            laumaMoonSongStacks = 0;
+            laumaSanctuaryTicks = 0;
+            cleared++;
+        }
+        if (verdantDewStacks > 0 && !hasLunarBloomEnabler()) {
+            verdantDewStacks = 0;
+            verdantDewCooldownTicks = 0;
+            cleared++;
+        }
         if (keqingStilettoTicks > 0 && !inParty.contains("keqing")) {
             keqingStilettoTicks = 0;
             cleared++;
@@ -842,10 +874,54 @@ public class PlayerGenshinData {
         this.combatSwapLockTicks = COMBAT_SWAP_LOCK_TICKS;
     }
 
+    /** True if the active 4-slot party contains a Nod-Krai Lunar-Bloom enabler (Lauma, Columbina, or Nefer + Nod-Krai ally). */
+    public boolean hasLunarBloomEnabler() {
+        boolean hasNefer = false;
+        boolean hasOtherNodKrai = false;
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = getPartyCharacter(i);
+            if (m == null) continue;
+            String cid = m.characterId;
+            if ("lauma".equals(cid) || "columbina".equals(cid)) return true;
+            if ("nefer".equals(cid)) hasNefer = true;
+            else if ("Nod-Krai".equalsIgnoreCase(m.def().region())) hasOtherNodKrai = true;
+        }
+        return hasNefer && hasOtherNodKrai;
+    }
+
+    /** Grants +1 Verdant Dew stack (up to 3 crescent moons) when Lunar-Bloom triggers. */
+    public boolean grantVerdantDew() {
+        if (verdantDewStacks >= 3 || verdantDewCooldownTicks > 0) return false;
+        verdantDewStacks = Math.min(3, verdantDewStacks + 1);
+        verdantDewCooldownTicks = 30; // 1.5s crisp Verdant Dew recharge pacing
+        return true;
+    }
+
+    /** Consumes up to {@code maxConsume} Verdant Dew stacks for Nod-Krai kits (Lauma Hold E, Nefer CA, Columbina). */
+    public int consumeVerdantDew(int maxConsume) {
+        if (maxConsume <= 0 || verdantDewStacks <= 0) return 0;
+        int taken = Math.min(verdantDewStacks, maxConsume);
+        verdantDewStacks -= taken;
+        return taken;
+    }
+
+    /** Consumes 1 Lauma Pale Hymn stack (if active) to add EM-scaled flat Bloom/Lunar-Bloom bonus damage. */
+    public double consumeLaumaPaleHymnBonus() {
+        if (laumaPaleHymnTicks <= 0 || laumaPaleHymnStacks <= 0) return 0.0;
+        laumaPaleHymnStacks--;
+        double bonus = laumaPaleHymnBonus;
+        if (laumaPaleHymnStacks == 0) {
+            laumaPaleHymnTicks = 0;
+            laumaPaleHymnBonus = 0.0;
+        }
+        return bonus;
+    }
+
     public void tickTimers() {
         if (swapCooldownTicks > 0) swapCooldownTicks--;
         if (combatSwapLockTicks > 0) combatSwapLockTicks--;
         if (barbaraC6CooldownTicks > 0) barbaraC6CooldownTicks--;
+        if (burstAnimTicks > 0) burstAnimTicks--;
         if (normalAttackCooldownTicks > 0) normalAttackCooldownTicks--;
         if (dashIframeCooldownTicks > 0) dashIframeCooldownTicks--;
         if (activeChannelTicks > 0) activeChannelTicks--;
@@ -892,6 +968,16 @@ public class PlayerGenshinData {
         }
         if (nahidaTriKarmaCooldownTicks > 0) nahidaTriKarmaCooldownTicks--;
         if (nilouBountyTicks > 0) nilouBountyTicks--;
+        if (nilouWaterRingTicks > 0) nilouWaterRingTicks--;
+        if (verdantDewCooldownTicks > 0) verdantDewCooldownTicks--;
+        if (laumaSanctuaryTicks > 0) laumaSanctuaryTicks--;
+        if (laumaPaleHymnTicks > 0) {
+            laumaPaleHymnTicks--;
+            if (laumaPaleHymnTicks == 0) {
+                laumaPaleHymnStacks = 0;
+                laumaPaleHymnBonus = 0.0;
+            }
+        }
         if (keqingStilettoTicks > 0) keqingStilettoTicks--;
         if (mavuikaBuffTicks > 0) mavuikaBuffTicks--;
         if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
@@ -975,8 +1061,20 @@ public class PlayerGenshinData {
         nbt.putInt("azoth", dustOfAzoth);
         nbt.putInt("swapLock", combatSwapLockTicks);
         nbt.putInt("barbC6Cd", barbaraC6CooldownTicks);
+        nbt.putInt("burstAnim", burstAnimTicks);
         nbt.putInt("foodStamTicks", foodStaminaBuffTicks);
         nbt.putDouble("foodStamRed", foodStaminaReduction);
+        // Sync live persistent combat aura & Verdant Dew HUD/3D VFX state
+        nbt.putInt("vDew", verdantDewStacks);
+        nbt.putInt("paleHymn", laumaPaleHymnStacks);
+        nbt.putInt("paleHymnT", laumaPaleHymnTicks);
+        nbt.putInt("laumaSanc", laumaSanctuaryTicks);
+        nbt.putInt("nilouRing", nilouWaterRingTicks);
+        nbt.putInt("barbLoop", barbaraLoopTicks);
+        nbt.putInt("nahidaShrine", nahidaShrineTicks);
+        nbt.putDouble("nSX", nahidaShrineX);
+        nbt.putDouble("nSY", nahidaShrineY);
+        nbt.putDouble("nSZ", nahidaShrineZ);
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
@@ -1067,8 +1165,19 @@ public class PlayerGenshinData {
         data.dustOfAzoth = Math.max(0, nbt.getIntOr("azoth", data.dustOfAzoth));
         data.combatSwapLockTicks = Math.max(0, nbt.getIntOr("swapLock", 0));
         data.barbaraC6CooldownTicks = Math.max(0, nbt.getIntOr("barbC6Cd", 0));
+        data.burstAnimTicks = Math.max(0, nbt.getIntOr("burstAnim", 0));
         data.foodStaminaBuffTicks = Math.max(0, nbt.getIntOr("foodStamTicks", 0));
         data.foodStaminaReduction = Math.max(0.0, Math.min(0.60, nbt.getDoubleOr("foodStamRed", 0.0)));
+        data.verdantDewStacks = Math.max(0, Math.min(3, nbt.getIntOr("vDew", 0)));
+        data.laumaPaleHymnStacks = Math.max(0, Math.min(36, nbt.getIntOr("paleHymn", 0)));
+        data.laumaPaleHymnTicks = Math.max(0, nbt.getIntOr("paleHymnT", 0));
+        data.laumaSanctuaryTicks = Math.max(0, nbt.getIntOr("laumaSanc", 0));
+        data.nilouWaterRingTicks = Math.max(0, nbt.getIntOr("nilouRing", 0));
+        data.barbaraLoopTicks = Math.max(0, nbt.getIntOr("barbLoop", 0));
+        data.nahidaShrineTicks = Math.max(0, nbt.getIntOr("nahidaShrine", 0));
+        data.nahidaShrineX = nbt.getDoubleOr("nSX", 0.0);
+        data.nahidaShrineY = nbt.getDoubleOr("nSY", 0.0);
+        data.nahidaShrineZ = nbt.getDoubleOr("nSZ", 0.0);
         if (nbt.contains("gemTiers")) {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
             for (Element el : Element.sevenElements()) {

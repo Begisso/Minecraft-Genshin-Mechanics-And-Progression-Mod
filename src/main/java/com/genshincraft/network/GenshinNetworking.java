@@ -36,17 +36,28 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned)
+    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked)
             implements CustomPacketPayload {
         public static final Type<SyncEntityAuraPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_aura"));
-        public static final StreamCodec<RegistryFriendlyByteBuf, SyncEntityAuraPayload> CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, SyncEntityAuraPayload::entityId,
-                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), SyncEntityAuraPayload::auras,
-                ByteBufCodecs.BOOL, SyncEntityAuraPayload::frozen,
-                ByteBufCodecs.BOOL, SyncEntityAuraPayload::quickened,
-                ByteBufCodecs.BOOL, SyncEntityAuraPayload::burning,
-                ByteBufCodecs.BOOL, SyncEntityAuraPayload::stunned,
-                SyncEntityAuraPayload::new
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncEntityAuraPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeVarInt(p.entityId);
+                    buf.writeVarInt(p.auras.size());
+                    for (String a : p.auras) buf.writeUtf(a);
+                    buf.writeBoolean(p.frozen);
+                    buf.writeBoolean(p.quickened);
+                    buf.writeBoolean(p.burning);
+                    buf.writeBoolean(p.stunned);
+                    buf.writeBoolean(p.seedMarked);
+                },
+                buf -> {
+                    int eid = buf.readVarInt();
+                    int n = buf.readVarInt();
+                    java.util.List<String> list = new java.util.ArrayList<>(n);
+                    for (int i = 0; i < n; i++) list.add(buf.readUtf());
+                    return new SyncEntityAuraPayload(eid, list, buf.readBoolean(), buf.readBoolean(),
+                            buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+                }
         );
 
         @Override
@@ -135,6 +146,12 @@ public final class GenshinNetworking {
         public static final int BURST_PILLAR = 9;
         public static final int METEOR_IMPACT = 10;
         public static final int CAMERA_MARK = 11;
+        public static final int BLOOM_STAR_BURST = 12;
+        public static final int MOON_ANTLER_BURST = 13;
+        public static final int BARBARA_FOUNTAIN = 14;
+        public static final int NAHIDA_KEYCAP = 15;
+        public static final int NAHIDA_DRAG_BOX = 16;
+        public static final int NILOU_CRESCENT = 17;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(
@@ -320,8 +337,8 @@ public final class GenshinNetworking {
     }
 
     public static void broadcastAura(ServerLevel world, int entityId, double x, double y, double z,
-                                     List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned) {
-        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning, stunned);
+                                     List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked) {
+        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning, stunned, seedMarked);
         for (ServerPlayer p : world.players()) {
             if (p.distanceToSqr(x, y, z) <= 48.0 * 48.0) {
                 ServerPlayNetworking.send(p, payload);

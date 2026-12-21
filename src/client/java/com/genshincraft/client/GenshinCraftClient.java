@@ -92,14 +92,29 @@ public class GenshinCraftClient implements ClientModInitializer {
         };
         HoldAttackAndSprintRules.clientFrozenEntityPredicate = ClientGenshinState::isEntityFrozen;
         HoldAttackAndSprintRules.clientStunnedEntityPredicate = ClientGenshinState::isEntityStunned;
+        HoldAttackAndSprintRules.clientBurstLockedPredicate = id -> {
+            Minecraft mc = Minecraft.getInstance();
+            return mc != null && mc.player != null && mc.player.getId() == id && ClientGenshinState.isLocalPlayerBurstLocked();
+        };
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGenshinState.reset());
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncPlayerDataPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> {
                 int prevActive = ClientGenshinState.playerData != null ? ClientGenshinState.playerData.activePartyIndex : -1;
+                int prevBurstAnim = ClientGenshinState.playerData != null ? ClientGenshinState.playerData.burstAnimTicks : 0;
                 ClientGenshinState.updatePlayer(payload.data(), payload.activeSlot(),
                         payload.shieldHp(), payload.shieldMaxHp(), payload.shieldEl());
+                if (ctx.client().player != null && ClientGenshinState.playerData != null
+                        && ClientGenshinState.playerData.burstAnimTicks > prevBurstAnim
+                        && ClientGenshinState.playerData.burstAnimTicks >= 20) {
+                    CharacterInstance act = ClientGenshinState.playerData.getActiveCharacter();
+                    ClientGenshinState.triggerBurstCinematic(
+                            ctx.client().player.getYRot(),
+                            act != null ? act.characterId : "",
+                            act != null ? act.def().element().rgbColor() : 0xFFFFFF,
+                            ClientGenshinState.playerData.burstAnimTicks);
+                }
                 if (ctx.client().player != null && payload.activeSlot() != prevActive
                         && payload.activeSlot() >= 0 && payload.activeSlot() < 4) {
                     int curSel = ctx.client().player.getInventory().getSelectedSlot();
@@ -136,7 +151,7 @@ public class GenshinCraftClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncEntityAuraPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> ClientGenshinState.updateEntityAura(
-                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning(), payload.stunned()));
+                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning(), payload.stunned(), payload.seedMarked()));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.DamagePopupPayload.TYPE, (payload, ctx) -> {
@@ -182,6 +197,20 @@ public class GenshinCraftClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.getConnection() == null) return;
 
+            // Smoothly decrement synced client-side persistent VFX & burst lock timers every tick
+            if (ClientGenshinState.playerData != null) {
+                var pd = ClientGenshinState.playerData;
+                if (pd.burstAnimTicks > 0) pd.burstAnimTicks--;
+                if (pd.barbaraLoopTicks > 0) pd.barbaraLoopTicks--;
+                if (pd.nilouWaterRingTicks > 0) pd.nilouWaterRingTicks--;
+                if (pd.laumaSanctuaryTicks > 0) pd.laumaSanctuaryTicks--;
+                if (pd.nahidaShrineTicks > 0) pd.nahidaShrineTicks--;
+                if (pd.laumaPaleHymnTicks > 0) {
+                    pd.laumaPaleHymnTicks--;
+                    if (pd.laumaPaleHymnTicks == 0) pd.laumaPaleHymnStacks = 0;
+                }
+            }
+
             int sel = client.player.getInventory().getSelectedSlot();
             if (sel != lastSelectedHotbarSlot) {
                 lastSelectedHotbarSlot = sel;
@@ -200,7 +229,8 @@ public class GenshinCraftClient implements ClientModInitializer {
             }
 
             if (client.gui.screen() == null) {
-                boolean playerIncapacitated = ClientGenshinState.isEntityFrozen(client.player.getId())
+                boolean playerIncapacitated = ClientGenshinState.isLocalPlayerBurstLocked()
+                        || ClientGenshinState.isEntityFrozen(client.player.getId())
                         || ClientGenshinState.isEntityStunned(client.player.getId());
                 if (playerIncapacitated) {
                     while (KEY_SKILL.consumeClick()) {}

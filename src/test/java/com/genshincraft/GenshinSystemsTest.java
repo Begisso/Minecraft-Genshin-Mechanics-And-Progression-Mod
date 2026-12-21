@@ -343,7 +343,7 @@ public class GenshinSystemsTest {
 
     @Test
     void testCharacterSpecificBloomVariants() {
-        // 1. Default party -> STANDARD Physalis Dendro Core
+        // 1. Default party -> STANDARD Physalis Dendro Core, 0% Bloom CRIT, no Lunar-Bloom enabler
         PlayerGenshinData data = new PlayerGenshinData();
         data.unlockOrUpgradeCharacter("nahida", false);
         data.unlockOrUpgradeCharacter("xingqiu", false);
@@ -359,14 +359,18 @@ public class GenshinSystemsTest {
         data.party[3] = "kaeya";
         assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.STANDARD,
                 com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("nahida")));
+        assertFalse(com.genshincraft.element.ElementalCombatEngine.hasLunarBloomEnabler(data));
+        assertEquals(0.0, com.genshincraft.element.ElementalCombatEngine.computeBloomCritProfile(data).critRate(), 0.0001);
 
-        // 2. Nilou strict Hydro+Dendro party -> BOUNTIFUL Core!
+        // 2. Nilou strict Hydro+Dendro party (Nahida C0) -> BOUNTIFUL Core with 0% Bloom CRIT (Nilou has NO Bloom CRITs!)
         data.party[0] = "nilou";
         data.party[1] = "nahida";
         data.party[2] = "xingqiu";
         data.party[3] = "barbara";
         assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.BOUNTIFUL,
                 com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("nahida")));
+        assertEquals(0.0, com.genshincraft.element.ElementalCombatEngine.computeBloomCritProfile(data).critRate(), 0.0001,
+                "Nilou alone must have 0% Bloom CRIT Rate!");
 
         // 3. Kaveh on-field -> KAVEH_RUPTURE Core!
         data.party[0] = "kaveh";
@@ -376,15 +380,63 @@ public class GenshinSystemsTest {
         assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.KAVEH_RUPTURE,
                 com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("kaveh")));
 
-        // 4. Lauma in party -> LUNAR_BLOOM Core!
+        // 4. Lauma alone -> Lunar-Bloom base reaction spawns regular STANDARD core + enables Verdant Dew + 15% Bloom CRIT!
         data.party[0] = "lauma";
         data.party[1] = "xingqiu";
         data.party[2] = "amber";
         data.party[3] = "barbara";
-        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.LUNAR_BLOOM,
-                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("xingqiu")));
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.STANDARD,
+                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("xingqiu")),
+                "Lunar-Bloom as a base reaction spawns a regular Bloom core (no separate Lunar-Bloom core variant)!");
+        assertTrue(com.genshincraft.element.ElementalCombatEngine.hasLunarBloomEnabler(data));
+        assertEquals(0.15, com.genshincraft.element.ElementalCombatEngine.computeBloomCritProfile(data).critRate(), 0.0001,
+                "Lauma grants 15% Bloom CRIT Rate!");
 
-        // 5. Nefer + Nilou + Lauma -> SEED_OF_DECEIT overrides Bountiful Core (authentic Ascendant Gleam!)
+        // 5. Nilou + Lauma + Nahida C2 ALL STACK -> BOUNTIFUL Core + Lunar-Bloom Verdant Dew + 35% Stacked Bloom CRIT (15% + 20%)!
+        data.roster.get("nahida").constellation = 2;
+        data.party[0] = "nilou";
+        data.party[1] = "nahida";
+        data.party[2] = "lauma";
+        data.party[3] = "barbara";
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.BOUNTIFUL,
+                com.genshincraft.element.ElementalCombatEngine.resolveBloomVariant(data, data.roster.get("barbara")),
+                "Nilou + Lauma must stack cleanly on Bountiful Cores!");
+        assertTrue(com.genshincraft.element.ElementalCombatEngine.hasLunarBloomEnabler(data));
+        assertEquals(0.35, com.genshincraft.element.ElementalCombatEngine.computeBloomCritProfile(data).critRate(), 0.0001,
+                "Lauma (15%) + Nahida C2 (20%) must stack to 35% Bloom CRIT Rate!");
+
+        // 6. Verdant Dew generation (0..3), Lauma Pale Hymn stack consumption, Nilou Lingering Aeon 2nd Burst tick, & Burst Animation Lock!
+        assertTrue(data.grantVerdantDew());
+        assertEquals(1, data.verdantDewStacks);
+        data.verdantDewCooldownTicks = 0;
+        assertTrue(data.grantVerdantDew());
+        data.verdantDewCooldownTicks = 0;
+        assertTrue(data.grantVerdantDew());
+        data.verdantDewCooldownTicks = 0;
+        assertFalse(data.grantVerdantDew(), "Verdant Dew caps at 3 crescent moons!");
+        assertEquals(3, data.consumeVerdantDew(3));
+        assertEquals(0, data.verdantDewStacks);
+
+        data.laumaPaleHymnStacks = 18;
+        data.laumaPaleHymnTicks = 300;
+        data.laumaPaleHymnBonus = 4.5;
+        assertEquals(4.5, data.consumeLaumaPaleHymnBonus(), 0.001);
+        assertEquals(17, data.laumaPaleHymnStacks);
+
+        // Nilou Lingering Aeon 2nd Burst hit fires after delay ticks
+        AuraState aeonTarget = new AuraState();
+        aeonTarget.applyNilouLingeringAeon(2, java.util.UUID.randomUUID(), 20.0, 2.5);
+        assertFalse(aeonTarget.tick().triggerNilouAeon());
+        assertTrue(aeonTarget.tick().triggerNilouAeon(), "Nilou Lingering Aeon 2nd Burst hit must trigger after delay!");
+
+        // Burst Animation Lock & Invulnerability timer roundtrip
+        data.burstAnimTicks = PlayerGenshinData.BURST_ANIM_TICKS;
+        PlayerGenshinData reloaded = PlayerGenshinData.fromNbt(data.toNbt());
+        assertEquals(PlayerGenshinData.BURST_ANIM_TICKS, reloaded.burstAnimTicks);
+        reloaded.tickTimers();
+        assertEquals(PlayerGenshinData.BURST_ANIM_TICKS - 1, reloaded.burstAnimTicks);
+
+        // 7. Nefer + Nilou + Lauma -> SEED_OF_DECEIT (special Nefer Bloom variant!)
         data.party[0] = "nefer";
         data.party[1] = "nilou";
         data.party[2] = "lauma";
@@ -1464,10 +1516,16 @@ public class GenshinSystemsTest {
         assertTrue(verifiedOggs >= 600, "Expected 600+ validated OGG files, verified " + verifiedOggs);
         assertEquals("traveler", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("traveler_hydro"));
         assertEquals("furina", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("furina"));
-        // Verify per-element Traveler sound keys exist cleanly without sharing Geo across Anemo/Hydro/Cryo!
+        // Verify per-element Traveler sound keys & dedicated Barbara + off-field aura pulse SFX!
         assertTrue(root.has("char.traveler.na"), "Missing shared Traveler normal attack sound!");
         assertTrue(root.has("char.traveler_electro.skill"), "Missing Electro Traveler skill sound!");
         assertTrue(root.has("char.traveler_dendro.burst"), "Missing Dendro Traveler burst sound!");
         assertTrue(root.has("char.traveler_geo.burst"), "Missing Geo Traveler burst sound!");
+        assertTrue(root.has("char.barbara.na"), "Missing Barbara normal attack sound!");
+        assertTrue(root.has("char.barbara.ca"), "Missing Barbara charged attack sound!");
+        assertTrue(root.has("char.barbara.skill"), "Missing Barbara Melody Loop sound!");
+        assertTrue(root.has("char.barbara.burst"), "Missing Barbara Burst sound!");
+        assertTrue(root.has("combat.aura_pulse_hydro"), "Missing Hydro off-field aura pulse sound!");
+        assertTrue(root.has("combat.aura_pulse_dendro"), "Missing Dendro off-field aura pulse sound!");
     }
 }

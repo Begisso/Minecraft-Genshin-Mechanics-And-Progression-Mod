@@ -190,33 +190,36 @@ public class DendroCoreEntity extends Entity {
         double bonus = bloomDmgBonus + (forcedByKaveh ? 0.45 : 0.0);
         double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.BLOOM, ownerLevel, ownerEm, bonus);
 
+        ServerPlayer owner = ownerUuid == null ? null : sw.getServer().getPlayerList().getPlayer(ownerUuid);
+        PlayerGenshinData ownerData = owner != null ? GenshinAttachments.getPlayerData(owner) : null;
+
+        // Lauma Burst (Pale Hymn): consumes 1 stack per Bloom/Bountiful explosion to add huge EM-scaled bonus damage!
+        if (ownerData != null) {
+            dmg += ownerData.consumeLaumaPaleHymnBonus();
+        }
+
+        // Authentic Genshin Bloom CRITs: granted by Lauma A1 (+15%) and/or Nahida C2 (+20%), stacking on Standard, Bountiful & Kaveh cores!
+        // (Nilou alone has 0% Bloom CRIT; Nilou + Lauma + Nahida C2 stack cleanly!)
         boolean didCrit = false;
-        if (variant == BloomVariant.LUNAR_BLOOM && lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate) {
+        if (lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate) {
             dmg *= (1.0 + lunarCritDmg);
             didCrit = true;
         }
 
-        ServerPlayer owner = ownerUuid == null ? null : sw.getServer().getPlayerList().getPlayer(ownerUuid);
         AABB area = getBoundingBox().inflate(variant.explosionRadius);
         for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
-            if (variant == BloomVariant.LUNAR_BLOOM) {
-                AuraState aura = GenshinAttachments.getAura(mob);
-                aura.applyResShred(Element.DENDRO, 0.20, 160);
-                aura.applyResShred(Element.HYDRO, 0.20, 160);
-            }
             ElementalCombatEngine.dealRawReactionDamage(sw, owner, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
         }
 
         // Kaveh's A1 Passive: Bloom explosions heal Kaveh based on EM!
-        if (owner != null) {
-            PlayerGenshinData pData = GenshinAttachments.getPlayerData(owner);
-            if ("kaveh".equals(pData.getActiveCharacter().characterId)) {
+        if (owner != null && ownerData != null) {
+            if ("kaveh".equals(ownerData.getActiveCharacter().characterId)) {
                 float heal = (float) Math.max(1.5, 1.5 + ownerEm * 0.008);
-                PartyManager.healCharacter(owner, pData.getActiveCharacter(), heal, false);
+                PartyManager.healCharacter(owner, ownerData.getActiveCharacter(), heal, false);
             }
         }
 
-        // Rich multi-layered GREEN particle explosion + short GREEN light flash around the blast!
+        // Rich multi-layered GREEN particle explosion + dramatic radial lime-yellow star flare + short GREEN light flash!
         int coreRgb;
         int ringRgb;
         float flashRadius;
@@ -224,37 +227,38 @@ public class DendroCoreEntity extends Entity {
             case BOUNTIFUL -> {
                 coreRgb = 0xEAFF62;
                 ringRgb = 0x52FF9A;
-                flashRadius = 4.2f;
-                spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 2.2, 42);
-                sw.sendParticles(ParticleTypes.GLOW, getX(), getY() + 0.45, getZ(), 24, 2.0, 0.8, 2.0, 0.12);
-                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), "BOUNTIFUL BLOOM!", variant.argbColor, true, true);
-                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.95f, 1.05f);
+                flashRadius = 4.6f;
+                spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 2.4, 46);
+                sw.sendParticles(ParticleTypes.GLOW, getX(), getY() + 0.45, getZ(), 26, 2.2, 0.85, 2.2, 0.12);
+                GenshinNetworking.broadcastSkillVfx(sw, GenshinNetworking.SkillVfxPayload.BLOOM_STAR_BURST,
+                        getX(), getY() + 0.45, getZ(), 0f, 0f, didCrit ? 4.8f : 4.0f, 0.46f, didCrit ? 0xD8FF48 : 0x76FF62, didCrit ? 1 : 0);
+                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.05, getZ(),
+                        didCrit ? "★ BOUNTIFUL CRIT! ★" : "BOUNTIFUL BLOOM!", didCrit ? 0xFFEAFF52 : variant.argbColor, true, true);
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.95f, didCrit ? 1.15f : 1.05f);
             }
             case KAVEH_RUPTURE -> {
                 coreRgb = 0xFFE662;
                 ringRgb = 0x7EFF58;
-                flashRadius = 3.4f;
-                spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 1.8, 34);
-                sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.4, getZ(), 14, 1.5, 0.6, 1.5, 0.08);
-                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(), "RUPTURE!", variant.argbColor, forcedByKaveh, true);
-                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.88f, 1.12f);
-            }
-            case LUNAR_BLOOM -> {
-                coreRgb = 0xC8FFF0;
-                ringRgb = 0x62FFAE;
                 flashRadius = 3.6f;
-                spawnGreenExplosionParticles(sw, getX(), getY() + 0.45, getZ(), coreRgb, ringRgb, 1.9, 36);
-                sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.45, getZ(), 20, 1.6, 0.8, 1.6, 0.10);
-                String label = didCrit ? "★ LUNAR-BLOOM CRIT! ★" : "LUNAR-BLOOM!";
-                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), label, variant.argbColor, didCrit, true);
-                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.92f, didCrit ? 1.18f : 1.05f);
+                spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 1.9, 36);
+                sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.4, getZ(), 14, 1.5, 0.6, 1.5, 0.08);
+                GenshinNetworking.broadcastSkillVfx(sw, GenshinNetworking.SkillVfxPayload.BLOOM_STAR_BURST,
+                        getX(), getY() + 0.42, getZ(), 0f, 0f, 3.6f, 0.42f, 0xC6FF66, didCrit ? 1 : 0);
+                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(),
+                        didCrit ? "★ RUPTURE CRIT! ★" : "RUPTURE!", variant.argbColor, forcedByKaveh || didCrit, true);
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.88f, 1.12f);
             }
             default -> {
                 coreRgb = 0xD8FF58;
                 ringRgb = 0x56E85E;
-                flashRadius = 3.1f;
-                spawnGreenExplosionParticles(sw, getX(), getY() + 0.38, getZ(), coreRgb, ringRgb, 1.55, 32);
-                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.82f, 1.0f);
+                flashRadius = 3.4f;
+                spawnGreenExplosionParticles(sw, getX(), getY() + 0.38, getZ(), coreRgb, ringRgb, 1.65, 34);
+                GenshinNetworking.broadcastSkillVfx(sw, GenshinNetworking.SkillVfxPayload.BLOOM_STAR_BURST,
+                        getX(), getY() + 0.40, getZ(), 0f, 0f, didCrit ? 3.8f : 3.1f, 0.42f, didCrit ? 0xCCFF52 : 0x62F068, didCrit ? 1 : 0);
+                if (didCrit) {
+                    GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), "★ BLOOM CRIT! ★", 0xFFCCFF58, true, true);
+                }
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.84f, didCrit ? 1.14f : 1.0f);
             }
         }
         BloomFlashManager.triggerBloomFlash(sw, getX(), getY() + 0.42, getZ(), ringRgb, flashRadius);
@@ -325,8 +329,11 @@ public class DendroCoreEntity extends Entity {
         BloomVariant variant = getVariant();
         if (!variant.allowsTransformativeTrigger) return;
         double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.BURGEON, triggerLevel, triggerEm, reactionBonus + bloomDmgBonus);
-        boolean lunarCrit = (variant == BloomVariant.LUNAR_BLOOM && lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate);
-        if (lunarCrit) dmg *= (1.0 + lunarCritDmg);
+        if (triggerPlayer != null) {
+            dmg += GenshinAttachments.getPlayerData(triggerPlayer).consumeLaumaPaleHymnBonus();
+        }
+        boolean bloomCrit = (lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate);
+        if (bloomCrit) dmg *= (1.0 + lunarCritDmg);
 
         AABB area = getBoundingBox().inflate(5.5);
         for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
@@ -336,7 +343,7 @@ public class DendroCoreEntity extends Entity {
         sw.sendParticles(ParticleTypes.FLAME, getX(), getY() + 0.4, getZ(), 24, 1.8, 0.8, 1.8, 0.12);
         GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BURGEON, SoundSource.PLAYERS, 0.92f, 1.0f);
         GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.9, getZ(),
-                lunarCrit ? "★ LUNAR BURGEON CRIT! ★" : "BURGEON!", ReactionType.BURGEON.argbColor(), lunarCrit, true);
+                bloomCrit ? "★ BURGEON CRIT! ★" : "BURGEON!", ReactionType.BURGEON.argbColor(), bloomCrit, true);
         discard();
     }
 
@@ -344,8 +351,11 @@ public class DendroCoreEntity extends Entity {
         BloomVariant variant = getVariant();
         if (!variant.allowsTransformativeTrigger) return;
         double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.HYPERBLOOM, triggerLevel, triggerEm, reactionBonus + bloomDmgBonus);
-        boolean lunarCrit = (variant == BloomVariant.LUNAR_BLOOM && lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate);
-        if (lunarCrit) dmg *= (1.0 + lunarCritDmg);
+        if (triggerPlayer != null) {
+            dmg += GenshinAttachments.getPlayerData(triggerPlayer).consumeLaumaPaleHymnBonus();
+        }
+        boolean bloomCrit = (lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate);
+        if (bloomCrit) dmg *= (1.0 + lunarCritDmg);
 
         AABB search = getBoundingBox().inflate(14.0);
         List<LivingEntity> candidates = sw.getEntitiesOfClass(LivingEntity.class, search,
@@ -369,9 +379,9 @@ public class DendroCoreEntity extends Entity {
                 sw.sendParticles(ParticleTypes.ELECTRIC_SPARK, px, py, pz, 1, 0.05, 0.05, 0.05, 0.01);
             }
             ElementalCombatEngine.dealRawReactionDamage(sw, triggerPlayer, nearest, dmg, Element.DENDRO, ReactionType.HYPERBLOOM);
-            if (lunarCrit) {
+            if (bloomCrit) {
                 GenshinNetworking.broadcastPopup(sw, nearest.getX(), nearest.getY() + nearest.getBbHeight() + 0.6, nearest.getZ(),
-                        "★ LUNAR HYPERBLOOM CRIT! ★", BloomVariant.LUNAR_BLOOM.argbColor, true, true);
+                        "★ HYPERBLOOM CRIT! ★", 0xFFCCFF66, true, true);
             }
         }
         GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_HYPERBLOOM, SoundSource.PLAYERS, 0.92f, 1.05f);

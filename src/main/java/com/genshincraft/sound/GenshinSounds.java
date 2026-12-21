@@ -112,6 +112,8 @@ public final class GenshinSounds {
     public static SoundEvent COMBAT_VIEWFINDER_LOCK;
     public static SoundEvent COMBAT_VIEWFINDER_SNAP;
     public static SoundEvent COMBAT_MILK_CLEANSE;
+    public static SoundEvent COMBAT_AURA_PULSE_HYDRO;
+    public static SoundEvent COMBAT_AURA_PULSE_DENDRO;
 
     public static SoundEvent WORLD_OCULUS_COLLECT;
     public static SoundEvent WORLD_COMPASS_PING;
@@ -204,6 +206,8 @@ public final class GenshinSounds {
         COMBAT_VIEWFINDER_LOCK = reg("combat.viewfinder_lock");
         COMBAT_VIEWFINDER_SNAP = reg("combat.viewfinder_snap");
         COMBAT_MILK_CLEANSE = reg("combat.milk_cleanse");
+        COMBAT_AURA_PULSE_HYDRO = reg("combat.aura_pulse_hydro");
+        COMBAT_AURA_PULSE_DENDRO = reg("combat.aura_pulse_dendro");
 
         WORLD_OCULUS_COLLECT = reg("world.oculus_collect");
         WORLD_COMPASS_PING = reg("world.compass_ping");

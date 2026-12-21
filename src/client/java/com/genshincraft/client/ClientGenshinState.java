@@ -18,7 +18,7 @@ public final class ClientGenshinState {
     public static float shieldMaxHp = 0f;
     public static Element shieldElement = Element.GEO;
 
-    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, long updatedMs) {}
+    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, long updatedMs) {}
 
     public static final Map<Integer, EntityAuraSnapshot> ENTITY_AURAS = new HashMap<>();
 
@@ -110,6 +110,13 @@ public final class ClientGenshinState {
     public static long lastGenshinBurstMs = 0L;
     public static long lastWeaponDrawnMs = 0L;
 
+    // Authentic Genshin Elemental Burst Animation Lock & 3rd-Person Close-Up Camera state
+    public static long burstCinematicStartMs = 0L;
+    public static long burstCinematicEndMs = 0L;
+    public static float burstCinematicYaw = 0f;
+    public static int burstCinematicColor = 0xFFFFFF;
+    public static String burstCinematicCharId = "";
+
     // World Statues of the Seven registry (synced from server) & live Oculi Compass beacon!
     public static com.genshincraft.data.GenshinWorldData worldStatues = new com.genshincraft.data.GenshinWorldData();
     public static boolean compassTargetActive = false;
@@ -166,6 +173,32 @@ public final class ClientGenshinState {
         lastWeaponDrawnMs = now;
     }
 
+    public static void triggerBurstCinematic(float playerYaw, String charId, int elementRgb, int durationTicks) {
+        long now = System.currentTimeMillis();
+        long durMs = Math.max(900L, durationTicks * 50L);
+        burstCinematicStartMs = now;
+        burstCinematicEndMs = now + durMs;
+        burstCinematicYaw = playerYaw;
+        burstCinematicCharId = charId == null ? "" : charId;
+        burstCinematicColor = elementRgb & 0xFFFFFF;
+        lastGenshinBurstMs = now;
+        lastWeaponDrawnMs = now;
+    }
+
+    public static boolean isBurstCinematicActive() {
+        return System.currentTimeMillis() < burstCinematicEndMs;
+    }
+
+    public static float getBurstCinematicProgress() {
+        long dur = Math.max(1L, burstCinematicEndMs - burstCinematicStartMs);
+        long elapsed = System.currentTimeMillis() - burstCinematicStartMs;
+        return Math.max(0.0f, Math.min(1.0f, elapsed / (float) dur));
+    }
+
+    public static boolean isLocalPlayerBurstLocked() {
+        return isBurstCinematicActive() || (playerData != null && playerData.burstAnimTicks > 0);
+    }
+
     public static boolean isWeaponDrawn(boolean inCombatSlot) {
         if (!inCombatSlot) return false;
         long now = System.currentTimeMillis();
@@ -196,13 +229,13 @@ public final class ClientGenshinState {
         shieldElement = Element.fromId(sEl);
     }
 
-    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning, boolean stunned) {
+    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked) {
         List<Element> list = new ArrayList<>(auraIds.size());
         for (String id : auraIds) list.add(Element.fromId(id));
-        if (list.isEmpty() && !frozen && !quickened && !burning && !stunned) {
+        if (list.isEmpty() && !frozen && !quickened && !burning && !stunned && !seedMarked) {
             ENTITY_AURAS.remove(entityId);
         } else {
-            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, stunned, System.currentTimeMillis()));
+            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, stunned, seedMarked, System.currentTimeMillis()));
         }
     }
 
@@ -263,6 +296,9 @@ public final class ClientGenshinState {
         lastGenshinSkillMs = 0L;
         lastGenshinBurstMs = 0L;
         lastWeaponDrawnMs = 0L;
+        burstCinematicStartMs = 0L;
+        burstCinematicEndMs = 0L;
+        burstCinematicCharId = "";
         worldStatues = new com.genshincraft.data.GenshinWorldData();
         compassTargetActive = false;
         lastWishResult = null;
