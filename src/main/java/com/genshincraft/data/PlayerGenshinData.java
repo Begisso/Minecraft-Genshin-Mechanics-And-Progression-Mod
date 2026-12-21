@@ -79,6 +79,8 @@ public class PlayerGenshinData {
     public double foodCritRate = 0.0;
     public int foodDefBuffTicks = 0;
     public double foodDefPct = 0.0;
+    public int foodStaminaBuffTicks = 0;
+    public double foodStaminaReduction = 0.0;
     public int bennettFieldTicks = 0;
     public double bennettBaseAtkBuff = 0.0;
     public String bennettFieldOwnerCharId = "";
@@ -903,6 +905,10 @@ public class PlayerGenshinData {
             foodDefBuffTicks--;
             if (foodDefBuffTicks == 0) { foodDefPct = 0.0; }
         }
+        if (foodStaminaBuffTicks > 0) {
+            foodStaminaBuffTicks--;
+            if (foodStaminaBuffTicks == 0) { foodStaminaReduction = 0.0; }
+        }
 
         for (CharacterInstance ci : roster.values()) {
             ci.tickCooldowns();
@@ -969,6 +975,8 @@ public class PlayerGenshinData {
         nbt.putInt("azoth", dustOfAzoth);
         nbt.putInt("swapLock", combatSwapLockTicks);
         nbt.putInt("barbC6Cd", barbaraC6CooldownTicks);
+        nbt.putInt("foodStamTicks", foodStaminaBuffTicks);
+        nbt.putDouble("foodStamRed", foodStaminaReduction);
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
@@ -1059,6 +1067,8 @@ public class PlayerGenshinData {
         data.dustOfAzoth = Math.max(0, nbt.getIntOr("azoth", data.dustOfAzoth));
         data.combatSwapLockTicks = Math.max(0, nbt.getIntOr("swapLock", 0));
         data.barbaraC6CooldownTicks = Math.max(0, nbt.getIntOr("barbC6Cd", 0));
+        data.foodStaminaBuffTicks = Math.max(0, nbt.getIntOr("foodStamTicks", 0));
+        data.foodStaminaReduction = Math.max(0.0, Math.min(0.60, nbt.getDoubleOr("foodStamRed", 0.0)));
         if (nbt.contains("gemTiers")) {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
             for (Element el : Element.sevenElements()) {

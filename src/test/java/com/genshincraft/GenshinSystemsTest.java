@@ -1267,4 +1267,202 @@ public class GenshinSystemsTest {
         assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/oculi_compass.json")));
         assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/models/block/statue_of_the_seven.json")));
     }
+
+    @Test
+    void testPlayerAurasQuarteredFreezeMicrostunOverloadHungerAndMilk() {
+        // 1. Quartered Freeze duration on Players (0.25x vs Mobs)
+        AuraState mobAura = new AuraState();
+        AuraState playerAura = new AuraState();
+        ReactionCalculator.applyElement(mobAura, Element.HYDRO, 1.0f, 50, 0.0, 0.0, false, false);
+        ReactionCalculator.applyElement(mobAura, Element.CRYO, 1.0f, 50, 0.0, 0.0, false, false);
+        ReactionCalculator.applyElement(playerAura, Element.HYDRO, 1.0f, 50, 0.0, 0.0, false, true);
+        ReactionCalculator.applyElement(playerAura, Element.CRYO, 1.0f, 50, 0.0, 0.0, false, true);
+
+        assertTrue(mobAura.isFrozen(), "Mob must be Frozen by Hydro + Cryo!");
+        assertTrue(playerAura.isFrozen(), "Player must be Frozen by Hydro + Cryo!");
+        assertEquals(mobAura.getFrozenGauge() * 0.25f, playerAura.getFrozenGauge(), 0.0001f,
+                "Freeze duration/gauge on players must be strictly quartered (0.25x)!");
+
+        int mobFreezeTicks = 0;
+        while (mobAura.isFrozen() && mobFreezeTicks < 500) { mobAura.tick(); mobFreezeTicks++; }
+        int playerFreezeTicks = 0;
+        while (playerAura.isFrozen() && playerFreezeTicks < 500) { playerAura.tick(); playerFreezeTicks++; }
+        assertTrue(playerFreezeTicks > 0 && playerFreezeTicks <= (mobFreezeTicks / 4) + 1,
+                "Player Freeze tick duration (" + playerFreezeTicks + ") must be ~1/4 of mob duration (" + mobFreezeTicks + ")!");
+
+        // 2. Electro-Charged 0.25s (5-tick) microstun
+        assertEquals(5, AuraState.ELECTRO_CHARGED_MICROSTUN_TICKS, "0.25 seconds at 20 TPS must be 5 ticks!");
+        AuraState ecAura = new AuraState();
+        ecAura.applyElectroStun(AuraState.ELECTRO_CHARGED_MICROSTUN_TICKS);
+        assertTrue(ecAura.isElectroStunned());
+        assertEquals(5, ecAura.getElectroStunTicks());
+        // NBT roundtrip preserves microstun state
+        assertEquals(5, AuraState.fromNbt(ecAura.toNbt()).getElectroStunTicks());
+        for (int i = 0; i < 4; i++) {
+            ecAura.tick();
+            assertTrue(ecAura.isElectroStunned(), "Should remain stunned on tick " + (i + 1));
+        }
+        ecAura.tick();
+        assertFalse(ecAura.isElectroStunned(), "0.25s microstun must end cleanly after 5 ticks!");
+
+        // 3. Overload Knockback 1 strength verification (Minecraft Knockback I == 0.5)
+        assertEquals(0.5, com.genshincraft.element.ElementalCombatEngine.OVERLOAD_KNOCKBACK_STRENGTH, 0.0001);
+
+        // 4. Milk clears ALL elemental applications while preserving protective Shields!
+        AuraState milkTest = new AuraState();
+        milkTest.setAura(Element.PYRO, 1.6f, 0.1f);
+        milkTest.setAura(Element.HYDRO, 0.8f, 0.1f);
+        milkTest.applyFrozen(1.0f, true);
+        milkTest.applyQuicken(1.0f);
+        milkTest.startBurning(60, 50, 100.0);
+        milkTest.applyElectroStun(5);
+        milkTest.applySuperconduct(200);
+        milkTest.applyResShred(Element.PYRO, 0.40, 120);
+        milkTest.grantShield(Element.GEO, 25.0f, 300, "zhongli");
+
+        assertTrue(milkTest.clearElementalApplications(), "Milk must report clearing active elemental applications!");
+        assertTrue(milkTest.getActiveAuraElements().isEmpty(), "All elemental auras must be cleared!");
+        assertFalse(milkTest.isFrozen(), "Frozen must be cleared by Milk!");
+        assertFalse(milkTest.isQuickened(), "Quicken must be cleared by Milk!");
+        assertFalse(milkTest.isBurning(), "Burning must be cleared by Milk!");
+        assertFalse(milkTest.isElectroStunned(), "Electro-Charged microstun must be cleared by Milk!");
+        assertFalse(milkTest.hasSuperconduct(), "Superconduct must be cleared by Milk!");
+        assertEquals(0.0, milkTest.getTotalResShred(Element.PYRO), 0.0001, "Elemental RES shred must be cleared by Milk!");
+        assertTrue(milkTest.hasShield(), "Milk should preserve protective player Shields while cleansing elemental applications!");
+        assertFalse(milkTest.clearElementalApplications(), "Calling clear on already-clean AuraState must return false!");
+
+        // 5. Character & Food Stamina effects apply directly to Minecraft Hunger!
+        com.genshincraft.food.FoodDef stamDish = com.genshincraft.food.FoodRegistry.get("satisfying_salad");
+        assertNotNull(stamDish);
+        assertEquals(com.genshincraft.food.FoodDef.Category.STAMINA_BUFF, stamDish.category());
+        assertTrue(stamDish.hungerNutrition() >= 13, "3* Stamina food must restore generous Hunger!");
+        assertEquals(0.35, stamDish.staminaHungerReduction(), 0.001, "3* Stamina food must grant -35% hunger drain!");
+
+        PlayerGenshinData data = new PlayerGenshinData();
+        data.unlockOrUpgradeCharacter("kaeya", true);
+        data.unlockOrUpgradeCharacter("kazuha", true);
+        data.unlockOrUpgradeCharacter("venti", true);
+        data.unlockOrUpgradeCharacter("beidou", true);
+        data.unlockOrUpgradeCharacter("freminet", true);
+        data.unlockOrUpgradeCharacter("hu_tao", true);
+        data.unlockOrUpgradeCharacter("ningguang", true);
+
+        // Baseline (no sprint/swim/climb/glide stamina passives, no food) -> 1.0x hunger exhaustion
+        data.unlockOrUpgradeCharacter("lisa", true);
+        data.unlockOrUpgradeCharacter("fischl", true);
+        data.unlockOrUpgradeCharacter("diluc", true);
+        data.unlockOrUpgradeCharacter("noelle", true);
+        data.party[0] = "lisa"; data.party[1] = "fischl"; data.party[2] = "diluc"; data.party[3] = "noelle";
+        assertEquals(1.0f, com.genshincraft.character.CharacterSpecialPassives.computeHungerExhaustionMultiplier(
+                data, true, false, false, false, false), 0.001f);
+
+        // Kaeya sprint passive (-20%) + Double-Anemo Resonance (Kazuha+Venti: -15%) + Barbara E (-12%) + Diona Shield (-10%) + 3* Stamina Food (-35% -> total capped at 80% -> 0.20x!)
+        data.party[0] = "kaeya"; data.party[1] = "kazuha"; data.party[2] = "venti"; data.party[3] = "freminet";
+        float sprintMult = com.genshincraft.character.CharacterSpecialPassives.computeHungerExhaustionMultiplier(
+                data, true, false, false, false, false);
+        assertEquals(0.65f, sprintMult, 0.001f, "Sprint passive (-20%) + Double-Anemo (-15%) = 0.65x hunger drain!");
+
+        float swimMult = com.genshincraft.character.CharacterSpecialPassives.computeHungerExhaustionMultiplier(
+                data, false, true, false, false, false);
+        assertEquals(0.50f, swimMult, 0.001f, "Freminet swim (-35%) + Double-Anemo (-15%) = 0.50x hunger drain!");
+
+        data.barbaraLoopTicks = 100;
+        data.foodStaminaBuffTicks = 3000;
+        data.foodStaminaReduction = stamDish.staminaHungerReduction();
+        float stackedMult = com.genshincraft.character.CharacterSpecialPassives.computeHungerExhaustionMultiplier(
+                data, true, false, false, false, true);
+        assertEquals(0.20f, stackedMult, 0.001f, "Stacked stamina->hunger reductions must clamp cleanly at 80% max (-80% = 0.20x)!");
+
+        // Charged Attack stamina-free passives map to 0 hunger cost (Hu Tao C1 infused, Ningguang A1)
+        CharacterInstance ht = data.roster.get("hu_tao");
+        ht.constellation = 0; ht.infusionTicks = 100;
+        assertTrue(com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, ht) > 0f);
+        ht.constellation = 1;
+        assertEquals(0.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, ht), 0.0001f,
+                "Hu Tao C1 infused Charged Attack must cost 0 hunger exhaustion!");
+        assertEquals(0.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, data.roster.get("ningguang")), 0.0001f,
+                "Ningguang Backup Plan Charged Attack must cost 0 hunger exhaustion!");
+
+        // NBT roundtrip preserves Stamina Food hunger conservation buff
+        PlayerGenshinData reloadedFood = PlayerGenshinData.fromNbt(data.toNbt());
+        assertEquals(3000, reloadedFood.foodStaminaBuffTicks);
+        assertEquals(0.35, reloadedFood.foodStaminaReduction, 0.001);
+    }
+
+    @Test
+    void testGenshinSoundsRegistryAndOggAssets() throws Exception {
+        java.nio.file.Path soundsJsonPath = java.nio.file.Path.of("src/main/resources/assets/genshincraft/sounds.json");
+        assertTrue(java.nio.file.Files.exists(soundsJsonPath), "sounds.json must exist!");
+
+        String rawJson = java.nio.file.Files.readString(soundsJsonPath, java.nio.charset.StandardCharsets.UTF_8);
+        com.google.gson.JsonObject root = com.google.gson.JsonParser.parseString(rawJson).getAsJsonObject();
+        assertTrue(root.size() >= 500, "Expected 500+ authentic Genshin sound events, got " + root.size());
+
+        // 1. Verify all core UI, Reaction, Combat, World, Weapon & Element fallback keys exist
+        String[] requiredCore = {
+                "ui.click", "ui.confirm", "ui.tab", "ui.error", "ui.menu_open", "ui.menu_close",
+                "ui.char_open", "ui.char_close", "ui.char_select", "ui.team_assign",
+                "ui.weapon_equip", "ui.artifact_equip", "ui.talent_upgrade", "ui.level_up", "ui.ascend", "ui.constellation",
+                "ui.wish_open", "ui.wish_close", "ui.wish_pull_3", "ui.wish_pull_4", "ui.wish_pull_5",
+                "ui.cook_open", "ui.cook_close", "ui.cook_finish", "ui.forge",
+                "ui.statue_open", "ui.statue_close", "ui.teleport",
+                "reaction.vaporize", "reaction.melt", "reaction.overloaded", "reaction.superconduct",
+                "reaction.electro_charged", "reaction.swirl_pyro", "reaction.swirl_hydro",
+                "reaction.swirl_cryo", "reaction.swirl_electro", "reaction.frozen", "reaction.shatter",
+                "reaction.burning", "reaction.bloom_spawn", "reaction.bloom_explode", "reaction.burgeon",
+                "reaction.hyperbloom", "reaction.quicken", "reaction.aggravate", "reaction.spread",
+                "reaction.crystallize", "reaction.crystallize_pickup",
+                "combat.hit_light", "combat.hit_heavy", "combat.hit_arrow",
+                "combat.shield_block", "combat.shield_block_ice", "combat.shield_block_rock", "combat.shield_break",
+                "combat.char_swap", "combat.char_swap_fail", "combat.dash", "combat.double_jump",
+                "combat.ko", "combat.revive", "combat.ore_break",
+                "combat.viewfinder_lock", "combat.viewfinder_snap", "combat.milk_cleanse",
+                "world.oculus_collect", "world.compass_ping", "world.statue_heal", "world.statue_deploy",
+                "world.domain_start", "world.domain_clear", "world.recipe_learn", "world.billet_forge",
+                "weapon.sword", "weapon.claymore", "weapon.polearm", "weapon.bow", "weapon.catalyst"
+        };
+        for (String key : requiredCore) {
+            assertTrue(root.has(key), "Missing required sound event in sounds.json: " + key);
+        }
+        for (Element el : Element.sevenElements()) {
+            assertTrue(root.has("element." + el.id() + ".skill"), "Missing element skill fallback: " + el.id());
+            assertTrue(root.has("element." + el.id() + ".burst"), "Missing element burst fallback: " + el.id());
+        }
+
+        // 2. Verify authentic per-character combat sound kits exist for signature characters & >= 115 characters total
+        java.util.Set<String> charsWithAudio = new java.util.HashSet<>();
+        int verifiedOggs = 0;
+        java.nio.file.Path soundsDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/sounds");
+        for (String key : root.keySet()) {
+            if (key.startsWith("char.")) {
+                String[] parts = key.split("\\.");
+                if (parts.length >= 3) charsWithAudio.add(parts[1]);
+            }
+            com.google.gson.JsonArray arr = root.getAsJsonObject(key).getAsJsonArray("sounds");
+            assertNotNull(arr, "Event " + key + " missing sounds array!");
+            assertTrue(arr.size() > 0, "Event " + key + " has empty sounds array!");
+            for (com.google.gson.JsonElement el : arr) {
+                String name = el.isJsonObject() ? el.getAsJsonObject().get("name").getAsString() : el.getAsString();
+                assertTrue(name.startsWith("genshincraft:"), "Sound entry must be namespaced: " + name);
+                String rel = name.substring("genshincraft:".length());
+                java.nio.file.Path ogg = soundsDir.resolve(rel + ".ogg");
+                assertTrue(java.nio.file.Files.exists(ogg), "Referenced OGG file missing: " + ogg);
+                byte[] bytes = java.nio.file.Files.readAllBytes(ogg);
+                assertTrue(bytes.length >= 400, "OGG file too small/corrupt: " + ogg);
+                assertEquals((byte) 'O', bytes[0], "Invalid OggS magic byte 0 in " + ogg);
+                assertEquals((byte) 'g', bytes[1], "Invalid OggS magic byte 1 in " + ogg);
+                assertEquals((byte) 'g', bytes[2], "Invalid OggS magic byte 2 in " + ogg);
+                assertEquals((byte) 'S', bytes[3], "Invalid OggS magic byte 3 in " + ogg);
+                verifiedOggs++;
+            }
+        }
+
+        assertTrue(charsWithAudio.size() >= 115, "Expected >= 115 characters with dedicated Genshin combat SFX, got " + charsWithAudio.size());
+        for (String sig : new String[]{"amber", "kaeya", "furina", "arlecchino", "nahida", "raiden", "kazuha", "mavuika", "lauma", "traveler"}) {
+            assertTrue(charsWithAudio.contains(sig), "Missing dedicated character combat SFX for: " + sig);
+        }
+        assertTrue(verifiedOggs >= 600, "Expected 600+ validated OGG files, verified " + verifiedOggs);
+        assertEquals("traveler", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("traveler_hydro"));
+        assertEquals("furina", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("furina"));
+    }
 }

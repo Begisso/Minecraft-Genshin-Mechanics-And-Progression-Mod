@@ -4,6 +4,8 @@ import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.client.ui.InlineIconTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
@@ -40,6 +42,7 @@ public class WishScreen extends Screen {
     private int targetWeaponIndex = 0;
     private int bannerPage = 0;
     private int filterIdx = 0;
+    private boolean playedOpenSound = false;
 
     public WishScreen(String initialBannerId) {
         super(Component.literal("GenshinCraft — Wish"));
@@ -48,7 +51,17 @@ public class WishScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!playedOpenSound) {
+            playedOpenSound = true;
+            GenshinClientSounds.playUi(GenshinSounds.UI_WISH_OPEN);
+        }
         populateWidgets();
+    }
+
+    @Override
+    public void onClose() {
+        GenshinClientSounds.playUi(GenshinSounds.UI_WISH_CLOSE);
+        super.onClose();
     }
 
     public void refreshAfterSync() {
@@ -144,6 +157,7 @@ public class WishScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(fit(filterLabel(), 106)), b -> {
             filterIdx = (filterIdx + 1) % 10;
             bannerPage = 0;
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             refreshAfterSync();
         }).bounds(left + 6, top + 18, 114, 16).build());
 
@@ -182,6 +196,7 @@ public class WishScreen extends Screen {
             Button btn = Button.builder(Component.literal(rawLabel), b -> {
                 selectedBannerId = bid;
                 targetWeaponIndex = 0;
+                GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
                 refreshAfterSync();
             }).bounds(left + 24, top + 38 + i * 21, 96, 19).build();
             if (bid.equals(selectedBannerId)) {
@@ -237,13 +252,15 @@ public class WishScreen extends Screen {
                 }).bounds(cx + rightW - 50, top + 77, 46, 16).build());
             }
 
-            addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×1", b3W - 6)), b ->
-                    ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 1))
-            ).bounds(cx + b1W + gap + b2W + gap, btnY, b3W, 19).build());
+            addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×1", b3W - 6)), b -> {
+                GenshinClientSounds.playUi(GenshinSounds.UI_CONFIRM);
+                ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 1));
+            }).bounds(cx + b1W + gap + b2W + gap, btnY, b3W, 19).build());
 
-            addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×10", b4W - 6)), b ->
-                    ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 10))
-            ).bounds(cx + b1W + gap + b2W + gap + b3W + gap, btnY, b4W, 19).build());
+            addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×10", b4W - 6)), b -> {
+                GenshinClientSounds.playUi(GenshinSounds.UI_CONFIRM);
+                ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 10));
+            }).bounds(cx + b1W + gap + b2W + gap + b3W + gap, btnY, b4W, 19).build());
         }
     }
 

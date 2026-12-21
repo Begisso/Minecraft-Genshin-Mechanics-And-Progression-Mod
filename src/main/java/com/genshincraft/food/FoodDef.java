@@ -21,7 +21,7 @@ public record FoodDef(
         REVIVE("Revival", 0xFFFFE066),
         ATK_BUFF("ATK / CRIT Buff", 0xFFFF7850),
         DEF_BUFF("DEF / Shield Buff", 0xFF66CCFF),
-        STAMINA_BUFF("Adventure / Speed", 0xFFB896FF);
+        STAMINA_BUFF("Stamina -> Hunger", 0xFFB896FF);
 
         public final String label;
         public final int argbColor;
@@ -47,12 +47,35 @@ public record FoodDef(
     }
 
     public int hungerNutrition() {
+        if (category == Category.STAMINA_BUFF) {
+            // Genshin Stamina foods map directly into strong Minecraft Hunger restoration!
+            int base = 4 + rarity * 3;
+            return Math.min(20, isSpecialty ? base + 3 : base);
+        }
         int base = 3 + rarity * 2;
         return isSpecialty ? base + 2 : base;
     }
 
     public float saturationMod() {
+        if (category == Category.STAMINA_BUFF) {
+            return 0.85f + rarity * 0.20f + (isSpecialty ? 0.25f : 0f);
+        }
         return 0.55f + rarity * 0.14f + (isSpecialty ? 0.18f : 0f);
+    }
+
+    /**
+     * Hunger exhaustion reduction (Genshin Stamina consumption reduction -> Minecraft Hunger Conservation)
+     * granted for 5 minutes by {@link Category#STAMINA_BUFF} dishes.
+     */
+    public double staminaHungerReduction() {
+        if (category != Category.STAMINA_BUFF) return 0.0;
+        double base = switch (rarity) {
+            case 5, 4 -> 0.45;
+            case 3 -> 0.35;
+            case 2 -> 0.25;
+            default -> 0.15;
+        };
+        return Math.min(0.55, isSpecialty ? base + 0.10 : base);
     }
 
     public double healPercent() {
@@ -105,7 +128,8 @@ public record FoodDef(
             case REVIVE -> String.format("Revives a KO'd ally with %.0f%% HP (or heals)", healPercent() * 100);
             case ATK_BUFF -> String.format("+%.0f%% ATK & +%.0f%% CRIT Rate (5 min)", atkBuffPct() * 100, critRateBuff() * 100);
             case DEF_BUFF -> String.format("+%.0f%% DEF & Shield Strength (5 min)", defBuffPct() * 100);
-            case STAMINA_BUFF -> "Speed II & Haste II for 5 min + heals HP";
+            case STAMINA_BUFF -> String.format("Restores %d Hunger & -%.0f%% Hunger Drain (5 min)",
+                    hungerNutrition(), staminaHungerReduction() * 100);
         };
     }
 }

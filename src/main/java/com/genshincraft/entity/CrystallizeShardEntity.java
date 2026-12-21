@@ -5,6 +5,7 @@ import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -71,7 +72,7 @@ public class CrystallizeShardEntity extends Entity {
                 Element el = getShardElement();
                 AuraState aura = GenshinAttachments.getAura(p);
                 aura.grantShield(el, shieldHp, 300);
-                sw.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0f, 1.3f);
+                GenshinSounds.play(sw, p.getX(), p.getY() + 0.8, p.getZ(), GenshinSounds.REACTION_CRYSTALLIZE_PICKUP, SoundSource.PLAYERS, 0.9f, 1.05f);
                 GenshinNetworking.broadcastPopup(sw, p.getX(), p.getY() + 2.0, p.getZ(),
                         el.displayName() + " Shield +" + String.format("%.1f", shieldHp), el.argbColor(), false, true);
                 PartyManager.syncToClient(p);

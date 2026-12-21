@@ -18,8 +18,11 @@ public final class HoldAttackAndSprintRules {
     /** Client-side hook registered in GenshinCraftClient so LiquidBlockMixin & LivingEntityMixin share exact water-walk state! */
     public static Predicate<Player> clientWaterWalkPredicate = p -> false;
 
-    /** Client-side hook registered in GenshinCraftClient so LivingEntityMixin can lock frozen mob interpolation cleanly! */
+    /** Client-side hook registered in GenshinCraftClient so LivingEntityMixin can lock frozen entity interpolation cleanly! */
     public static IntPredicate clientFrozenEntityPredicate = id -> false;
+
+    /** Client-side hook registered in GenshinCraftClient so LivingEntityMixin can apply 0.25s Electro-Charged microstun cleanly! */
+    public static IntPredicate clientStunnedEntityPredicate = id -> false;
 
     public enum HoldAttackStyle {
         SPIRIT_ENVOY_MORPH,   // Lauma: transforms into luminous Spirit Envoy Stag, high-speed glide + water-skim + Dendro exit burst!

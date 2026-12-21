@@ -13,9 +13,11 @@ import com.genshincraft.client.screen.CharacterMenuScreen;
 import com.genshincraft.client.screen.CookingBookScreen;
 import com.genshincraft.client.screen.StatueOfSevenScreen;
 import com.genshincraft.client.screen.WishScreen;
+import com.genshincraft.client.sound.GenshinClientSounds;
 import com.genshincraft.entity.ModEntities;
 import com.genshincraft.item.CharacterSlotItem;
 import com.genshincraft.network.GenshinNetworking;
+import com.genshincraft.sound.GenshinSounds;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -89,6 +91,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ClientGenshinState.playerData, running, ClientGenshinState.activeHoldAttackChannel);
         };
         HoldAttackAndSprintRules.clientFrozenEntityPredicate = ClientGenshinState::isEntityFrozen;
+        HoldAttackAndSprintRules.clientStunnedEntityPredicate = ClientGenshinState::isEntityStunned;
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGenshinState.reset());
 
@@ -133,7 +136,7 @@ public class GenshinCraftClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncEntityAuraPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> ClientGenshinState.updateEntityAura(
-                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning()));
+                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning(), payload.stunned()));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.DamagePopupPayload.TYPE, (payload, ctx) -> {
@@ -197,6 +200,19 @@ public class GenshinCraftClient implements ClientModInitializer {
             }
 
             if (client.gui.screen() == null) {
+                boolean playerIncapacitated = ClientGenshinState.isEntityFrozen(client.player.getId())
+                        || ClientGenshinState.isEntityStunned(client.player.getId());
+                if (playerIncapacitated) {
+                    while (KEY_SKILL.consumeClick()) {}
+                    while (KEY_BURST.consumeClick()) {}
+                    if (ClientGenshinState.skillHoldActive) ClientGenshinState.clearSkillHoldState();
+                    if (ClientGenshinState.activeHoldAttackChannel) {
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE));
+                        ClientGenshinState.activeHoldAttackChannel = false;
+                    }
+                    attackHoldTicks = 0;
+                    return;
+                }
                 CharacterInstance activeCi = ClientGenshinState.playerData != null
                         ? ClientGenshinState.playerData.getActiveCharacter() : null;
                 String activeId = activeCi != null ? activeCi.characterId : "";
@@ -231,8 +247,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                                     double dist = toMob.length();
                                     if (dist <= range && (dist < 2.2 || toMob.normalize().dot(look) >= 0.80)) {
                                         ClientGenshinState.viewfinderLockedIds.add(mob.getId());
-                                        client.player.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f,
-                                                1.25f + ClientGenshinState.viewfinderLockedIds.size() * 0.08f);
+                                        GenshinClientSounds.playUi(GenshinSounds.COMBAT_VIEWFINDER_LOCK, 0.78f,
+                                                1.0f + ClientGenshinState.viewfinderLockedIds.size() * 0.05f);
                                     }
                                 }
                             }

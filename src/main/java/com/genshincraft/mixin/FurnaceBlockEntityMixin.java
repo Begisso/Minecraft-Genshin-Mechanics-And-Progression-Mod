@@ -8,6 +8,7 @@ import com.genshincraft.food.FoodDef;
 import com.genshincraft.food.FoodRegistry;
 import com.genshincraft.food.FurnaceCookingAccess;
 import com.genshincraft.item.GenshinFoodItem;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -218,9 +219,13 @@ public abstract class FurnaceBlockEntityMixin implements FurnaceCookingAccess {
                 }
 
                 if (proccedSpecialty && cooker != null) {
-                    level.playSound(null, pos, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.7f, 1.5f);
+                    GenshinSounds.play(level, pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5,
+                            GenshinSounds.UI_COOK_FINISH, SoundSource.BLOCKS, 0.9f, 1.05f);
                     cooker.sendSystemMessage(Component.literal("★ Specialty Dish! " + finalDish.displayName() + " crafted!")
                             .withStyle(s -> s.withColor(0xFFD740)));
+                } else {
+                    GenshinSounds.play(level, pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5,
+                            GenshinSounds.UI_COOK_FINISH, SoundSource.BLOCKS, 0.75f, 1.0f);
                 }
 
                 // Consume 1 of each non-empty ingredient slot (keeping empty buckets/bottles cleanly!)

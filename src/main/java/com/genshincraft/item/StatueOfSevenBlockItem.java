@@ -5,6 +5,7 @@ import com.genshincraft.data.GenshinWorldData;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.progression.TravelerOculiProgression;
+import com.genshincraft.sound.GenshinSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -60,8 +61,8 @@ public class StatueOfSevenBlockItem extends BlockItem {
                     GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
                     GenshinWorldData.StatueRecord rec = worldData.addStatue("", dimId, pos,
                             sp.getUUID(), sp.getName().getString());
-                    sw.playSound(null, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,
-                            SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.0f, 1.15f);
+                    GenshinSounds.play(sw, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,
+                            GenshinSounds.WORLD_STATUE_DEPLOY, SoundSource.BLOCKS, 1.0f, 1.0f);
                     sw.sendParticles(ParticleTypes.END_ROD,
                             pos.getX() + 0.5, pos.getY() + 1.4, pos.getZ() + 0.5,
                             36, 0.5, 1.2, 0.5, 0.06);

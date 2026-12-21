@@ -5,6 +5,7 @@ import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.progression.TravelerOculiProgression;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.world.OculusWorldManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.particles.ParticleTypes;
@@ -66,10 +67,8 @@ public class OculiCompassItem extends Item {
                 sw.sendParticles(ParticleTypes.END_ROD, p.x, p.y, p.z, 1, 0.06, 0.06, 0.06, 0.01);
             }
 
-            sw.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
-                    SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1.0f, 1.35f);
-            sw.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
-                    SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.55f, 1.5f);
+            GenshinSounds.play(sw, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    GenshinSounds.WORLD_COMPASS_PING, SoundSource.PLAYERS, 0.95f, 1.05f);
 
             // Sync live directional beacon to client HUD
             ServerPlayNetworking.send(sp, new GenshinNetworking.OculusCompassTargetPayload(

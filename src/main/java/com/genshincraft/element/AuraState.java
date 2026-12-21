@@ -38,6 +38,9 @@ public class AuraState {
 
     private final EnumMap<Element, GaugeEntry> auras = new EnumMap<>(Element.class);
 
+    public static final float PLAYER_FREEZE_DURATION_MULTIPLIER = 0.25f;
+    public static final int ELECTRO_CHARGED_MICROSTUN_TICKS = 5; // 0.25s at 20 TPS
+
     // Special composite auras / durations (in ticks, 20 ticks = 1 second)
     private float frozenGauge = 0f;
     private float quickenGauge = 0f;
@@ -49,6 +52,7 @@ public class AuraState {
     private int electroChargedTickAccum = 0;
     private int electroChargedSourceLevel = 1;
     private double electroChargedSourceEm = 0.0;
+    private int electroStunTicks = 0;
 
     // Debuffs
     private int superconductTicks = 0; // -40% Physical RES for 12s (240 ticks)
@@ -123,11 +127,69 @@ public class AuraState {
     }
 
     public void applyFrozen(float gauge) {
-        this.frozenGauge = Math.max(this.frozenGauge, Math.min(4.0f, gauge));
+        applyFrozen(gauge, false);
+    }
+
+    /**
+     * Applies Freeze gauge; on players, Freeze duration is quartered (0.25x).
+     */
+    public void applyFrozen(float gauge, boolean isPlayer) {
+        float scaled = isPlayer ? gauge * PLAYER_FREEZE_DURATION_MULTIPLIER : gauge;
+        float cap = isPlayer ? (4.0f * PLAYER_FREEZE_DURATION_MULTIPLIER) : 4.0f;
+        this.frozenGauge = Math.max(this.frozenGauge, Math.min(cap, Math.max(0f, scaled)));
     }
 
     public void clearFrozen() {
         this.frozenGauge = 0f;
+    }
+
+    public boolean isElectroStunned() {
+        return electroStunTicks > 0;
+    }
+
+    public int getElectroStunTicks() {
+        return electroStunTicks;
+    }
+
+    public void applyElectroStun(int ticks) {
+        this.electroStunTicks = Math.max(this.electroStunTicks, Math.max(0, ticks));
+    }
+
+    public void clearElectroStun() {
+        this.electroStunTicks = 0;
+    }
+
+    /**
+     * Clears ALL active elemental applications (auras, Frozen, Quicken, Burning,
+     * Electro-Charged stun/ticks, Superconduct, elemental RES shreds, and elemental marks).
+     * Used when drinking Milk Bucket or cleansing effects. Preserves active protective Shields.
+     *
+     * @return true if at least one elemental application or debuff was active and cleared.
+     */
+    public boolean clearElementalApplications() {
+        boolean hadAny = !auras.isEmpty()
+                || frozenGauge > 0.001f
+                || quickenGauge > 0.001f
+                || burningTicks > 0
+                || electroChargedTickAccum > 0
+                || electroStunTicks > 0
+                || superconductTicks > 0
+                || seedOfSkandhaTicks > 0
+                || qiqiTalismanTicks > 0
+                || !resShredTicks.isEmpty();
+        auras.clear();
+        frozenGauge = 0f;
+        quickenGauge = 0f;
+        burningTicks = 0;
+        burningTickAccum = 0;
+        electroChargedTickAccum = 0;
+        electroStunTicks = 0;
+        superconductTicks = 0;
+        seedOfSkandhaTicks = 0;
+        qiqiTalismanTicks = 0;
+        resShredTicks.clear();
+        resShredAmount.clear();
+        return hadAny;
     }
 
     public boolean isQuickened() {
@@ -389,6 +451,7 @@ public class AuraState {
             burningTickAccum = 0;
         }
 
+        if (electroStunTicks > 0) electroStunTicks--;
         if (superconductTicks > 0) superconductTicks--;
         if (seedOfSkandhaTicks > 0) seedOfSkandhaTicks--;
         if (qiqiTalismanTicks > 0) qiqiTalismanTicks--;
@@ -428,6 +491,7 @@ public class AuraState {
         nbt.putFloat("frozen", frozenGauge);
         nbt.putFloat("quicken", quickenGauge);
         nbt.putInt("burning", burningTicks);
+        nbt.putInt("ecStun", electroStunTicks);
         nbt.putInt("superconduct", superconductTicks);
         nbt.putInt("skandha", seedOfSkandhaTicks);
         nbt.putString("shieldEl", shieldElement.id());
@@ -449,6 +513,7 @@ public class AuraState {
         state.frozenGauge = nbt.getFloatOr("frozen", 0f);
         state.quickenGauge = nbt.getFloatOr("quicken", 0f);
         state.burningTicks = nbt.getIntOr("burning", 0);
+        state.electroStunTicks = Math.max(0, nbt.getIntOr("ecStun", 0));
         state.superconductTicks = nbt.getIntOr("superconduct", 0);
         state.seedOfSkandhaTicks = nbt.getIntOr("skandha", 0);
         state.shieldElement = Element.fromId(nbt.getStringOr("shieldEl", "geo"));

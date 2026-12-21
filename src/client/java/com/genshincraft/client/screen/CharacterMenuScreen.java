@@ -13,6 +13,8 @@ import com.genshincraft.character.StatType;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.GenshinCraftClient;
 import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.client.ui.InlineIconTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
@@ -61,6 +63,7 @@ public class CharacterMenuScreen extends Screen {
     private int strongboxSetIdx = 0;
     private int selectedEnhanceSlot = 0;
     private boolean filterBagBySlot = true;
+    private boolean playedOpenSound = false;
 
     public CharacterMenuScreen() {
         super(Component.literal("GenshinCraft — Characters & Party"));
@@ -70,7 +73,17 @@ public class CharacterMenuScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!playedOpenSound) {
+            playedOpenSound = true;
+            GenshinClientSounds.playUi(GenshinSounds.UI_CHAR_OPEN);
+        }
         populateWidgets();
+    }
+
+    @Override
+    public void onClose() {
+        GenshinClientSounds.playUi(GenshinSounds.UI_CHAR_CLOSE);
+        super.onClose();
     }
 
     public void refreshAfterSync() {
@@ -158,6 +171,7 @@ public class CharacterMenuScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(fit(filterText, 88)), b -> {
             elementFilterIdx = (elementFilterIdx + 1) % 8;
             rosterPage = 0;
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             refreshAfterSync();
         }).bounds(left + 6, top + 34, 96, 15).build());
 
@@ -177,6 +191,7 @@ public class CharacterMenuScreen extends Screen {
             Button btn = Button.builder(Component.literal(label), b -> {
                 selectedCharId = cid;
                 listScroll = 0;
+                GenshinClientSounds.playUi(GenshinSounds.UI_CHAR_SELECT);
                 refreshAfterSync();
             }).bounds(left + 6, listY + i * 20, 96, 18).build();
             if (cid.equals(selectedCharId)) {
@@ -211,6 +226,7 @@ public class CharacterMenuScreen extends Screen {
             Button tabBtn = Button.builder(Component.literal(fit(tabNames[i], bw - 4)), b -> {
                 activeTab = t;
                 listScroll = 0;
+                GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
                 refreshAfterSync();
             }).bounds(bx, top + 6, bw, 18).build();
             if (t == activeTab) {
@@ -583,6 +599,20 @@ public class CharacterMenuScreen extends Screen {
     }
 
     private void sendAction(String action, String targetId, String extraId, int value) {
+        net.minecraft.sounds.SoundEvent uiSound = switch (action) {
+            case "EQUIP_WEAPON" -> GenshinSounds.UI_WEAPON_EQUIP;
+            case "EQUIP_ARTIFACT", "UNEQUIP_ARTIFACT" -> GenshinSounds.UI_ARTIFACT_EQUIP;
+            case "LEVEL_UP", "LEVEL_WEAPON", "LEVEL_WEAPON_AMETHYST",
+                 "ENHANCE_ARTIFACT", "ENHANCE_ARTIFACT_REDSTONE", "ENHANCE_ARTIFACT_AMETHYST", "FEED_ARTIFACT_FODDER" ->
+                    GenshinSounds.UI_LEVEL_UP;
+            case "ASCEND", "ASCEND_WEAPON", "LEVEL_BREAK" -> GenshinSounds.UI_ASCEND;
+            case "UPGRADE_TALENT" -> GenshinSounds.UI_TALENT_UPGRADE;
+            case "ASSIGN_PARTY", "SAVE_PRESET", "LOAD_PRESET" -> GenshinSounds.UI_TEAM_ASSIGN;
+            case "STRONGBOX", "REFINE_WEAPON", "CRAFT_GEM_TIER" -> GenshinSounds.UI_FORGE;
+            case "CONVERT_GEM_POWDER" -> GenshinSounds.UI_CONSTELLATION;
+            default -> GenshinSounds.UI_CONFIRM;
+        };
+        GenshinClientSounds.playUi(uiSound);
         ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload(action, targetId, extraId, value));
     }
 

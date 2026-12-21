@@ -5,6 +5,7 @@ import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.food.FoodDef;
 import com.genshincraft.food.FoodRegistry;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -90,8 +91,8 @@ public class RecipeScrollItem extends Item {
             if (!sp.isCreative()) {
                 stack.shrink(1);
             }
-            level.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
-                    SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7f, 1.4f);
+            GenshinSounds.play((net.minecraft.server.level.ServerLevel) level, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    GenshinSounds.WORLD_RECIPE_LEARN, SoundSource.PLAYERS, 0.9f, 1.0f);
 
             String ings = target.vanillaIngredients().stream()
                     .map(FoodRegistry::ingredientDisplayName)

@@ -1,0 +1,4195 @@
+{
+  "char.aino.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aino/burst"
+      }
+    ]
+  },
+  "char.aino.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aino/ca"
+      }
+    ]
+  },
+  "char.aino.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aino/na"
+      }
+    ]
+  },
+  "char.aino.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aino/skill"
+      }
+    ]
+  },
+  "char.albedo.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/albedo/burst"
+      }
+    ]
+  },
+  "char.albedo.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/albedo/ca"
+      }
+    ]
+  },
+  "char.albedo.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/albedo/na"
+      }
+    ]
+  },
+  "char.albedo.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/albedo/skill"
+      }
+    ]
+  },
+  "char.alhaitham.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alhaitham/burst"
+      }
+    ]
+  },
+  "char.alhaitham.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alhaitham/ca"
+      }
+    ]
+  },
+  "char.alhaitham.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alhaitham/na"
+      }
+    ]
+  },
+  "char.alhaitham.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alhaitham/skill"
+      }
+    ]
+  },
+  "char.alyosha.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alyosha/burst"
+      }
+    ]
+  },
+  "char.alyosha.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alyosha/ca"
+      }
+    ]
+  },
+  "char.alyosha.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alyosha/na"
+      }
+    ]
+  },
+  "char.alyosha.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alyosha/skill"
+      }
+    ]
+  },
+  "char.amber.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/amber/burst"
+      }
+    ]
+  },
+  "char.amber.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/amber/ca"
+      }
+    ]
+  },
+  "char.amber.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/amber/na"
+      }
+    ]
+  },
+  "char.amber.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/amber/skill"
+      }
+    ]
+  },
+  "char.anastasya.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/anastasya/burst"
+      }
+    ]
+  },
+  "char.anastasya.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/anastasya/ca"
+      }
+    ]
+  },
+  "char.anastasya.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/anastasya/na"
+      }
+    ]
+  },
+  "char.anastasya.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/anastasya/skill"
+      }
+    ]
+  },
+  "char.arlecchino.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arlecchino/burst"
+      }
+    ]
+  },
+  "char.arlecchino.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arlecchino/ca"
+      }
+    ]
+  },
+  "char.arlecchino.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arlecchino/na"
+      }
+    ]
+  },
+  "char.arlecchino.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arlecchino/skill"
+      }
+    ]
+  },
+  "char.ayaka.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayaka/burst"
+      }
+    ]
+  },
+  "char.ayaka.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayaka/ca"
+      }
+    ]
+  },
+  "char.ayaka.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayaka/na"
+      }
+    ]
+  },
+  "char.ayaka.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayaka/skill"
+      }
+    ]
+  },
+  "char.ayato.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayato/burst"
+      }
+    ]
+  },
+  "char.ayato.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayato/ca"
+      }
+    ]
+  },
+  "char.ayato.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayato/na"
+      }
+    ]
+  },
+  "char.ayato.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayato/skill"
+      }
+    ]
+  },
+  "char.baizhu.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/baizhu/burst"
+      }
+    ]
+  },
+  "char.baizhu.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/baizhu/ca"
+      }
+    ]
+  },
+  "char.baizhu.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/baizhu/na"
+      }
+    ]
+  },
+  "char.baizhu.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/baizhu/skill"
+      }
+    ]
+  },
+  "char.beidou.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/beidou/burst"
+      }
+    ]
+  },
+  "char.beidou.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/beidou/ca"
+      }
+    ]
+  },
+  "char.beidou.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/beidou/na"
+      }
+    ]
+  },
+  "char.beidou.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/beidou/skill"
+      }
+    ]
+  },
+  "char.bennett.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/bennett/burst"
+      }
+    ]
+  },
+  "char.bennett.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/bennett/ca"
+      }
+    ]
+  },
+  "char.bennett.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/bennett/na"
+      }
+    ]
+  },
+  "char.bennett.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/bennett/skill"
+      }
+    ]
+  },
+  "char.candace.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/candace/burst"
+      }
+    ]
+  },
+  "char.candace.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/candace/ca"
+      }
+    ]
+  },
+  "char.candace.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/candace/na"
+      }
+    ]
+  },
+  "char.candace.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/candace/skill"
+      }
+    ]
+  },
+  "char.charlotte.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/charlotte/burst"
+      }
+    ]
+  },
+  "char.charlotte.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/charlotte/ca"
+      }
+    ]
+  },
+  "char.charlotte.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/charlotte/na"
+      }
+    ]
+  },
+  "char.charlotte.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/charlotte/skill"
+      }
+    ]
+  },
+  "char.chasca.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chasca/burst"
+      }
+    ]
+  },
+  "char.chasca.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chasca/ca"
+      }
+    ]
+  },
+  "char.chasca.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chasca/na"
+      }
+    ]
+  },
+  "char.chasca.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chasca/skill"
+      }
+    ]
+  },
+  "char.chevreuse.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chevreuse/burst"
+      }
+    ]
+  },
+  "char.chevreuse.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chevreuse/ca"
+      }
+    ]
+  },
+  "char.chevreuse.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chevreuse/na"
+      }
+    ]
+  },
+  "char.chevreuse.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chevreuse/skill"
+      }
+    ]
+  },
+  "char.chiori.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chiori/burst"
+      }
+    ]
+  },
+  "char.chiori.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chiori/ca"
+      }
+    ]
+  },
+  "char.chiori.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chiori/na"
+      }
+    ]
+  },
+  "char.chiori.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chiori/skill"
+      }
+    ]
+  },
+  "char.chongyun.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chongyun/burst"
+      }
+    ]
+  },
+  "char.chongyun.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chongyun/ca"
+      }
+    ]
+  },
+  "char.chongyun.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chongyun/na"
+      }
+    ]
+  },
+  "char.chongyun.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chongyun/skill"
+      }
+    ]
+  },
+  "char.citlali.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/citlali/burst"
+      }
+    ]
+  },
+  "char.citlali.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/citlali/ca"
+      }
+    ]
+  },
+  "char.citlali.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/citlali/na"
+      }
+    ]
+  },
+  "char.citlali.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/citlali/skill"
+      }
+    ]
+  },
+  "char.clorinde.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/clorinde/burst"
+      }
+    ]
+  },
+  "char.clorinde.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/clorinde/ca"
+      }
+    ]
+  },
+  "char.clorinde.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/clorinde/na"
+      }
+    ]
+  },
+  "char.clorinde.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/clorinde/skill"
+      }
+    ]
+  },
+  "char.collei.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/collei/burst"
+      }
+    ]
+  },
+  "char.collei.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/collei/ca"
+      }
+    ]
+  },
+  "char.collei.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/collei/na"
+      }
+    ]
+  },
+  "char.collei.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/collei/skill"
+      }
+    ]
+  },
+  "char.columbina.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/burst"
+      }
+    ]
+  },
+  "char.columbina.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/ca"
+      }
+    ]
+  },
+  "char.columbina.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/na"
+      }
+    ]
+  },
+  "char.columbina.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/skill"
+      }
+    ]
+  },
+  "char.cyno.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/cyno/burst"
+      }
+    ]
+  },
+  "char.cyno.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/cyno/ca"
+      }
+    ]
+  },
+  "char.cyno.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/cyno/na"
+      }
+    ]
+  },
+  "char.cyno.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/cyno/skill"
+      }
+    ]
+  },
+  "char.dahlia.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dahlia/burst"
+      }
+    ]
+  },
+  "char.dahlia.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dahlia/ca"
+      }
+    ]
+  },
+  "char.dahlia.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dahlia/na"
+      }
+    ]
+  },
+  "char.dahlia.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dahlia/skill"
+      }
+    ]
+  },
+  "char.danica.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/danica/burst"
+      }
+    ]
+  },
+  "char.danica.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/danica/ca"
+      }
+    ]
+  },
+  "char.danica.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/danica/na"
+      }
+    ]
+  },
+  "char.danica.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/danica/skill"
+      }
+    ]
+  },
+  "char.dehya.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dehya/burst"
+      }
+    ]
+  },
+  "char.dehya.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dehya/ca"
+      }
+    ]
+  },
+  "char.dehya.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dehya/na"
+      }
+    ]
+  },
+  "char.dehya.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dehya/skill"
+      }
+    ]
+  },
+  "char.diluc.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diluc/burst"
+      }
+    ]
+  },
+  "char.diluc.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diluc/ca"
+      }
+    ]
+  },
+  "char.diluc.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diluc/na"
+      }
+    ]
+  },
+  "char.diluc.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diluc/skill"
+      }
+    ]
+  },
+  "char.diona.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diona/burst"
+      }
+    ]
+  },
+  "char.diona.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diona/ca"
+      }
+    ]
+  },
+  "char.diona.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diona/na"
+      }
+    ]
+  },
+  "char.diona.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diona/skill"
+      }
+    ]
+  },
+  "char.dori.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dori/burst"
+      }
+    ]
+  },
+  "char.dori.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dori/ca"
+      }
+    ]
+  },
+  "char.dori.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dori/na"
+      }
+    ]
+  },
+  "char.dori.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dori/skill"
+      }
+    ]
+  },
+  "char.durin.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/durin/burst"
+      }
+    ]
+  },
+  "char.durin.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/durin/ca"
+      }
+    ]
+  },
+  "char.durin.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/durin/na"
+      }
+    ]
+  },
+  "char.durin.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/durin/skill"
+      }
+    ]
+  },
+  "char.emilie.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/emilie/burst"
+      }
+    ]
+  },
+  "char.emilie.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/emilie/ca"
+      }
+    ]
+  },
+  "char.emilie.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/emilie/na"
+      }
+    ]
+  },
+  "char.emilie.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/emilie/skill"
+      }
+    ]
+  },
+  "char.escoffier.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/escoffier/burst"
+      }
+    ]
+  },
+  "char.escoffier.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/escoffier/ca"
+      }
+    ]
+  },
+  "char.escoffier.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/escoffier/na"
+      }
+    ]
+  },
+  "char.escoffier.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/escoffier/skill"
+      }
+    ]
+  },
+  "char.eula.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/eula/burst"
+      }
+    ]
+  },
+  "char.eula.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/eula/ca"
+      }
+    ]
+  },
+  "char.eula.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/eula/na"
+      }
+    ]
+  },
+  "char.eula.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/eula/skill"
+      }
+    ]
+  },
+  "char.faruzan.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/faruzan/burst"
+      }
+    ]
+  },
+  "char.faruzan.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/faruzan/ca"
+      }
+    ]
+  },
+  "char.faruzan.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/faruzan/na"
+      }
+    ]
+  },
+  "char.faruzan.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/faruzan/skill"
+      }
+    ]
+  },
+  "char.fischl.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/fischl/burst"
+      }
+    ]
+  },
+  "char.fischl.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/fischl/ca"
+      }
+    ]
+  },
+  "char.fischl.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/fischl/na"
+      }
+    ]
+  },
+  "char.fischl.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/fischl/skill"
+      }
+    ]
+  },
+  "char.flins.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/flins/burst"
+      }
+    ]
+  },
+  "char.flins.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/flins/ca"
+      }
+    ]
+  },
+  "char.flins.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/flins/na"
+      }
+    ]
+  },
+  "char.flins.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/flins/skill"
+      }
+    ]
+  },
+  "char.freminet.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/freminet/burst"
+      }
+    ]
+  },
+  "char.freminet.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/freminet/ca"
+      }
+    ]
+  },
+  "char.freminet.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/freminet/na"
+      }
+    ]
+  },
+  "char.freminet.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/freminet/skill"
+      }
+    ]
+  },
+  "char.furina.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/furina/burst"
+      }
+    ]
+  },
+  "char.furina.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/furina/ca"
+      }
+    ]
+  },
+  "char.furina.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/furina/na"
+      }
+    ]
+  },
+  "char.furina.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/furina/skill"
+      }
+    ]
+  },
+  "char.gaming.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gaming/burst"
+      }
+    ]
+  },
+  "char.gaming.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gaming/ca"
+      }
+    ]
+  },
+  "char.gaming.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gaming/na"
+      }
+    ]
+  },
+  "char.gaming.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gaming/skill"
+      }
+    ]
+  },
+  "char.ganyu.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ganyu/burst"
+      }
+    ]
+  },
+  "char.ganyu.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ganyu/ca"
+      }
+    ]
+  },
+  "char.ganyu.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ganyu/na"
+      }
+    ]
+  },
+  "char.ganyu.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ganyu/skill"
+      }
+    ]
+  },
+  "char.gorou.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gorou/burst"
+      }
+    ]
+  },
+  "char.gorou.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gorou/ca"
+      }
+    ]
+  },
+  "char.gorou.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gorou/na"
+      }
+    ]
+  },
+  "char.gorou.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gorou/skill"
+      }
+    ]
+  },
+  "char.hu_tao.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/hu_tao/burst"
+      }
+    ]
+  },
+  "char.hu_tao.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/hu_tao/ca"
+      }
+    ]
+  },
+  "char.hu_tao.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/hu_tao/na"
+      }
+    ]
+  },
+  "char.hu_tao.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/hu_tao/skill"
+      }
+    ]
+  },
+  "char.iansan.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/iansan/burst"
+      }
+    ]
+  },
+  "char.iansan.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/iansan/ca"
+      }
+    ]
+  },
+  "char.iansan.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/iansan/na"
+      }
+    ]
+  },
+  "char.iansan.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/iansan/skill"
+      }
+    ]
+  },
+  "char.ifa.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ifa/burst"
+      }
+    ]
+  },
+  "char.ifa.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ifa/ca"
+      }
+    ]
+  },
+  "char.ifa.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ifa/na"
+      }
+    ]
+  },
+  "char.ifa.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ifa/skill"
+      }
+    ]
+  },
+  "char.illuga.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/illuga/burst"
+      }
+    ]
+  },
+  "char.illuga.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/illuga/ca"
+      }
+    ]
+  },
+  "char.illuga.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/illuga/na"
+      }
+    ]
+  },
+  "char.illuga.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/illuga/skill"
+      }
+    ]
+  },
+  "char.ineffa.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ineffa/burst"
+      }
+    ]
+  },
+  "char.ineffa.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ineffa/ca"
+      }
+    ]
+  },
+  "char.ineffa.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ineffa/na"
+      }
+    ]
+  },
+  "char.ineffa.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ineffa/skill"
+      }
+    ]
+  },
+  "char.itto.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/itto/burst"
+      }
+    ]
+  },
+  "char.itto.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/itto/ca"
+      }
+    ]
+  },
+  "char.itto.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/itto/na"
+      }
+    ]
+  },
+  "char.itto.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/itto/skill"
+      }
+    ]
+  },
+  "char.jahoda.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jahoda/burst"
+      }
+    ]
+  },
+  "char.jahoda.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jahoda/ca"
+      }
+    ]
+  },
+  "char.jahoda.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jahoda/na"
+      }
+    ]
+  },
+  "char.jahoda.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jahoda/skill"
+      }
+    ]
+  },
+  "char.jean.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jean/burst"
+      }
+    ]
+  },
+  "char.jean.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jean/ca"
+      }
+    ]
+  },
+  "char.jean.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jean/na"
+      }
+    ]
+  },
+  "char.jean.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jean/skill"
+      }
+    ]
+  },
+  "char.kachina.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kachina/burst"
+      }
+    ]
+  },
+  "char.kachina.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kachina/ca"
+      }
+    ]
+  },
+  "char.kachina.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kachina/na"
+      }
+    ]
+  },
+  "char.kachina.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kachina/skill"
+      }
+    ]
+  },
+  "char.kaeya.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaeya/burst"
+      }
+    ]
+  },
+  "char.kaeya.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaeya/ca"
+      }
+    ]
+  },
+  "char.kaeya.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaeya/na"
+      }
+    ]
+  },
+  "char.kaeya.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaeya/skill"
+      }
+    ]
+  },
+  "char.kaveh.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaveh/burst"
+      }
+    ]
+  },
+  "char.kaveh.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaveh/ca"
+      }
+    ]
+  },
+  "char.kaveh.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaveh/na"
+      }
+    ]
+  },
+  "char.kaveh.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaveh/skill"
+      }
+    ]
+  },
+  "char.kazuha.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kazuha/burst"
+      }
+    ]
+  },
+  "char.kazuha.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kazuha/ca"
+      }
+    ]
+  },
+  "char.kazuha.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kazuha/na"
+      }
+    ]
+  },
+  "char.kazuha.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kazuha/skill"
+      }
+    ]
+  },
+  "char.keqing.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/keqing/burst"
+      }
+    ]
+  },
+  "char.keqing.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/keqing/ca"
+      }
+    ]
+  },
+  "char.keqing.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/keqing/na"
+      }
+    ]
+  },
+  "char.keqing.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/keqing/skill"
+      }
+    ]
+  },
+  "char.kinich.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kinich/burst"
+      }
+    ]
+  },
+  "char.kinich.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kinich/ca"
+      }
+    ]
+  },
+  "char.kinich.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kinich/na"
+      }
+    ]
+  },
+  "char.kinich.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kinich/skill"
+      }
+    ]
+  },
+  "char.kirara.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kirara/burst"
+      }
+    ]
+  },
+  "char.kirara.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kirara/ca"
+      }
+    ]
+  },
+  "char.kirara.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kirara/na"
+      }
+    ]
+  },
+  "char.kirara.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kirara/skill"
+      }
+    ]
+  },
+  "char.klee.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/klee/burst"
+      }
+    ]
+  },
+  "char.klee.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/klee/ca"
+      }
+    ]
+  },
+  "char.klee.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/klee/na"
+      }
+    ]
+  },
+  "char.klee.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/klee/skill"
+      }
+    ]
+  },
+  "char.kokomi.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kokomi/burst"
+      }
+    ]
+  },
+  "char.kokomi.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kokomi/ca"
+      }
+    ]
+  },
+  "char.kokomi.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kokomi/na"
+      }
+    ]
+  },
+  "char.kokomi.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kokomi/skill"
+      }
+    ]
+  },
+  "char.kujou_sara.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kujou_sara/burst"
+      }
+    ]
+  },
+  "char.kujou_sara.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kujou_sara/ca"
+      }
+    ]
+  },
+  "char.kujou_sara.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kujou_sara/na"
+      }
+    ]
+  },
+  "char.kujou_sara.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kujou_sara/skill"
+      }
+    ]
+  },
+  "char.kuki_shinobu.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kuki_shinobu/burst"
+      }
+    ]
+  },
+  "char.kuki_shinobu.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kuki_shinobu/ca"
+      }
+    ]
+  },
+  "char.kuki_shinobu.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kuki_shinobu/na"
+      }
+    ]
+  },
+  "char.kuki_shinobu.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kuki_shinobu/skill"
+      }
+    ]
+  },
+  "char.lan_yan.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lan_yan/burst"
+      }
+    ]
+  },
+  "char.lan_yan.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lan_yan/ca"
+      }
+    ]
+  },
+  "char.lan_yan.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lan_yan/na"
+      }
+    ]
+  },
+  "char.lan_yan.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lan_yan/skill"
+      }
+    ]
+  },
+  "char.lauma.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lauma/burst"
+      }
+    ]
+  },
+  "char.lauma.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lauma/ca"
+      }
+    ]
+  },
+  "char.lauma.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lauma/na"
+      }
+    ]
+  },
+  "char.lauma.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lauma/skill"
+      }
+    ]
+  },
+  "char.layla.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/layla/burst"
+      }
+    ]
+  },
+  "char.layla.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/layla/ca"
+      }
+    ]
+  },
+  "char.layla.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/layla/na"
+      }
+    ]
+  },
+  "char.layla.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/layla/skill"
+      }
+    ]
+  },
+  "char.linnea.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/linnea/burst"
+      }
+    ]
+  },
+  "char.linnea.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/linnea/ca"
+      }
+    ]
+  },
+  "char.linnea.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/linnea/na"
+      }
+    ]
+  },
+  "char.linnea.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/linnea/skill"
+      }
+    ]
+  },
+  "char.lisa.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lisa/burst"
+      }
+    ]
+  },
+  "char.lisa.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lisa/ca"
+      }
+    ]
+  },
+  "char.lisa.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lisa/na"
+      }
+    ]
+  },
+  "char.lisa.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lisa/skill"
+      }
+    ]
+  },
+  "char.lohen.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lohen/burst"
+      }
+    ]
+  },
+  "char.lohen.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lohen/ca"
+      }
+    ]
+  },
+  "char.lohen.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lohen/na"
+      }
+    ]
+  },
+  "char.lohen.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lohen/skill"
+      }
+    ]
+  },
+  "char.lynette.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lynette/burst"
+      }
+    ]
+  },
+  "char.lynette.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lynette/ca"
+      }
+    ]
+  },
+  "char.lynette.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lynette/na"
+      }
+    ]
+  },
+  "char.lynette.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lynette/skill"
+      }
+    ]
+  },
+  "char.lyney.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lyney/burst"
+      }
+    ]
+  },
+  "char.lyney.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lyney/ca"
+      }
+    ]
+  },
+  "char.lyney.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lyney/na"
+      }
+    ]
+  },
+  "char.lyney.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lyney/skill"
+      }
+    ]
+  },
+  "char.mavuika.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mavuika/burst"
+      }
+    ]
+  },
+  "char.mavuika.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mavuika/ca"
+      }
+    ]
+  },
+  "char.mavuika.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mavuika/na"
+      }
+    ]
+  },
+  "char.mavuika.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mavuika/skill"
+      }
+    ]
+  },
+  "char.mika.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mika/burst"
+      }
+    ]
+  },
+  "char.mika.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mika/ca"
+      }
+    ]
+  },
+  "char.mika.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mika/na"
+      }
+    ]
+  },
+  "char.mika.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mika/skill"
+      }
+    ]
+  },
+  "char.mitya.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mitya/burst"
+      }
+    ]
+  },
+  "char.mitya.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mitya/ca"
+      }
+    ]
+  },
+  "char.mitya.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mitya/na"
+      }
+    ]
+  },
+  "char.mitya.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mitya/skill"
+      }
+    ]
+  },
+  "char.mizuki.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mizuki/burst"
+      }
+    ]
+  },
+  "char.mizuki.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mizuki/ca"
+      }
+    ]
+  },
+  "char.mizuki.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mizuki/na"
+      }
+    ]
+  },
+  "char.mizuki.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mizuki/skill"
+      }
+    ]
+  },
+  "char.mona.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mona/burst"
+      }
+    ]
+  },
+  "char.mona.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mona/ca"
+      }
+    ]
+  },
+  "char.mona.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mona/na"
+      }
+    ]
+  },
+  "char.mona.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mona/skill"
+      }
+    ]
+  },
+  "char.mualani.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mualani/burst"
+      }
+    ]
+  },
+  "char.mualani.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mualani/ca"
+      }
+    ]
+  },
+  "char.mualani.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mualani/na"
+      }
+    ]
+  },
+  "char.mualani.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mualani/skill"
+      }
+    ]
+  },
+  "char.nahida.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nahida/burst"
+      }
+    ]
+  },
+  "char.nahida.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nahida/ca"
+      }
+    ]
+  },
+  "char.nahida.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nahida/na"
+      }
+    ]
+  },
+  "char.nahida.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nahida/skill"
+      }
+    ]
+  },
+  "char.navia.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/navia/burst"
+      }
+    ]
+  },
+  "char.navia.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/navia/ca"
+      }
+    ]
+  },
+  "char.navia.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/navia/na"
+      }
+    ]
+  },
+  "char.navia.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/navia/skill"
+      }
+    ]
+  },
+  "char.nefer.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nefer/burst"
+      }
+    ]
+  },
+  "char.nefer.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nefer/ca"
+      }
+    ]
+  },
+  "char.nefer.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nefer/na"
+      }
+    ]
+  },
+  "char.nefer.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nefer/skill"
+      }
+    ]
+  },
+  "char.neuvillette.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/neuvillette/burst"
+      }
+    ]
+  },
+  "char.neuvillette.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/neuvillette/ca"
+      }
+    ]
+  },
+  "char.neuvillette.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/neuvillette/na"
+      }
+    ]
+  },
+  "char.neuvillette.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/neuvillette/skill"
+      }
+    ]
+  },
+  "char.nicole.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nicole/burst"
+      }
+    ]
+  },
+  "char.nicole.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nicole/ca"
+      }
+    ]
+  },
+  "char.nicole.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nicole/na"
+      }
+    ]
+  },
+  "char.nicole.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nicole/skill"
+      }
+    ]
+  },
+  "char.nilou.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nilou/burst"
+      }
+    ]
+  },
+  "char.nilou.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nilou/ca"
+      }
+    ]
+  },
+  "char.nilou.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nilou/na"
+      }
+    ]
+  },
+  "char.nilou.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nilou/skill"
+      }
+    ]
+  },
+  "char.ningguang.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ningguang/burst"
+      }
+    ]
+  },
+  "char.ningguang.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ningguang/ca"
+      }
+    ]
+  },
+  "char.ningguang.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ningguang/na"
+      }
+    ]
+  },
+  "char.ningguang.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ningguang/skill"
+      }
+    ]
+  },
+  "char.noelle.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/noelle/burst"
+      }
+    ]
+  },
+  "char.noelle.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/noelle/ca"
+      }
+    ]
+  },
+  "char.noelle.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/noelle/na"
+      }
+    ]
+  },
+  "char.noelle.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/noelle/skill"
+      }
+    ]
+  },
+  "char.odette.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/odette/burst"
+      }
+    ]
+  },
+  "char.odette.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/odette/ca"
+      }
+    ]
+  },
+  "char.odette.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/odette/na"
+      }
+    ]
+  },
+  "char.odette.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/odette/skill"
+      }
+    ]
+  },
+  "char.ororon.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ororon/burst"
+      }
+    ]
+  },
+  "char.ororon.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ororon/ca"
+      }
+    ]
+  },
+  "char.ororon.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ororon/na"
+      }
+    ]
+  },
+  "char.ororon.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ororon/skill"
+      }
+    ]
+  },
+  "char.prune.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/prune/burst"
+      }
+    ]
+  },
+  "char.prune.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/prune/ca"
+      }
+    ]
+  },
+  "char.prune.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/prune/na"
+      }
+    ]
+  },
+  "char.prune.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/prune/skill"
+      }
+    ]
+  },
+  "char.qiqi.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qiqi/burst"
+      }
+    ]
+  },
+  "char.qiqi.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qiqi/ca"
+      }
+    ]
+  },
+  "char.qiqi.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qiqi/na"
+      }
+    ]
+  },
+  "char.qiqi.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qiqi/skill"
+      }
+    ]
+  },
+  "char.raiden.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden/burst"
+      }
+    ]
+  },
+  "char.raiden.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden/ca"
+      }
+    ]
+  },
+  "char.raiden.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden/na"
+      }
+    ]
+  },
+  "char.raiden.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden/skill"
+      }
+    ]
+  },
+  "char.razor.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/razor/burst"
+      }
+    ]
+  },
+  "char.razor.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/razor/ca"
+      }
+    ]
+  },
+  "char.razor.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/razor/na"
+      }
+    ]
+  },
+  "char.razor.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/razor/skill"
+      }
+    ]
+  },
+  "char.rosaria.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/rosaria/burst"
+      }
+    ]
+  },
+  "char.rosaria.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/rosaria/ca"
+      }
+    ]
+  },
+  "char.rosaria.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/rosaria/na"
+      }
+    ]
+  },
+  "char.rosaria.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/rosaria/skill"
+      }
+    ]
+  },
+  "char.sandrone.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sandrone/burst"
+      }
+    ]
+  },
+  "char.sandrone.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sandrone/ca"
+      }
+    ]
+  },
+  "char.sandrone.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sandrone/na"
+      }
+    ]
+  },
+  "char.sandrone.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sandrone/skill"
+      }
+    ]
+  },
+  "char.sayu.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sayu/burst"
+      }
+    ]
+  },
+  "char.sayu.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sayu/ca"
+      }
+    ]
+  },
+  "char.sayu.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sayu/na"
+      }
+    ]
+  },
+  "char.sayu.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sayu/skill"
+      }
+    ]
+  },
+  "char.sethos.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sethos/burst"
+      }
+    ]
+  },
+  "char.sethos.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sethos/ca"
+      }
+    ]
+  },
+  "char.sethos.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sethos/na"
+      }
+    ]
+  },
+  "char.sethos.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sethos/skill"
+      }
+    ]
+  },
+  "char.shenhe.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shenhe/burst"
+      }
+    ]
+  },
+  "char.shenhe.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shenhe/ca"
+      }
+    ]
+  },
+  "char.shenhe.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shenhe/na"
+      }
+    ]
+  },
+  "char.shenhe.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shenhe/skill"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shikanoin_heizou/burst"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shikanoin_heizou/ca"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shikanoin_heizou/na"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shikanoin_heizou/skill"
+      }
+    ]
+  },
+  "char.sigewinne.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sigewinne/burst"
+      }
+    ]
+  },
+  "char.sigewinne.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sigewinne/ca"
+      }
+    ]
+  },
+  "char.sigewinne.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sigewinne/na"
+      }
+    ]
+  },
+  "char.sigewinne.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sigewinne/skill"
+      }
+    ]
+  },
+  "char.skirk.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirk/burst"
+      }
+    ]
+  },
+  "char.skirk.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirk/ca"
+      }
+    ]
+  },
+  "char.skirk.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirk/na"
+      }
+    ]
+  },
+  "char.skirk.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirk/skill"
+      }
+    ]
+  },
+  "char.sucrose.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sucrose/burst"
+      }
+    ]
+  },
+  "char.sucrose.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sucrose/ca"
+      }
+    ]
+  },
+  "char.sucrose.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sucrose/na"
+      }
+    ]
+  },
+  "char.sucrose.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sucrose/skill"
+      }
+    ]
+  },
+  "char.tartaglia.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/burst"
+      }
+    ]
+  },
+  "char.tartaglia.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/ca"
+      }
+    ]
+  },
+  "char.tartaglia.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/na"
+      }
+    ]
+  },
+  "char.tartaglia.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/skill"
+      }
+    ]
+  },
+  "char.thoma.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/thoma/burst"
+      }
+    ]
+  },
+  "char.thoma.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/thoma/ca"
+      }
+    ]
+  },
+  "char.thoma.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/thoma/na"
+      }
+    ]
+  },
+  "char.thoma.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/thoma/skill"
+      }
+    ]
+  },
+  "char.tighnari.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tighnari/burst"
+      }
+    ]
+  },
+  "char.tighnari.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tighnari/ca"
+      }
+    ]
+  },
+  "char.tighnari.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tighnari/na"
+      }
+    ]
+  },
+  "char.tighnari.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tighnari/skill"
+      }
+    ]
+  },
+  "char.traveler.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/burst"
+      }
+    ]
+  },
+  "char.traveler.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/ca"
+      }
+    ]
+  },
+  "char.traveler.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/na"
+      }
+    ]
+  },
+  "char.traveler.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/skill"
+      }
+    ]
+  },
+  "char.varesa.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varesa/burst"
+      }
+    ]
+  },
+  "char.varesa.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varesa/ca"
+      }
+    ]
+  },
+  "char.varesa.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varesa/na"
+      }
+    ]
+  },
+  "char.varesa.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varesa/skill"
+      }
+    ]
+  },
+  "char.varka.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varka/burst"
+      }
+    ]
+  },
+  "char.varka.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varka/ca"
+      }
+    ]
+  },
+  "char.varka.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varka/na"
+      }
+    ]
+  },
+  "char.varka.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varka/skill"
+      }
+    ]
+  },
+  "char.venti.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/venti/burst"
+      }
+    ]
+  },
+  "char.venti.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/venti/ca"
+      }
+    ]
+  },
+  "char.venti.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/venti/na"
+      }
+    ]
+  },
+  "char.venti.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/venti/skill"
+      }
+    ]
+  },
+  "char.vesna.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vesna/burst"
+      }
+    ]
+  },
+  "char.vesna.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vesna/ca"
+      }
+    ]
+  },
+  "char.vesna.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vesna/na"
+      }
+    ]
+  },
+  "char.vesna.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vesna/skill"
+      }
+    ]
+  },
+  "char.vodyanitsa.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vodyanitsa/burst"
+      }
+    ]
+  },
+  "char.vodyanitsa.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vodyanitsa/ca"
+      }
+    ]
+  },
+  "char.vodyanitsa.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vodyanitsa/na"
+      }
+    ]
+  },
+  "char.vodyanitsa.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vodyanitsa/skill"
+      }
+    ]
+  },
+  "char.wanderer.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wanderer/burst"
+      }
+    ]
+  },
+  "char.wanderer.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wanderer/ca"
+      }
+    ]
+  },
+  "char.wanderer.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wanderer/na"
+      }
+    ]
+  },
+  "char.wanderer.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wanderer/skill"
+      }
+    ]
+  },
+  "char.wriothesley.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wriothesley/burst"
+      }
+    ]
+  },
+  "char.wriothesley.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wriothesley/ca"
+      }
+    ]
+  },
+  "char.wriothesley.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wriothesley/na"
+      }
+    ]
+  },
+  "char.wriothesley.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wriothesley/skill"
+      }
+    ]
+  },
+  "char.xiangling.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiangling/burst"
+      }
+    ]
+  },
+  "char.xiangling.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiangling/ca"
+      }
+    ]
+  },
+  "char.xiangling.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiangling/na"
+      }
+    ]
+  },
+  "char.xiangling.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiangling/skill"
+      }
+    ]
+  },
+  "char.xianyun.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xianyun/burst"
+      }
+    ]
+  },
+  "char.xianyun.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xianyun/ca"
+      }
+    ]
+  },
+  "char.xianyun.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xianyun/na"
+      }
+    ]
+  },
+  "char.xianyun.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xianyun/skill"
+      }
+    ]
+  },
+  "char.xiao.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiao/burst"
+      }
+    ]
+  },
+  "char.xiao.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiao/ca"
+      }
+    ]
+  },
+  "char.xiao.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiao/na"
+      }
+    ]
+  },
+  "char.xiao.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiao/skill"
+      }
+    ]
+  },
+  "char.xilonen.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xilonen/burst"
+      }
+    ]
+  },
+  "char.xilonen.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xilonen/ca"
+      }
+    ]
+  },
+  "char.xilonen.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xilonen/na"
+      }
+    ]
+  },
+  "char.xilonen.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xilonen/skill"
+      }
+    ]
+  },
+  "char.xingqiu.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xingqiu/burst"
+      }
+    ]
+  },
+  "char.xingqiu.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xingqiu/ca"
+      }
+    ]
+  },
+  "char.xingqiu.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xingqiu/na"
+      }
+    ]
+  },
+  "char.xingqiu.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xingqiu/skill"
+      }
+    ]
+  },
+  "char.xinyan.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xinyan/burst"
+      }
+    ]
+  },
+  "char.xinyan.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xinyan/ca"
+      }
+    ]
+  },
+  "char.xinyan.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xinyan/na"
+      }
+    ]
+  },
+  "char.xinyan.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xinyan/skill"
+      }
+    ]
+  },
+  "char.yae_miko.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yae_miko/burst"
+      }
+    ]
+  },
+  "char.yae_miko.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yae_miko/ca"
+      }
+    ]
+  },
+  "char.yae_miko.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yae_miko/na"
+      }
+    ]
+  },
+  "char.yae_miko.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yae_miko/skill"
+      }
+    ]
+  },
+  "char.yanfei.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yanfei/burst"
+      }
+    ]
+  },
+  "char.yanfei.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yanfei/ca"
+      }
+    ]
+  },
+  "char.yanfei.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yanfei/na"
+      }
+    ]
+  },
+  "char.yanfei.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yanfei/skill"
+      }
+    ]
+  },
+  "char.yaoyao.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yaoyao/burst"
+      }
+    ]
+  },
+  "char.yaoyao.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yaoyao/ca"
+      }
+    ]
+  },
+  "char.yaoyao.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yaoyao/na"
+      }
+    ]
+  },
+  "char.yaoyao.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yaoyao/skill"
+      }
+    ]
+  },
+  "char.yelan.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yelan/burst"
+      }
+    ]
+  },
+  "char.yelan.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yelan/ca"
+      }
+    ]
+  },
+  "char.yelan.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yelan/na"
+      }
+    ]
+  },
+  "char.yelan.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yelan/skill"
+      }
+    ]
+  },
+  "char.yoimiya.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yoimiya/burst"
+      }
+    ]
+  },
+  "char.yoimiya.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yoimiya/ca"
+      }
+    ]
+  },
+  "char.yoimiya.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yoimiya/na"
+      }
+    ]
+  },
+  "char.yoimiya.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yoimiya/skill"
+      }
+    ]
+  },
+  "char.yunjin.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yunjin/burst"
+      }
+    ]
+  },
+  "char.yunjin.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yunjin/ca"
+      }
+    ]
+  },
+  "char.yunjin.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yunjin/na"
+      }
+    ]
+  },
+  "char.yunjin.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yunjin/skill"
+      }
+    ]
+  },
+  "char.zhongli.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zhongli/burst"
+      }
+    ]
+  },
+  "char.zhongli.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zhongli/ca"
+      }
+    ]
+  },
+  "char.zhongli.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zhongli/na"
+      }
+    ]
+  },
+  "char.zhongli.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zhongli/skill"
+      }
+    ]
+  },
+  "char.zibai.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zibai/burst"
+      }
+    ]
+  },
+  "char.zibai.ca": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zibai/ca"
+      }
+    ]
+  },
+  "char.zibai.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zibai/na"
+      }
+    ]
+  },
+  "char.zibai.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zibai/skill"
+      }
+    ]
+  },
+  "combat.char_swap": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/char_swap_1"
+      },
+      {
+        "name": "genshincraft:combat/char_swap_2"
+      }
+    ]
+  },
+  "combat.char_swap_fail": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/char_swap_fail"
+      }
+    ]
+  },
+  "combat.dash": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/dash_1"
+      },
+      {
+        "name": "genshincraft:combat/dash_2"
+      }
+    ]
+  },
+  "combat.double_jump": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/double_jump"
+      }
+    ]
+  },
+  "combat.hit_arrow": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/hit_arrow_1"
+      },
+      {
+        "name": "genshincraft:combat/hit_arrow_2"
+      },
+      {
+        "name": "genshincraft:combat/hit_arrow_3"
+      }
+    ]
+  },
+  "combat.hit_heavy": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/hit_heavy_1"
+      },
+      {
+        "name": "genshincraft:combat/hit_heavy_2"
+      },
+      {
+        "name": "genshincraft:combat/hit_heavy_3"
+      }
+    ]
+  },
+  "combat.hit_light": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/hit_light_1"
+      },
+      {
+        "name": "genshincraft:combat/hit_light_2"
+      },
+      {
+        "name": "genshincraft:combat/hit_light_3"
+      },
+      {
+        "name": "genshincraft:combat/hit_light_4"
+      }
+    ]
+  },
+  "combat.ko": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/ko"
+      }
+    ]
+  },
+  "combat.milk_cleanse": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/milk_cleanse"
+      }
+    ]
+  },
+  "combat.ore_break": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/ore_break_1"
+      },
+      {
+        "name": "genshincraft:combat/ore_break_2"
+      }
+    ]
+  },
+  "combat.revive": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/revive"
+      }
+    ]
+  },
+  "combat.shield_block": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/shield_block_1"
+      },
+      {
+        "name": "genshincraft:combat/shield_block_2"
+      },
+      {
+        "name": "genshincraft:combat/shield_block_3"
+      }
+    ]
+  },
+  "combat.shield_block_ice": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/shield_block_ice_1"
+      },
+      {
+        "name": "genshincraft:combat/shield_block_ice_2"
+      }
+    ]
+  },
+  "combat.shield_block_rock": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/shield_block_rock_1"
+      }
+    ]
+  },
+  "combat.shield_break": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/shield_break"
+      }
+    ]
+  },
+  "combat.viewfinder_lock": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/viewfinder_lock"
+      }
+    ]
+  },
+  "combat.viewfinder_snap": {
+    "sounds": [
+      {
+        "name": "genshincraft:combat/viewfinder_snap"
+      }
+    ]
+  },
+  "element.anemo.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/anemo_burst_1"
+      },
+      {
+        "name": "genshincraft:element/anemo_burst_2"
+      }
+    ]
+  },
+  "element.anemo.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/anemo_skill_1"
+      },
+      {
+        "name": "genshincraft:element/anemo_skill_2"
+      }
+    ]
+  },
+  "element.cryo.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/cryo_burst_1"
+      },
+      {
+        "name": "genshincraft:element/cryo_burst_2"
+      }
+    ]
+  },
+  "element.cryo.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/cryo_skill_1"
+      },
+      {
+        "name": "genshincraft:element/cryo_skill_2"
+      }
+    ]
+  },
+  "element.dendro.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/dendro_burst_1"
+      },
+      {
+        "name": "genshincraft:element/dendro_burst_2"
+      }
+    ]
+  },
+  "element.dendro.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/dendro_skill_1"
+      },
+      {
+        "name": "genshincraft:element/dendro_skill_2"
+      }
+    ]
+  },
+  "element.electro.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/electro_burst_1"
+      },
+      {
+        "name": "genshincraft:element/electro_burst_2"
+      }
+    ]
+  },
+  "element.electro.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/electro_skill_1"
+      },
+      {
+        "name": "genshincraft:element/electro_skill_2"
+      }
+    ]
+  },
+  "element.geo.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/geo_burst_1"
+      },
+      {
+        "name": "genshincraft:element/geo_burst_2"
+      }
+    ]
+  },
+  "element.geo.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/geo_skill_1"
+      },
+      {
+        "name": "genshincraft:element/geo_skill_2"
+      }
+    ]
+  },
+  "element.hydro.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/hydro_burst_1"
+      },
+      {
+        "name": "genshincraft:element/hydro_burst_2"
+      }
+    ]
+  },
+  "element.hydro.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/hydro_skill_1"
+      },
+      {
+        "name": "genshincraft:element/hydro_skill_2"
+      }
+    ]
+  },
+  "element.pyro.burst": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/pyro_burst_1"
+      },
+      {
+        "name": "genshincraft:element/pyro_burst_2"
+      }
+    ]
+  },
+  "element.pyro.skill": {
+    "sounds": [
+      {
+        "name": "genshincraft:element/pyro_skill_1"
+      },
+      {
+        "name": "genshincraft:element/pyro_skill_2"
+      }
+    ]
+  },
+  "reaction.aggravate": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/aggravate"
+      }
+    ]
+  },
+  "reaction.bloom_explode": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/bloom_explode_1"
+      },
+      {
+        "name": "genshincraft:reaction/bloom_explode_2"
+      }
+    ]
+  },
+  "reaction.bloom_spawn": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/bloom_spawn_1"
+      },
+      {
+        "name": "genshincraft:reaction/bloom_spawn_2"
+      }
+    ]
+  },
+  "reaction.burgeon": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/burgeon"
+      }
+    ]
+  },
+  "reaction.burning": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/burning"
+      }
+    ]
+  },
+  "reaction.crystallize": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/crystallize"
+      }
+    ]
+  },
+  "reaction.crystallize_pickup": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/crystallize_pickup"
+      }
+    ]
+  },
+  "reaction.electro_charged": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/electro_charged_1"
+      },
+      {
+        "name": "genshincraft:reaction/electro_charged_2"
+      }
+    ]
+  },
+  "reaction.frozen": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/frozen"
+      }
+    ]
+  },
+  "reaction.hyperbloom": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/hyperbloom_1"
+      },
+      {
+        "name": "genshincraft:reaction/hyperbloom_2"
+      }
+    ]
+  },
+  "reaction.melt": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/melt"
+      }
+    ]
+  },
+  "reaction.overloaded": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/overloaded"
+      }
+    ]
+  },
+  "reaction.quicken": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/quicken"
+      }
+    ]
+  },
+  "reaction.shatter": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/shatter"
+      }
+    ]
+  },
+  "reaction.spread": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/spread"
+      }
+    ]
+  },
+  "reaction.superconduct": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/superconduct"
+      }
+    ]
+  },
+  "reaction.swirl_cryo": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/swirl_cryo"
+      }
+    ]
+  },
+  "reaction.swirl_electro": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/swirl_electro"
+      }
+    ]
+  },
+  "reaction.swirl_hydro": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/swirl_hydro"
+      }
+    ]
+  },
+  "reaction.swirl_pyro": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/swirl_pyro"
+      }
+    ]
+  },
+  "reaction.vaporize": {
+    "sounds": [
+      {
+        "name": "genshincraft:reaction/vaporize"
+      }
+    ]
+  },
+  "ui.artifact_equip": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/artifact_equip"
+      }
+    ]
+  },
+  "ui.ascend": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/ascend"
+      }
+    ]
+  },
+  "ui.char_close": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/char_close"
+      }
+    ]
+  },
+  "ui.char_open": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/char_open"
+      }
+    ]
+  },
+  "ui.char_select": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/char_select_1"
+      },
+      {
+        "name": "genshincraft:ui/char_select_2"
+      }
+    ]
+  },
+  "ui.click": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/click"
+      }
+    ]
+  },
+  "ui.confirm": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/confirm"
+      }
+    ]
+  },
+  "ui.constellation": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/constellation"
+      }
+    ]
+  },
+  "ui.cook_close": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/cook_close"
+      }
+    ]
+  },
+  "ui.cook_finish": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/cook_finish"
+      }
+    ]
+  },
+  "ui.cook_open": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/cook_open"
+      }
+    ]
+  },
+  "ui.error": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/error"
+      }
+    ]
+  },
+  "ui.forge": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/forge"
+      }
+    ]
+  },
+  "ui.level_up": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/level_up"
+      }
+    ]
+  },
+  "ui.menu_close": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/menu_close"
+      }
+    ]
+  },
+  "ui.menu_open": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/menu_open"
+      }
+    ]
+  },
+  "ui.statue_close": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/statue_close"
+      }
+    ]
+  },
+  "ui.statue_open": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/statue_open"
+      }
+    ]
+  },
+  "ui.tab": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/tab"
+      }
+    ]
+  },
+  "ui.talent_upgrade": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/talent_upgrade"
+      }
+    ]
+  },
+  "ui.team_assign": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/team_assign"
+      }
+    ]
+  },
+  "ui.teleport": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/teleport"
+      }
+    ]
+  },
+  "ui.weapon_equip": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/weapon_equip"
+      }
+    ]
+  },
+  "ui.wish_close": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/wish_close"
+      }
+    ]
+  },
+  "ui.wish_open": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/wish_open"
+      }
+    ]
+  },
+  "ui.wish_pull_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/wish_pull_3"
+      }
+    ]
+  },
+  "ui.wish_pull_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/wish_pull_4"
+      }
+    ]
+  },
+  "ui.wish_pull_5": {
+    "sounds": [
+      {
+        "name": "genshincraft:ui/wish_pull_5"
+      }
+    ]
+  },
+  "weapon.bow": {
+    "sounds": [
+      {
+        "name": "genshincraft:weapon/bow_1"
+      },
+      {
+        "name": "genshincraft:weapon/bow_2"
+      },
+      {
+        "name": "genshincraft:weapon/bow_3"
+      }
+    ]
+  },
+  "weapon.catalyst": {
+    "sounds": [
+      {
+        "name": "genshincraft:weapon/catalyst_1"
+      },
+      {
+        "name": "genshincraft:weapon/catalyst_2"
+      },
+      {
+        "name": "genshincraft:weapon/catalyst_3"
+      }
+    ]
+  },
+  "weapon.claymore": {
+    "sounds": [
+      {
+        "name": "genshincraft:weapon/claymore_1"
+      },
+      {
+        "name": "genshincraft:weapon/claymore_2"
+      },
+      {
+        "name": "genshincraft:weapon/claymore_3"
+      }
+    ]
+  },
+  "weapon.polearm": {
+    "sounds": [
+      {
+        "name": "genshincraft:weapon/polearm_1"
+      },
+      {
+        "name": "genshincraft:weapon/polearm_2"
+      },
+      {
+        "name": "genshincraft:weapon/polearm_3"
+      }
+    ]
+  },
+  "weapon.sword": {
+    "sounds": [
+      {
+        "name": "genshincraft:weapon/sword_1"
+      },
+      {
+        "name": "genshincraft:weapon/sword_2"
+      },
+      {
+        "name": "genshincraft:weapon/sword_3"
+      }
+    ]
+  },
+  "world.billet_forge": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/billet_forge"
+      }
+    ]
+  },
+  "world.compass_ping": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/compass_ping"
+      }
+    ]
+  },
+  "world.domain_clear": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/domain_clear"
+      }
+    ]
+  },
+  "world.domain_start": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/domain_start"
+      }
+    ]
+  },
+  "world.oculus_collect": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/oculus_collect"
+      }
+    ]
+  },
+  "world.recipe_learn": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/recipe_learn"
+      }
+    ]
+  },
+  "world.statue_deploy": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/statue_deploy"
+      }
+    ]
+  },
+  "world.statue_heal": {
+    "sounds": [
+      {
+        "name": "genshincraft:world/statue_heal"
+      }
+    ]
+  }
+}

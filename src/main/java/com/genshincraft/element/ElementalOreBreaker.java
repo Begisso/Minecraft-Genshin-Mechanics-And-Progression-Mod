@@ -1,6 +1,7 @@
 package com.genshincraft.element;
 
 import com.genshincraft.block.ModBlocks;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -107,8 +108,8 @@ public final class ElementalOreBreaker {
             }
         }
         if (broken > 0) {
-            world.playSound(null, center.x, center.y, center.z,
-                    SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.45f, tier == OreBreakTier.IRON_PICKAXE ? 1.15f : 1.45f);
+            GenshinSounds.play(world, center.x, center.y, center.z,
+                    GenshinSounds.COMBAT_ORE_BREAK, SoundSource.BLOCKS, 0.82f, tier == OreBreakTier.IRON_PICKAXE ? 1.0f : 1.15f);
         }
         return broken;
     }
@@ -151,8 +152,8 @@ public final class ElementalOreBreaker {
         }
         if (broken > 0) {
             Vec3 mid = start.add(dir.scale(Math.min(3.0, maxLen * 0.5)));
-            world.playSound(null, mid.x, mid.y, mid.z,
-                    SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.45f, tier == OreBreakTier.IRON_PICKAXE ? 1.15f : 1.45f);
+            GenshinSounds.play(world, mid.x, mid.y, mid.z,
+                    GenshinSounds.COMBAT_ORE_BREAK, SoundSource.BLOCKS, 0.82f, tier == OreBreakTier.IRON_PICKAXE ? 1.0f : 1.15f);
         }
         return broken;
     }

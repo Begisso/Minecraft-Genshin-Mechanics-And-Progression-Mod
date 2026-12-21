@@ -36,7 +36,7 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning)
+    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned)
             implements CustomPacketPayload {
         public static final Type<SyncEntityAuraPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_aura"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SyncEntityAuraPayload> CODEC = StreamCodec.composite(
@@ -45,6 +45,7 @@ public final class GenshinNetworking {
                 ByteBufCodecs.BOOL, SyncEntityAuraPayload::frozen,
                 ByteBufCodecs.BOOL, SyncEntityAuraPayload::quickened,
                 ByteBufCodecs.BOOL, SyncEntityAuraPayload::burning,
+                ByteBufCodecs.BOOL, SyncEntityAuraPayload::stunned,
                 SyncEntityAuraPayload::new
         );
 
@@ -319,8 +320,8 @@ public final class GenshinNetworking {
     }
 
     public static void broadcastAura(ServerLevel world, int entityId, double x, double y, double z,
-                                     List<String> auras, boolean frozen, boolean quickened, boolean burning) {
-        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning);
+                                     List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned) {
+        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning, stunned);
         for (ServerPlayer p : world.players()) {
             if (p.distanceToSqr(x, y, z) <= 48.0 * 48.0) {
                 ServerPlayNetworking.send(p, payload);

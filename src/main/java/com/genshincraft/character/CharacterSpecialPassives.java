@@ -35,6 +35,121 @@ public final class CharacterSpecialPassives {
             "barbara", "jean", "diona", "noelle", "xiangling", "xinyan", "yunjin", "escoffier"
     );
 
+    // Character Stamina Passives mapped directly to Minecraft Hunger Conservation!
+    private static final Set<String> SPRINT_STAMINA_CHARS = Set.of("kaeya", "razor", "kazuha", "shikanoin_heizou");
+    private static final Set<String> SWIM_STAMINA_CHARS = Set.of("beidou", "kokomi", "neuvillette", "mualani");
+    private static final Set<String> CLIMB_STAMINA_CHARS = Set.of("xiao", "candace", "kirara", "xilonen", "kachina");
+    private static final Set<String> GLIDE_STAMINA_CHARS = Set.of("amber", "venti", "collei", "xianyun", "chasca", "ifa");
+
+    /**
+     * Computes the hunger-exhaustion multiplier (in [0.20, 1.0]) from ALL active Genshin Stamina
+     * consumption reduction sources (Character Exploration Passives, Barbara E A1, Diona Shield A1,
+     * Double-Anemo Resonance, and Stamina-category Foods). Lower value = slower hunger drain!
+     */
+    public static float computeHungerExhaustionMultiplier(ServerPlayer player, PlayerGenshinData data) {
+        if (player == null || data == null) return 1.0f;
+        AuraState aura = GenshinAttachments.getAuraIfPresent(player);
+        boolean hasDionaShield = aura != null && aura.hasShield() && "diona".equals(aura.getShieldOwnerCharId());
+        boolean isSprinting = player.isSprinting() || data.activeSprintTicks > 0;
+        boolean isSwimming = player.isSwimming() || player.isInWater();
+        boolean isClimbing = player.onClimbable();
+        boolean isAirborne = !player.onGround() && !isSwimming;
+        return computeHungerExhaustionMultiplier(data, isSprinting, isSwimming, isClimbing, isAirborne, hasDionaShield);
+    }
+
+    /** Pure testable computation of Genshin Stamina-to-Hunger exhaustion reduction multiplier. */
+    public static float computeHungerExhaustionMultiplier(
+            PlayerGenshinData data,
+            boolean isSprinting,
+            boolean isSwimming,
+            boolean isClimbing,
+            boolean isAirborne,
+            boolean hasDionaShield
+    ) {
+        if (data == null) return 1.0f;
+        Set<String> party = data.getPartyMemberIds();
+        double reduction = 0.0;
+
+        // 1. Movement-specific Character Stamina Passives (-20% / -35%)
+        if (isSprinting) {
+            for (String id : party) {
+                if (SPRINT_STAMINA_CHARS.contains(id)) {
+                    reduction += 0.20;
+                    break;
+                }
+            }
+        }
+        if (isSwimming) {
+            if (party.contains("freminet")) {
+                reduction += 0.35;
+            } else {
+                for (String id : party) {
+                    if (SWIM_STAMINA_CHARS.contains(id)) {
+                        reduction += 0.20;
+                        break;
+                    }
+                }
+            }
+        }
+        if (isClimbing) {
+            for (String id : party) {
+                if (CLIMB_STAMINA_CHARS.contains(id)) {
+                    reduction += 0.20;
+                    break;
+                }
+            }
+        }
+        if (isAirborne) {
+            for (String id : party) {
+                if (GLIDE_STAMINA_CHARS.contains(id)) {
+                    reduction += 0.20;
+                    break;
+                }
+            }
+        }
+
+        // 2. Global Combat/Skill Stamina Passives & Elemental Resonance
+        if (data.barbaraLoopTicks > 0) {
+            reduction += 0.12; // Barbara A1: Glorious Season (-12% stamina/hunger consumption)
+        }
+        if (hasDionaShield) {
+            reduction += 0.10; // Diona A1: Cat's Tail Secret Menu (-10% stamina/hunger consumption)
+        }
+        long anemoCount = data.getPartyElements().stream().filter(e -> e == Element.ANEMO).count();
+        if (anemoCount >= 2) {
+            reduction += 0.15; // Impetuous Winds (Anemo Resonance: -15% stamina/hunger consumption)
+        }
+
+        // 3. Stamina-category Genshin Food 5-minute Hunger Conservation buff
+        if (data.foodStaminaBuffTicks > 0 && data.foodStaminaReduction > 0.0) {
+            reduction += data.foodStaminaReduction;
+        }
+
+        double clamped = Math.min(0.80, Math.max(0.0, reduction));
+        return (float) (1.0 - clamped);
+    }
+
+    /**
+     * Computes the hunger exhaustion cost of a Genshin Charged Attack, respecting character-specific
+     * stamina-free or reduced Charged Attack passives & constellations (Hu Tao C1, Ningguang A1,
+     * Wriothesley A1, Neuvillette, Klee A1, Yanfei, Keqing, Ayaka, Ganyu, Arlecchino).
+     */
+    public static float computeChargedAttackHungerCost(PlayerGenshinData data, CharacterInstance active) {
+        if (active == null) return 0.18f;
+        String id = active.characterId;
+        if ("hu_tao".equals(id) && active.constellation >= 1 && active.infusionTicks > 0) return 0.0f;
+        if ("ningguang".equals(id) || "wriothesley".equals(id) || "neuvillette".equals(id)) return 0.0f;
+        if ("klee".equals(id) || "yanfei".equals(id)) return 0.09f;
+        if ("keqing".equals(id) || "ayaka".equals(id) || "ganyu".equals(id) || "arlecchino".equals(id)) return 0.13f;
+        return 0.18f;
+    }
+
+    /** Restores Minecraft Hunger & Saturation directly from a Genshin Stamina-restoring passive (e.g., Ayaka A4). */
+    public static void restoreHungerFromStamina(ServerPlayer player, int hungerPoints, float saturation) {
+        if (player == null || hungerPoints <= 0) return;
+        player.getFoodData().eat(hungerPoints, saturation);
+    }
+
     /** Tartaglia's Master of Weaponry: +1 Normal Attack Talent Level for the entire 4-slot party! */
     public static int bonusPartyNormalTalent(PlayerGenshinData data) {
         return (data != null && data.isInParty("tartaglia")) ? 1 : 0;
@@ -183,8 +298,6 @@ public final class CharacterSpecialPassives {
         return switch (charId) {
             case "tartaglia" -> "Master of Weaponry: +1 Normal Attack Talent Lv to entire party!";
             case "skirk" -> "Mutual Weapons Mentorship: +1 Skill Talent Lv in Hydro/Cryo teams!";
-            case "hu_tao" -> "Sanguine Rouge: +33% Pyro DMG Bonus when HP <= 50%!";
-            case "kokomi" -> "Flawless Strategy: +25% Healing Bonus & +35% HP Scaling (-100% CRIT Rate)!";
             case "arlecchino" -> "Balemoon Alone May Know: +40% Pyro DMG Bonus in combat!";
             case "noelle" -> "Devotion: Auto-shields active ally dropping below 30% HP (60s CD)!";
             case "chevreuse" -> "Vanguard Tactics: Pyro+Electro Overloaded shreds -40% Pyro/Electro RES!";
@@ -195,14 +308,24 @@ public final class CharacterSpecialPassives {
             case "rosaria" -> "Night Walk: Grants party Swiftness during Minecraft night!";
             case "dehya", "gaming" -> "Sunlit Way: Grants party Swiftness during Minecraft daytime!";
             case "chiori" -> "Tailor-Made: Grants party permanent Swiftness!";
-            case "beidou", "mualani" -> "Conqueror of Tides: Grants Dolphin's Grace while swimming!";
-            case "freminet", "neuvillette" -> "Deepwater Mastery: Dolphin's Grace + Water Breathing underwater!";
-            case "amber", "venti", "collei", "xianyun", "chasca", "ifa" -> "Gliding Champion: Safe Slow-Falling on drops > 3.5 blocks!";
-            case "ningguang", "zhongli", "itto", "xilonen", "kachina" -> "Trove Marvel: Grants Haste I mining/woodcutting speed!";
-            case "xiao", "candace", "kirara", "ororon" -> "Transcension: Grants Jump Boost I while exploring!";
-            case "mona", "albedo", "sucrose", "xingqiu", "eula", "layla", "yae_miko", "ayaka", "dori" ->
+            case "beidou", "mualani" -> "Conqueror of Tides: Dolphin's Grace & -20% Swim Hunger Drain!";
+            case "freminet" -> "Deepwater Navigation: Dolphin's Grace, Water Breathing & -35% Swim Hunger Drain!";
+            case "neuvillette" -> "Deepwater Mastery: Water Breathing, -20% Swim Hunger & 0-Hunger Charged Beam!";
+            case "kokomi" -> "Princess of Watatsumi: +25% Healing, Dolphin's Grace & -20% Swim Hunger Drain!";
+            case "kaeya", "razor", "kazuha", "shikanoin_heizou" -> "Sprint Stamina Mastery: -20% Sprint Hunger Drain for the party!";
+            case "amber", "venti", "collei", "xianyun", "chasca", "ifa" -> "Gliding Champion: Safe Slow-Falling & -20% Airborne Hunger Drain!";
+            case "ningguang" -> "Backup Plan: Haste I & 0-Hunger Charged Attacks!";
+            case "zhongli", "itto", "xilonen", "kachina" -> "Trove Marvel: Grants Haste I & Climbing Hunger efficiency!";
+            case "xiao", "candace", "kirara", "ororon" -> "Transcension: Jump Boost I & -20% Climbing Hunger Drain!";
+            case "barbara" -> "Glorious Season: Melody Loop grants -12% Hunger Drain (+15% bonus cook)!";
+            case "diona" -> "Cat's Tail Secret Menu: Shield grants -10% Hunger Drain (+15% bonus cook)!";
+            case "ayaka" -> "Kanten Senmyou: Senho Cryo exit restores Hunger (+15% material refund)!";
+            case "hu_tao" -> "Sanguine Rouge: +33% Pyro DMG <=50% HP (C1: 0-Hunger Charged Attacks)!";
+            case "yanfei", "klee" -> "Charged Efficiency: -50% Charged Attack Hunger Drain!";
+            case "wriothesley" -> "Gracious Rebuke: 0-Hunger Charged Attacks!";
+            case "mona", "albedo", "sucrose", "xingqiu", "eula", "layla", "yae_miko", "dori" ->
                     "Alchemical Insight: 15% chance to refund materials on Talent/Ascension upgrades!";
-            case "barbara", "jean", "diona", "xiangling", "xinyan", "yunjin" ->
+            case "jean", "xiangling", "xinyan", "yunjin" ->
                     "Culinary Mastery: 15% chance to cook a bonus Genshin dish!";
             case "nahida" -> "All Schemes to Know: Hold [R] Viewfinder harvests nearby flowers & fungi!";
             case "nilou" -> "Court of Dancing Petals: Strict Hydro+Dendro teams create Bountiful Cores!";

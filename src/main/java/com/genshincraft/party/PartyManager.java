@@ -11,6 +11,7 @@ import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.item.CharacterSlotItem;
 import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
+import com.genshincraft.sound.GenshinSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
@@ -114,6 +115,8 @@ public final class PartyManager {
 
         CharacterInstance target = data.getPartyCharacter(targetSlot);
         if (target.ko) {
+            GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                    GenshinSounds.COMBAT_CHAR_SWAP_FAIL, SoundSource.PLAYERS, 0.8f, 1.0f);
             player.sendOverlayMessage(Component.literal(target.def().displayName() + " is KO'd! Heal or revive them first.")
                     .withStyle(s -> s.withColor(0xFF6666)));
             return false;
@@ -134,8 +137,8 @@ public final class PartyManager {
         ServerLevel sw = player.level();
         ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(),
                 target.def().element(), 12);
-        sw.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.7f, 1.35f);
+        GenshinSounds.play(sw, player.getX(), player.getY() + 1.0, player.getZ(),
+                GenshinSounds.COMBAT_CHAR_SWAP, SoundSource.PLAYERS, 0.85f, 1.0f);
 
         enforceHotbarSlots(player);
         syncToClient(player);
@@ -170,8 +173,8 @@ public final class PartyManager {
                 ServerLevel sw = player.level();
                 ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(), Element.HYDRO, 24);
                 sw.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.5, player.getZ(), 10, 0.7, 0.5, 0.7, 0.04);
-                sw.playSound(null, player.getX(), player.getY(), player.getZ(),
-                        SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.75f, 1.3f);
+                GenshinSounds.play(sw, player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.COMBAT_REVIVE, SoundSource.PLAYERS, 0.92f, 1.0f);
                 player.sendOverlayMessage(Component.literal("★ Barbara's C6 revived "
                         + revived.def().displayName() + " to 100% HP! (15m CD)")
                         .withStyle(s -> s.withColor(Element.HYDRO.rgbColor())));
@@ -186,6 +189,8 @@ public final class PartyManager {
                 player.sendOverlayMessage(Component.literal(fallenName + " fell! Swapping to "
                         + next.def().displayName() + "!")
                         .withStyle(s -> s.withColor(0xFF9966)));
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.COMBAT_KO, SoundSource.PLAYERS, 0.88f, 1.0f);
                 switchActiveSlot(player, res.targetSlot(), true);
                 player.setInvulnerableTime(20);
                 player.getInventory().setSelectedSlot(res.targetSlot());
@@ -193,6 +198,8 @@ public final class PartyManager {
             }
             case ALL_DOWN_DEATH -> {
                 // All 4 teammates are down -> player dies!
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.COMBAT_KO, SoundSource.PLAYERS, 0.95f, 0.92f);
                 player.sendSystemMessage(Component.literal("✖ All 4 teammates are down!")
                         .withStyle(s -> s.withColor(0xFF4444)));
                 syncToClient(player);

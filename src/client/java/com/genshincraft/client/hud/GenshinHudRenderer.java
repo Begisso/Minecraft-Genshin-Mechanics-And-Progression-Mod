@@ -20,6 +20,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Renders the Genshin Impact HUD overlay on Minecraft 26.4.1:
  * - Right side: 4-slot Party roster (official portraits, live HP bars, Burst Ready badge)
@@ -203,7 +206,7 @@ public final class GenshinHudRenderer {
             }
         }
 
-        // === 3. ELEMENTAL SHIELD BAR & ACTIVE HOLD-ATTACK / ALTERNATE SPRINT BANNER ===
+        // === 3. ELEMENTAL SHIELD BAR, PLAYER ELEMENTAL AURAS & ACTIVE STANCE BANNER ===
         boolean hasShieldBar = ClientGenshinState.shieldHp > 0.05f && ClientGenshinState.shieldMaxHp > 0.05f;
         if (hasShieldBar) {
             int sw = 120;
@@ -218,6 +221,63 @@ public final class GenshinHudRenderer {
             g.text(font, label, sx + (sw - font.width(label)) / 2, sy - 10, col, true);
         }
 
+        // Player's own active Elemental Applications (auras, Frozen, Electro-Charged Stun, Burning!)
+        ClientGenshinState.EntityAuraSnapshot selfAura = ClientGenshinState.getEntityAura(client.player.getId());
+        int auraOffsetY = hasShieldBar ? 68 : 48;
+        if (selfAura != null) {
+            List<Element> selfIcons = new ArrayList<>(4);
+            for (Element el : selfAura.auras()) {
+                if (el != Element.PHYSICAL && !selfIcons.contains(el)) selfIcons.add(el);
+            }
+            if (selfAura.frozen() && !selfIcons.contains(Element.CRYO)) selfIcons.add(Element.CRYO);
+            if (selfAura.quickened() && !selfIcons.contains(Element.DENDRO)) selfIcons.add(Element.DENDRO);
+            if (selfAura.stunned() && !selfIcons.contains(Element.ELECTRO)) selfIcons.add(Element.ELECTRO);
+
+            if (!selfIcons.isEmpty()) {
+                int iconSize = 14;
+                int gap = 4;
+                int stripW = selfIcons.size() * iconSize + (selfIcons.size() - 1) * gap;
+                int ax = (w - stripW) / 2;
+                int ay = h - auraOffsetY - 12;
+                g.fill(ax - 4, ay - 2, ax + stripW + 4, ay + iconSize + 2, 0xAA0C121D);
+                g.outline(ax - 4, ay - 2, stripW + 8, iconSize + 4,
+                        selfAura.frozen() ? 0xFF77E8FF : (selfAura.stunned() ? 0xFFCC77FF : selfIcons.get(0).argbColor()));
+                for (int i = 0; i < selfIcons.size(); i++) {
+                    g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getElementIcon(selfIcons.get(i)),
+                            ax + i * (iconSize + gap), ay, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
+                }
+                if (selfAura.frozen() || selfAura.stunned() || selfAura.burning()) {
+                    String statusTxt = selfAura.frozen() ? "❄ FROZEN!" : (selfAura.stunned() ? "⚡ MICROSTUN!" : "🔥 BURNING!");
+                    int sCol = selfAura.frozen() ? 0xFF88F0FF : (selfAura.stunned() ? 0xFFD888FF : 0xFFFF8844);
+                    g.text(font, statusTxt, (w - font.width(statusTxt)) / 2, ay - 11, sCol, true);
+                }
+                auraOffsetY += 22;
+            }
+
+            // Crisp frost border vignette when local player is Frozen!
+            if (selfAura.frozen()) {
+                int border = 6;
+                int iceCol = 0x5566D8FF;
+                g.fill(0, 0, w, border, iceCol);
+                g.fill(0, h - border, w, h, iceCol);
+                g.fill(0, border, border, h - border, iceCol);
+                g.fill(w - border, border, w, h - border, iceCol);
+            }
+        }
+
+        // Stamina-Food Hunger Conservation active buff badge
+        if (data.foodStaminaBuffTicks > 0 && data.foodStaminaReduction > 0.0) {
+            int secs = (data.foodStaminaBuffTicks + 19) / 20;
+            String stamTxt = String.format("✦ -%.0f%% Hunger Drain (%d:%02d)",
+                    data.foodStaminaReduction * 100.0, secs / 60, secs % 60);
+            int sw = font.width(stamTxt) + 8;
+            int sx = w - sw - 6;
+            int sy = 19;
+            g.fill(sx, sy, sx + sw, sy + 11, 0xAA1C142B);
+            g.outline(sx, sy, sw, 11, 0xFFB896FF);
+            g.text(font, stamTxt, sx + 4, sy + 2, 0xFFD8C2FF, true);
+        }
+
         if (active != null && (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.activeAlternateSprint)) {
             boolean fromHold = ClientGenshinState.activeHoldAttackChannel;
             String stanceTxt = HoldAttackAndSprintRules.hudActiveStateBanner(active.characterId, fromHold);
@@ -225,7 +285,7 @@ public final class GenshinHudRenderer {
                 int elCol = active.def().element().argbColor();
                 int bw = font.width(stanceTxt) + 12;
                 int bx = (w - bw) / 2;
-                int by = h - (hasShieldBar ? 74 : 56);
+                int by = h - Math.max(auraOffsetY + 10, hasShieldBar ? 74 : 56);
                 g.fill(bx, by, bx + bw, by + 13, 0xCC101824);
                 g.outline(bx, by, bw, 13, elCol);
                 g.text(font, stanceTxt, bx + 6, by + 3, elCol, true);

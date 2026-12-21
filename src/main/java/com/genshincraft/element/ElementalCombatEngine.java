@@ -11,6 +11,7 @@ import com.genshincraft.entity.DendroCoreEntity;
 import com.genshincraft.entity.ModEntities;
 import com.genshincraft.item.ElementalShieldItem;
 import com.genshincraft.network.GenshinNetworking;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -21,6 +22,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.ElderGuardian;
@@ -41,17 +43,75 @@ import java.util.Random;
 
 public final class ElementalCombatEngine {
     private static final Random RNG = new Random();
+    /** Vanilla Minecraft Knockback I horizontal impulse strength (0.5). */
+    public static final double OVERLOAD_KNOCKBACK_STRENGTH = 0.5;
 
     private ElementalCombatEngine() {}
 
-    /** True for Bosses (Ender Dragon, Wither, Warden, Elder Guardian, or >= 150 HP boss mobs) which are immune to Freeze! */
+    /** True for Bosses (Ender Dragon, Wither, Warden, Elder Guardian, or >= 150 HP boss mobs) which are immune to Freeze! Players are NOT freeze-immune (their Freeze duration is quartered instead!). */
     public static boolean isFreezeImmune(LivingEntity mob) {
         if (mob == null) return true;
+        if (mob instanceof Player) return false;
         return mob instanceof EnderDragon
                 || mob instanceof WitherBoss
                 || mob instanceof Warden
                 || mob instanceof ElderGuardian
                 || mob.getMaxHealth() >= 150.0f;
+    }
+
+    /** True if {@code attacker} is allowed to hit {@code target} (respects PvP rules for other players; never self-hits). */
+    public static boolean canAffectEntity(ServerPlayer attacker, LivingEntity target) {
+        if (target == null || !target.isAlive()) return false;
+        if (target == attacker) return false;
+        if (target instanceof ServerPlayer other) {
+            return attacker != null && attacker.canHarmPlayer(other);
+        }
+        return true;
+    }
+
+    /**
+     * Applies Minecraft Knockback 1 (strength 0.5) from an Overload blast to {@code victim},
+     * strictly exempting {@code causer} (the entity that triggered Overload).
+     */
+    public static void applyOverloadKnockback(ServerLevel world, LivingEntity victim, LivingEntity causer, Vec3 blastCenter) {
+        if (victim == null || !victim.isAlive() || victim == causer) return;
+        double dx = blastCenter.x - victim.getX();
+        double dz = blastCenter.z - victim.getZ();
+        if (dx * dx + dz * dz < 1.0e-4 && causer != null) {
+            dx = causer.getX() - victim.getX();
+            dz = causer.getZ() - victim.getZ();
+        }
+        if (dx * dx + dz * dz < 1.0e-4) {
+            double ang = RNG.nextDouble() * Math.PI * 2.0;
+            dx = Math.cos(ang);
+            dz = Math.sin(ang);
+        }
+        DamageSource kbSrc = world.damageSources().explosion(causer, causer);
+        victim.knockback(OVERLOAD_KNOCKBACK_STRENGTH, dx, dz, kbSrc, 0.0f);
+        victim.syncVelocity = true;
+    }
+
+    /**
+     * Applies a 0.25-second (5-tick) Electro-Charged microstun to any target (mob or player).
+     */
+    public static void applyElectroChargedMicrostun(ServerLevel world, LivingEntity target) {
+        if (target == null || !target.isAlive()) return;
+        AuraState aura = GenshinAttachments.getAura(target);
+        aura.applyElectroStun(AuraState.ELECTRO_CHARGED_MICROSTUN_TICKS);
+        if (!(target instanceof EnderDragon)) {
+            Vec3 cur = target.getDeltaMovement();
+            target.setDeltaMovement(0.0, Math.min(0.0, cur.y), 0.0);
+            target.syncVelocity = true;
+            if (target instanceof Mob mob) {
+                mob.getNavigation().stop();
+                mob.setJumping(false);
+            }
+            if (target instanceof ServerPlayer sp) {
+                sp.setSprinting(false);
+            }
+        }
+        spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.65, target.getZ(), Element.ELECTRO, 6);
+        syncEntityAura(world, target, aura);
     }
 
     public static double dealElementalHit(
@@ -94,7 +154,7 @@ public final class ElementalCombatEngine {
         }
 
         ReactionCalculator.ApplicationResult appResult = passesIcd
-                ? ReactionCalculator.applyElement(aura, element, gaugeUnits, charInst.level, stats.em(), reactionDmgBonus, isBlunt)
+                ? ReactionCalculator.applyElement(aura, element, gaugeUnits, charInst.level, stats.em(), reactionDmgBonus, isBlunt, target instanceof Player)
                 : new ReactionCalculator.ApplicationResult(false, List.of());
 
         int targetLevel = estimateMobLevel(target);
@@ -155,16 +215,15 @@ public final class ElementalCombatEngine {
                 int nextDmg = shieldStack.getDamageValue() + durLoss;
                 if (nextDmg >= shieldStack.getMaxDamage()) {
                     target.setItemSlot(shieldSlot, ItemStack.EMPTY);
-                    world.playSound(null, target.getX(), target.getY(), target.getZ(),
-                            SoundEvents.SHIELD_BREAK.value(), SoundSource.HOSTILE, 1.0f, 1.0f);
+                    GenshinSounds.play(world, target.getX(), target.getY() + 0.7, target.getZ(),
+                            GenshinSounds.COMBAT_SHIELD_BREAK, SoundSource.HOSTILE, 0.95f, 1.0f);
                     spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.6, target.getZ(), shieldEl, 22);
                     GenshinNetworking.broadcastPopup(world, target.getX(), target.getY() + target.getBbHeight() + 0.9, target.getZ(),
                             "★ " + shieldEl.displayName().toUpperCase() + " SHIELD BROKEN! ★", shieldEl.argbColor(), true, true);
                 } else {
                     shieldStack.setDamageValue(nextDmg);
                     finalDmg *= (element == shieldEl && shieldEl != Element.GEO) ? 0.15 : (breakMult >= 3.0 ? 0.50 : 0.35);
-                    world.playSound(null, target.getX(), target.getY(), target.getZ(),
-                            SoundEvents.SHIELD_BLOCK.value(), SoundSource.HOSTILE, 0.85f, breakMult >= 3.0 ? 1.35f : 0.95f);
+                    GenshinSounds.playShieldBlock(world, target.position(), shieldEl, breakMult >= 3.0);
                     spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), shieldEl, 10);
                     if (breakMult >= 3.0) {
                         GenshinNetworking.broadcastPopup(world, target.getX(), target.getY() + target.getBbHeight() + 0.7, target.getZ(),
@@ -179,6 +238,7 @@ public final class ElementalCombatEngine {
                 ? world.damageSources().playerAttack(attacker)
                 : world.damageSources().magic();
         target.hurtServer(world, source, (float) finalDmg);
+        GenshinSounds.playHitImpact(world, target.position(), charInst.def().weaponType(), roll.isCrit() || isBurst);
 
         spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(), element, 8);
         String dmgLabel = String.format("%.1f%s", roll.finalDamage(), roll.isCrit() ? "!" : "");
@@ -269,25 +329,26 @@ public final class ElementalCombatEngine {
             GenshinNetworking.broadcastPopup(world,
                     target.getX(), target.getY() + target.getBbHeight() + 0.85, target.getZ(),
                     r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+            GenshinSounds.playReaction(world, target.position(), r.type(), r.swirledOrShardElement());
         }
 
         switch (r.type()) {
             case OVERLOADED -> {
                 AABB aoe = target.getBoundingBox().inflate(4.0);
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, aoe,
+                        e -> e.isAlive() && (e == target || canAffectEntity(attacker, e)))) {
                     dealRawReactionDamage(world, attacker, mob, r.transformativeDamage(), Element.PYRO, ReactionType.OVERLOADED);
-                    Vec3 knock = mob.position().subtract(target.position()).normalize().scale(0.55);
-                    mob.push(knock.x, 0.32, knock.z);
+                    applyOverloadKnockback(world, mob, attacker, target.position());
                 }
                 if (attacker != null) {
                     ElementalOreBreaker.breakOresInSphere(world, attacker, target.position().add(0, 0.5, 0), 3.4, Math.max(1.0f, triggerGauge));
                 }
                 world.sendParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY() + 0.6, target.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
-                world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.65f, 1.3f);
             }
             case SUPERCONDUCT -> {
                 AABB aoe = target.getBoundingBox().inflate(4.0);
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, aoe,
+                        e -> e.isAlive() && (e == target || canAffectEntity(attacker, e)))) {
                     GenshinAttachments.getAura(mob).applySuperconduct(240);
                     dealRawReactionDamage(world, attacker, mob, r.transformativeDamage(), Element.CRYO, ReactionType.SUPERCONDUCT);
                 }
@@ -295,11 +356,12 @@ public final class ElementalCombatEngine {
             }
             case ELECTRO_CHARGED -> {
                 dealRawReactionDamage(world, attacker, target, r.transformativeDamage(), Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                applyElectroChargedMicrostun(world, target);
                 AABB chain = target.getBoundingBox().inflate(5.0);
                 for (LivingEntity other : world.getEntitiesOfClass(LivingEntity.class, chain,
-                        e -> e != target && e.isAlive() && !(e instanceof ServerPlayer) && GenshinAttachments.getAura(e).hasAura(Element.HYDRO))) {
+                        e -> e != target && e.isAlive() && canAffectEntity(attacker, e) && GenshinAttachments.getAura(e).hasAura(Element.HYDRO))) {
                     dealRawReactionDamage(world, attacker, other, r.transformativeDamage() * 0.85, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
-                    spawnElementParticles(world, other.getX(), other.getY() + 0.8, other.getZ(), Element.ELECTRO, 6);
+                    applyElectroChargedMicrostun(world, other);
                 }
             }
             case SWIRL -> {
@@ -325,11 +387,12 @@ public final class ElementalCombatEngine {
                     pData.sucroseEmShare = 50.0 + (charInst.hasA4Passive() ? stats.em() * 0.20 : 0.0);
                 }
                 AABB spread = target.getBoundingBox().inflate(5.0);
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, spread, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, spread,
+                        e -> e.isAlive() && (e == target || canAffectEntity(attacker, e)))) {
                     dealRawReactionDamage(world, attacker, mob, r.transformativeDamage(), swirled, ReactionType.SWIRL);
                     if (mob != target) {
                         AuraState otherAura = GenshinAttachments.getAura(mob);
-                        ReactionCalculator.applyElement(otherAura, swirled, 1.0f, charInst.level, stats.em(), 0.0, false);
+                        ReactionCalculator.applyElement(otherAura, swirled, 1.0f, charInst.level, stats.em(), 0.0, false, mob instanceof Player);
                         syncEntityAura(world, mob, otherAura);
                     }
                 }
@@ -398,7 +461,6 @@ public final class ElementalCombatEngine {
                         mob.setJumping(false);
                     }
                     spawnElementParticles(world, target.getX(), target.getY() + 0.8, target.getZ(), Element.CRYO, 18);
-                    world.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.7f, 1.4f);
                 }
             }
             default -> {}
@@ -444,6 +506,143 @@ public final class ElementalCombatEngine {
                 String.format("%.1f", finalDmg), reactionType.argbColor(), false, false);
     }
 
+    /**
+     * Applies an external elemental application (from mob attacks, environmental hazards, elemental shields, or PvP)
+     * onto ANY LivingEntity — including Players! Triggers authentic reactions (quartered Freeze on players,
+     * 0.25s Electro-Charged microstun, Overload Knockback 1 except to causer, Vaporize/Melt/Burning/etc.).
+     */
+    public static ReactionCalculator.ApplicationResult applyExternalElement(
+            ServerLevel world,
+            LivingEntity target,
+            LivingEntity causer,
+            Element element,
+            float gaugeUnits,
+            int sourceLevel,
+            String icdKey
+    ) {
+        if (target == null || !target.isAlive() || element == null || element == Element.PHYSICAL || gaugeUnits <= 0f) {
+            return new ReactionCalculator.ApplicationResult(false, List.of());
+        }
+        AuraState aura = GenshinAttachments.getAura(target);
+        long nowTick = world.getGameTime();
+        if (icdKey != null && !icdKey.isEmpty() && !aura.checkAndConsumeIcd(icdKey, nowTick, false)) {
+            return new ReactionCalculator.ApplicationResult(false, List.of());
+        }
+
+        boolean isPlayerTarget = target instanceof Player;
+        ReactionCalculator.ApplicationResult res = ReactionCalculator.applyElement(
+                aura, element, gaugeUnits, Math.max(1, sourceLevel), 0.0, 0.0, false, isPlayerTarget);
+
+        if (res.auraApplied() || !res.reactions().isEmpty()) {
+            spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), element, 6);
+        }
+
+        for (ReactionCalculator.ReactionOutcome r : res.reactions()) {
+            handleExternalReactionEffect(world, target, causer, aura, r, isPlayerTarget);
+        }
+
+        syncEntityAura(world, target, aura);
+        return res;
+    }
+
+    /**
+     * Applies an authentic self-elemental aura to a player (e.g., Barbara E self-Hydro, Bennett Q self-Pyro,
+     * Xingqiu E self-Hydro, Diona E self-Cryo). Can cleanse opposing auras or react (e.g., quartered self-Freeze
+     * if Hydro is applied onto Cryo, 0.25s EC stun, or Overload with NO knockback on self since player is causer!).
+     */
+    public static void applySelfElement(ServerLevel world, ServerPlayer player, Element element, float gaugeUnits, String icdKey) {
+        if (player == null || !player.isAlive() || element == null || element == Element.PHYSICAL) return;
+        AuraState aura = GenshinAttachments.getAura(player);
+        long nowTick = world.getGameTime();
+        if (icdKey != null && !icdKey.isEmpty() && !aura.checkAndConsumeIcd(icdKey, nowTick, false)) {
+            return;
+        }
+        ReactionCalculator.ApplicationResult res = ReactionCalculator.applyElement(
+                aura, element, gaugeUnits, 25, 0.0, 0.0, false, true);
+        for (ReactionCalculator.ReactionOutcome r : res.reactions()) {
+            if (r.type() == ReactionType.FROZEN) {
+                player.setDeltaMovement(Vec3.ZERO);
+                player.syncVelocity = true;
+                spawnElementParticles(world, player.getX(), player.getY() + 0.8, player.getZ(), Element.CRYO, 14);
+                GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + player.getBbHeight() + 0.85, player.getZ(),
+                        "FROZEN", ReactionType.FROZEN.argbColor(), false, true);
+            } else if (r.type() == ReactionType.ELECTRO_CHARGED) {
+                applyElectroChargedMicrostun(world, player);
+                GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + player.getBbHeight() + 0.85, player.getZ(),
+                        "ELECTRO-CHARGED", ReactionType.ELECTRO_CHARGED.argbColor(), false, true);
+            } else if (r.type() == ReactionType.OVERLOADED) {
+                // Player caused this self-Overload -> nearby enemies get Knockback 1, player does NOT!
+                AABB aoe = player.getBoundingBox().inflate(3.5);
+                for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && e != player)) {
+                    applyOverloadKnockback(world, near, player, player.position());
+                }
+                world.sendParticles(ParticleTypes.EXPLOSION, player.getX(), player.getY() + 0.6, player.getZ(), 2, 0.35, 0.25, 0.35, 0.02);
+                GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + player.getBbHeight() + 0.85, player.getZ(),
+                        "OVERLOADED", ReactionType.OVERLOADED.argbColor(), false, true);
+            } else {
+                GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + player.getBbHeight() + 0.85, player.getZ(),
+                        r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+            }
+        }
+        syncEntityAura(world, player, aura);
+    }
+
+    private static void handleExternalReactionEffect(
+            ServerLevel world, LivingEntity target, LivingEntity causer,
+            AuraState targetAura, ReactionCalculator.ReactionOutcome r, boolean isPlayerTarget
+    ) {
+        if (!(r.type() == ReactionType.FROZEN && isFreezeImmune(target))) {
+            GenshinNetworking.broadcastPopup(world,
+                    target.getX(), target.getY() + target.getBbHeight() + 0.85, target.getZ(),
+                    r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+            GenshinSounds.playReaction(world, target.position(), r.type(), r.swirledOrShardElement());
+        }
+        ServerPlayer spCauser = causer instanceof ServerPlayer sp ? sp : null;
+        // Scale incoming environmental/mob reaction damage cleanly for Minecraft player HP
+        double rxDmg = isPlayerTarget ? Math.min(4.0, Math.max(0.5, r.transformativeDamage() * 0.55)) : r.transformativeDamage();
+
+        switch (r.type()) {
+            case OVERLOADED -> {
+                AABB aoe = target.getBoundingBox().inflate(3.5);
+                for (LivingEntity affected : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && e != causer)) {
+                    double d = (affected instanceof Player) ? Math.min(4.0, Math.max(0.5, r.transformativeDamage() * 0.55)) : r.transformativeDamage();
+                    dealRawReactionDamage(world, spCauser, affected, d, Element.PYRO, ReactionType.OVERLOADED);
+                    applyOverloadKnockback(world, affected, causer, target.position());
+                }
+                world.sendParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY() + 0.6, target.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
+            }
+            case ELECTRO_CHARGED -> {
+                dealRawReactionDamage(world, spCauser, target, rxDmg, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                applyElectroChargedMicrostun(world, target);
+            }
+            case FROZEN -> {
+                if (isFreezeImmune(target)) {
+                    targetAura.clearFrozen();
+                } else {
+                    target.setDeltaMovement(Vec3.ZERO);
+                    target.syncVelocity = true;
+                    if (target instanceof Mob mob) {
+                        mob.getNavigation().stop();
+                        mob.setJumping(false);
+                    }
+                    if (target instanceof ServerPlayer sp) {
+                        sp.setSprinting(false);
+                    }
+                    spawnElementParticles(world, target.getX(), target.getY() + 0.8, target.getZ(), Element.CRYO, 16);
+                }
+            }
+            case SUPERCONDUCT -> {
+                targetAura.applySuperconduct(240);
+                dealRawReactionDamage(world, spCauser, target, rxDmg, Element.CRYO, ReactionType.SUPERCONDUCT);
+                spawnElementParticles(world, target.getX(), target.getY() + 0.7, target.getZ(), Element.CRYO, 12);
+            }
+            case SHATTER, BURNING, SWIRL -> {
+                dealRawReactionDamage(world, spCauser, target, rxDmg, r.type().defaultDamageElement(), r.type());
+            }
+            default -> {}
+        }
+    }
+
     public static void tickEntityAura(ServerLevel world, LivingEntity entity) {
         AuraState aura = GenshinAttachments.getAuraIfPresent(entity);
         boolean envChanged = false;
@@ -451,18 +650,30 @@ public final class ElementalCombatEngine {
         if ((world.getGameTime() + entity.getId()) % 10 == 0) {
             if (entity.isInWaterOrRain() || entity instanceof Drowned) {
                 aura = GenshinAttachments.getAura(entity);
-                aura.setAura(Element.HYDRO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
+                if (aura.hasAura(Element.PYRO) || aura.hasAura(Element.CRYO) || aura.hasAura(Element.ELECTRO) || aura.hasAura(Element.DENDRO)) {
+                    applyExternalElement(world, entity, null, Element.HYDRO, 1.0f, 25, "env_hydro");
+                } else {
+                    aura.setAura(Element.HYDRO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
+                }
                 envChanged = true;
             }
             if (entity.isOnFire() || entity.isInLava() || entity instanceof Blaze || entity instanceof MagmaCube) {
                 aura = GenshinAttachments.getAura(entity);
-                aura.setAura(Element.PYRO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
+                if (aura.hasAura(Element.HYDRO) || aura.hasAura(Element.CRYO) || aura.hasAura(Element.ELECTRO) || aura.hasAura(Element.DENDRO) || aura.isFrozen()) {
+                    applyExternalElement(world, entity, null, Element.PYRO, 1.0f, 25, "env_pyro");
+                } else {
+                    aura.setAura(Element.PYRO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
+                }
                 envChanged = true;
             }
             if (entity.isInPowderSnow || entity.getInBlockState().is(Blocks.POWDER_SNOW)
                     || entity instanceof Stray || entity instanceof SnowGolem) {
                 aura = GenshinAttachments.getAura(entity);
-                aura.setAura(Element.CRYO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
+                if (aura.hasAura(Element.HYDRO) || aura.hasAura(Element.PYRO) || aura.hasAura(Element.ELECTRO)) {
+                    applyExternalElement(world, entity, null, Element.CRYO, 1.0f, 25, "env_cryo");
+                } else {
+                    aura.setAura(Element.CRYO, 0.8f, ReactionCalculator.decayRateForGauge(1f));
+                }
                 envChanged = true;
             }
         }
@@ -474,25 +685,35 @@ public final class ElementalCombatEngine {
             envChanged = true;
         }
         boolean wasFrozen = aura.isFrozen();
+        boolean wasStunned = aura.isElectroStunned();
 
         AuraState.TickEvents events = aura.tick();
-        if (wasFrozen != aura.isFrozen()) {
+        if (wasFrozen != aura.isFrozen() || wasStunned != aura.isElectroStunned()) {
             envChanged = true;
         }
         if (events.triggerElectroCharged()) {
-            double dmg = ReactionCalculator.computeTransformativeDamage(
+            double rawDmg = ReactionCalculator.computeTransformativeDamage(
                     ReactionType.ELECTRO_CHARGED, aura.getElectroChargedSourceLevel(), aura.getElectroChargedSourceEm(), 0.0);
+            double dmg = (entity instanceof Player) ? Math.min(3.5, Math.max(0.5, rawDmg * 0.5)) : rawDmg;
             dealRawReactionDamage(world, null, entity, dmg, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
-            spawnElementParticles(world, entity.getX(), entity.getY() + 0.8, entity.getZ(), Element.ELECTRO, 5);
+            applyElectroChargedMicrostun(world, entity);
+            GenshinSounds.playReaction(world, entity.position(), ReactionType.ELECTRO_CHARGED, Element.ELECTRO);
         }
         if (events.triggerBurning()) {
-            double dmg = ReactionCalculator.computeTransformativeDamage(
+            double rawDmg = ReactionCalculator.computeTransformativeDamage(
                     ReactionType.BURNING, aura.getBurningSourceLevel(), aura.getBurningSourceEm(), 0.0);
+            double dmg = (entity instanceof Player) ? Math.min(2.0, Math.max(0.25, rawDmg * 0.45)) : rawDmg;
             dealRawReactionDamage(world, null, entity, dmg, Element.PYRO, ReactionType.BURNING);
             spawnElementParticles(world, entity.getX(), entity.getY() + 0.8, entity.getZ(), Element.PYRO, 4);
+            if (world.getGameTime() % 20 == 0) {
+                GenshinSounds.playReaction(world, entity.position(), ReactionType.BURNING, Element.PYRO);
+            }
         }
         if (aura.isFrozen() && world.getGameTime() % 5 == 0) {
             spawnElementParticles(world, entity.getX(), entity.getY() + 0.7, entity.getZ(), Element.CRYO, 3);
+        }
+        if (aura.isElectroStunned() && world.getGameTime() % 2 == 0) {
+            spawnElementParticles(world, entity.getX(), entity.getY() + 0.8, entity.getZ(), Element.ELECTRO, 3);
         }
 
         if (envChanged || world.getGameTime() % 10 == 0) {
@@ -504,7 +725,7 @@ public final class ElementalCombatEngine {
         List<String> ids = new ArrayList<>();
         for (Element e : aura.getActiveAuraElements()) ids.add(e.id());
         GenshinNetworking.broadcastAura(world, entity.getId(), entity.getX(), entity.getY(), entity.getZ(),
-                ids, aura.isFrozen(), aura.isQuickened(), aura.isBurning());
+                ids, aura.isFrozen(), aura.isQuickened(), aura.isBurning(), aura.isElectroStunned());
     }
 
     public static void spawnElementParticles(ServerLevel world, double x, double y, double z, Element element, int count) {

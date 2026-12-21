@@ -8,6 +8,7 @@ import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -117,8 +118,8 @@ public class CharacterBannerItem extends Item {
                     sp.sendSystemMessage(Component.literal("★ Unlocked " + banner.displayName() + "! [4★ Rate-Ups: " + fourNames + "]")
                             .withStyle(s -> s.withColor(themeRgb)));
                 }
-                level.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
-                        SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.9f, 1.15f);
+                GenshinSounds.play((net.minecraft.server.level.ServerLevel) level, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                        GenshinSounds.UI_WISH_OPEN, SoundSource.PLAYERS, 0.95f, 1.0f);
             } else {
                 sp.sendOverlayMessage(Component.literal("Exact same 4★ lineup already unlocked! Opening " + banner.displayName() + "...")
                         .withStyle(s -> s.withColor(0xCCCCCC)));

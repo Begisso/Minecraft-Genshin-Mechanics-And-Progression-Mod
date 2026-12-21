@@ -50,13 +50,19 @@ public final class WorldOverlayRenderer {
         Font font = client.font;
         long now = System.currentTimeMillis();
 
-        // === 1. FLOATING OFFICIAL GENSHIN ELEMENT AURA ICONS OVER ENTITIES ===
+        // === 1. FLOATING OFFICIAL GENSHIN ELEMENT AURA ICONS OVER ENTITIES (INCLUDING OTHER PLAYERS!) ===
         for (Map.Entry<Integer, ClientGenshinState.EntityAuraSnapshot> entry : ClientGenshinState.ENTITY_AURAS.entrySet()) {
             Entity entity = client.level.getEntity(entry.getKey());
-            if (!(entity instanceof LivingEntity mob) || !mob.isAlive() || mob == client.player) continue;
-            if (mob.distanceToSqr(client.player) > 36.0 * 36.0) continue;
-
+            if (!(entity instanceof LivingEntity mob) || !mob.isAlive()) continue;
             ClientGenshinState.EntityAuraSnapshot snap = entry.getValue();
+            if (mob == client.player) {
+                // Local player's active auras appear on HUD; in 3rd-person also show the Frozen ice block around them!
+                if (snap.frozen() && !client.options.getCameraType().isFirstPerson()) {
+                    renderFrozenIceCube(poseStack, collector, camPos, mob);
+                }
+                continue;
+            }
+            if (mob.distanceToSqr(client.player) > 36.0 * 36.0) continue;
             List<Element> icons = new ArrayList<>(4);
             for (Element el : snap.auras()) {
                 if (el != Element.PHYSICAL && !icons.contains(el)) {

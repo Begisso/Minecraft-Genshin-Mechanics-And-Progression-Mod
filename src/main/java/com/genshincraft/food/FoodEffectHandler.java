@@ -77,12 +77,18 @@ public final class FoodEffectHandler {
                         .withStyle(s -> s.withColor(0x66CCFF)));
             }
             case STAMINA_BUFF -> {
-                int amp = (dish.rarity() >= 3 || dish.isSpecialty()) ? 1 : 0;
-                player.addEffect(new MobEffectInstance(MobEffects.SPEED, BUFF_DURATION_TICKS, amp));
-                player.addEffect(new MobEffectInstance(MobEffects.HASTE, BUFF_DURATION_TICKS, amp));
-                float healAmt = (float) (activeStats.maxHp() * 0.14);
-                PartyManager.healCharacter(player, active, healAmt, false);
-                player.sendOverlayMessage(Component.literal("★ " + dish.displayName() + ": Speed & Haste (5m)!")
+                // Genshin Food Stamina effects apply directly to Minecraft Hunger (extra restoration + 5-min Hunger Conservation)!
+                double red = dish.staminaHungerReduction();
+                data.foodStaminaBuffTicks = BUFF_DURATION_TICKS;
+                data.foodStaminaReduction = Math.max(data.foodStaminaReduction, red);
+                int curFood = player.getFoodData().getFoodLevel();
+                int targetFood = Math.min(20, curFood + dish.hungerNutrition());
+                player.getFoodData().setFoodLevel(targetFood);
+                float bonusSat = Math.min(targetFood, player.getFoodData().getSaturationLevel() + dish.rarity() * 2.0f + (dish.isSpecialty() ? 3.0f : 0f));
+                player.getFoodData().setSaturation(bonusSat);
+                PartyManager.syncToClient(player);
+                player.sendOverlayMessage(Component.literal(String.format("★ %s: +%d Hunger & -%.0f%% Hunger Drain (5m)!",
+                        dish.displayName(), dish.hungerNutrition(), red * 100))
                         .withStyle(s -> s.withColor(0xB896FF)));
             }
         }

@@ -3,6 +3,7 @@ package com.genshincraft.block;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.GenshinWorldData;
 import com.genshincraft.network.GenshinNetworking;
+import com.genshincraft.sound.GenshinSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -58,8 +59,8 @@ public class StatueOfSevenBlock extends Block {
                     // Self-register in case placed via /setblock or structure
                     rec = worldData.addStatue("", dimId, pos, sp.getUUID(), sp.getName().getString());
                 }
-                sw.playSound(null, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.9f, 1.25f);
+                GenshinSounds.play(sw, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,
+                        GenshinSounds.UI_STATUE_OPEN, SoundSource.BLOCKS, 0.9f, 1.0f);
                 ServerPlayNetworking.send(sp, new GenshinNetworking.SyncStatuesPayload(
                         worldData.toNbt(), rec.id().toString(), true));
             }

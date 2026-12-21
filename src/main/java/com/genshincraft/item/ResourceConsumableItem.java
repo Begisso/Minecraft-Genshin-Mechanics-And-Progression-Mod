@@ -3,6 +3,7 @@ package com.genshincraft.item;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -96,7 +97,8 @@ public class ResourceConsumableItem extends Item {
             if (!sp.isCreative()) {
                 stack.shrink(1);
             }
-            level.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8f, 1.3f);
+            GenshinSounds.play((net.minecraft.server.level.ServerLevel) level, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    GenshinSounds.UI_CONFIRM, SoundSource.PLAYERS, 0.85f, 1.05f);
             sp.sendOverlayMessage(Component.literal(kind.desc).withStyle(s -> s.withColor(kind.color & 0xFFFFFF)));
             PartyManager.syncToClient(sp);
         }

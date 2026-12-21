@@ -3,6 +3,8 @@ package com.genshincraft.client.screen;
 import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.data.GenshinWorldData;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
@@ -36,6 +38,8 @@ public class StatueOfSevenScreen extends Screen {
     private int scroll = 0;
     private EditBox renameBox;
 
+    private boolean playedOpenSound = false;
+
     public StatueOfSevenScreen(String interactedStatueId) {
         super(Component.literal("Statue of the Seven"));
         this.interactedStatueId = interactedStatueId == null ? "" : interactedStatueId;
@@ -47,7 +51,17 @@ public class StatueOfSevenScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!playedOpenSound) {
+            playedOpenSound = true;
+            GenshinClientSounds.playUi(GenshinSounds.UI_STATUE_OPEN);
+        }
         populateWidgets();
+    }
+
+    @Override
+    public void onClose() {
+        GenshinClientSounds.playUi(GenshinSounds.UI_STATUE_CLOSE);
+        super.onClose();
     }
 
     public void refreshAfterSync() {
@@ -77,6 +91,7 @@ public class StatueOfSevenScreen extends Screen {
         Button tpTab = Button.builder(Component.literal("Waypoints & Teleport"), b -> {
             mode = Mode.TELEPORT;
             scroll = 0;
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             refreshAfterSync();
         }).bounds(left + 8, tabY, 132, 16).build();
         if (mode == Mode.TELEPORT) tpTab.active = false;
@@ -85,6 +100,7 @@ public class StatueOfSevenScreen extends Screen {
         Button ocTab = Button.builder(Component.literal("Oculi & Mastery"), b -> {
             mode = Mode.OCULI;
             scroll = 0;
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             refreshAfterSync();
         }).bounds(left + 144, tabY, 120, 16).build();
         if (mode == Mode.OCULI) ocTab.active = false;
@@ -179,6 +195,7 @@ public class StatueOfSevenScreen extends Screen {
     }
 
     private void sendAction(String action, String targetId, String extraId, int value) {
+        GenshinClientSounds.playUi(GenshinSounds.UI_CONFIRM);
         ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload(action, targetId, extraId, value));
     }
 

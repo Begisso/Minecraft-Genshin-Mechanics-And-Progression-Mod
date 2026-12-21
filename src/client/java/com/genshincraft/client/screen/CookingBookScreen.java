@@ -3,6 +3,8 @@ package com.genshincraft.client.screen;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
+import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.food.FoodDef;
 import com.genshincraft.food.FoodRegistry;
@@ -29,6 +31,7 @@ public class CookingBookScreen extends Screen {
     private final Screen parent;
     private int categoryIdx = 0; // 0 = ALL, 1..5 = FoodDef.Category
     private int page = 0;
+    private boolean playedOpenSound = false;
 
     public CookingBookScreen(Screen parent) {
         super(Component.literal("GenshinCraft — Cooking Recipe Book"));
@@ -37,7 +40,17 @@ public class CookingBookScreen extends Screen {
 
     @Override
     protected void init() {
+        if (!playedOpenSound) {
+            playedOpenSound = true;
+            GenshinClientSounds.playUi(GenshinSounds.UI_COOK_OPEN);
+        }
         populateWidgets();
+    }
+
+    @Override
+    public void onClose() {
+        GenshinClientSounds.playUi(GenshinSounds.UI_COOK_CLOSE);
+        super.onClose();
     }
 
     private int panelW() { return Math.max(260, Math.min(440, this.width - 14)); }
@@ -80,21 +93,25 @@ public class CookingBookScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(fit(filterLabel(), 102)), b -> {
             categoryIdx = (categoryIdx + 1) % (FoodDef.Category.values().length + 1);
             page = 0;
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             populateWidgets();
         }).bounds(left + pw - 116, top + 6, 110, 17).build());
 
         int botY = top + ph - 23;
         addRenderableWidget(Button.builder(Component.literal("< Prev"), b -> {
             page = (page - 1 + totalPages) % totalPages;
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             populateWidgets();
         }).bounds(left + 8, botY, 54, 17).build());
 
         addRenderableWidget(Button.builder(Component.literal("Next >"), b -> {
             page = (page + 1) % totalPages;
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             populateWidgets();
         }).bounds(left + 66, botY, 54, 17).build());
 
         addRenderableWidget(Button.builder(Component.literal("Back"), b -> {
+            GenshinClientSounds.playUi(GenshinSounds.UI_COOK_CLOSE);
             if (this.minecraft != null) this.minecraft.gui.setScreen(parent);
         }).bounds(left + pw - 62, botY, 54, 17).build());
     }

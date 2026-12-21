@@ -18,7 +18,7 @@ public final class ClientGenshinState {
     public static float shieldMaxHp = 0f;
     public static Element shieldElement = Element.GEO;
 
-    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, long updatedMs) {}
+    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, long updatedMs) {}
 
     public static final Map<Integer, EntityAuraSnapshot> ENTITY_AURAS = new HashMap<>();
 
@@ -196,19 +196,28 @@ public final class ClientGenshinState {
         shieldElement = Element.fromId(sEl);
     }
 
-    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning) {
+    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning, boolean stunned) {
         List<Element> list = new ArrayList<>(auraIds.size());
         for (String id : auraIds) list.add(Element.fromId(id));
-        if (list.isEmpty() && !frozen && !quickened && !burning) {
+        if (list.isEmpty() && !frozen && !quickened && !burning && !stunned) {
             ENTITY_AURAS.remove(entityId);
         } else {
-            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, System.currentTimeMillis()));
+            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, stunned, System.currentTimeMillis()));
         }
+    }
+
+    public static EntityAuraSnapshot getEntityAura(int entityId) {
+        return ENTITY_AURAS.get(entityId);
     }
 
     public static boolean isEntityFrozen(int entityId) {
         EntityAuraSnapshot snap = ENTITY_AURAS.get(entityId);
         return snap != null && snap.frozen();
+    }
+
+    public static boolean isEntityStunned(int entityId) {
+        EntityAuraSnapshot snap = ENTITY_AURAS.get(entityId);
+        return snap != null && snap.stunned();
     }
 
     public static void addPopup(double x, double y, double z, String text, int color, boolean crit, boolean reaction) {

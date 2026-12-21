@@ -10,6 +10,7 @@ import com.genshincraft.element.ElementalOreBreaker;
 import com.genshincraft.entity.DendroCoreEntity;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -58,7 +59,13 @@ public final class AbilityExecutor {
         return false;
     }
 
+    private static boolean isPlayerIncapacitated(ServerPlayer player) {
+        var aura = GenshinAttachments.getAuraIfPresent(player);
+        return aura != null && (aura.isFrozen() || aura.isElectroStunned());
+    }
+
     public static void performNormalAttack(ServerPlayer player, boolean charged) {
+        if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         if (data.normalAttackCooldownTicks > 0) return;
 
@@ -67,6 +74,13 @@ public final class AbilityExecutor {
         CharacterDef def = ci.def();
         ComputedStats stats = data.computeStats(ci);
         ServerLevel world = player.level();
+
+        if (charged) {
+            float hungerCost = CharacterSpecialPassives.computeChargedAttackHungerCost(data, ci);
+            if (hungerCost > 0f) {
+                player.causeFoodExhaustion(hungerCost);
+            }
+        }
 
         // === NILOU MULTI-STEP E COMBO VIA LEFT-CLICK (Sword Dance -> Luminous Illusion!) ===
         if (!charged && "nilou".equals(ci.characterId) && ci.skillRecastStep > 0 && ci.skillRecastWindowTicks > 0) {
@@ -184,9 +198,7 @@ public final class AbilityExecutor {
                     3.8f, 0.36f, Element.HYDRO.rgbColor(), 4);
         }
 
-        world.playSound(null, player.getX(), player.getY(), player.getZ(),
-                ranged ? SoundEvents.ARROW_SHOOT : SoundEvents.PLAYER_ATTACK_SWEEP,
-                SoundSource.PLAYERS, 0.7f, 1.0f + data.normalComboStep * 0.08f);
+        GenshinSounds.playCharacterAttack(world, player.position(), ci.characterId, def.weaponType(), charged, data.normalComboStep);
 
         // Authentic Genshin Gauge Units: Charged Bow shots & Charged Geo/Claymore Geo swings = 2U; light attacks = 1U!
         float naGauge = attackElement == Element.PHYSICAL ? 0f
@@ -303,6 +315,7 @@ public final class AbilityExecutor {
     }
 
     public static void castElementalSkill(ServerPlayer player, boolean held) {
+        if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
@@ -449,6 +462,11 @@ public final class AbilityExecutor {
                 if ("barbara".equals(ci.characterId)) {
                     data.barbaraLoopTicks = 300;
                     data.barbaraHasA4 = ci.hasA4Passive();
+                    // Authentic Barbara E self-Hydro application!
+                    ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_barbara");
+                } else if ("xingqiu".equals(ci.characterId)) {
+                    // Authentic Xingqiu E brief self-Hydro application!
+                    ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_xingqiu");
                 }
                 AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, el, 4.5f, 0.75f);
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, el, 5.5f, 0.45f);
@@ -653,7 +671,9 @@ public final class AbilityExecutor {
                 ? " (" + targets.size() + " Linked" + (harvested > 0 ? ", +" + harvested + " Flora!" : "!") + ")"
                 : " (" + targets.size() + " Snapped!)";
 
-        world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0f, 1.5f);
+        GenshinSounds.play(world, player.getX(), player.getY() + 1.0, player.getZ(),
+                GenshinSounds.COMBAT_VIEWFINDER_SNAP, SoundSource.PLAYERS, 0.92f, 1.0f);
+        GenshinSounds.playCharacterSkill(world, player.position(), ci.characterId, el, true);
         PartyManager.grantElementalParticles(player, el, def.skillParticles() + (targets.isEmpty() ? 0 : 1));
         GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + 2.35, player.getZ(),
                 def.skillName() + suffix, el.argbColor(), true, true);
@@ -752,7 +772,7 @@ public final class AbilityExecutor {
                 Vec3 impact = primary != null ? primary.position().add(0, primary.getBbHeight() * 0.5, 0) : eye.add(look.scale(16.0));
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.CRYO, 3, true, primary);
                 AbilityVfxEngine.playShockwave(world, impact.x, impact.y, impact.z, Element.CRYO, 6.8f, 0.55f);
-                world.playSound(null, impact.x, impact.y, impact.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9f, 1.45f);
+                GenshinSounds.playCharacterAttack(world, impact, ci.characterId, WeaponType.BOW, true, 3);
                 if (primary != null) {
                     ElementalCombatEngine.dealElementalHit(world, player, primary, ci, stats, Element.CRYO,
                             scaling, mv * 0.95, talentFactor, 1.0f, "ganyu_arrow", true, true, false, false);
@@ -830,7 +850,7 @@ public final class AbilityExecutor {
                             center.x, center.y + (k - 1) * 0.25, center.z, yaw, pitch, 3.6f, 0.36f, slashEl.rgbColor(), k);
                 }
                 AbilityVfxEngine.playShockwave(world, center.x, pos.y + 0.2, center.z, slashEl, 4.5f, 0.36f);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.9f, 1.45f);
+                GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.SWORD, true, 3);
                 List<LivingEntity> cone = findTargetsInFront(world, player, 6.8, false);
                 for (LivingEntity mob : cone) {
                     for (int h = 0; h < 3; h++) {
@@ -846,8 +866,7 @@ public final class AbilityExecutor {
                 data.furinaPneumaMode = !data.furinaPneumaMode;
                 AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.HYDRO, 4.2f, 0.65f);
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.SWORD, Element.HYDRO, 3, true, null);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9f,
-                        data.furinaPneumaMode ? 1.55f : 0.95f);
+                GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.SWORD, true, 3);
                 // Immediately convert active Salon Solitaire / Singer of Many Waters deployable!
                 boolean hadFurinaSummon = data.deployables.removeIf(d -> "turret_furina".equals(d.kind) || "heal_pulse_furina".equals(d.kind));
                 if (hadFurinaSummon) {
@@ -876,7 +895,7 @@ public final class AbilityExecutor {
                 launchPlayer(player, look.x * 1.12, Math.max(0.14, player.getDeltaMovement().y + 0.10), look.z * 1.12);
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.POLEARM, attackElement, 3, true, null);
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.8, pos.y + 0.1, pos.z + look.z * 2.8, attackElement, 4.2f, 0.38f);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.85f, 1.3f);
+                GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.POLEARM, true, 3);
                 List<LivingEntity> drillHits = findTargetsInFront(world, player, 6.8, false);
                 for (LivingEntity mob : drillHits) {
                     double drillMult = "hu_tao".equals(ci.characterId) && ci.infusionTicks > 0 ? mv * 1.38 : mv * 1.15;
@@ -891,7 +910,7 @@ public final class AbilityExecutor {
                 Element hitEl = ci.infusionTicks > 0 ? Element.GEO : attackElement;
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.CLAYMORE, hitEl, 3, true, null);
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.4, pos.y, pos.z + look.z * 2.4, hitEl, 5.5f, 0.45f);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.95f, 0.85f);
+                GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.CLAYMORE, true, 3);
                 for (LivingEntity mob : findTargetsInFront(world, player, 6.2, false)) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, hitEl,
                             scaling, mv * 1.42, talentFactor, hitEl == Element.PHYSICAL ? 0f : 1.5f,
@@ -924,7 +943,7 @@ public final class AbilityExecutor {
                 } else {
                     AbilityVfxEngine.playShockwave(world, impact.x, impact.y, impact.z, el, 5.2f, 0.45f);
                 }
-                world.playSound(null, impact.x, impact.y, impact.z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 0.75f, 1.25f);
+                GenshinSounds.playCharacterAttack(world, impact, ci.characterId, WeaponType.CATALYST, true, 3);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                         AABB.ofSize(impact, 10.5, 4.5, 10.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     if ("nahida".equals(ci.characterId)) AbilityVfxEngine.playCameraLockMark(world, mob, Element.DENDRO);
@@ -980,7 +999,7 @@ public final class AbilityExecutor {
                 world.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y + 1.75, pos.z, 3, 0.35, 0.2, 0.35, 0.01);
                 if (firstTick) {
                     AbilityVfxEngine.playShieldDome(world, player, Element.DENDRO, 2.3f);
-                    world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9f, 1.45f);
+                    GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.CATALYST, true, 3);
                     player.sendOverlayMessage(Component.literal("✦ Spirit Envoy Stag Morph! Glide over water · Release [LMB] for Lunar-Dendro Burst!")
                             .withStyle(s -> s.withColor(0x66FFCC)));
                 } else {
@@ -996,7 +1015,7 @@ public final class AbilityExecutor {
             case HYDRO_PUMP_BEAM -> {
                 if (firstTick) {
                     PartyManager.healCharacter(player, ci, (float) (stats.maxHp() * 0.16), false);
-                    world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 0.9f, 1.35f);
+                    GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.CATALYST, true, 3);
                     player.sendOverlayMessage(Component.literal("✦ Equitable Judgment — Hydro Pump Active!")
                             .withStyle(s -> s.withColor(0x55DDFF)));
                 }
@@ -1033,7 +1052,7 @@ public final class AbilityExecutor {
                 }
                 if (firstTick) {
                     AbilityVfxEngine.playShockwave(world, pos.x, pos.y + 0.2, pos.z, Element.PYRO, 3.6f, 0.35f);
-                    world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PHANTOM_FLAP, SoundSource.PLAYERS, 0.9f, 1.2f);
+                    GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.POLEARM, true, 3);
                     player.sendOverlayMessage(Component.literal("✦ Crimson Moon Wing Glide! Release [LMB] for Blood-Debt Cleave!")
                             .withStyle(s -> s.withColor(0xFF5566)));
                 }
@@ -1045,7 +1064,7 @@ public final class AbilityExecutor {
                         pos.x, pos.y + 0.9, pos.z, yaw + (world.getGameTime() % 6) * 1.05f, 0f, 3.8f, 0.26f, rgb, 4);
                 GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
                         pos.x, pos.y + 0.2, pos.z, 0f, 0f, 4.4f, 0.25f, rgb, 0);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.65f, 0.95f);
+                GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.CLAYMORE, true, (int) (world.getGameTime() % 4));
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                         player.getBoundingBox().inflate(4.6, 2.2, 4.6), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, spinEl,
@@ -1082,7 +1101,7 @@ public final class AbilityExecutor {
             case SPIRIT_ENVOY_MORPH -> {
                 AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.DENDRO, 7.2f, 0.75f);
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.DENDRO, 7.6f, 0.55f);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 0.9f, 1.35f);
+                GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.DENDRO, true);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                         player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
@@ -1097,7 +1116,7 @@ public final class AbilityExecutor {
                 GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
                         slashPos.x, slashPos.y, slashPos.z, yaw, 0f, 4.5f, 0.42f, Element.PYRO.rgbColor(), 4);
                 AbilityVfxEngine.playShockwave(world, slashPos.x, pos.y, slashPos.z, Element.PYRO, 6.2f, 0.48f);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.95f, 1.1f);
+                GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.PYRO, true);
                 for (LivingEntity mob : findTargetsInFront(world, player, 7.2, false)) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                             scaling, def.chargedMultiplier() * 1.70, tf, 2.0f, "arlecchino_cleave", true, true, false, false);
@@ -1139,11 +1158,15 @@ public final class AbilityExecutor {
         Element el = def.element();
         boolean startOfSprint = data.activeSprintTicks <= 0;
         data.activeSprintTicks = 10;
+        // Alternate sprint / Genshin dash maps Stamina consumption directly into Hunger exhaustion (reduced by sprint/food passives)!
+        player.causeFoodExhaustion(0.05f);
 
         // Authentic Genshin Dash Dodge I-Frames on initial dash tap (0.35s i-frames on 1.5s CD)!
         if (startOfSprint && data.dashIframeCooldownTicks <= 0) {
             player.setInvulnerableTime(7);
             data.dashIframeCooldownTicks = 30;
+            GenshinSounds.play(world, player.getX(), player.getY() + 0.8, player.getZ(),
+                    GenshinSounds.COMBAT_DASH, SoundSource.PLAYERS, 0.72f, 1.0f);
             ElementalCombatEngine.spawnElementParticles(world, player.getX(), player.getY() + 0.8, player.getZ(), el, 8);
         }
 
@@ -1254,19 +1277,25 @@ public final class AbilityExecutor {
             case SENHO_FROST -> {
                 ci.infusionTicks = Math.max(ci.infusionTicks, 100); // Authentic 5s Cryo Infusion on Senho exit!
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.CRYO, 5.5f, 0.45f);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.5f);
+                GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.CRYO, false);
+                boolean hitAny = false;
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.CRYO,
                             scaling, 0.85, 1.0, 1.5f, "ayaka_senho_exit", true, false, false, false);
+                    hitAny = true;
                 }
-                player.sendOverlayMessage(Component.literal("✦ Senho Emerge: 5s Cryo Infusion!")
+                if (hitAny && ci.hasA4Passive()) {
+                    // Authentic Ayaka A4 (Kanten Senmyou Blessing): +10 Stamina on Senho hit -> restores Hunger!
+                    CharacterSpecialPassives.restoreHungerFromStamina(player, 2, 0.75f);
+                }
+                player.sendOverlayMessage(Component.literal("✦ Senho Emerge: 5s Cryo Infusion!" + (hitAny && ci.hasA4Passive() ? " (+Hunger)" : ""))
                         .withStyle(s -> s.withColor(Element.CRYO.rgbColor())));
                 PartyManager.syncToClient(player);
             }
             case ILLUSORY_TORRENT -> {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, 5.5f, 0.45f);
-                world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 0.85f, 1.25f);
+                GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.HYDRO, false);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                         player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
@@ -1318,7 +1347,7 @@ public final class AbilityExecutor {
                 pos.x, pos.y + 0.1, pos.z, 0f, 0f, 2.8f, 0.35f, rgb, 0);
         world.sendParticles(new DustParticleOptions(rgb, 1.45f), pos.x, pos.y + 0.3, pos.z, 12, 0.5, 0.15, 0.5, 0.02);
         world.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y + 0.35, pos.z, 5, 0.35, 0.1, 0.35, 0.02);
-        world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.55f);
+        GenshinSounds.play(world, pos.x, pos.y + 0.5, pos.z, GenshinSounds.COMBAT_DOUBLE_JUMP, SoundSource.PLAYERS, 0.88f, 1.0f);
     }
 
     /** Sets player velocity and IMMEDIATELY sends ClientboundSetEntityMotionPacket so the client ALWAYS moves! */
@@ -1465,7 +1494,7 @@ public final class AbilityExecutor {
             PartyManager.grantElementalParticles(player, Element.HYDRO, 2);
         }
 
-        world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.05f + nextStep * 0.15f);
+        GenshinSounds.playCharacterSkill(world, pos, "nilou", Element.HYDRO, nextStep >= 3);
         PartyManager.syncToClient(player);
     }
 
@@ -1770,6 +1799,8 @@ public final class AbilityExecutor {
                 consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 280 : 120));
                 float shieldHp = (float) ((held ? 11.5 : 6.0) + scaling * (held ? 1.05 : 0.65) * tf);
                 GenshinAttachments.getAura(player).grantShield(Element.CRYO, shieldHp, held ? 260 : 120, "diona");
+                // Authentic Diona E brief self-Cryo application!
+                ElementalCombatEngine.applySelfElement(world, player, Element.CRYO, 0.5f, "self_diona");
                 AbilityVfxEngine.playShieldDome(world, player, Element.CRYO, 2.2f);
                 List<LivingEntity> targets = findTargetsInFront(world, player, 15.0, true);
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.CRYO, 3, held, targets.isEmpty() ? null : targets.get(0));
@@ -2005,14 +2036,16 @@ public final class AbilityExecutor {
 
     private static void finishSkillCast(ServerLevel world, ServerPlayer player, Element el, String popupName, int particles) {
         Vec3 pos = player.position();
+        String cid = GenshinAttachments.getPlayerData(player).getActiveCharacter().characterId;
         PartyManager.grantElementalParticles(player, el, particles);
         ElementalCombatEngine.spawnElementParticles(world, pos.x, pos.y + 1.0, pos.z, el, 18);
-        world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 0.85f, 1.25f);
+        GenshinSounds.playCharacterSkill(world, pos, cid, el, popupName != null && popupName.contains("Hold"));
         GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.3, pos.z, popupName, el.argbColor(), false, true);
         PartyManager.syncToClient(player);
     }
 
     public static void castElementalBurst(ServerPlayer player) {
+        if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
@@ -2144,6 +2177,10 @@ public final class AbilityExecutor {
                     data.bennettFieldTicks = 240;
                     data.bennettBaseAtkBuff = stats.baseAtk() * (ci.constellation >= 1 ? 0.45 : 0.35);
                     data.bennettFieldOwnerCharId = ci.characterId;
+                    if ("bennett".equals(ci.characterId)) {
+                        // Authentic Bennett Q self-Pyro application!
+                        ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, "self_bennett");
+                    }
                 }
                 if ("furina".equals(ci.characterId)) {
                     data.furinaBurstTicks = 300;
@@ -2204,7 +2241,7 @@ public final class AbilityExecutor {
             consumeNeferSeeds(world, player, ci, stats, 5);
         }
 
-        world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.WITHER_SPAWN, SoundSource.PLAYERS, 0.45f, 1.6f);
+        GenshinSounds.playCharacterBurst(world, pos, ci.characterId, el);
         GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.6, pos.z, "★ " + def.burstName().toUpperCase() + " ★", el.argbColor(), true, true);
         PartyManager.syncToClient(player);
     }
@@ -2280,10 +2317,16 @@ public final class AbilityExecutor {
                 PartyManager.healCharacter(player, data.getActiveCharacter(),
                         (float) (1.4 + dep.powerStat * dep.multiplier) * (float) (1.0 + ownerStats.healingBonus()), false);
                 world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 4, 0.5, 0.3, 0.5, 0.02);
+                if ("heal_pulse_bennett".equals(dep.kind)) {
+                    ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, "self_bennett");
+                }
             } else if (dep.kind.startsWith("heal_ring_")) {
                 PartyManager.healCharacter(player, data.getActiveCharacter(),
                         (float) (1.2 + ownerStats.maxHp() * 0.09) * (float) (1.0 + ownerStats.healingBonus()), false);
                 world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
+                if ("heal_ring_barbara".equals(dep.kind)) {
+                    ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_barbara");
+                }
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 7.5, 4.0, 7.5);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
@@ -2355,7 +2398,7 @@ public final class AbilityExecutor {
         AABB search = player.getBoundingBox().inflate(reach);
         double minDot = ranged ? 0.88 : 0.35;
         return world.getEntitiesOfClass(LivingEntity.class, search, mob -> {
-            if (!mob.isAlive() || mob == player || mob instanceof ServerPlayer) return false;
+            if (!ElementalCombatEngine.canAffectEntity(player, mob)) return false;
             Vec3 toMob = mob.position().add(0, mob.getBbHeight() * 0.5, 0).subtract(eye);
             double dist = toMob.length();
             if (dist > reach) return false;

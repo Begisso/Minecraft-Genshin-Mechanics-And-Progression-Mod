@@ -124,6 +124,23 @@ public final class ReactionCalculator {
             double reactionDmgBonus,
             boolean isBluntAttack
     ) {
+        return applyElement(target, trigger, gaugeUnits, attackerLevel, attackerEm, reactionDmgBonus, isBluntAttack, false);
+    }
+
+    /**
+     * Applies an elemental trigger onto {@code target} following Genshin Gauge Unit Theory.
+     * When {@code targetIsPlayer} is true, Frozen duration is quartered (0.25x).
+     */
+    public static ApplicationResult applyElement(
+            AuraState target,
+            Element trigger,
+            float gaugeUnits,
+            int attackerLevel,
+            double attackerEm,
+            double reactionDmgBonus,
+            boolean isBluntAttack,
+            boolean targetIsPlayer
+    ) {
         List<ReactionOutcome> reactions = new ArrayList<>();
 
         // Shatter check on Frozen target with blunt/Geo/Claymore attacks
@@ -230,10 +247,10 @@ public final class ReactionCalculator {
                 reacted = true;
             }
             if (target.hasAura(Element.CRYO)) {
-                // Frozen
+                // Frozen (quartered duration on players!)
                 float minGauge = Math.min(target.getGauge(Element.CRYO), gaugeUnits);
                 target.consumeAura(Element.CRYO, 1.0f * gaugeUnits);
-                target.applyFrozen(2.0f * minGauge);
+                target.applyFrozen(2.0f * minGauge, targetIsPlayer);
                 reactions.add(new ReactionOutcome(
                         ReactionType.FROZEN, Element.CRYO, 1.0, 0.0, 0.0, 0f, false, true, false));
                 reacted = true;
@@ -271,10 +288,10 @@ public final class ReactionCalculator {
                 reacted = true;
             }
             if (target.hasAura(Element.HYDRO)) {
-                // Frozen
+                // Frozen (quartered duration on players!)
                 float minGauge = Math.min(target.getGauge(Element.HYDRO), gaugeUnits);
                 target.consumeAura(Element.HYDRO, 1.0f * gaugeUnits);
-                target.applyFrozen(2.0f * minGauge);
+                target.applyFrozen(2.0f * minGauge, targetIsPlayer);
                 reactions.add(new ReactionOutcome(
                         ReactionType.FROZEN, Element.CRYO, 1.0, 0.0, 0.0, 0f, false, true, false));
                 reacted = true;

@@ -58,6 +58,7 @@ public class GenshinCraftMod implements ModInitializer {
         LOGGER.info("Initializing GenshinCraft 26.4.1 — Vanilla-Friendly Genshin Mechanics!");
 
         GenshinAttachments.init();
+        com.genshincraft.sound.GenshinSounds.init();
         ModBlocks.init();
         ModItems.init();
         ModEntities.init();

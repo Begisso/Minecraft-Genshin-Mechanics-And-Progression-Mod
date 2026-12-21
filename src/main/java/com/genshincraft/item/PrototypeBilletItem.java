@@ -6,6 +6,7 @@ import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.network.GenshinServerHandler;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.weapon.WeaponDef;
 import com.genshincraft.weapon.WeaponInstance;
 import com.genshincraft.weapon.WeaponRegistry;
@@ -104,8 +105,8 @@ public class PrototypeBilletItem extends Item {
             PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
             WeaponInstance inst = WeaponInstance.createNew(forged.id());
             data.weapons.put(inst.uuid, inst);
-            level.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
-                    SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 1.0f, 1.15f);
+            GenshinSounds.play((net.minecraft.server.level.ServerLevel) level, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                    GenshinSounds.WORLD_BILLET_FORGE, SoundSource.PLAYERS, 0.95f, 1.0f);
             sp.sendSystemMessage(Component.literal("★ Forged 4★ Prototype Weapon: " + forged.displayName()
                     + "! Equip or Refine it in [C] -> Weapons!").withStyle(s -> s.withColor(0xD499FF)));
             PartyManager.syncToClient(sp);

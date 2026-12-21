@@ -9,6 +9,7 @@
     "LivingEntityMixin",
     "MobEquipmentMixin",
     "MobFreezeMixin",
+    "PlayerExhaustionMixin",
     "PlayerInventoryMixin",
     "ScreenHandlerMixin",
     "ServerGamePacketListenerImplMixin",

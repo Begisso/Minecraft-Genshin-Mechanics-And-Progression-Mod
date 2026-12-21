@@ -9,6 +9,7 @@ import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.element.ReactionCalculator;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -98,8 +99,8 @@ public final class DomainChallengeManager {
             domain.waveMobs.add(mob.getUUID());
         }
 
-        world.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.RAID_HORN.value(), SoundSource.PLAYERS, 0.7f, 1.2f);
+        GenshinSounds.play(world, player.getX(), player.getY() + 1.0, player.getZ(),
+                GenshinSounds.WORLD_DOMAIN_START, SoundSource.PLAYERS, 0.9f, 1.0f);
         player.sendOverlayMessage(Component.literal("Domain Wave " + domain.wave + "/3 started!")
                 .withStyle(s -> s.withColor(0xFFD966)));
     }
@@ -169,8 +170,8 @@ public final class DomainChallengeManager {
             if (RNG.nextDouble() < 0.25) data.addGems(el, com.genshincraft.economy.MinecraftProgressionMaterials.TIER_SHARD, 1);
         }
 
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 1.1f);
+        GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                GenshinSounds.WORLD_DOMAIN_CLEAR, SoundSource.PLAYERS, 0.95f, 1.0f);
         player.sendSystemMessage(Component.literal(sb.toString()).withStyle(s -> s.withColor(0xFFD740)));
         player.sendSystemMessage(Component.literal("+3 Fodder Artifacts · +2 Talent Books · Elemental Grains/Shards & +4 Dust of Azoth Powder!")
                 .withStyle(s -> s.withColor(0x99FFCC)));

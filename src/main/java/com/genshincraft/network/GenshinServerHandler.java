@@ -15,6 +15,7 @@ import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.gacha.GachaEngine;
 import com.genshincraft.item.ModItems;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.weapon.WeaponInstance;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.CompoundTag;
@@ -135,10 +136,10 @@ public final class GenshinServerHandler {
                     + "× Nether Star from C6 5★ duplicate!").withStyle(s -> s.withColor(0xFFD740)));
         }
 
-        float pitch = highestRarity == 5 ? 1.0f : (highestRarity == 4 ? 1.35f : 1.7f);
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                highestRarity == 5 ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value() : SoundEvents.PLAYER_LEVELUP,
-                SoundSource.PLAYERS, 0.9f, pitch);
+        GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                highestRarity == 5 ? GenshinSounds.UI_WISH_PULL_5
+                        : (highestRarity == 4 ? GenshinSounds.UI_WISH_PULL_4 : GenshinSounds.UI_WISH_PULL_3),
+                SoundSource.PLAYERS, 0.95f, 1.0f);
 
         CompoundTag resultTag = new CompoundTag();
         resultTag.putString("bannerId", banner.id());
@@ -240,8 +241,8 @@ public final class GenshinServerHandler {
                     consumeItem(player.getInventory(), Items.NETHER_STAR, starCost);
                 }
                 ci.applyLevelBreak();
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                        SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value(), SoundSource.PLAYERS, 1.0f, 1.2f);
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.UI_ASCEND, SoundSource.PLAYERS, 1.0f, 1.0f);
                 player.sendSystemMessage(Component.literal("★ Masterless Fortuna Break! " + ci.def().displayName()
                         + " reached Lv." + ci.level + "!").withStyle(s -> s.withColor(0xFFD740)));
                 if (ci.hasUnlockedAlternateSkin()) {
@@ -267,8 +268,8 @@ public final class GenshinServerHandler {
                 String activeLook = ci.useAlternateSkin
                         ? com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId)
                         : "Default Outfit";
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.4f);
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.UI_CONFIRM, SoundSource.PLAYERS, 0.85f, 1.05f);
                 player.sendOverlayMessage(Component.literal("★ " + ci.def().displayName() + " Outfit -> " + activeLook)
                         .withStyle(s -> s.withColor(0xFF99EE)));
             }
@@ -302,8 +303,8 @@ public final class GenshinServerHandler {
                             .withStyle(s -> s.withColor(0xFF7766)));
                     return;
                 }
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.35f);
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.UI_FORGE, SoundSource.PLAYERS, 0.88f, 1.0f);
                 player.sendOverlayMessage(Component.literal("✦ Crafted 3 " + targetEl.displayName() + " "
                         + MinecraftProgressionMaterials.gemTierPlural(fromTier) + " -> +1 "
                         + MinecraftProgressionMaterials.gemTierName(fromTier + 1) + "!")
@@ -331,8 +332,8 @@ public final class GenshinServerHandler {
                             .withStyle(s -> s.withColor(0xFF7766)));
                     return;
                 }
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85f, 1.5f);
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.UI_CONSTELLATION, SoundSource.PLAYERS, 0.88f, 1.05f);
                 player.sendOverlayMessage(Component.literal("✦ Dust of Azoth (-" + powderCost + " Powder): 1 "
                         + donor.displayName() + " -> +1 " + targetEl.displayName() + " "
                         + MinecraftProgressionMaterials.gemTierName(tier) + "!")
@@ -611,8 +612,8 @@ public final class GenshinServerHandler {
                         }
                     }
                     w.ascend();
-                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                            SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.75f, 1.3f);
+                    GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                            GenshinSounds.UI_ASCEND, SoundSource.PLAYERS, 0.92f, 1.05f);
                     player.sendOverlayMessage(Component.literal("★ Ascended " + w.def().displayName()
                             + " -> Asc " + w.ascension + "/6 (Cap Lv." + w.maxLevelForAscension() + ")!")
                             .withStyle(s -> s.withColor(0xFFD740)));
@@ -830,8 +831,8 @@ public final class GenshinServerHandler {
                     return;
                 }
                 PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                        SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.9f, 1.35f);
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.WORLD_STATUE_HEAL, SoundSource.PLAYERS, 0.95f, 1.0f);
                 player.level().sendParticles(net.minecraft.core.particles.ParticleTypes.HEART,
                         player.getX(), player.getY() + 1.4, player.getZ(), 14, 0.7, 0.5, 0.7, 0.03);
                 String revMsg = outcome.revivedCount() > 0 ? (" & revived " + outcome.revivedCount() + " fallen teammate(s)") : "";
@@ -889,10 +890,8 @@ public final class GenshinServerHandler {
                     }
                 }
                 player.teleportTo(targetLevel, tx, ty, tz, java.util.Set.of(), player.getYRot(), player.getXRot(), false);
-                targetLevel.playSound(null, tx, ty + 1.0, tz,
-                        SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.9f, 1.35f);
-                targetLevel.playSound(null, tx, ty + 1.0, tz,
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0f, 1.25f);
+                GenshinSounds.play(targetLevel, tx, ty + 1.0, tz,
+                        GenshinSounds.UI_TELEPORT, SoundSource.PLAYERS, 0.95f, 1.0f);
                 targetLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
                         tx, ty + 1.0, tz, 28, 0.5, 0.9, 0.5, 0.06);
                 player.sendOverlayMessage(Component.literal("✦ Teleported to " + target.name() + "!")

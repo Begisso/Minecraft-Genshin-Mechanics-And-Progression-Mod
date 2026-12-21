@@ -13,6 +13,7 @@ import com.genshincraft.element.ReactionCalculator;
 import com.genshincraft.item.ElementalShieldItem;
 import com.genshincraft.network.GenshinServerHandler;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -579,7 +580,8 @@ public final class NightEventManager {
             site.waveMobs.add(mob.getUUID());
         }
 
-        world.playSound(null, site.corePos, SoundEvents.RAID_HORN.value(), SoundSource.PLAYERS, 0.9f, 1.05f + site.wave * 0.1f);
+        GenshinSounds.play(world, site.corePos.getX() + 0.5, site.corePos.getY() + 1.5, site.corePos.getZ() + 0.5,
+                GenshinSounds.WORLD_DOMAIN_START, SoundSource.PLAYERS, 0.95f, 1.0f + (site.wave - 1) * 0.05f);
         player.sendOverlayMessage(Component.literal("⚔ Wave " + site.wave + "/" + TOTAL_WAVES
                 + " — " + site.waveMobs.size() + " Elemental Guardians Awakened!")
                 .withStyle(s -> s.withColor(0xFFD966)));
@@ -740,7 +742,8 @@ public final class NightEventManager {
                 .append(" 2 Shards & 1 Stone, +6 Dust of Azoth Powder & +2 Talent Books!");
         player.sendSystemMessage(Component.literal(sb.toString()).withStyle(s -> s.withColor(0xFFD740)));
 
-        world.playSound(null, site.corePos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 1.15f);
+        GenshinSounds.play(world, site.corePos.getX() + 0.5, site.corePos.getY() + 1.5, site.corePos.getZ() + 0.5,
+                GenshinSounds.WORLD_DOMAIN_CLEAR, SoundSource.PLAYERS, 1.0f, 1.0f);
         world.sendParticles(ParticleTypes.TOTEM_OF_UNDYING,
                 site.corePos.getX() + 0.5, site.corePos.getY() + 2.5, site.corePos.getZ() + 0.5,
                 48, 2.2, 2.4, 2.2, 0.18);

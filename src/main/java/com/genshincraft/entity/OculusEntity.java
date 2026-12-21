@@ -8,6 +8,7 @@ import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.progression.TravelerOculiProgression;
+import com.genshincraft.sound.GenshinSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -106,8 +107,8 @@ public class OculusEntity extends Entity {
                 List<ServerPlayer> nearby = sw.getEntitiesOfClass(ServerPlayer.class,
                         getBoundingBox().inflate(24.0), Entity::isAlive);
                 for (ServerPlayer sp : nearby) {
-                    sw.playSound(null, getX(), getY(), getZ(),
-                            SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.AMBIENT, 0.9f, 1.45f);
+                    GenshinSounds.play(sw, getX(), getY() + 0.5, getZ(),
+                            GenshinSounds.WORLD_COMPASS_PING, SoundSource.AMBIENT, 0.55f, 1.18f);
                 }
             }
 
@@ -139,24 +140,22 @@ public class OculusEntity extends Entity {
                 ? (" (" + res.newCount() + "/" + nextTarget + ")")
                 : (" (" + res.newCount() + " — MAX C6!)");
 
-        sw.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0f, 1.55f);
-        sw.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8f, 1.35f);
+        GenshinSounds.play(sw, player.getX(), player.getY() + 1.0, player.getZ(),
+                GenshinSounds.WORLD_OCULUS_COLLECT, SoundSource.PLAYERS, 0.95f, 1.05f);
         ElementalCombatEngine.spawnElementParticles(sw, getX(), getY() + 0.5, getZ(), el, 24);
         sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.6, getZ(), 14, 0.5, 0.5, 0.5, 0.06);
 
         if (res.unlockedTraveler()) {
-            sw.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value(), SoundSource.PLAYERS, 1.0f, 1.1f);
+            GenshinSounds.play(sw, player.getX(), player.getY() + 1.0, player.getZ(),
+                    GenshinSounds.UI_ASCEND, SoundSource.PLAYERS, 1.0f, 1.0f);
             player.sendSystemMessage(Component.literal("★ RESONATED WITH " + el.displayName().toUpperCase()
                     + "! Unlocked Traveler (" + el.displayName() + ") at " + res.newCount() + " " + ocName + "!")
                     .withStyle(s -> s.withColor(el.rgbColor())));
             player.sendOverlayMessage(Component.literal("★ UNLOCKED Traveler (" + el.displayName() + ")! Statue Mastery increased!")
                     .withStyle(s -> s.withColor(0xFFD740)));
         } else if (res.newConstellation() > 0) {
-            sw.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value(), SoundSource.PLAYERS, 1.0f, 1.25f);
+            GenshinSounds.play(sw, player.getX(), player.getY() + 1.0, player.getZ(),
+                    GenshinSounds.UI_CONSTELLATION, SoundSource.PLAYERS, 1.0f, 1.05f);
             player.sendSystemMessage(Component.literal("★ Traveler (" + el.displayName() + ") Constellation C"
                     + res.newConstellation() + " Unlocked! (" + res.newCount() + " " + ocName
                     + " — Statue Healing & Teleport Range increased!)")

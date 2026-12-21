@@ -9,6 +9,7 @@ import com.genshincraft.element.ReactionCalculator;
 import com.genshincraft.element.ReactionType;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.world.BloomFlashManager;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -227,7 +228,7 @@ public class DendroCoreEntity extends Entity {
                 spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 2.2, 42);
                 sw.sendParticles(ParticleTypes.GLOW, getX(), getY() + 0.45, getZ(), 24, 2.0, 0.8, 2.0, 0.12);
                 GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), "BOUNTIFUL BLOOM!", variant.argbColor, true, true);
-                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.85f, 1.35f);
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.95f, 1.05f);
             }
             case KAVEH_RUPTURE -> {
                 coreRgb = 0xFFE662;
@@ -236,7 +237,7 @@ public class DendroCoreEntity extends Entity {
                 spawnGreenExplosionParticles(sw, getX(), getY() + 0.4, getZ(), coreRgb, ringRgb, 1.8, 34);
                 sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.4, getZ(), 14, 1.5, 0.6, 1.5, 0.08);
                 GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(), "RUPTURE!", variant.argbColor, forcedByKaveh, true);
-                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.4f);
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.88f, 1.12f);
             }
             case LUNAR_BLOOM -> {
                 coreRgb = 0xC8FFF0;
@@ -246,14 +247,14 @@ public class DendroCoreEntity extends Entity {
                 sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.45, getZ(), 20, 1.6, 0.8, 1.6, 0.10);
                 String label = didCrit ? "★ LUNAR-BLOOM CRIT! ★" : "LUNAR-BLOOM!";
                 GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(), label, variant.argbColor, didCrit, true);
-                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9f, 1.65f);
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.92f, didCrit ? 1.18f : 1.05f);
             }
             default -> {
                 coreRgb = 0xD8FF58;
                 ringRgb = 0x56E85E;
                 flashRadius = 3.1f;
                 spawnGreenExplosionParticles(sw, getX(), getY() + 0.38, getZ(), coreRgb, ringRgb, 1.55, 32);
-                sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.6f, 1.5f);
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.82f, 1.0f);
             }
         }
         BloomFlashManager.triggerBloomFlash(sw, getX(), getY() + 0.42, getZ(), ringRgb, flashRadius);
@@ -313,7 +314,7 @@ public class DendroCoreEntity extends Entity {
         spawnGreenExplosionParticles(sw, getX(), getY() + 0.45, getZ(), 0xC8FF55, 0x38D868, 1.9, 32);
         BloomFlashManager.triggerBloomFlash(sw, getX(), getY() + 0.45, getZ(), 0x48E874, 3.6f);
         sw.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 0.5, getZ(), 22, 1.6, 0.7, 1.6, 0.10);
-        sw.playSound(null, getX(), getY(), getZ(), SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 0.85f, 1.6f);
+        GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.92f, 1.15f);
         GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.05, getZ(),
                 crit ? "★ PHANTASM BLOOM CRIT! ★" : "PHANTASM BLOOM!", BloomVariant.SEED_OF_DECEIT.argbColor, crit, true);
         discard();
@@ -333,7 +334,7 @@ public class DendroCoreEntity extends Entity {
         }
         sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.4, getZ(), 4, 0.8, 0.5, 0.8, 0.05);
         sw.sendParticles(ParticleTypes.FLAME, getX(), getY() + 0.4, getZ(), 24, 1.8, 0.8, 1.8, 0.12);
-        sw.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.9f, 1.1f);
+        GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BURGEON, SoundSource.PLAYERS, 0.92f, 1.0f);
         GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.9, getZ(),
                 lunarCrit ? "★ LUNAR BURGEON CRIT! ★" : "BURGEON!", ReactionType.BURGEON.argbColor(), lunarCrit, true);
         discard();
@@ -373,7 +374,7 @@ public class DendroCoreEntity extends Entity {
                         "★ LUNAR HYPERBLOOM CRIT! ★", BloomVariant.LUNAR_BLOOM.argbColor, true, true);
             }
         }
-        sw.playSound(null, getX(), getY(), getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.9f, 1.7f);
+        GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_HYPERBLOOM, SoundSource.PLAYERS, 0.92f, 1.05f);
         discard();
     }
 
