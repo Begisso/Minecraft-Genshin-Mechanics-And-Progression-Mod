@@ -76,6 +76,8 @@ public class PlayerGenshinData {
 
     // Transient active combat deployables / team buffs (not persisted across restarts)
     public final List<ActiveDeployable> deployables = new ArrayList<>();
+    /** Unified gcsim timed buff, stack, status, Nightsoul, Bond-of-Life & resource engine! */
+    public final com.genshincraft.gcsim.GcsimBuffEngine gcsim = new com.genshincraft.gcsim.GcsimBuffEngine();
     public int foodAtkBuffTicks = 0;
     public double foodAtkPct = 0.0;
     public double foodCritRate = 0.0;
@@ -466,7 +468,9 @@ public class PlayerGenshinData {
                 arts.add(artifacts.get(id));
             }
         }
-        return StatCalculator.compute(inst, w, arts, getPartyElements(), getActiveTeamBuffs());
+        boolean isActive = (inst == getActiveCharacter());
+        var gSummary = gcsim.summarizeForCharacter(inst.characterId, isActive);
+        return StatCalculator.compute(inst, w, arts, getPartyElements(), getActiveTeamBuffs(), gSummary, this);
     }
 
     public CharacterInstance unlockOrUpgradeCharacter(String charId, boolean grantStarterWeapon) {
@@ -597,6 +601,7 @@ public class PlayerGenshinData {
         int beforeDeployables = deployables.size();
         deployables.removeIf(dep -> dep.ownerCharId == null || !inParty.contains(dep.ownerCharId));
         cleared += (beforeDeployables - deployables.size());
+        cleared += gcsim.purgeNonParty(inParty);
 
         if (bennettFieldTicks > 0) {
             boolean ownerStillInParty = (bennettFieldOwnerCharId != null && !bennettFieldOwnerCharId.isEmpty())
@@ -1156,6 +1161,8 @@ public class PlayerGenshinData {
         }
         if (thundercloudStrikeCdTicks > 0) thundercloudStrikeCdTicks--;
         if (thundercloudTicks > 0) thundercloudTicks--;
+        gcsim.tick();
+        gcsim.refreshHudGauge(this);
         if (keqingStilettoTicks > 0) keqingStilettoTicks--;
         if (mavuikaBuffTicks > 0) mavuikaBuffTicks--;
         if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
@@ -1277,6 +1284,12 @@ public class PlayerGenshinData {
         nbt.putDouble("tcX", thundercloudX);
         nbt.putDouble("tcY", thundercloudY);
         nbt.putDouble("tcZ", thundercloudZ);
+        if (gcsim.hudGaugeLabel != null && !gcsim.hudGaugeLabel.isEmpty() && gcsim.hudGaugeValue > 0f) {
+            nbt.putString("gHudL", gcsim.hudGaugeLabel);
+            nbt.putFloat("gHudV", gcsim.hudGaugeValue);
+            nbt.putFloat("gHudM", gcsim.hudGaugeMax);
+            nbt.putInt("gHudC", gcsim.hudGaugeRgb);
+        }
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
@@ -1403,6 +1416,10 @@ public class PlayerGenshinData {
         data.thundercloudX = nbt.getDoubleOr("tcX", 0.0);
         data.thundercloudY = nbt.getDoubleOr("tcY", 0.0);
         data.thundercloudZ = nbt.getDoubleOr("tcZ", 0.0);
+        data.gcsim.hudGaugeLabel = nbt.getStringOr("gHudL", "");
+        data.gcsim.hudGaugeValue = Math.max(0f, nbt.getFloatOr("gHudV", 0f));
+        data.gcsim.hudGaugeMax = Math.max(1f, nbt.getFloatOr("gHudM", 100f));
+        data.gcsim.hudGaugeRgb = nbt.getIntOr("gHudC", 0xFFFFFF);
         if (nbt.contains("gemTiers")) {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
             for (Element el : Element.sevenElements()) {

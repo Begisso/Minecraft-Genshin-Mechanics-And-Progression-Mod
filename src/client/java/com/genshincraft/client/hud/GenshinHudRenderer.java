@@ -275,6 +275,22 @@ public final class GenshinHudRenderer {
                 g.fill(mx, extraHudY - 2, mx + mw, extraHudY + 10, 0xCC221B0D);
                 g.outline(mx, extraHudY - 2, mw, 12, 0xFFFFDC66);
                 g.text(font, mdTxt, mx + 4, extraHudY, 0xFFFFEA99, true);
+                extraHudY -= 15;
+            }
+
+            // Dynamic gcsim Character Gauge Bar (Bond of Life, Nightsoul, Fighting Spirit, Shrapnel, Mirrors, Resolve, Subtlety, Fanfare!)
+            if (data.gcsim.hudGaugeLabel != null && !data.gcsim.hudGaugeLabel.isEmpty() && data.gcsim.hudGaugeValue > 0f) {
+                int barW = 104;
+                int bx = w - barW - 10;
+                int rgb = data.gcsim.hudGaugeRgb & 0xFFFFFF;
+                int col = 0xFF000000 | rgb;
+                g.fill(bx - 2, extraHudY - 12, bx + barW + 2, extraHudY + 7, 0xCC101420);
+                g.outline(bx - 2, extraHudY - 12, barW + 4, 19, col);
+                String gLbl = data.gcsim.hudGaugeLabel + " " + (int) Math.ceil(data.gcsim.hudGaugeValue) + "/" + (int) data.gcsim.hudGaugeMax;
+                g.text(font, gLbl, bx + 2, extraHudY - 10, col, true);
+                g.fill(bx, extraHudY, bx + barW, extraHudY + 4, 0xFF1D2230);
+                int fillW = (int) (barW * Math.min(1f, data.gcsim.hudGaugeValue / Math.max(1f, data.gcsim.hudGaugeMax)));
+                g.fill(bx, extraHudY, bx + fillW, extraHudY + 4, col);
             }
         }
 

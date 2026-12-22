@@ -1,0 +1,677 @@
+package com.genshincraft.gcsim;
+
+import com.genshincraft.character.AbilityVfxEngine;
+import com.genshincraft.character.CharacterInstance;
+import com.genshincraft.character.ComputedStats;
+import com.genshincraft.data.GenshinAttachments;
+import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.element.AuraState;
+import com.genshincraft.element.Element;
+import com.genshincraft.element.ElementalCombatEngine;
+import com.genshincraft.element.ReactionType;
+import com.genshincraft.network.GenshinNetworking;
+import com.genshincraft.party.PartyManager;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * gcsim-faithful character mechanics for Nod-Krai, Hexerei, Natlan, and Fontaine characters (44 kits):
+ * - Nod-Krai & Hexerei: Flins, Jahoda, Illuga, Aino, Linnea, Durin, Varka, Nicole, Sandrone, Lauma, Ineffa, Columbina, Zibai
+ * - Natlan & Late-5.x: Mavuika, Xilonen, Citlali, Chasca, Mualani, Kinich, Ororon, Iansan, Varesa, Ifa, Skirk, Escoffier, Dahlia, Mizuki, Lan Yan
+ * - Fontaine: Neuvillette, Furina, Arlecchino, Clorinde, Navia, Wriothesley, Lyney, Lynette, Freminet, Charlotte, Chevreuse, Sigewinne, Emilie, Chiori, Gaming, Xianyun
+ */
+public final class GcsimKitsModern {
+    private GcsimKitsModern() {}
+
+    /** Evaluates per-hit A1/A4/C1-C6 kit modifiers from gcsim! */
+    public static GcsimBuffEngine.HitBonuses evaluatePerHit(
+            PlayerGenshinData data, CharacterInstance actor, ComputedStats stats,
+            LivingEntity target, AuraState targetAura, Element hitElement, GcsimBuffEngine.AttackKind kind
+    ) {
+        if (data == null || actor == null || stats == null) return GcsimBuffEngine.HitBonuses.NONE;
+        String cid = actor.characterId;
+        var g = data.gcsim;
+        double dmg = 0, cr = 0, cd = 0, flat = 0, defIg = 0, react = 0, lunar = 0;
+
+        switch (cid) {
+            // === NOD-KRAI & HEXEREI ===
+            case "flins" -> {
+                if (actor.hasA1Passive() && GcsimBuffEngine.getMoonsignLevel(data) >= 2) {
+                    lunar += 0.20;
+                }
+                if (g.hasStatus("flins_flame") && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    defIg += 0.35; // Manifest Flame Special Burst ignores DEF!
+                }
+                if (actor.constellation >= 6) lunar += 0.35;
+            }
+            case "lauma" -> {
+                if (actor.hasA1Passive()) {
+                    cr += 0.10;
+                    cd += 0.20;
+                }
+                if (kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    dmg += Math.min(0.32, stats.em() * 0.004);
+                }
+            }
+            case "varka" -> {
+                int a4St = g.getStacks("varka_a4");
+                dmg += a4St * 0.075;
+                if (actor.constellation >= 6) cd += a4St * 0.20;
+            }
+            case "durin" -> {
+                if (actor.constellation >= 2) dmg += 0.40;
+                if (actor.constellation >= 6) defIg += 0.30;
+            }
+            case "sandrone" -> {
+                if (actor.constellation >= 2) cd += Math.min(0.60, g.getStacks("sandrone_c2") * 0.20);
+                if (actor.constellation >= 6) defIg += 0.30;
+            }
+            case "linnea" -> {
+                if (actor.constellation >= 2) cd += 0.40;
+                if (actor.constellation >= 6) lunar += 0.35;
+            }
+            case "illuga" -> {
+                if (kind == GcsimBuffEngine.AttackKind.LUNAR || hitElement == Element.GEO) {
+                    flat += stats.em() * 0.015;
+                }
+            }
+            // === NATLAN & LATE-5.x ===
+            case "mavuika" -> {
+                int spirit = g.getStacks("fighting_spirit");
+                if (g.hasStatus("mavuika_crucible")) {
+                    dmg += Math.min(0.40, spirit * 0.002); // A4 Kiongozi ramping DMG up to +40%!
+                    if (kind == GcsimBuffEngine.AttackKind.BURST || kind == GcsimBuffEngine.AttackKind.CHARGED) {
+                        flat += stats.totalAtk() * (spirit * 0.0022);
+                    }
+                }
+                if (actor.constellation >= 2) defIg += 0.20;
+            }
+            case "mualani" -> {
+                if (g.getNightsoul("mualani") > 0 && kind == GcsimBuffEngine.AttackKind.NORMAL) {
+                    int waveSt = g.getStacks("mualani_wave");
+                    dmg += 0.25 + waveSt * 0.18;
+                    flat += stats.maxHp() * (0.14 + waveSt * 0.08);
+                }
+            }
+            case "kinich" -> {
+                if (g.getNightsoul("kinich") > 0 && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    dmg += 0.32;
+                    if (targetAura != null && targetAura.isBurning()) dmg += 0.25;
+                }
+            }
+            case "chasca" -> {
+                if (g.getNightsoul("chasca") > 0 && (kind == GcsimBuffEngine.AttackKind.CHARGED || kind == GcsimBuffEngine.AttackKind.NORMAL)) {
+                    int pech = countPechElements(data);
+                    dmg += pech * 0.15; // A1 Bullet Trick +15/35/65%!
+                }
+            }
+            case "varesa" -> {
+                if (kind == GcsimBuffEngine.AttackKind.PLUNGE) {
+                    dmg += g.hasStatus("varesa_passion") ? 0.55 : 0.25;
+                    if (actor.constellation >= 6) { cr += 0.10; cd += 1.00; }
+                }
+            }
+            case "skirk" -> {
+                int subtlety = g.getStacks("skirk_subtlety");
+                if (kind == GcsimBuffEngine.AttackKind.NORMAL && actor.infusionTicks > 0) {
+                    dmg += 0.30 + (actor.hasA4Passive() ? 0.25 : 0.0);
+                } else if (kind == GcsimBuffEngine.AttackKind.BURST) {
+                    dmg += Math.min(0.65, subtlety * 0.008);
+                }
+            }
+            case "escoffier" -> {
+                if (actor.constellation >= 1 && isPureHydroCryoParty(data)) cd += 0.60;
+            }
+            // === FONTAINE ===
+            case "neuvillette" -> {
+                // Authentic A1 Past Draconic Glories: 1/2/3 distinct Hydro reactions -> 110%/125%/160% CA multiplier!
+                if (kind == GcsimBuffEngine.AttackKind.CHARGED) {
+                    int drac = g.getStacks("neuv_draconic");
+                    dmg += drac >= 3 ? 0.60 : (drac == 2 ? 0.25 : (drac == 1 ? 0.10 : 0.0));
+                    if (actor.constellation >= 2) cd += drac * 0.14;
+                }
+            }
+            case "arlecchino" -> {
+                // Authentic Bond of Life Masque of the Red Death NA flat bonus!
+                int bol = g.getBondOfLife("arlecchino");
+                if (bol >= 30 && kind == GcsimBuffEngine.AttackKind.NORMAL) {
+                    flat += stats.totalAtk() * (bol / 100.0) * 0.55;
+                    if (actor.constellation >= 1) flat *= 1.40;
+                }
+                if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    cr += 0.10; cd += 0.70;
+                }
+            }
+            case "clorinde" -> {
+                int bol = g.getBondOfLife("clorinde");
+                if (bol > 0 && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.SKILL)) {
+                    dmg += Math.min(0.45, bol * 0.003);
+                    if (actor.hasA1Passive()) {
+                        int st = g.getStacks("clorinde_a1");
+                        flat += stats.totalAtk() * st * 0.16;
+                    }
+                }
+            }
+            case "navia" -> {
+                if (kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    int shrapnel = g.getStacks("navia_shrapnel");
+                    dmg += Math.min(0.90, shrapnel * 0.15);
+                    if (actor.constellation >= 2) cr += Math.min(0.36, shrapnel * 0.12);
+                    if (actor.constellation >= 6 && shrapnel > 3) cd += (shrapnel - 3) * 0.45;
+                } else if (actor.hasA1Passive() && actor.infusionTicks > 0
+                        && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.CHARGED
+                        || kind == GcsimBuffEngine.AttackKind.PLUNGE)) {
+                    dmg += 0.40; // A1 Undisclosed Distribution Channels +40% Geo NA/CA/Plunge!
+                }
+            }
+            case "wriothesley" -> {
+                if (kind == GcsimBuffEngine.AttackKind.CHARGED && g.hasStatus("wrio_rebuke")) {
+                    dmg += 0.50; // Gracious Rebuke: +50% Vaulting Fist DMG!
+                    if (actor.constellation >= 6) { cr += 0.10; cd += 0.80; }
+                }
+            }
+            case "lyney" -> {
+                // A4 Conclusive Ovation: +60% (+20% per extra Pyro ally, max +100%) vs Pyro-affected foes!
+                if (targetAura != null && targetAura.hasAura(Element.PYRO) && actor.hasA4Passive()) {
+                    int pyros = countPartyElement(data, Element.PYRO) - 1;
+                    dmg += 0.60 + Math.min(2, Math.max(0, pyros)) * 0.20;
+                }
+                if (actor.constellation >= 2) cd += Math.min(0.60, g.getStacks("lyney_c2") * 0.20);
+            }
+            case "emilie" -> {
+                if (targetAura != null && targetAura.isBurning() && actor.hasA4Passive()) {
+                    dmg += Math.min(0.36, stats.totalAtk() * 0.015);
+                }
+            }
+            case "gaming" -> {
+                if (kind == GcsimBuffEngine.AttackKind.PLUNGE) {
+                    if (actor.constellation >= 6) { cr += 0.20; cd += 0.40; }
+                    if (actor.hasA4Passive() && actor.currentHp >= stats.maxHp() * 0.50) dmg += 0.20;
+                }
+            }
+            default -> {}
+        }
+
+        // Party-wide support buffs active from Xianyun (A4 Plunge flat ATK!) & Sigewinne (Convalescence Skill buff!)
+        if (kind == GcsimBuffEngine.AttackKind.PLUNGE && g.getStacks("xianyun_adeptal") > 0 && data.isInParty("xianyun")) {
+            CharacterInstance xy = data.roster.get("xianyun");
+            if (xy != null && xy.hasA4Passive()) {
+                ComputedStats xSt = data.computeStats(xy);
+                flat += Math.min(9.0, xSt.totalAtk() * 0.65);
+                g.addStacks("xianyun_adeptal", "xianyun", -1, 8);
+            }
+        }
+        if (kind == GcsimBuffEngine.AttackKind.SKILL && g.getStacks("sigewinne_convalescence") > 0
+                && !"sigewinne".equals(cid) && data.isInParty("sigewinne")) {
+            CharacterInstance sg = data.roster.get("sigewinne");
+            if (sg != null && sg.hasA1Passive()) {
+                ComputedStats sSt = data.computeStats(sg);
+                flat += Math.min(5.0, sSt.maxHp() * 0.14);
+                g.addStacks("sigewinne_convalescence", "sigewinne", -1, 10);
+            }
+        }
+        return new GcsimBuffEngine.HitBonuses(dmg, cr, cd, flat, defIg, react, lunar);
+    }
+
+    /** Called on Elemental Skill cast for Nod-Krai, Natlan, and Fontaine kits! */
+    public static void onSkillCast(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                   CharacterInstance actor, ComputedStats stats, boolean held) {
+        if (data == null || actor == null || stats == null) return;
+        String cid = actor.characterId;
+        var g = data.gcsim;
+
+        switch (cid) {
+            // === NOD-KRAI & HEXEREI ===
+            case "flins" -> {
+                g.setStatus("flins_flame", "flins", 200); // 10s Manifest Flame Electro infusion!
+                actor.infusionTicks = Math.max(actor.infusionTicks, 200);
+                if (actor.hasA4Passive()) {
+                    double em = Math.min(160.0, stats.totalAtk() * 4.0);
+                    g.putMod(new GcsimBuffEngine.TimedMod("flins_a4_em", "flins", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 200).em(em));
+                }
+            }
+            case "illuga" -> {
+                double em = 80.0 + (actor.constellation >= 6 ? 60.0 : 0.0);
+                g.putMod(new GcsimBuffEngine.TimedMod("illuga_a1_em", "illuga", true, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 240).em(em).critRate(0.05).critDmg(0.10));
+            }
+            case "linnea" -> {
+                // Summons Lumi (off-field Geo Lunar-Crystallize companion!) + A4 DEF->EM share!
+                if (actor.hasA4Passive()) {
+                    double em = Math.min(180.0, stats.totalDef() * 2.4);
+                    g.putMod(new GcsimBuffEngine.TimedMod("linnea_a4_em", "linnea", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 240).em(em));
+                }
+                if (actor.constellation >= 4) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("linnea_c4_def", "linnea", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 240).defPct(0.25));
+                }
+            }
+            case "varka" -> {
+                actor.infusionTicks = Math.max(actor.infusionTicks, 200);
+                g.putMod(new GcsimBuffEngine.TimedMod("varka_a1_anemo", "varka", false, false, Element.ANEMO,
+                        GcsimBuffEngine.AttackKind.ANY, 200).dmgBonus(Math.min(0.50, stats.totalAtk() * 0.02)));
+            }
+            case "durin" -> {
+                g.putMod(new GcsimBuffEngine.TimedMod("durin_e_buff", "durin", true, false, Element.PYRO,
+                        GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.25));
+            }
+            case "nicole" -> {
+                // Hexerei Shield + party DMG buff!
+                float shd = (float) (7.5 + stats.totalAtk() * 0.85);
+                GenshinAttachments.getAura(player).grantShield(Element.PYRO, shd, 300, "nicole");
+                GcsimWeaponHooks.onShieldGranted(data, actor);
+                g.putMod(new GcsimBuffEngine.TimedMod("nicole_a1_party", "nicole", true, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 300).atkPct(0.24).dmgBonus(0.20));
+            }
+            case "sandrone" -> {
+                double em = Math.min(160.0, stats.totalAtk() * 4.0);
+                g.putMod(new GcsimBuffEngine.TimedMod("sandrone_a4", "sandrone", false, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 240).em(em));
+                g.addStacks("sandrone_c2", "sandrone", 1, 3);
+            }
+            case "aino" -> {
+                g.putMod(new GcsimBuffEngine.TimedMod("aino_moonsign", "aino", true, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 240).em(80.0));
+            }
+            // === NATLAN ===
+            case "mavuika" -> {
+                g.setNightsoul("mavuika", 80, 100);
+                g.addStacks("fighting_spirit", "mavuika", 40, 200);
+                if (actor.hasA1Passive()) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("mavuika_a1_atk", "mavuika", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 200).atkPct(0.30));
+                }
+            }
+            case "xilonen" -> {
+                g.setNightsoul("xilonen", 90, 100);
+                g.addStacks("fighting_spirit", "mavuika", 25, 200);
+                // C2 authentic element-specific party mega-buffs!
+                if (actor.constellation >= 2) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("xilonen_c2_geo", "xilonen", true, false, Element.GEO,
+                            GcsimBuffEngine.AttackKind.ANY, 300).dmgBonus(0.50));
+                    g.putMod(new GcsimBuffEngine.TimedMod("xilonen_c2_pyro", "xilonen", true, false, Element.PYRO,
+                            GcsimBuffEngine.AttackKind.ANY, 300).atkPct(0.45));
+                    g.putMod(new GcsimBuffEngine.TimedMod("xilonen_c2_hydro", "xilonen", true, false, Element.HYDRO,
+                            GcsimBuffEngine.AttackKind.ANY, 300).hpPct(0.45));
+                    g.putMod(new GcsimBuffEngine.TimedMod("xilonen_c2_cryo", "xilonen", true, false, Element.CRYO,
+                            GcsimBuffEngine.AttackKind.ANY, 300).critDmg(0.60));
+                }
+            }
+            case "citlali" -> {
+                g.setNightsoul("citlali", 60, 100);
+                g.addStacks("fighting_spirit", "mavuika", 20, 200);
+                float shieldHp = (float) (7.5 + stats.em() * 0.028);
+                GenshinAttachments.getAura(player).grantShield(Element.CRYO, shieldHp, 400, "citlali");
+                GcsimWeaponHooks.onShieldGranted(data, actor);
+                if (actor.constellation >= 2) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("citlali_c2_em", "citlali", true, true, null,
+                            GcsimBuffEngine.AttackKind.ANY, 400).em(250.0));
+                }
+            }
+            case "mualani" -> {
+                g.setNightsoul("mualani", 60, 100);
+                g.setStacks("mualani_wave", "mualani", 3, 3);
+                actor.infusionTicks = Math.max(actor.infusionTicks, 180);
+            }
+            case "kinich" -> g.setNightsoul("kinich", 80, 100);
+            case "chasca" -> g.setNightsoul("chasca", 80, 100);
+            case "ororon" -> g.setNightsoul("ororon", 60, 100);
+            case "iansan" -> {
+                g.setNightsoul("iansan", 70, 100);
+                double flatAtk = Math.min(stats.baseAtk() * 0.55, stats.totalAtk() * 0.27);
+                g.putMod(new GcsimBuffEngine.TimedMod("iansan_atk_buff", "iansan", true, true, null,
+                        GcsimBuffEngine.AttackKind.ANY, 240).flatAtk(flatAtk));
+            }
+            case "varesa" -> {
+                g.setNightsoul("varesa", 70, 100);
+                g.setStatus("varesa_passion", "varesa", 200);
+                g.putMod(new GcsimBuffEngine.TimedMod("varesa_atk", "varesa", false, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 200).atkPct(0.35));
+            }
+            case "ifa" -> {
+                g.setNightsoul("ifa", 70, 100);
+                double swirlBonus = Math.min(0.80, stats.em() * 0.0012);
+                g.putMod(new GcsimBuffEngine.TimedMod("ifa_rescue", "ifa", true, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 240).reactionDmgBonus(swirlBonus));
+            }
+            case "skirk" -> {
+                g.addStacks("skirk_subtlety", "skirk", 45, 100);
+                if (!held) actor.infusionTicks = Math.max(actor.infusionTicks, 240);
+            }
+            case "dahlia" -> {
+                float shd = (float) (6.5 + stats.maxHp() * 0.30);
+                GenshinAttachments.getAura(player).grantShield(Element.HYDRO, shd, 240, "dahlia");
+                GcsimWeaponHooks.onShieldGranted(data, actor);
+                g.putMod(new GcsimBuffEngine.TimedMod("dahlia_favor", "dahlia", true, true, null,
+                        GcsimBuffEngine.AttackKind.NORMAL, 240).dmgBonus(0.20));
+            }
+            case "lanyan", "lan_yan" -> {
+                float shd = (float) (8.0 + stats.totalAtk() * 1.15);
+                GenshinAttachments.getAura(player).grantShield(Element.ANEMO, shd, 250, cid);
+                GcsimWeaponHooks.onShieldGranted(data, actor);
+            }
+            case "mizuki", "yumemizuki_mizuki" -> {
+                double emSwirl = Math.min(1.10, stats.em() * 0.0015);
+                g.putMod(new GcsimBuffEngine.TimedMod("mizuki_dream", cid, true, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 160).reactionDmgBonus(emSwirl));
+            }
+            // === FONTAINE ===
+            case "arlecchino" -> {
+                // Blood-Debt Directive -> immediately grants Bond of Life (65%-130%) & Pyro Infusion!
+                g.addBondOfLife("arlecchino", 85);
+                actor.infusionTicks = Math.max(actor.infusionTicks, 300);
+            }
+            case "clorinde" -> {
+                g.addBondOfLife("clorinde", 55);
+                if (actor.hasA4Passive()) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("clorinde_a4_cr", "clorinde", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 300).critRate(0.20));
+                }
+            }
+            case "navia" -> {
+                actor.infusionTicks = Math.max(actor.infusionTicks, 80); // 4s un-overridable Geo infusion!
+                // Consumes Crystal Shrapnel after firing (A4 also grants +20% ATK per Pyro/Hydro/Electro/Cryo ally up to 40%!)
+                int pech = Math.min(2, countPechElements(data));
+                if (actor.hasA4Passive() && pech > 0) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("navia_a4_atk", "navia", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 200).atkPct(pech * 0.20));
+                }
+                g.setStacks("navia_shrapnel", "navia", 0, 6);
+            }
+            case "wriothesley" -> {
+                // A4 Prosecution Edict stacks +6% ATK up to 5x (+30% ATK) & Gracious Rebuke if <60% HP!
+                g.addStacks("wrio_a4", "wriothesley", 2, 5);
+                g.putMod(new GcsimBuffEngine.TimedMod("wrio_a4_atk", "wriothesley", false, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 200).atkPct(g.getStacks("wrio_a4") * 0.06));
+                if (actor.currentHp < stats.maxHp() * 0.60) {
+                    g.setStatus("wrio_rebuke", "wriothesley", 120);
+                }
+            }
+            case "chevreuse" -> {
+                // A4 Vertical Force Coordination: +1% ATK per 1k HP (up to +40% ATK for 30s!)
+                if (actor.hasA4Passive()) {
+                    double atk = Math.min(0.40, (stats.maxHp() * 2.0) * 0.01);
+                    g.putMod(new GcsimBuffEngine.TimedMod("chevreuse_a4_atk", "chevreuse", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 600).atkPct(atk));
+                }
+                if (actor.constellation >= 6) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("chevreuse_c6_pyro", "chevreuse", true, false, Element.PYRO,
+                            GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.60));
+                    g.putMod(new GcsimBuffEngine.TimedMod("chevreuse_c6_elec", "chevreuse", true, false, Element.ELECTRO,
+                            GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.60));
+                }
+            }
+            case "sigewinne" -> {
+                g.addBondOfLife("sigewinne", 30);
+                g.setStacks("sigewinne_convalescence", "sigewinne", 10, 10);
+                if (actor.constellation >= 2) {
+                    GenshinAttachments.getAura(player).grantShield(Element.HYDRO, (float) (stats.maxHp() * 0.30), 200, "sigewinne");
+                }
+            }
+            case "chiori" -> {
+                if (actor.hasA1Passive()) {
+                    actor.infusionTicks = Math.max(actor.infusionTicks, 100); // 5s Tailoring Geo infusion!
+                }
+            }
+            case "lynette" -> {
+                if (actor.constellation >= 6) {
+                    actor.infusionTicks = Math.max(actor.infusionTicks, 120);
+                    g.putMod(new GcsimBuffEngine.TimedMod("lynette_c6", "lynette", false, false, Element.ANEMO,
+                            GcsimBuffEngine.AttackKind.ANY, 120).dmgBonus(0.20));
+                }
+            }
+            case "lyney" -> {
+                int props = g.getStacks("lyney_props");
+                if (props > 0 && player != null) {
+                    float heal = (float) (stats.maxHp() * 0.20 * props);
+                    PartyManager.healCharacter(player, actor, heal, false);
+                    g.setStacks("lyney_props", "lyney", 0, 5);
+                }
+            }
+            case "xianyun" -> {
+                g.putMod(new GcsimBuffEngine.TimedMod("xianyun_a1_cr", "xianyun", true, false, null,
+                        GcsimBuffEngine.AttackKind.PLUNGE, 400).critRate(0.10));
+            }
+            default -> {}
+        }
+    }
+
+    /** Called on Elemental Burst cast for Nod-Krai, Natlan, and Fontaine kits! */
+    public static void onBurstCast(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                   CharacterInstance actor, ComputedStats stats) {
+        if (data == null || actor == null || stats == null) return;
+        String cid = actor.characterId;
+        var g = data.gcsim;
+
+        switch (cid) {
+            case "mavuika" -> {
+                g.setStatus("mavuika_crucible", "mavuika", 400); // 20s Kiongozi buff!
+                g.setNightsoul("mavuika", 100, 100);
+                g.addStacks("fighting_spirit", "mavuika", 80, 200);
+                g.putMod(new GcsimBuffEngine.TimedMod("mavuika_a4_party", "mavuika", true, true, null,
+                        GcsimBuffEngine.AttackKind.ANY, 400).dmgBonus(0.40));
+            }
+            case "varka" -> {
+                if (actor.infusionTicks > 0) actor.infusionTicks += 46; // Exact gcsim +2.3s E extension!
+            }
+            case "jahoda" -> {
+                if (actor.hasA1Passive()) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("jahoda_a1_em", "jahoda", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 240).em(100.0));
+                }
+            }
+            case "xianyun" -> {
+                g.setStacks("xianyun_adeptal", "xianyun", 8, 8);
+                // Jump height buff for party Plunge spam!
+                if (player != null) {
+                    player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.JUMP_BOOST, 320, 2, false, false));
+                }
+            }
+            case "lynette" -> {
+                int uniqueEls = countUniquePartyElements(data);
+                double[] atkByEl = {0.0, 0.08, 0.12, 0.16, 0.20};
+                g.putMod(new GcsimBuffEngine.TimedMod("lynette_a1_atk", "lynette", true, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 200).atkPct(atkByEl[Math.min(4, uniqueEls)]));
+            }
+            case "arlecchino" -> {
+                // Clears Blood-Debt & Bond of Life, heals based on BoL + ATK, resets Skill CD!
+                int bol = g.getBondOfLife("arlecchino");
+                g.setBondOfLife("arlecchino", 0);
+                actor.skillCooldownTicks = 0;
+                if (player != null && bol > 0) {
+                    PartyManager.healCharacter(player, actor, (float) (stats.maxHp() * (0.20 + bol * 0.002)), false);
+                }
+            }
+            case "navia" -> g.addStacks("navia_shrapnel", "navia", 2, 6);
+            case "skirk" -> g.setStacks("skirk_subtlety", "skirk", 0, 100);
+            case "gaming" -> {
+                actor.skillCooldownTicks = 0;
+                if (actor.constellation >= 2) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("gaming_c2_atk", "gaming", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 100).atkPct(0.20));
+                }
+            }
+            default -> {}
+        }
+    }
+
+    /** Called on Elemental Hit for target RES/DEF shreds & stack builders! */
+    public static void onHitLanded(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                   CharacterInstance actor, ComputedStats stats, LivingEntity target,
+                                   AuraState targetAura, Element hitElement, GcsimBuffEngine.AttackKind kind) {
+        if (data == null || actor == null || targetAura == null) return;
+        String cid = actor.characterId;
+        var g = data.gcsim;
+
+        switch (cid) {
+            case "xilonen" -> {
+                if (g.getNightsoul("xilonen") > 0) {
+                    // Authentic gcsim Xilonen -36% RES shred for sampled elements (15s)!
+                    for (Element pe : data.getPartyElements()) {
+                        if (pe == Element.PYRO || pe == Element.HYDRO || pe == Element.CRYO
+                                || pe == Element.ELECTRO || pe == Element.GEO) {
+                            targetAura.applyNamedResShred("xilonen", pe, 0.36, 300);
+                        }
+                    }
+                }
+            }
+            case "escoffier" -> {
+                // Authentic gcsim Escoffier A4: -5%/10%/15%/55% Hydro & Cryo RES shred based on Hydro+Cryo count!
+                int hc = countPartyElement(data, Element.HYDRO) + countPartyElement(data, Element.CRYO);
+                double shred = hc >= 4 ? 0.55 : (hc == 3 ? 0.15 : (hc == 2 ? 0.10 : 0.05));
+                targetAura.applyNamedResShred("escoffier", Element.HYDRO, shred, 240);
+                targetAura.applyNamedResShred("escoffier", Element.CRYO, shred, 240);
+            }
+            case "durin" -> {
+                targetAura.applyNamedResShred("durin", Element.PYRO, 0.20, 160);
+                if (actor.constellation >= 2) targetAura.applyDefShred("durin_c2", 0.25, 160);
+            }
+            case "flins" -> {
+                if (actor.constellation >= 2) targetAura.applyNamedResShred("flins_c2", Element.ELECTRO, 0.25, 140);
+            }
+            case "linnea" -> {
+                targetAura.applyNamedResShred("linnea", Element.GEO, 0.20, 200);
+                if (actor.constellation >= 2) targetAura.applyDefShred("linnea_c2", 0.20, 200);
+            }
+            case "nicole" -> {
+                targetAura.applyNamedResShred("nicole", Element.PYRO, 0.20, 200);
+                if (actor.constellation >= 2) targetAura.applyDefShred("nicole_c2", 0.20, 200);
+            }
+            case "emilie" -> {
+                if (actor.constellation >= 2) targetAura.applyNamedResShred("emilie_c2", Element.DENDRO, 0.30, 200);
+            }
+            case "kinich" -> {
+                if (actor.constellation >= 2) targetAura.applyNamedResShred("kinich_c2", Element.DENDRO, 0.30, 120);
+            }
+            case "lyney" -> {
+                if (kind == GcsimBuffEngine.AttackKind.CHARGED) {
+                    g.addStacks("lyney_props", "lyney", 1, 5);
+                    if (actor.constellation >= 4) targetAura.applyNamedResShred("lyney_c4", Element.PYRO, 0.20, 120);
+                }
+            }
+            case "sigewinne" -> {
+                if (actor.constellation >= 2) targetAura.applyNamedResShred("sigewinne_c2", Element.HYDRO, 0.35, 160);
+            }
+            case "mavuika" -> {
+                if (actor.constellation >= 2) targetAura.applyDefShred("mavuika_c2", 0.20, 160);
+            }
+            case "arlecchino" -> {
+                if (kind == GcsimBuffEngine.AttackKind.NORMAL && g.getBondOfLife("arlecchino") >= 30) {
+                    g.addBondOfLife("arlecchino", -7); // Consumes 7.5% BoL per NA hit & reduces Skill CD by 0.8s!
+                    actor.skillCooldownTicks = Math.max(0, actor.skillCooldownTicks - 16);
+                }
+            }
+            case "clorinde" -> {
+                if (kind == GcsimBuffEngine.AttackKind.NORMAL && actor.infusionTicks > 0) {
+                    g.addBondOfLife("clorinde", 35); // Swift Hunt pistols build 35% BoL up to 200%!
+                }
+            }
+            case "navia" -> {
+                if (actor.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    targetAura.applyNamedResShred("navia_c4", Element.GEO, 0.20, 160);
+                }
+            }
+            default -> {}
+        }
+
+        // Ororon A1 Nightshade Synesthesia: off-field Electro strike when Nightsoul / Electro-Charged hits!
+        if (data.isInParty("ororon") && !"ororon".equals(cid) && g.getNightsoul("ororon") >= 10
+                && !g.hasStatus("ororon_a1_icd")) {
+            CharacterInstance oro = data.roster.get("ororon");
+            if (oro != null && oro.hasA1Passive()) {
+                g.setStatus("ororon_a1_icd", "ororon", 36); // 1.8s ICD
+                g.addNightsoul("ororon", -10, 100);
+                ComputedStats oSt = data.computeStats(oro);
+                ElementalCombatEngine.dealRawReactionDamage(world, player, target, oSt.totalAtk() * 1.40 * 0.35,
+                        Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+            }
+        }
+    }
+
+    /** Called on Elemental Reactions for Nod-Krai / Natlan / Fontaine reaction passives! */
+    public static void onReaction(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                  CharacterInstance actor, AuraState targetAura, ReactionType reaction, Element el) {
+        if (data == null || targetAura == null) return;
+        var g = data.gcsim;
+
+        // Citlali A1 Mamaloaco's Frigid Rain: Melt or Freeze shreds -20% Pyro & Hydro RES for 12s (-40% at C2)!
+        if ((reaction == ReactionType.MELT || reaction == ReactionType.FROZEN) && data.isInParty("citlali")) {
+            CharacterInstance cit = data.roster.get("citlali");
+            double shred = (cit != null && cit.constellation >= 2) ? 0.40 : 0.20;
+            targetAura.applyNamedResShred("citlali", Element.PYRO, shred, 240);
+            targetAura.applyNamedResShred("citlali", Element.HYDRO, shred, 240);
+        }
+        // Navia: Crystallize / Lunar-Crystallize grants +1 Crystal Shrapnel (up to 6)!
+        if (reaction == ReactionType.CRYSTALLIZE && data.isInParty("navia")) {
+            g.addStacks("navia_shrapnel", "navia", 1, 6);
+        }
+        // Neuvillette A1 Past Draconic Glories: any Hydro reaction grants Draconic stack (up to 3)!
+        if (data.isInParty("neuvillette") && (reaction == ReactionType.VAPORIZE || reaction == ReactionType.FROZEN
+                || reaction == ReactionType.ELECTRO_CHARGED || reaction == ReactionType.BLOOM
+                || reaction == ReactionType.SWIRL || reaction == ReactionType.CRYSTALLIZE)) {
+            g.addStacks("neuv_draconic", "neuvillette", 1, 3);
+        }
+        // Clorinde A1: Electro reactions stack up to 3x (+20% ATK flat NA/Burst bonus)!
+        if (data.isInParty("clorinde") && (reaction == ReactionType.ELECTRO_CHARGED || reaction == ReactionType.OVERLOADED
+                || reaction == ReactionType.SUPERCONDUCT || reaction == ReactionType.QUICKEN
+                || reaction == ReactionType.AGGRAVATE || reaction == ReactionType.HYPERBLOOM)) {
+            g.addStacks("clorinde_a1", "clorinde", 1, 3);
+        }
+        // Varka A4: Swirl stacks +7.5% DMG (up to 4 stacks = +30% DMG)!
+        if (reaction == ReactionType.SWIRL && data.isInParty("varka")) {
+            g.addStacks("varka_a4", "varka", 1, 4);
+        }
+        // Skirk A1: Frozen/Superconduct/Cryo-Swirl/Cryo-Crystallize generates Serpent's Subtlety (+8)!
+        if (data.isInParty("skirk") && (reaction == ReactionType.FROZEN || reaction == ReactionType.SUPERCONDUCT
+                || reaction == ReactionType.SWIRL || reaction == ReactionType.CRYSTALLIZE)) {
+            g.addStacks("skirk_subtlety", "skirk", 8, 100);
+        }
+        // Ororon: Electro-Charged restores Nightsoul!
+        if (reaction == ReactionType.ELECTRO_CHARGED && data.isInParty("ororon")) {
+            g.addNightsoul("ororon", 15, 100);
+        }
+    }
+
+    private static int countPartyElement(PlayerGenshinData data, Element el) {
+        int c = 0;
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = data.getPartyCharacter(i);
+            if (m != null && m.def().element() == el) c++;
+        }
+        return c;
+    }
+
+    private static int countPechElements(PlayerGenshinData data) {
+        int c = 0;
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = data.getPartyCharacter(i);
+            if (m == null) continue;
+            Element e = m.def().element();
+            if (e == Element.PYRO || e == Element.HYDRO || e == Element.CRYO || e == Element.ELECTRO) c++;
+        }
+        return c;
+    }
+
+    private static int countUniquePartyElements(PlayerGenshinData data) {
+        java.util.EnumSet<Element> set = java.util.EnumSet.noneOf(Element.class);
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = data.getPartyCharacter(i);
+            if (m != null) set.add(m.def().element());
+        }
+        return set.size();
+    }
+
+    private static boolean isPureHydroCryoParty(PlayerGenshinData data) {
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = data.getPartyCharacter(i);
+            if (m == null) continue;
+            if (m.def().element() != Element.HYDRO && m.def().element() != Element.CRYO) return false;
+        }
+        return true;
+    }
+}

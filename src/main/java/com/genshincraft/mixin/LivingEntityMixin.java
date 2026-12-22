@@ -104,8 +104,12 @@ public abstract class LivingEntityMixin {
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return amount;
 
         // 20-second combat swap lock whenever a Survival/Adventure player TAKES or DEALS damage (never in Creative!)
-        if (self instanceof ServerPlayer sp && !sp.isCreative()) {
-            GenshinAttachments.getPlayerData(sp).triggerCombatSwapLock();
+        if (self instanceof ServerPlayer sp) {
+            var pDataDmg = GenshinAttachments.getPlayerData(sp);
+            if (!sp.isCreative()) {
+                pDataDmg.triggerCombatSwapLock();
+            }
+            com.genshincraft.gcsim.GcsimCombatBridge.onHpDecreased(pDataDmg, pDataDmg.getActiveCharacter());
         }
         if (source.getEntity() instanceof ServerPlayer attacker && attacker != self && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();

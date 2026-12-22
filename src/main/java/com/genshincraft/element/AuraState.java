@@ -58,6 +58,20 @@ public class AuraState {
     private int superconductTicks = 0; // -40% Physical RES for 12s (240 ticks)
     private final EnumMap<Element, Integer> resShredTicks = new EnumMap<>(Element.class);
     private final EnumMap<Element, Double> resShredAmount = new EnumMap<>(Element.class);
+    // Authentic gcsim stacking named RES shreds, DEF shreds, and target marks (Riptide, Blood Blossom, Omen, etc.)
+    public static final class TimedDebuff {
+        public double value;
+        public int ticks;
+        public Element element;
+        public TimedDebuff(double value, int ticks, Element element) {
+            this.value = value;
+            this.ticks = ticks;
+            this.element = element;
+        }
+    }
+    private final Map<String, TimedDebuff> namedResShreds = new HashMap<>();
+    private final Map<String, TimedDebuff> namedDefShreds = new HashMap<>();
+    private final Map<String, Integer> targetMarks = new HashMap<>();
     private int seedOfSkandhaTicks = 0; // Nahida E mark
     private int qiqiTalismanTicks = 0;  // Qiqi Burst / A4 Fortune-Preserving Talisman mark
     // Nilou Burst delayed 2nd hit (Lingering Aeon — detonates ~2.0s after initial Lotus Burst!)
@@ -264,6 +278,39 @@ public class AuraState {
         resShredAmount.put(element, Math.max(currentShred, shredFraction));
     }
 
+    /** Authentic gcsim keyed stacking RES shred (distinct keys like "vv_pyro" + "zhongli" + "citlali" stack!). */
+    public void applyNamedResShred(String sourceKey, Element element, double shredFraction, int ticks) {
+        if (sourceKey == null || sourceKey.isEmpty() || element == null || shredFraction <= 0.0 || ticks <= 0) return;
+        namedResShreds.put(sourceKey + "_" + element.id(), new TimedDebuff(shredFraction, ticks, element));
+    }
+
+    /** Authentic gcsim keyed stacking enemy DEF shred (Lisa A4 -15%, Razor C4 -15%, Klee C2 -23%, Ayaka C4 -30%, Mavuika C2 -20%, etc.). */
+    public void applyDefShred(String sourceKey, double shredFraction, int ticks) {
+        if (sourceKey == null || sourceKey.isEmpty() || shredFraction <= 0.0 || ticks <= 0) return;
+        namedDefShreds.put(sourceKey, new TimedDebuff(shredFraction, ticks, null));
+    }
+
+    public double getTotalDefShred() {
+        double sum = 0.0;
+        for (TimedDebuff d : namedDefShreds.values()) {
+            if (d.ticks > 0) sum += d.value;
+        }
+        return Math.min(0.90, sum);
+    }
+
+    public void applyMark(String markKey, int ticks) {
+        if (markKey == null || markKey.isEmpty() || ticks <= 0) return;
+        targetMarks.put(markKey, Math.max(targetMarks.getOrDefault(markKey, 0), ticks));
+    }
+
+    public boolean hasMark(String markKey) {
+        return targetMarks.getOrDefault(markKey, 0) > 0;
+    }
+
+    public void clearMark(String markKey) {
+        targetMarks.remove(markKey);
+    }
+
     public double getTotalResShred(Element element) {
         double shred = 0.0;
         if (element == Element.PHYSICAL && superconductTicks > 0) {
@@ -271,6 +318,11 @@ public class AuraState {
         }
         if (resShredTicks.getOrDefault(element, 0) > 0) {
             shred += resShredAmount.getOrDefault(element, 0.0);
+        }
+        for (TimedDebuff d : namedResShreds.values()) {
+            if (d.ticks > 0 && (d.element == element || d.element == null)) {
+                shred += d.value;
+            }
         }
         return shred;
     }
@@ -497,6 +549,14 @@ public class AuraState {
                 }
             }
         }
+        namedResShreds.values().removeIf(d -> --d.ticks <= 0);
+        namedDefShreds.values().removeIf(d -> --d.ticks <= 0);
+        targetMarks.entrySet().removeIf(e -> {
+            int n = e.getValue() - 1;
+            if (n <= 0) return true;
+            e.setValue(n);
+            return false;
+        });
 
         if (shieldDurationTicks > 0) {
             shieldDurationTicks--;

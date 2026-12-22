@@ -176,9 +176,9 @@ public class GenshinSystemsTest {
 
     @Test
     void testFullRosterArtifactSetsAndWeaponsCoverage() {
-        // Verify full 130 playable characters (including Snezhnaya & Nod-Krai!), 42 artifact sets, 60 weapons, and individual 5* banners!
+        // Verify full 130 playable characters (including Snezhnaya & Nod-Krai!), 55 gcsim artifact sets, 60 weapons, and individual 5* banners!
         assertEquals(130, CharacterRegistry.count(), "Expected all 130 playable characters including Snezhnaya & Nod-Krai!");
-        assertEquals(42, ArtifactSet.values().length, "Expected all 42 Genshin artifact sets!");
+        assertEquals(55, ArtifactSet.values().length, "Expected all 55 gcsim Genshin artifact sets!");
         assertEquals(60, com.genshincraft.weapon.WeaponRegistry.all().size(), "Expected all 60 weapons!");
         assertEquals(2 + CharacterRegistry.allPullableFiveStars().size() + WeaponRegistry.pullableByRarity(5).size(),
                 BannerRegistry.all().size(),
@@ -842,8 +842,8 @@ public class GenshinSystemsTest {
 
         AuraState hydroCryoTarget = new AuraState();
         com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(data, hydroCryoTarget, Element.CRYO, ReactionType.FROZEN);
-        assertEquals(0.30, hydroCryoTarget.getTotalResShred(Element.CRYO), 0.001, "Escoffier must shred 30% Cryo RES!");
-        assertEquals(0.30, hydroCryoTarget.getTotalResShred(Element.HYDRO), 0.001, "Escoffier must shred 30% Hydro RES!");
+        assertEquals(0.55, hydroCryoTarget.getTotalResShred(Element.CRYO), 0.001, "Escoffier pure Hydro+Cryo must shred 55% Cryo RES (gcsim)!");
+        assertEquals(0.75, hydroCryoTarget.getTotalResShred(Element.HYDRO), 0.001, "Escoffier (-55%) + Citlali Freeze (-20%) must stack to 75% Hydro RES shred!");
         assertEquals(0.20, hydroCryoTarget.getTotalResShred(Element.PYRO), 0.001, "Citlali Freeze/Melt must shred 20% Pyro RES!");
 
         // Strict Pyro + Electro party triggers Chevreuse -40% Pyro/Electro RES on Overloaded (and disables Skirk +1 Skill!)
@@ -1637,5 +1637,263 @@ public class GenshinSystemsTest {
         assertEquals(0, lunar.columbinaRippleTicks);
         assertEquals(0, lunar.moondriftTicks);
         assertEquals(0, lunar.thundercloudTicks);
+    }
+
+    @Test
+    void testGcsimArtifactsWeaponsAndCharacterKits() {
+        // 1. All 55 gcsim Artifact Sets exist AND every set has all 6 PNG icons (base + 5 slots)!
+        assertEquals(55, ArtifactSet.values().length);
+        java.nio.file.Path artDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/artifacts");
+        String[] suffixes = {"", "_flower", "_plume", "_sands", "_goblet", "_circlet"};
+        for (ArtifactSet set : ArtifactSet.values()) {
+            for (String suf : suffixes) {
+                java.nio.file.Path png = artDir.resolve(set.id() + suf + ".png");
+                assertTrue(java.nio.file.Files.exists(png), "Missing artifact texture: " + png);
+            }
+        }
+
+        // 2. Stacking Named RES Shred & DEF Shred in AuraState (exact gcsim multi-source semantics!)
+        AuraState targetAura = new AuraState();
+        targetAura.applyNamedResShred("vv", Element.HYDRO, 0.40, 200);
+        targetAura.applyNamedResShred("zhongli", Element.HYDRO, 0.20, 360);
+        targetAura.applyNamedResShred("citlali", Element.HYDRO, 0.20, 240);
+        assertEquals(0.80, targetAura.getTotalResShred(Element.HYDRO), 0.001, "Named RES shreds must stack cleanly!");
+        targetAura.applyNamedResShred("vv", Element.HYDRO, 0.40, 200); // refreshing same source does NOT double-stack!
+        assertEquals(0.80, targetAura.getTotalResShred(Element.HYDRO), 0.001, "Refreshing same RES shred source must not double-stack!");
+        targetAura.applyDefShred("lisa_a4", 0.15, 200);
+        targetAura.applyDefShred("mavuika_c2", 0.20, 200);
+        assertEquals(0.35, targetAura.getTotalDefShred(), 0.001, "Named DEF shreds must stack cleanly!");
+
+        // Helper to equip 4pc of any ArtifactSet onto a character in PlayerGenshinData
+        Random rng = new Random(777L);
+        java.util.function.BiConsumer<PlayerGenshinData, Object[]> equip4pc = (d, args) -> {
+            CharacterInstance ci = (CharacterInstance) args[0];
+            ArtifactSet set = (ArtifactSet) args[1];
+            ArtifactSlot[] slots = {ArtifactSlot.FLOWER, ArtifactSlot.PLUME, ArtifactSlot.SANDS, ArtifactSlot.GOBLET};
+            for (int i = 0; i < 4; i++) {
+                ArtifactInstance art = ArtifactGenerator.generate(set, slots[i], 5, rng);
+                d.artifacts.put(art.uuid, art);
+                ci.equippedArtifactUuids[i] = art.uuid;
+            }
+        };
+
+        // 3. GcsimArtifactHooks: Noblesse, Tenacity, VV, Deepwood, Marechaussee, Golden Troupe, Shimenawa, Gambler, Bloodstained, Archaic Petra, Nod-Krai Sets!
+        PlayerGenshinData artData = new PlayerGenshinData();
+        CharacterInstance furina = artData.unlockOrUpgradeCharacter("furina", true);
+        furina.level = 90; furina.ascension = 6;
+        CharacterInstance bennett = artData.unlockOrUpgradeCharacter("bennett", true);
+        bennett.level = 90; bennett.ascension = 6;
+        CharacterInstance kazuha = artData.unlockOrUpgradeCharacter("kazuha", true);
+        kazuha.level = 90; kazuha.ascension = 6;
+        CharacterInstance nahida = artData.unlockOrUpgradeCharacter("nahida", true);
+        nahida.level = 90; nahida.ascension = 6;
+        artData.party[0] = "furina"; artData.party[1] = "bennett"; artData.party[2] = "kazuha"; artData.party[3] = "nahida";
+        artData.activePartyIndex = 0;
+
+        // Noblesse Oblige 4pc -> Burst grants party +20% ATK (no static double-stacking before Burst!)
+        equip4pc.accept(artData, new Object[]{bennett, ArtifactSet.NOBLESSE_OBLIGE});
+        double furinaAtkBeforeNoblesse = artData.computeStats(furina).totalAtk();
+        com.genshincraft.gcsim.GcsimArtifactHooks.onBurstCast(null, artData, bennett, artData.computeStats(bennett));
+        double furinaAtkAfterNoblesse = artData.computeStats(furina).totalAtk();
+        assertTrue(furinaAtkAfterNoblesse > furinaAtkBeforeNoblesse * 1.05, "Noblesse 4pc Burst must grant party +20% ATK!");
+
+        // Golden Troupe 4pc -> +45% on-field, +70% off-field Skill DMG!
+        equip4pc.accept(artData, new Object[]{furina, ArtifactSet.GOLDEN_TROUPE});
+        var gtOn = com.genshincraft.gcsim.GcsimArtifactHooks.evaluatePerHit(artData, furina, artData.computeStats(furina),
+                null, null, Element.HYDRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL, true, false);
+        var gtOff = com.genshincraft.gcsim.GcsimArtifactHooks.evaluatePerHit(artData, furina, artData.computeStats(furina),
+                null, null, Element.HYDRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL, false, false);
+        assertEquals(0.45, gtOn.extraDmgBonus(), 0.001, "Golden Troupe on-field must give +45% Skill DMG!");
+        assertEquals(0.70, gtOff.extraDmgBonus(), 0.001, "Golden Troupe off-field must give +70% Skill DMG!");
+
+        // Marechaussee Hunter 4pc -> 3 HP changes = +36% CRIT Rate!
+        equip4pc.accept(artData, new Object[]{furina, ArtifactSet.MARECHAUSSEE_HUNTER});
+        double crBase = artData.computeStats(furina).critRate();
+        for (int s = 0; s < 3; s++) com.genshincraft.gcsim.GcsimArtifactHooks.onHpChanged(artData, furina, true);
+        assertEquals(Math.min(1.0, crBase + 0.36), artData.computeStats(furina).critRate(), 0.01,
+                "Marechaussee 4pc must grant +36% CRIT Rate at 3 HP-change stacks!");
+
+        // VV 4pc (-40% RES) + Deepwood 4pc (-30% Dendro RES) + Tenacity 4pc + Gambler CD reset + Archaic Petra shard + Shimenawa -15E!
+        equip4pc.accept(artData, new Object[]{kazuha, ArtifactSet.VIRIDESCENT_VENERER});
+        equip4pc.accept(artData, new Object[]{nahida, ArtifactSet.DEEPWOOD_MEMORIES});
+        AuraState freshMob = new AuraState();
+        com.genshincraft.gcsim.GcsimArtifactHooks.onReaction(null, null, artData, kazuha, artData.computeStats(kazuha),
+                freshMob, ReactionType.SWIRL, Element.ANEMO, Element.PYRO, false);
+        assertEquals(0.40, freshMob.getTotalResShred(Element.PYRO), 0.001, "VV 4pc Swirl must shred -40% RES!");
+        com.genshincraft.gcsim.GcsimArtifactHooks.onHitLanded(null, null, artData, nahida, artData.computeStats(nahida),
+                null, freshMob, Element.DENDRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL);
+        assertEquals(0.30, freshMob.getTotalResShred(Element.DENDRO), 0.001, "Deepwood 4pc Skill must shred -30% Dendro RES!");
+
+        equip4pc.accept(artData, new Object[]{furina, ArtifactSet.SHIMENAWAS_REMINISCENCE});
+        furina.currentEnergy = 30.0f;
+        com.genshincraft.gcsim.GcsimArtifactHooks.onSkillCast(null, artData, furina, artData.computeStats(furina));
+        assertEquals(15.0f, furina.currentEnergy, 0.01f, "Shimenawa 4pc must drain 15 Energy on Skill!");
+        assertTrue(artData.computeStats(furina).normalDmgBonus() >= 0.49, "Shimenawa 4pc must grant +50% Normal Attack DMG!");
+
+        equip4pc.accept(artData, new Object[]{furina, ArtifactSet.GAMBLER});
+        furina.skillCooldownTicks = 200;
+        com.genshincraft.gcsim.GcsimArtifactHooks.onEnemyKilled(artData);
+        assertEquals(0, furina.skillCooldownTicks, "Gambler 4pc must reset Skill CD on kill!");
+
+        equip4pc.accept(artData, new Object[]{furina, ArtifactSet.ARCHAIC_PETRA});
+        com.genshincraft.gcsim.GcsimArtifactHooks.onCrystallizePickup(artData, Element.PYRO);
+        assertTrue(artData.gcsim.evaluateHit("bennett", false, Element.PYRO,
+                com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL).extraDmgBonus() >= 0.34,
+                "Archaic Petra 4pc shard pickup must grant party +35% Elemental DMG!");
+
+        // Nod-Krai Artifact Sets: Silken Moon (+120 EM), Sky's Unveiling (+30% CR), Aubade (+60% off-field Lunar DMG)!
+        PlayerGenshinData nkData = new PlayerGenshinData();
+        CharacterInstance columbina = nkData.unlockOrUpgradeCharacter("columbina", true);
+        CharacterInstance zibai = nkData.unlockOrUpgradeCharacter("zibai", true);
+        nkData.party[0] = "zibai"; nkData.party[1] = "columbina"; nkData.party[2] = "amber"; nkData.party[3] = "kaeya";
+        nkData.activePartyIndex = 0;
+        assertEquals(2, com.genshincraft.gcsim.GcsimBuffEngine.getMoonsignLevel(nkData));
+
+        equip4pc.accept(nkData, new Object[]{columbina, ArtifactSet.SILKEN_MOONS_SERENADE});
+        double zEmBefore = nkData.computeStats(zibai).em();
+        com.genshincraft.gcsim.GcsimArtifactHooks.onHitLanded(null, null, nkData, columbina, nkData.computeStats(columbina),
+                null, null, Element.HYDRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL);
+        assertEquals(zEmBefore + 120.0, nkData.computeStats(zibai).em(), 0.5, "Silken Moon 4pc must grant party +120 EM in Ascendant Gleam!");
+
+        equip4pc.accept(nkData, new Object[]{zibai, ArtifactSet.NIGHT_OF_THE_SKYS_UNVEILING});
+        double zCrBefore = nkData.computeStats(zibai).critRate();
+        com.genshincraft.gcsim.GcsimArtifactHooks.onReaction(null, null, nkData, zibai, nkData.computeStats(zibai),
+                null, ReactionType.CRYSTALLIZE, Element.GEO, Element.HYDRO, true);
+        assertTrue(nkData.computeStats(zibai).critRate() >= zCrBefore + 0.29, "Sky's Unveiling 4pc must grant +30% CRIT Rate!");
+
+        equip4pc.accept(nkData, new Object[]{columbina, ArtifactSet.AUBADE_OF_MORNINGSTAR_AND_MOON});
+        var aubadeOff = com.genshincraft.gcsim.GcsimArtifactHooks.evaluatePerHit(nkData, columbina, nkData.computeStats(columbina),
+                null, null, Element.HYDRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.LUNAR, false, false);
+        assertTrue(aubadeOff.extraLunarDmg() >= 0.60, "Aubade 4pc off-field in Ascendant Gleam must grant >= +60% Lunar DMG!");
+
+        // 4. GcsimWeaponHooks: TTDS (+48% ATK swap), Mistsplitter 3 seals, Redhorn DEF->NA/CA, Engulfing Lightning ER!
+        PlayerGenshinData wepData = new PlayerGenshinData();
+        CharacterInstance barbara = wepData.unlockOrUpgradeCharacter("barbara", true);
+        barbara.level = 90; barbara.ascension = 6;
+        CharacterInstance ayaka = wepData.unlockOrUpgradeCharacter("ayaka", true);
+        ayaka.level = 90; ayaka.ascension = 6;
+        CharacterInstance raiden = wepData.unlockOrUpgradeCharacter("raiden", true);
+        raiden.level = 90; raiden.ascension = 6;
+        CharacterInstance itto = wepData.unlockOrUpgradeCharacter("itto", true);
+        itto.level = 90; itto.ascension = 6;
+        wepData.party[0] = "barbara"; wepData.party[1] = "ayaka"; wepData.party[2] = "raiden"; wepData.party[3] = "itto";
+        wepData.activePartyIndex = 0;
+
+        WeaponInstance ttds = new WeaponInstance(java.util.UUID.randomUUID(), "thrilling_tales", 90, 6, 5);
+        wepData.weapons.put(ttds.uuid, ttds);
+        barbara.equippedWeaponUuid = ttds.uuid;
+        double ayakaAtkPreTtds = wepData.computeStats(ayaka).totalAtk();
+        wepData.activePartyIndex = 1;
+        com.genshincraft.gcsim.GcsimWeaponHooks.onCharacterSwap(null, wepData, barbara, ayaka);
+        assertTrue(wepData.computeStats(ayaka).totalAtk() > ayakaAtkPreTtds * 1.15, "TTDS R5 swap must grant incoming ally +48% ATK!");
+
+        WeaponInstance mistsplitter = new WeaponInstance(java.util.UUID.randomUUID(), "mistsplitter_reforged", 90, 6, 1);
+        wepData.weapons.put(mistsplitter.uuid, mistsplitter);
+        ayaka.equippedWeaponUuid = mistsplitter.uuid;
+        ayaka.currentEnergy = 40.0f; // < 100% energy seal
+        com.genshincraft.gcsim.GcsimWeaponHooks.onBurstCast(null, wepData, ayaka, wepData.computeStats(ayaka)); // burst seal
+        com.genshincraft.gcsim.GcsimWeaponHooks.onHitLanded(null, null, wepData, ayaka, wepData.computeStats(ayaka),
+                null, Element.CRYO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.NORMAL, false); // NA elemental seal
+        var mistBonus = com.genshincraft.gcsim.GcsimWeaponHooks.evaluatePerHit(null, wepData, ayaka, wepData.computeStats(ayaka),
+                null, null, Element.CRYO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.NORMAL);
+        assertTrue(mistBonus.extraDmgBonus() >= 0.39, "Mistsplitter 3 seals (12% + 28% = 40%) must apply on Cryo hits!");
+
+        WeaponInstance redhorn = new WeaponInstance(java.util.UUID.randomUUID(), "redhorn_stonethresher", 90, 6, 1);
+        wepData.weapons.put(redhorn.uuid, redhorn);
+        itto.equippedWeaponUuid = redhorn.uuid;
+        var redhornBonus = com.genshincraft.gcsim.GcsimWeaponHooks.evaluatePerHit(null, wepData, itto, wepData.computeStats(itto),
+                null, null, Element.GEO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.CHARGED);
+        assertTrue(redhornBonus.extraFlatDmg() > 0.5, "Redhorn must add DEF-scaled flat DMG to NA/CA!");
+
+        WeaponInstance engulfing = new WeaponInstance(java.util.UUID.randomUUID(), "engulfing_lightning", 90, 6, 1);
+        wepData.weapons.put(engulfing.uuid, engulfing);
+        raiden.equippedWeaponUuid = engulfing.uuid;
+        double raidenErBefore = wepData.computeStats(raiden).er();
+        com.genshincraft.gcsim.GcsimWeaponHooks.onBurstCast(null, wepData, raiden, wepData.computeStats(raiden));
+        assertTrue(wepData.computeStats(raiden).er() >= raidenErBefore + 0.29, "Engulfing Lightning Burst must grant +30% ER!");
+
+        // 5. GcsimKitsModern / Classic / Traveler: Arlecchino BoL, Mavuika Fighting Spirit + C2 DEF shred, Escoffier -55%, Citlali -40%, Lisa -15% DEF, Raiden Resolve + C2, Mona Omen, Non-Party Purge!
+        PlayerGenshinData kitData = new PlayerGenshinData();
+        CharacterInstance arle = kitData.unlockOrUpgradeCharacter("arlecchino", true);
+        arle.level = 90; arle.ascension = 6; arle.constellation = 6;
+        CharacterInstance mavuika = kitData.unlockOrUpgradeCharacter("mavuika", true);
+        mavuika.level = 90; mavuika.ascension = 6; mavuika.constellation = 2;
+        CharacterInstance escoffier = kitData.unlockOrUpgradeCharacter("escoffier", true);
+        escoffier.level = 90; escoffier.ascension = 6;
+        CharacterInstance citlali = kitData.unlockOrUpgradeCharacter("citlali", true);
+        citlali.level = 90; citlali.ascension = 6; citlali.constellation = 2;
+        kitData.party[0] = "arlecchino"; kitData.party[1] = "mavuika"; kitData.party[2] = "escoffier"; kitData.party[3] = "citlali";
+        kitData.activePartyIndex = 0;
+
+        // Arlecchino Bond of Life >= 30% -> Masque of Red Death NA flat bonus + C6 Burst clear & Skill CD reset!
+        com.genshincraft.gcsim.GcsimKitsModern.onSkillCast(null, null, kitData, arle, kitData.computeStats(arle), false);
+        assertTrue(kitData.gcsim.getBondOfLife("arlecchino") >= 60, "Arlecchino Skill must grant Bond of Life!");
+        var arleHit = com.genshincraft.gcsim.GcsimKitsModern.evaluatePerHit(kitData, arle, kitData.computeStats(arle),
+                null, null, Element.PYRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.NORMAL);
+        assertTrue(arleHit.extraFlatDmg() > 0.5, "Arlecchino Masque must grant Bond-of-Life-scaled flat NA DMG!");
+        arle.skillCooldownTicks = 300;
+        com.genshincraft.gcsim.GcsimKitsModern.onBurstCast(null, null, kitData, arle, kitData.computeStats(arle));
+        assertEquals(0, arle.skillCooldownTicks, "Arlecchino Burst must reset Skill CD!");
+        assertEquals(0, kitData.gcsim.getBondOfLife("arlecchino"), "Arlecchino Burst must clear Bond of Life!");
+
+        // Mavuika Fighting Spirit + A4 DMG% + C2 -20% DEF shred!
+        com.genshincraft.gcsim.GcsimKitsModern.onSkillCast(null, null, kitData, mavuika, kitData.computeStats(mavuika), false);
+        AuraState bossAura = new AuraState();
+        com.genshincraft.gcsim.GcsimKitsModern.onHitLanded(null, null, kitData, mavuika, kitData.computeStats(mavuika),
+                null, bossAura, Element.PYRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL);
+        assertEquals(0.20, bossAura.getTotalDefShred(), 0.001, "Mavuika C2 Skill must shred -20% enemy DEF!");
+
+        // Citlali C2 Melt/Freeze -40% Pyro & Hydro RES shred!
+        com.genshincraft.gcsim.GcsimKitsModern.onReaction(null, null, kitData, mavuika, bossAura, ReactionType.MELT, Element.PYRO);
+        assertEquals(0.40, bossAura.getTotalResShred(Element.PYRO), 0.001, "Citlali C2 Melt must shred -40% Pyro RES!");
+        assertEquals(0.40, bossAura.getTotalResShred(Element.HYDRO), 0.001, "Citlali C2 Melt must shred -40% Hydro RES!");
+
+        // Escoffier pure Hydro+Cryo party -> -55% Hydro & Cryo RES shred!
+        PlayerGenshinData freezeData = new PlayerGenshinData();
+        CharacterInstance esc = freezeData.unlockOrUpgradeCharacter("escoffier", true);
+        freezeData.unlockOrUpgradeCharacter("furina", true);
+        freezeData.unlockOrUpgradeCharacter("ayaka", true);
+        freezeData.unlockOrUpgradeCharacter("shenhe", true);
+        freezeData.party[0] = "escoffier"; freezeData.party[1] = "furina"; freezeData.party[2] = "ayaka"; freezeData.party[3] = "shenhe";
+        AuraState freezeAura = new AuraState();
+        com.genshincraft.gcsim.GcsimKitsModern.onHitLanded(null, null, freezeData, esc, freezeData.computeStats(esc),
+                null, freezeAura, Element.CRYO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL);
+        assertEquals(0.55, freezeAura.getTotalResShred(Element.CRYO), 0.001, "Escoffier pure Hydro+Cryo party must shred -55% Cryo RES!");
+        assertEquals(0.55, freezeAura.getTotalResShred(Element.HYDRO), 0.001, "Escoffier pure Hydro+Cryo party must shred -55% Hydro RES!");
+
+        // Classic kits: Lisa A4 -15% DEF shred, Mona Omen +60% DMG, Raiden Resolve + C2 DEF ignore, Faruzan -30% Anemo RES!
+        PlayerGenshinData classicData = new PlayerGenshinData();
+        CharacterInstance lisa = classicData.unlockOrUpgradeCharacter("lisa", true);
+        lisa.level = 90; lisa.ascension = 6;
+        CharacterInstance mona = classicData.unlockOrUpgradeCharacter("mona", true);
+        mona.level = 90; mona.ascension = 6;
+        CharacterInstance rdn = classicData.unlockOrUpgradeCharacter("raiden", true);
+        rdn.level = 90; rdn.ascension = 6; rdn.constellation = 2;
+        CharacterInstance faruzan = classicData.unlockOrUpgradeCharacter("faruzan", true);
+        faruzan.level = 90; faruzan.ascension = 6;
+        classicData.party[0] = "raiden"; classicData.party[1] = "mona"; classicData.party[2] = "lisa"; classicData.party[3] = "faruzan";
+
+        AuraState classicAura = new AuraState();
+        com.genshincraft.gcsim.GcsimKitsClassic.onHitLanded(null, null, classicData, lisa, classicData.computeStats(lisa),
+                null, classicAura, Element.ELECTRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.BURST);
+        assertEquals(0.15, classicAura.getTotalDefShred(), 0.001, "Lisa A4 Burst must shred -15% DEF!");
+        com.genshincraft.gcsim.GcsimKitsClassic.onHitLanded(null, null, classicData, mona, classicData.computeStats(mona),
+                null, classicAura, Element.HYDRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.BURST);
+        assertTrue(classicAura.hasMark("mona_omen"), "Mona Burst must apply Omen mark!");
+        var omenBonus = com.genshincraft.gcsim.GcsimKitsClassic.evaluatePerHit(classicData, rdn, classicData.computeStats(rdn),
+                null, classicAura, Element.ELECTRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.BURST);
+        assertTrue(omenBonus.extraDmgBonus() >= 0.60, "Mona Omen must grant +60% DMG vs marked enemy!");
+        assertTrue(omenBonus.extraDefIgnore() >= 0.34, "Raiden C2 must add +35% DEF ignore (60% total with engine)!");
+        com.genshincraft.gcsim.GcsimKitsClassic.onHitLanded(null, null, classicData, faruzan, classicData.computeStats(faruzan),
+                null, classicAura, Element.ANEMO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.BURST);
+        assertEquals(0.30, classicAura.getTotalResShred(Element.ANEMO), 0.001, "Faruzan Burst must shred -30% Anemo RES!");
+
+        // Removing characters from party purges ALL their GcsimBuffEngine timed mods, statuses & stacks!
+        classicData.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("faruzan_test_buff", "faruzan", true, false,
+                Element.ANEMO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 200).dmgBonus(0.32));
+        classicData.assignPartySlot(3, "amber");
+        assertEquals(0.0, classicData.gcsim.evaluateHit("raiden", true, Element.ANEMO,
+                com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL).extraDmgBonus(), 0.0001,
+                "Swapping out a character must purge all their GcsimBuffEngine party buffs!");
     }
 }

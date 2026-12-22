@@ -197,15 +197,21 @@ public final class MaxAllLoadoutBuilder {
         return switch (def.id()) {
             case "nilou" -> ArtifactSet.VOURUKASHAS_GLOW;
             case "nahida", "baizhu", "collei", "yaoyao", "traveler_dendro" -> ArtifactSet.DEEPWOOD_MEMORIES;
-            case "lauma", "nefer", "kuki_shinobu", "kaveh", "thoma" -> ArtifactSet.FLOWER_OF_PARADISE_LOST;
+            case "lauma" -> ArtifactSet.SILKEN_MOONS_SERENADE;
+            case "ineffa" -> ArtifactSet.SILKEN_MOONS_SERENADE;
+            case "columbina" -> ArtifactSet.AUBADE_OF_MORNINGSTAR_AND_MOON;
+            case "zibai", "flins", "nefer" -> ArtifactSet.NIGHT_OF_THE_SKYS_UNVEILING;
+            case "varka", "durin" -> ArtifactSet.A_DAY_CARVED_FROM_RISING_WINDS;
+            case "nicole" -> ArtifactSet.CELESTIAL_GIFT;
+            case "kuki_shinobu", "kaveh", "thoma" -> ArtifactSet.FLOWER_OF_PARADISE_LOST;
             case "barbara", "kokomi", "qiqi", "sigewinne" -> ArtifactSet.OCEAN_HUED_CLAM;
-            case "furina", "fischl", "yae_miko", "ineffa", "escoffier", "chiori", "albedo" -> ArtifactSet.GOLDEN_TROUPE;
-            case "raiden", "xiangling", "xingqiu", "yelan", "beidou", "sara", "mona", "columbina" -> ArtifactSet.EMBLEM_OF_SEVERED_FATE;
+            case "furina", "fischl", "yae_miko", "escoffier", "chiori", "albedo" -> ArtifactSet.GOLDEN_TROUPE;
+            case "raiden", "xiangling", "xingqiu", "yelan", "beidou", "sara", "mona" -> ArtifactSet.EMBLEM_OF_SEVERED_FATE;
             case "arlecchino", "clorinde" -> ArtifactSet.FRAGMENT_OF_HARMONIC_WHIMSY;
             case "neuvillette", "wriothesley", "lyney", "gaming", "xiao" -> ArtifactSet.MARECHAUSSEE_HUNTER;
-            case "mavuika", "mualani", "kinich", "chasca", "varesa", "citlali", "flins" -> ArtifactSet.OBSIDIAN_CODEX;
+            case "mavuika", "mualani", "kinich", "chasca", "varesa", "citlali" -> ArtifactSet.OBSIDIAN_CODEX;
             case "xilonen", "iansan", "ororon", "kachina", "ifa" -> ArtifactSet.SCROLL_OF_CINDER_CITY;
-            case "zibai", "itto", "noelle", "yunjin", "gorou" -> ArtifactSet.HUSK_OF_OPULENT_DREAMS;
+            case "itto", "noelle", "yunjin", "gorou" -> ArtifactSet.HUSK_OF_OPULENT_DREAMS;
             case "navia", "ningguang" -> ArtifactSet.NIGHTTIME_WHISPERS;
             case "zhongli", "layla", "diona", "kirara", "faruzan" -> ArtifactSet.TENACITY_OF_THE_MILLELITH;
             case "kazuha", "venti", "sucrose", "jean", "xianyun", "sayu", "lynette", "lan_yan", "mizuki", "traveler_anemo" -> ArtifactSet.VIRIDESCENT_VENERER;

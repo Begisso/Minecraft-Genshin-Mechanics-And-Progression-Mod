@@ -94,6 +94,7 @@ public class GenshinCraftMod implements ModInitializer {
         ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY.register((world, entity, killedEntity, damageSource) -> {
             if (entity instanceof ServerPlayer player && killedEntity instanceof LivingEntity mob) {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+                com.genshincraft.gcsim.GcsimCombatBridge.onEnemyKilled(data);
 
                 // Tiered Elemental Ascension Gems (Grains / Shards) + Dust of Azoth Powder + Talent Books from mobs!
                 float maxHp = mob.getMaxHealth();

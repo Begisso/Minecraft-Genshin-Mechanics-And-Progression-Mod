@@ -72,6 +72,7 @@ public class CrystallizeShardEntity extends Entity {
                 Element el = getShardElement();
                 AuraState aura = GenshinAttachments.getAura(p);
                 aura.grantShield(el, shieldHp, 300);
+                com.genshincraft.gcsim.GcsimCombatBridge.onCrystallizePickup(GenshinAttachments.getPlayerData(p), el);
                 GenshinSounds.play(sw, p.getX(), p.getY() + 0.8, p.getZ(), GenshinSounds.REACTION_CRYSTALLIZE_PICKUP, SoundSource.PLAYERS, 0.9f, 1.05f);
                 GenshinNetworking.broadcastPopup(sw, p.getX(), p.getY() + 2.0, p.getZ(),
                         el.displayName() + " Shield +" + String.format("%.1f", shieldHp), el.argbColor(), false, true);

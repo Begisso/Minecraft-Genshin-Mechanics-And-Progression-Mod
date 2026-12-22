@@ -183,10 +183,10 @@ public final class CharacterSpecialPassives {
     }
 
     /**
-     * Applies party-wide Special Combat RES Shreds when relevant reactions/hits occur:
+     * Applies party-wide Special Combat RES Shreds when relevant reactions/hits occur (keyed so they stack cleanly across sources and never double-stack!):
      * - Chevreuse: strictly Pyro + Electro party Overloaded -> -40% Pyro & Electro RES (6s)
-     * - Escoffier: strictly Hydro + Cryo party Hydro/Cryo hit -> -30% Hydro & Cryo RES (12s)
-     * - Citlali: Freeze or Melt while Citlali is in party -> -20% Pyro & Hydro RES (12s)
+     * - Escoffier A4 (gcsim): Hydro/Cryo hit -> -5%/10%/15%/55% Hydro & Cryo RES (12s) by Hydro+Cryo count
+     * - Citlali A1/C2 (gcsim): Freeze or Melt -> -20% (-40% at C2) Pyro & Hydro RES (12s)
      */
     public static void applyReactionSpecialPassives(PlayerGenshinData data, AuraState targetAura,
                                                     Element hitElement, ReactionType reaction) {
@@ -199,25 +199,28 @@ public final class CharacterSpecialPassives {
                 if (e != Element.PYRO && e != Element.ELECTRO) { strictPyroElectro = false; break; }
             }
             if (strictPyroElectro) {
-                targetAura.applyResShred(Element.PYRO, 0.40, 120);
-                targetAura.applyResShred(Element.ELECTRO, 0.40, 120);
+                targetAura.applyNamedResShred("chevreuse", Element.PYRO, 0.40, 120);
+                targetAura.applyNamedResShred("chevreuse", Element.ELECTRO, 0.40, 120);
             }
         }
 
         if ((reaction == ReactionType.FROZEN || reaction == ReactionType.MELT) && data.isInParty("citlali")) {
-            targetAura.applyResShred(Element.PYRO, 0.20, 240);
-            targetAura.applyResShred(Element.HYDRO, 0.20, 240);
+            CharacterInstance cit = data.roster.get("citlali");
+            double shred = (cit != null && cit.constellation >= 2) ? 0.40 : 0.20;
+            targetAura.applyNamedResShred("citlali", Element.PYRO, shred, 240);
+            targetAura.applyNamedResShred("citlali", Element.HYDRO, shred, 240);
         }
 
         if ((hitElement == Element.HYDRO || hitElement == Element.CRYO) && data.isInParty("escoffier")) {
-            boolean strictHydroCryo = true;
+            int hc = 0;
+            boolean pure = true;
             for (Element e : partyEls) {
-                if (e != Element.HYDRO && e != Element.CRYO) { strictHydroCryo = false; break; }
+                if (e == Element.HYDRO || e == Element.CRYO) hc++;
+                else pure = false;
             }
-            if (strictHydroCryo) {
-                targetAura.applyResShred(Element.HYDRO, 0.30, 240);
-                targetAura.applyResShred(Element.CRYO, 0.30, 240);
-            }
+            double shred = (pure && hc >= 4) ? 0.55 : (hc == 3 ? 0.15 : (hc == 2 ? 0.10 : 0.05));
+            targetAura.applyNamedResShred("escoffier", Element.HYDRO, shred, 240);
+            targetAura.applyNamedResShred("escoffier", Element.CRYO, shred, 240);
         }
     }
 

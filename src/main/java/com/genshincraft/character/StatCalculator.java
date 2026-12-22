@@ -45,6 +45,19 @@ public final class StatCalculator {
             List<Element> partyElements,
             ActiveTeamBuffs teamBuffs
     ) {
+        return compute(inst, weapon, artifacts, partyElements, teamBuffs,
+                com.genshincraft.gcsim.GcsimBuffEngine.StatModSummary.NONE, null);
+    }
+
+    public static ComputedStats compute(
+            CharacterInstance inst,
+            WeaponInstance weapon,
+            List<ArtifactInstance> artifacts,
+            List<Element> partyElements,
+            ActiveTeamBuffs teamBuffs,
+            com.genshincraft.gcsim.GcsimBuffEngine.StatModSummary gcsimMods,
+            com.genshincraft.data.PlayerGenshinData dataContext
+    ) {
         CharacterDef def = inst.def();
         EnumMap<StatType, Double> sums = new EnumMap<>(StatType.class);
 
@@ -91,61 +104,20 @@ public final class StatCalculator {
                     burstDmgBonus += 0.20;
                 } else if (set == ArtifactSet.MARECHAUSSEE_HUNTER) {
                     normalDmgBonus += 0.15;
+                } else if (set == ArtifactSet.GOLDEN_TROUPE
+                        || set == ArtifactSet.GAMBLER
+                        || set == ArtifactSet.MARTIAL_ARTIST
+                        || set == ArtifactSet.LONG_NIGHTS_OATH
+                        || set == ArtifactSet.OBSIDIAN_CODEX) {
+                    // Authentic gcsim 2pc Skill/NA/CA/Plunge/Nightsoul bonuses live in GcsimArtifactHooks.evaluatePerHit!
                 } else {
                     addStat(sums, set.twoPieceStat(), set.twoPieceValue());
                 }
             }
             if (count >= 4) {
                 fourPiece.add(set);
-                switch (set) {
-                    case CRIMSON_WITCH -> addStat(sums, StatType.PYRO_DMG, 0.15);
-                    case GLADIATORS_FINALE, ECHOES_OF_AN_OFFERING, DESERT_PAVILION -> normalDmgBonus += 0.35;
-                    case HEART_OF_DEPTH -> normalDmgBonus += 0.30;
-                    case SHIMENAWAS_REMINISCENCE, BLOODSTAINED_CHIVALRY, RETRACING_BOLIDE, LONG_NIGHTS_OATH -> normalDmgBonus += 0.40;
-                    case WANDERERS_TROUPE -> normalDmgBonus += 0.30;
-                    case PALE_FLAME -> {
-                        addStat(sums, StatType.ATK_PCT, 0.18);
-                        addStat(sums, StatType.PHYSICAL_DMG, 0.25);
-                    }
-                    case HUSK_OF_OPULENT_DREAMS -> {
-                        addStat(sums, StatType.DEF_PCT, 0.24);
-                        addStat(sums, StatType.GEO_DMG, 0.24);
-                    }
-                    case NYMPHS_DREAM -> {
-                        addStat(sums, StatType.ATK_PCT, 0.20);
-                        addStat(sums, StatType.HYDRO_DMG, 0.15);
-                    }
-                    case VERMILLION_HEREAFTER -> {
-                        if (inst.infusionTicks > 0) addStat(sums, StatType.ATK_PCT, 0.40);
-                        else addStat(sums, StatType.ATK_PCT, 0.16);
-                    }
-                    case VOURUKASHAS_GLOW -> burstDmgBonus += 0.35;
-                    case MARECHAUSSEE_HUNTER, OBSIDIAN_CODEX -> addStat(sums, StatType.CRIT_RATE, 0.24);
-                    case GOLDEN_TROUPE -> addStat(sums, StatType.dmgBonusFor(def.element()), 0.35);
-                    case NIGHTTIME_WHISPERS -> addStat(sums, StatType.GEO_DMG, 0.30);
-                    case FRAGMENT_OF_HARMONIC_WHIMSY -> addStat(sums, StatType.dmgBonusFor(def.element()), 0.36);
-                    case FINALE_OF_DEEP_GALLERIES -> {
-                        normalDmgBonus += 0.35;
-                        burstDmgBonus += 0.35;
-                    }
-                    case MAIDEN_BELOVED -> addStat(sums, StatType.HEALING_BONUS, 0.20);
-                    case SONG_OF_DAYS_PAST -> addStat(sums, StatType.dmgBonusFor(def.element()), 0.18);
-                    case GILDED_DREAMS -> {
-                        int same = 0, diff = 0;
-                        if (partyElements != null) {
-                            for (Element pe : partyElements) {
-                                if (pe == def.element()) same++;
-                                else diff++;
-                            }
-                        }
-                        addStat(sums, StatType.ATK_PCT, Math.max(0, same - 1) * 0.14);
-                        addStat(sums, StatType.EM, Math.min(3, diff) * 50.0);
-                    }
-                    case BERSERKER -> addStat(sums, StatType.CRIT_RATE, 0.15);
-                    case NOBLESSE_OBLIGE, TENACITY_OF_THE_MILLELITH -> addStat(sums, StatType.ATK_PCT, 0.20);
-                    case SCROLL_OF_CINDER_CITY -> addStat(sums, StatType.dmgBonusFor(def.element()), 0.25);
-                    default -> {}
-                }
+                // All event-driven 4pc Artifact bonuses are evaluated in GcsimArtifactHooks (gcsim-faithful, zero double-stacking!).
+                // Emblem of Severed Fate 4pc continuous ER->Burst conversion is applied below once final ER is computed.
             }
         }
 
@@ -248,14 +220,20 @@ public final class StatCalculator {
             if ("mavuika".equals(def.id())) addStat(sums, StatType.ATK_PCT, 0.15);
         }
 
-        // Team Buffs
+        // Team Buffs + Unified gcsim Timed Modifiers (character buffs, weapon stacks, artifact 4pc procs!)
         ActiveTeamBuffs buffs = teamBuffs == null ? ActiveTeamBuffs.NONE : teamBuffs;
-        addStat(sums, StatType.ATK_PCT, buffs.bonusAtkPct());
-        addStat(sums, StatType.ATK_FLAT, buffs.bonusFlatAtk());
-        addStat(sums, StatType.EM, buffs.bonusEm());
-        addStat(sums, StatType.CRIT_RATE, buffs.bonusCritRate());
-        addStat(sums, StatType.DEF_PCT, buffs.bonusDefPct());
-        addStat(sums, StatType.HEALING_BONUS, buffs.bonusHealing());
+        var gm = gcsimMods == null ? com.genshincraft.gcsim.GcsimBuffEngine.StatModSummary.NONE : gcsimMods;
+        addStat(sums, StatType.ATK_PCT, buffs.bonusAtkPct() + gm.atkPct());
+        addStat(sums, StatType.ATK_FLAT, buffs.bonusFlatAtk() + gm.flatAtk());
+        addStat(sums, StatType.HP_PCT, gm.hpPct());
+        addStat(sums, StatType.EM, buffs.bonusEm() + gm.em());
+        addStat(sums, StatType.ER_PCT, gm.erPct());
+        addStat(sums, StatType.CRIT_RATE, buffs.bonusCritRate() + gm.critRate());
+        addStat(sums, StatType.CRIT_DMG, gm.critDmg());
+        addStat(sums, StatType.DEF_PCT, buffs.bonusDefPct() + gm.defPct());
+        addStat(sums, StatType.HEALING_BONUS, buffs.bonusHealing() + gm.healingBonus());
+        normalDmgBonus += gm.normalDmg();
+        burstDmgBonus += gm.burstDmg();
 
         // Final aggregate totals (Character HP halved for sharper vanilla Minecraft survival pacing!)
         double maxHp = Math.max(6.0, (baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0)) * 0.50);
@@ -267,7 +245,51 @@ public final class StatCalculator {
                 : Math.min(1.0, Math.max(0.0, 0.05 + sums.getOrDefault(StatType.CRIT_RATE, 0.0)));
         double critDmg = Math.max(0.50, 0.50 + sums.getOrDefault(StatType.CRIT_DMG, 0.0));
         double healingBonus = sums.getOrDefault(StatType.HEALING_BONUS, 0.0);
-        double allDmgBonus = buffs.bonusAllDmg();
+        double allDmgBonus = buffs.bonusAllDmg() + gm.allDmg();
+
+        // Authentic gcsim Weapon stat conversions (Staff of Homa, Jade Cutter, Engulfing Lightning, Scarlet Sands, Harbinger of Dawn, Thousand Floating Dreams!)
+        if (weapon != null) {
+            int ref = Math.max(1, Math.min(5, weapon.refinement));
+            switch (weapon.weaponId) {
+                case "staff_of_homa" -> {
+                    double hpScale = (0.008 + (ref - 1) * 0.002);
+                    boolean lowHp = inst.currentHp > 0.1f && inst.currentHp < maxHp * 0.50;
+                    if (lowHp) hpScale += (0.010 + (ref - 1) * 0.002);
+                    totalAtk += (maxHp * 2.0) * hpScale * 0.25; // Minecraft-scaled HP->ATK conversion
+                }
+                case "primordial_jade_cutter" -> {
+                    double hpScale = 0.012 + (ref - 1) * 0.003;
+                    totalAtk += (maxHp * 2.0) * hpScale * 0.25;
+                }
+                case "engulfing_lightning" -> {
+                    double excessEr = Math.max(0.0, er - 1.0);
+                    double cap = 0.80 + (ref - 1) * 0.10;
+                    double conv = Math.min(cap, excessEr * (0.28 + (ref - 1) * 0.07));
+                    totalAtk += baseAtk * conv;
+                }
+                case "staff_scarlet_sands" -> {
+                    double emRate = 0.52 + (ref - 1) * 0.13;
+                    totalAtk += em * emRate * 0.0045; // Minecraft-scaled EM->ATK conversion
+                }
+                case "harbinger_of_dawn" -> {
+                    if (inst.currentHp <= 0.1f || inst.currentHp >= maxHp * 0.90) {
+                        critRate = Math.min(1.0, critRate + 0.14 + (ref - 1) * 0.035);
+                    }
+                }
+                case "thousand_floating_dreams" -> {
+                    if (partyElements != null) {
+                        int same = -1, diff = 0;
+                        for (Element pe : partyElements) {
+                            if (pe == def.element()) same++;
+                            else diff++;
+                        }
+                        em += Math.max(0, same) * (32.0 + (ref - 1) * 8.0);
+                        allDmgBonus += diff * (0.10 + (ref - 1) * 0.04);
+                    }
+                }
+                default -> {}
+            }
+        }
 
         // Emblem of Severed Fate 4pc Burst DMG Bonus
         if (fourPiece.contains(ArtifactSet.EMBLEM_OF_SEVERED_FATE)) {

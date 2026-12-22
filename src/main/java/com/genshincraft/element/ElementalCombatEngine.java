@@ -141,13 +141,10 @@ public final class ElementalCombatEngine {
         boolean passesIcd = aura.checkAndConsumeIcd(icdKey, nowTick, ignoreIcd);
 
         double reactionDmgBonus = 0.0;
-        if (stats.hasFourPiece(ArtifactSet.CRIMSON_WITCH) && element == Element.PYRO) reactionDmgBonus += 0.25;
+        if (stats.hasFourPiece(ArtifactSet.CRIMSON_WITCH) && element == Element.PYRO) reactionDmgBonus += 0.40;
         if (stats.hasFourPiece(ArtifactSet.VIRIDESCENT_VENERER) && element == Element.ANEMO) reactionDmgBonus += 0.60;
-        if (stats.hasFourPiece(ArtifactSet.THUNDERING_FURY) && element == Element.ELECTRO) reactionDmgBonus += 0.35;
-        if (stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST)) reactionDmgBonus += 0.60;
-        if (stats.hasFourPiece(ArtifactSet.DEEPWOOD_MEMORIES) && !isNormal) {
-            aura.applyResShred(Element.DENDRO, 0.25, 160);
-        }
+        if (stats.hasFourPiece(ArtifactSet.THUNDERING_FURY) && element == Element.ELECTRO) reactionDmgBonus += 0.40;
+        if (stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST)) reactionDmgBonus += 0.80;
 
         if (element == Element.PYRO || element == Element.ELECTRO) {
             triggerNearbyDendroCores(world, attacker, target.position(), element, charInst.level, stats.em(), reactionDmgBonus);
@@ -167,17 +164,25 @@ public final class ElementalCombatEngine {
                 defIgnore = Math.min(0.85, defIgnore + 0.30);
             }
         }
-        double dmgBonus = stats.dmgBonusFor(element, isNormal, isBurst);
-        double critRate = stats.critRate();
-        double critDmg = stats.critDmg();
+        PlayerGenshinData pDataBridge = attacker != null ? GenshinAttachments.getPlayerData(attacker) : null;
+        var gcsimKind = com.genshincraft.gcsim.GcsimCombatBridge.classifyAttack(icdKey, isNormal, isBurst);
+        var gcsimHit = com.genshincraft.gcsim.GcsimCombatBridge.evaluateAllHitBonuses(
+                attacker, pDataBridge, charInst, stats, target, aura, element, gcsimKind);
+
+        double targetDefShred = aura.getTotalDefShred();
+        double effectiveDefReduction = Math.min(0.90, 1.0 - (1.0 - targetDefShred) * (1.0 - Math.min(0.85, defIgnore + gcsimHit.extraDefIgnore())));
+
+        double dmgBonus = stats.dmgBonusFor(element, isNormal, isBurst) + gcsimHit.extraDmgBonus();
+        double critRate = stats.critRate() + gcsimHit.extraCritRate();
+        double critDmg = stats.critDmg() + gcsimHit.extraCritDmg();
 
         if (stats.hasFourPiece(ArtifactSet.BLIZZARD_STRAYER)) {
-            if (aura.isFrozen()) critRate += 0.30;
+            if (aura.isFrozen()) critRate += 0.40;
             else if (aura.hasAura(Element.CRYO)) critRate += 0.20;
         }
-        if (stats.hasFourPiece(ArtifactSet.THUNDERSOOTHER) && aura.hasAura(Element.ELECTRO)) dmgBonus += 0.30;
-        if (stats.hasFourPiece(ArtifactSet.LAVAWALKER) && aura.hasAura(Element.PYRO)) dmgBonus += 0.30;
-        if (stats.hasFourPiece(ArtifactSet.UNFINISHED_REVERIE) && aura.isBurning()) dmgBonus += 0.35;
+        if (stats.hasFourPiece(ArtifactSet.THUNDERSOOTHER) && aura.hasAura(Element.ELECTRO)) dmgBonus += 0.35;
+        if (stats.hasFourPiece(ArtifactSet.LAVAWALKER) && aura.hasAura(Element.PYRO)) dmgBonus += 0.35;
+        if (stats.hasFourPiece(ArtifactSet.UNFINISHED_REVERIE) && aura.isBurning()) dmgBonus += 0.50;
 
         if ("kaeya".equals(charInst.characterId) && (aura.hasAura(Element.CRYO) || aura.isFrozen())
                 && (charInst.hasA4Passive() || charInst.constellation >= 1)) {
@@ -204,9 +209,9 @@ public final class ElementalCombatEngine {
         StatCalculator.DamageRoll roll = StatCalculator.calculateDamage(
                 scalingStat, motionValue, talentLevelFactor,
                 charInst.def().constellationPowerFactor(charInst.constellation),
-                appResult.totalAdditiveBonus() + flatKitBonus, dmgBonus, critRate, critDmg,
+                appResult.totalAdditiveBonus() + flatKitBonus + gcsimHit.extraFlatDmg(), dmgBonus, critRate, critDmg,
                 appResult.totalAmplifyingMultiplier(), charInst.level, targetLevel,
-                defIgnore, 0.10, aura.getTotalResShred(element), RNG
+                effectiveDefReduction, 0.10, aura.getTotalResShred(element), RNG
         );
 
         double finalDmg = roll.finalDamage();
@@ -247,6 +252,10 @@ public final class ElementalCombatEngine {
                 : world.damageSources().magic();
         target.hurtServer(world, source, (float) finalDmg);
         GenshinSounds.playHitImpact(world, target.position(), charInst.def().weaponType(), roll.isCrit() || isBurst);
+        if (pDataBridge != null) {
+            com.genshincraft.gcsim.GcsimCombatBridge.onHitLanded(
+                    world, attacker, pDataBridge, charInst, stats, target, aura, element, gcsimKind, roll.isCrit());
+        }
 
         spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(), element, 8);
         String dmgLabel = String.format("%.1f%s", roll.finalDamage(), roll.isCrit() ? "!" : "");
@@ -267,6 +276,11 @@ public final class ElementalCombatEngine {
                 com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(pData, aura, element, null);
                 for (ReactionCalculator.ReactionOutcome r : appResult.reactions()) {
                     com.genshincraft.character.CharacterSpecialPassives.applyReactionSpecialPassives(pData, aura, element, r.type());
+                    boolean isLunarRx = (r.type() == ReactionType.BLOOM && hasLunarBloomEnabler(pData))
+                            || (r.type() == ReactionType.ELECTRO_CHARGED && pData.hasLunarChargedEnabler())
+                            || (r.type() == ReactionType.CRYSTALLIZE && r.swirledOrShardElement() == Element.HYDRO && pData.hasLunarCrystallizeEnabler());
+                    com.genshincraft.gcsim.GcsimCombatBridge.onReaction(
+                            world, attacker, pData, charInst, stats, aura, r.type(), element, r.swirledOrShardElement(), isLunarRx);
                     handleReactionEffects(world, attacker, pData, charInst, stats, target, aura, r, gaugeUnits);
                 }
             } else {
@@ -388,11 +402,8 @@ public final class ElementalCombatEngine {
             }
             case SWIRL -> {
                 Element swirled = r.swirledOrShardElement();
-                if (stats.hasFourPiece(ArtifactSet.VIRIDESCENT_VENERER)) {
-                    targetAura.applyResShred(swirled, 0.30, 200);
-                }
                 if ("traveler_anemo".equals(charInst.characterId)) {
-                    if (charInst.hasA1Passive()) targetAura.applyResShred(swirled, 0.15, 160);
+                    if (charInst.hasA1Passive()) targetAura.applyNamedResShred("trav_anemo_a1", swirled, 0.15, 160);
                     if (charInst.hasA4Passive() && pData != null) {
                         pData.travelerEmBuffTicks = 160;
                         charInst.currentHp = Math.min((float) stats.maxHp(), charInst.currentHp + (float) (stats.maxHp() * 0.04));
@@ -579,6 +590,14 @@ public final class ElementalCombatEngine {
 
         double lunarBaseBonus = 0.0;
         double lunarReactBonus = extraReactBonus;
+        if (pData != null && actor != null && stats != null) {
+            var lunarHit = com.genshincraft.gcsim.GcsimCombatBridge.evaluateAllHitBonuses(
+                    attacker, pData, actor, stats, target, GenshinAttachments.getAura(target),
+                    element, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.LUNAR);
+            lunarReactBonus += lunarHit.extraLunarDmg() + lunarHit.extraReactionDmg();
+            cr += lunarHit.extraCritRate();
+            cd += lunarHit.extraCritDmg();
+        }
         if (pData != null) {
             if (pData.isInParty("columbina")) {
                 CharacterInstance col = pData.roster.get("columbina");

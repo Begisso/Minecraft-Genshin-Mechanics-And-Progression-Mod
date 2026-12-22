@@ -146,6 +146,7 @@ public final class PartyManager {
         data.plungingActive = false;
 
         applyActiveCharacterStatsToPlayer(player, data, target);
+        com.genshincraft.gcsim.GcsimCombatBridge.onCharacterSwap(player, data, prev, target);
 
         ServerLevel sw = player.level();
         ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(),
@@ -256,9 +257,11 @@ public final class PartyManager {
         float maxHp = (float) st.maxHp();
         float before = target.currentHp;
         target.currentHp = Math.min(maxHp, target.currentHp + amount);
-        if (target.currentHp > before + 0.05f && data.furinaBurstTicks > 0) {
-            data.furinaFanfareStacks = Math.min(120, data.furinaFanfareStacks + 8);
+        float actualHealed = Math.max(0f, target.currentHp - before);
+        if (actualHealed > 0.05f && data.furinaBurstTicks > 0) {
+            data.furinaFanfareStacks = Math.min(300, data.furinaFanfareStacks + 12);
         }
+        com.genshincraft.gcsim.GcsimCombatBridge.onHeal(player, data, target, amount);
 
         if (target == data.getActiveCharacter()) {
             player.setHealth(Math.max(0.5f, target.currentHp));

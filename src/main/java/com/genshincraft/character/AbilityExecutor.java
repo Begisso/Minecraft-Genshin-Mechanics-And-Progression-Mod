@@ -499,7 +499,7 @@ public final class AbilityExecutor {
                     if ("xilonen".equals(ci.characterId)) {
                         AuraState mobAura = GenshinAttachments.getAura(mob);
                         for (Element pech : new Element[]{Element.PYRO, Element.HYDRO, Element.CRYO, Element.ELECTRO, Element.GEO}) {
-                            mobAura.applyResShred(pech, 0.24, 300);
+                            mobAura.applyNamedResShred("xilonen", pech, 0.36, 300);
                         }
                     }
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
@@ -636,8 +636,8 @@ public final class AbilityExecutor {
                 for (LivingEntity mob : front) {
                     if ("eula".equals(ci.characterId) && held) {
                         AuraState ma = GenshinAttachments.getAura(mob);
-                        ma.applyResShred(Element.CRYO, 0.25, 160);
-                        ma.applyResShred(Element.PHYSICAL, 0.25, 160);
+                        ma.applyNamedResShred("eula_e", Element.CRYO, 0.25, 160);
+                        ma.applyNamedResShred("eula_e", Element.PHYSICAL, 0.25, 160);
                     }
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * holdMult, talentFactor, 2.0f,
@@ -1790,7 +1790,7 @@ public final class AbilityExecutor {
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                             player.getBoundingBox().inflate(9.0, 4.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                         AuraState ma = GenshinAttachments.getAura(mob);
-                        for (Element allEl : Element.values()) ma.applyResShred(allEl, 0.20, 360);
+                        for (Element allEl : Element.values()) ma.applyNamedResShred("zhongli", allEl, 0.20, 360);
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.GEO,
                                 scaling, def.skillMultiplier() * 1.35, tf, 2.0f, "zhongli_e_hold", true, false, false, true);
                     }
@@ -2088,8 +2088,8 @@ public final class AbilityExecutor {
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                         player.getBoundingBox().inflate(hitRad, 4.0, hitRad), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     AuraState ma = GenshinAttachments.getAura(mob);
-                    ma.applyResShred(Element.DENDRO, 0.25, 200);
-                    ma.applyResShred(Element.HYDRO, 0.25, 200);
+                    ma.applyNamedResShred("lauma", Element.DENDRO, 0.25, 200);
+                    ma.applyNamedResShred("lauma", Element.HYDRO, 0.25, 200);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, mult, tf, held ? 2.0f : 1.5f,
                             held ? "lauma_e_hold_lunar" : "lauma_e_tap", true, false, false, false);
@@ -2236,10 +2236,14 @@ public final class AbilityExecutor {
 
     private static void finishSkillCast(ServerLevel world, ServerPlayer player, Element el, String popupName, int particles) {
         Vec3 pos = player.position();
-        String cid = GenshinAttachments.getPlayerData(player).getActiveCharacter().characterId;
+        PlayerGenshinData pData = GenshinAttachments.getPlayerData(player);
+        CharacterInstance activeCi = pData.getActiveCharacter();
+        String cid = activeCi.characterId;
+        boolean isHeld = popupName != null && popupName.contains("Hold");
+        com.genshincraft.gcsim.GcsimCombatBridge.onSkillCast(world, player, pData, activeCi, pData.computeStats(activeCi), isHeld);
         PartyManager.grantElementalParticles(player, el, particles);
         ElementalCombatEngine.spawnElementParticles(world, pos.x, pos.y + 1.0, pos.z, el, 18);
-        GenshinSounds.playCharacterSkill(world, pos, cid, el, popupName != null && popupName.contains("Hold"));
+        GenshinSounds.playCharacterSkill(world, pos, cid, el, isHeld);
         GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.3, pos.z, popupName, el.argbColor(), false, true);
         PartyManager.syncToClient(player);
     }
@@ -2286,6 +2290,7 @@ public final class AbilityExecutor {
                 if (ally != ci) ally.addEnergy(6.0f, 1.0);
             }
         }
+        com.genshincraft.gcsim.GcsimCombatBridge.onBurstCast(world, player, data, ci, stats);
 
         AABB burstBox = player.getBoundingBox().inflate(9.0, 4.5, 9.0);
         List<LivingEntity> targets = world.getEntitiesOfClass(LivingEntity.class, burstBox,
@@ -2728,8 +2733,8 @@ public final class AbilityExecutor {
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     if ("ring_lauma".equals(dep.kind)) {
                         AuraState ma = GenshinAttachments.getAura(mob);
-                        ma.applyResShred(Element.DENDRO, 0.25, 200);
-                        ma.applyResShred(Element.HYDRO, 0.25, 200);
+                        ma.applyNamedResShred("lauma", Element.DENDRO, 0.25, 200);
+                        ma.applyNamedResShred("lauma", Element.HYDRO, 0.25, 200);
                     }
                     ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
                             dep.element, dep.powerStat, dep.multiplier, 1.0, 1.0f,
@@ -2981,6 +2986,7 @@ public final class AbilityExecutor {
     public static void tickPlungeAndNodKrai(ServerPlayer player) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         ServerLevel world = player.level();
+        com.genshincraft.gcsim.GcsimCombatBridge.tickServer(player, data);
 
         // 1. Universal Plunge Attack touchdown shockwave!
         if (data.plungingActive) {
