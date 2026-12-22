@@ -89,6 +89,9 @@ public final class SkillKitRules {
             case "razor" -> "Tap: Electro Claw · Hold [R]: AoE Lightning + Energy Refund";
             case "clorinde" -> "Press [R]: Night Vigil Pistols · Press [R] again: Impale Lunge+Heal";
             case "dehya" -> "Press [R]: Fiery Sanctum · Press [R] again: Reposition Slam";
+            case "ineffa" -> "Press [R]: Optical Flow Shield + 20s Birgitta Electro Drone · Enables Lunar-Charged!";
+            case "columbina" -> "Press [R]: 25s Orbiting Gravity Ripple + 60-Gravity Interference · Enables ALL Lunar Reactions!";
+            case "zibai" -> "Press [R]: 15s Lunar Phase Shift (Geo Infusion) · At >=70 Radiance press [R]: Spirit Steed Horse Charge!";
             default -> hasDistinctHoldSkill(charId) ? "Tap [R] · Hold [R] for Charged Skill" : "Tap [R]";
         };
     }

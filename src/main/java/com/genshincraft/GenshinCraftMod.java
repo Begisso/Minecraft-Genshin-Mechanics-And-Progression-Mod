@@ -186,6 +186,9 @@ public class GenshinCraftMod implements ModInitializer {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
                 data.tickTimers();
+                if (player.isCreative() && data.combatSwapLockTicks > 0) {
+                    data.combatSwapLockTicks = 0;
+                }
 
                 int selected = player.getInventory().getSelectedSlot();
                 if (selected >= 0 && selected < 4 && selected != data.activePartyIndex) {
@@ -207,6 +210,7 @@ public class GenshinCraftMod implements ModInitializer {
                     com.genshincraft.character.CharacterSpecialPassives.tickPartyUtilityPassives(player, data);
                 }
                 AbilityExecutor.tickDeployables(player);
+                AbilityExecutor.tickPlungeAndNodKrai(player);
 
                 ServerLevel sw = player.level();
                 ElementalCombatEngine.tickEntityAura(sw, player);

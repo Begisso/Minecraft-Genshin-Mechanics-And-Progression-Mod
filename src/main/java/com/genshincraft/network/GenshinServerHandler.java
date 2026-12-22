@@ -61,6 +61,8 @@ public final class GenshinServerHandler {
                     case GenshinNetworking.CastAbilityPayload.SPRINT_TICK -> AbilityExecutor.handleSprintTick(player);
                     case GenshinNetworking.CastAbilityPayload.SPRINT_RELEASE -> AbilityExecutor.handleSprintRelease(player);
                     case GenshinNetworking.CastAbilityPayload.DOUBLE_JUMP -> AbilityExecutor.handleDoubleJump(player);
+                    case GenshinNetworking.CastAbilityPayload.DASH -> AbilityExecutor.handleGenshinDash(player);
+                    case GenshinNetworking.CastAbilityPayload.PLUNGE -> AbilityExecutor.performPlungeAttack(player);
                     default -> {}
                 }
             });
@@ -464,7 +466,7 @@ public final class GenshinServerHandler {
             }
             case "ASSIGN_PARTY" -> {
                 if (ci == null) return;
-                if (data.combatSwapLockTicks > 0) {
+                if (data.combatSwapLockTicks > 0 && !player.isCreative()) {
                     player.sendOverlayMessage(Component.literal("⚔ In combat! Cannot change team units for "
                             + String.format("%.1fs", data.combatSwapLockTicks / 20.0))
                             .withStyle(s -> s.withColor(0xFF7755)));
@@ -493,7 +495,7 @@ public final class GenshinServerHandler {
             }
             case "EQUIP_WEAPON" -> {
                 if (ci == null) return;
-                if (data.combatSwapLockTicks > 0) {
+                if (data.combatSwapLockTicks > 0 && !player.isCreative()) {
                     player.sendOverlayMessage(Component.literal("⚔ In combat! Cannot change weapons for "
                             + String.format("%.1fs", data.combatSwapLockTicks / 20.0))
                             .withStyle(s -> s.withColor(0xFF7755)));
@@ -651,7 +653,7 @@ public final class GenshinServerHandler {
             }
             case "EQUIP_ARTIFACT" -> {
                 if (ci == null) return;
-                if (data.combatSwapLockTicks > 0) {
+                if (data.combatSwapLockTicks > 0 && !player.isCreative()) {
                     player.sendOverlayMessage(Component.literal("⚔ In combat! Cannot change artifacts for "
                             + String.format("%.1fs", data.combatSwapLockTicks / 20.0))
                             .withStyle(s -> s.withColor(0xFF7755)));
@@ -798,7 +800,7 @@ public final class GenshinServerHandler {
                 }
             }
             case "LOAD_PRESET" -> {
-                if (data.combatSwapLockTicks > 0) {
+                if (data.combatSwapLockTicks > 0 && !player.isCreative()) {
                     player.sendOverlayMessage(Component.literal("Cannot load Team Preset in combat ("
                             + String.format("%.1fs", data.combatSwapLockTicks / 20.0) + " left)!")
                             .withStyle(s -> s.withColor(0xFF6666)));
@@ -817,6 +819,7 @@ public final class GenshinServerHandler {
                 }
             }
             case "STATUE_HEAL" -> {
+                if (player.isCreative()) data.combatSwapLockTicks = 0;
                 PlayerGenshinData.StatueHealOutcome outcome = data.healPartyFromStatue();
                 if (outcome.blockedByCombat()) {
                     player.sendOverlayMessage(Component.literal("Cannot receive Statue of the Seven healing during combat!")
@@ -856,7 +859,7 @@ public final class GenshinServerHandler {
                 int mastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(data);
                 String fromDim = player.level().dimension().identifier().toString();
                 var validation = com.genshincraft.progression.TravelerOculiProgression.validateTeleport(
-                        mastery, data.combatSwapLockTicks > 0,
+                        mastery, !player.isCreative() && data.combatSwapLockTicks > 0,
                         fromDim, player.getX(), player.getY(), player.getZ(),
                         target.dimensionId(), target.x() + 0.5, target.y() + 1.0, target.z() + 0.5);
                 if (!validation.allowed()) {

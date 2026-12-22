@@ -181,4 +181,37 @@ public final class TravelerOculiProgression {
         }
         return new TeleportValidation(true, "OK");
     }
+
+    /**
+     * Returns the closest deployed Statue of the Seven whose allowed teleport zone covers the player's
+     * current position & dimension (ignoring combat lock so dying during combat inside a Statue's
+     * teleport zone still grants KeepInventory protection!), or {@code null} if outside all Statue zones.
+     */
+    public static com.genshincraft.data.GenshinWorldData.StatueRecord findProtectingStatue(
+            int masteryPoints, com.genshincraft.data.GenshinWorldData worldData,
+            String playerDim, double px, double py, double pz) {
+        if (worldData == null || worldData.getStatues().isEmpty()) return null;
+        com.genshincraft.data.GenshinWorldData.StatueRecord best = null;
+        double bestDistSq = Double.POSITIVE_INFINITY;
+        for (com.genshincraft.data.GenshinWorldData.StatueRecord s : worldData.getStatues()) {
+            TeleportValidation v = validateTeleport(masteryPoints, false,
+                    playerDim, px, py, pz,
+                    s.dimensionId(), s.x() + 0.5, s.y() + 1.0, s.z() + 0.5);
+            if (!v.allowed()) continue;
+            if (playerDim != null && playerDim.equals(s.dimensionId())) {
+                double dx = (s.x() + 0.5) - px;
+                double dy = (s.y() + 1.0) - py;
+                double dz = (s.z() + 0.5) - pz;
+                double dSq = dx * dx + dy * dy + dz * dz;
+                if (best == null || dSq < bestDistSq) {
+                    best = s;
+                    bestDistSq = dSq;
+                }
+            } else if (best == null) {
+                // Cross-dimension Statue protection (unlocked at Middle Lv.5+ for Nether/End, Max Lv.10 for all dims!)
+                best = s;
+            }
+        }
+        return best;
+    }
 }

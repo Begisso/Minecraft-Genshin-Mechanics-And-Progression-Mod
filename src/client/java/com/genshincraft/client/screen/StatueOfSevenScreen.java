@@ -107,7 +107,7 @@ public class StatueOfSevenScreen extends Screen {
         addRenderableWidget(ocTab);
 
         // Stored Healing button (only enabled when standing at a Statue & NOT in combat!)
-        boolean inCombat = data.combatSwapLockTicks > 0;
+        boolean inCombat = data.combatSwapLockTicks > 0 && (this.minecraft == null || this.minecraft.player == null || !this.minecraft.player.isCreative());
         String healLbl = !isStandingAtStatue() ? "Visit Statue to Heal"
                 : (inCombat ? "In Combat (Locked)" : "✦ Heal & Revive Party");
         Button healBtn = Button.builder(Component.literal(fit(healLbl, 134)), b ->
@@ -278,7 +278,7 @@ public class StatueOfSevenScreen extends Screen {
             return;
         }
 
-        boolean inCombat = data.combatSwapLockTicks > 0;
+        boolean inCombat = data.combatSwapLockTicks > 0 && (this.minecraft == null || this.minecraft.player == null || !this.minecraft.player.isCreative());
         String curDim = (this.minecraft != null && this.minecraft.player != null)
                 ? this.minecraft.player.level().dimension().identifier().toString()
                 : TravelerOculiProgression.DIM_OVERWORLD;

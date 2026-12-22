@@ -11,6 +11,7 @@
     "MobFreezeMixin",
     "PlayerExhaustionMixin",
     "PlayerInventoryMixin",
+    "PlayerMixin",
     "ScreenHandlerMixin",
     "ServerGamePacketListenerImplMixin",
     "ServerPlayerMixin"

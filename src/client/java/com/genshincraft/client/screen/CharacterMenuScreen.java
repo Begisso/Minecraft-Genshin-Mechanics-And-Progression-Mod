@@ -577,7 +577,7 @@ public class CharacterMenuScreen extends Screen {
 
                 int listStartY = bodyY + 45;
                 int rowH = 25;
-                boolean inCombat = data.combatSwapLockTicks > 0;
+                boolean inCombat = data.combatSwapLockTicks > 0 && (this.minecraft == null || this.minecraft.player == null || !this.minecraft.player.isCreative());
                 for (int p = 0; p < PlayerGenshinData.TEAM_PRESET_COUNT; p++) {
                     int idx = p;
                     int ry = listStartY + p * rowH;
@@ -646,7 +646,7 @@ public class CharacterMenuScreen extends Screen {
         g.outline(left, top, panelW, panelH, def.element().argbColor());
         g.fill(left + 105, top, left + 106, top + panelH, 0x55FFFFFF);
 
-        if (data.combatSwapLockTicks > 0) {
+        if (data.combatSwapLockTicks > 0 && (this.minecraft == null || this.minecraft.player == null || !this.minecraft.player.isCreative())) {
             String lockBanner = "⚔ In combat — team & gear changes locked for "
                     + String.format("%.1fs", data.combatSwapLockTicks / 20.0);
             int bw = font.width(lockBanner) + 10;

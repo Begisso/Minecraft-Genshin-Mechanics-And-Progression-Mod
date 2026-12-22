@@ -12,9 +12,11 @@
     "FirstPersonHandsAndItemsRendererMixin",
     "HudMixin",
     "ItemInHandLayerMixin",
+    "KeyMappingMixin",
     "LivingEntityRendererMixin",
     "LivingEntityRenderStateMixin",
-    "MinecraftClientMixin"
+    "MinecraftClientMixin",
+    "OptionsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

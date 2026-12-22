@@ -7,11 +7,15 @@ import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.food.FurnaceCookingAccess;
 import com.genshincraft.food.RecipeDeduplicator;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.progression.StatueKeepInventoryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.gamerules.GameRules;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,15 +30,54 @@ import java.util.OptionalInt;
  * 2) Grants matched Genshin Character EXP to the player's active 4-slot party whenever the player gains vanilla
  *    Minecraft XP from any source (orbs, mobs, ores, smelting, breeding, fishing, trading, /xp), WITHOUT altering
  *    or consuming the player's vanilla Minecraft XP bar! (Lv.70 vanilla MC XP == Lv.90 Genshin Character EXP).
+ * 3) Restores full inventory & XP on respawn when protected by a Statue of the Seven teleport zone!
  */
 @Mixin(ServerPlayer.class)
-public abstract class ServerPlayerMixin {
+public abstract class ServerPlayerMixin implements StatueKeepInventoryAccess {
+
+    @Shadow
+    private void transferInventoryXpAndScore(Player oldPlayer) {}
 
     @Unique
     private boolean genshincraft$insideGiveXpPoints = false;
 
     @Unique
     private int genshincraft$prevMcLevelForDirectLevels = 0;
+
+    @Unique
+    private boolean genshincraft$keptInventoryByStatue = false;
+
+    @Unique
+    private String genshincraft$protectingStatueName = "";
+
+    @Override
+    public boolean genshincraft$wasKeptInventoryByStatue() {
+        return this.genshincraft$keptInventoryByStatue;
+    }
+
+    @Override
+    public String genshincraft$getProtectingStatueName() {
+        return this.genshincraft$protectingStatueName;
+    }
+
+    @Override
+    public void genshincraft$markKeptInventoryByStatue(String statueName) {
+        this.genshincraft$keptInventoryByStatue = true;
+        this.genshincraft$protectingStatueName = statueName == null ? "Statue of the Seven" : statueName;
+    }
+
+    @Inject(method = "restoreFrom", at = @At("RETURN"))
+    private void genshincraft$restoreStatueProtectedInventory(ServerPlayer oldPlayer, boolean alive, CallbackInfo ci) {
+        if (alive) return;
+        ServerPlayer self = (ServerPlayer) (Object) this;
+        if (oldPlayer instanceof StatueKeepInventoryAccess acc && acc.genshincraft$wasKeptInventoryByStatue()) {
+            if (!self.level().getGameRules().get(GameRules.KEEP_INVENTORY) && !oldPlayer.isSpectator()) {
+                this.transferInventoryXpAndScore(oldPlayer);
+            }
+            self.sendSystemMessage(Component.literal("✦ Statue of the Seven (" + acc.genshincraft$getProtectingStatueName()
+                    + ") blessed your fall — Inventory & XP kept!").withStyle(s -> s.withColor(0x66EEFF)));
+        }
+    }
 
     @Inject(method = "openMenu", at = @At("RETURN"))
     private void genshincraft$refreshOpenedContainerRecipes(MenuProvider provider, CallbackInfoReturnable<OptionalInt> cir) {

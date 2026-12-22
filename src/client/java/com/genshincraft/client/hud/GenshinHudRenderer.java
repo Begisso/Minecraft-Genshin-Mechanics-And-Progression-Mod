@@ -50,7 +50,7 @@ public final class GenshinHudRenderer {
         int startX = w - cardW - 6;
         int startY = h / 2 - 58;
 
-        if (data.combatSwapLockTicks > 0) {
+        if (data.combatSwapLockTicks > 0 && !client.player.isCreative()) {
             String lockTxt = "⚔ Team/Gear Lock: " + String.format("%.1fs", data.combatSwapLockTicks / 20.0);
             int lw = font.width(lockTxt) + 8;
             int lx = startX + cardW - lw;
@@ -205,26 +205,76 @@ public final class GenshinHudRenderer {
                 g.text(font, infText, w - font.width(infText) - 10, boxY - 12, el.argbColor(), true);
             }
 
-            // Authentic Nod-Krai Lunar-Bloom Verdant Dew (3 Crescent Moons) & Lauma Pale Hymn Stacks!
+            // Authentic Nod-Krai Lunar-Bloom Verdant Dew (3 Crescent Moons), Lauma Pale Hymn,
+            // Zibai Phase Shift Radiance (0..100), Columbina Gravity (0..60), & Moondrift Harmony (0..3)!
+            int extraHudY = boxY - (active.infusionTicks > 0 ? 26 : 14);
             if (data.hasLunarBloomEnabler() || data.verdantDewStacks > 0 || data.laumaPaleHymnStacks > 0) {
-                int dewY = boxY - (active.infusionTicks > 0 ? 26 : 14);
                 int moonBoxW = 54;
                 int mx = w - moonBoxW - 10;
-                g.fill(mx - 3, dewY - 2, mx + moonBoxW + 2, dewY + 12, 0xBB0B1A1F);
-                g.outline(mx - 3, dewY - 2, moonBoxW + 5, 14, data.verdantDewStacks > 0 ? 0xFF68FFCE : 0xFF3E5A62);
+                g.fill(mx - 3, extraHudY - 2, mx + moonBoxW + 2, extraHudY + 12, 0xBB0B1A1F);
+                g.outline(mx - 3, extraHudY - 2, moonBoxW + 5, 14, data.verdantDewStacks > 0 ? 0xFF68FFCE : 0xFF3E5A62);
                 for (int d = 0; d < 3; d++) {
                     boolean lit = d < data.verdantDewStacks;
                     int col = lit ? 0xFF7CFFE0 : 0xFF425860;
-                    g.text(font, lit ? "☽" : "☾", mx + 3 + d * 17, dewY + 1, col, true);
+                    g.text(font, lit ? "☽" : "☾", mx + 3 + d * 17, extraHudY + 1, col, true);
                 }
                 if (data.laumaPaleHymnStacks > 0 && data.laumaPaleHymnTicks > 0) {
                     String hymnTxt = "✦ Pale Hymn ×" + data.laumaPaleHymnStacks;
                     int hw = font.width(hymnTxt) + 8;
                     int hx2 = mx - hw - 6;
-                    g.fill(hx2, dewY - 2, hx2 + hw, dewY + 12, 0xCC0D2420);
-                    g.outline(hx2, dewY - 2, hw, 14, 0xFF72FFBE);
-                    g.text(font, hymnTxt, hx2 + 4, dewY + 1, 0xFF98FFE0, true);
+                    g.fill(hx2, extraHudY - 2, hx2 + hw, extraHudY + 12, 0xCC0D2420);
+                    g.outline(hx2, extraHudY - 2, hw, 14, 0xFF72FFBE);
+                    g.text(font, hymnTxt, hx2 + 4, extraHudY + 1, 0xFF98FFE0, true);
                 }
+                extraHudY -= 17;
+            }
+
+            // Zibai Lunar Phase Shift Radiance Bar (0..100; glows golden-cyan at >=70 for [R] Spirit Steed's Stride!)
+            if ("zibai".equals(active.characterId) && data.zibaiPhaseTicks > 0) {
+                boolean readyStride = data.zibaiRadiance >= 70f;
+                int barW = 104;
+                int bx = w - barW - 10;
+                g.fill(bx - 2, extraHudY - 12, bx + barW + 2, extraHudY + 8, 0xCC1B170C);
+                g.outline(bx - 2, extraHudY - 12, barW + 4, 20, readyStride ? 0xFF88FFE0 : 0xFFFFD866);
+                String lbl = readyStride
+                        ? "★ [" + skillKey + "] Spirit Steed! " + (int) data.zibaiRadiance
+                        : "Radiance " + (int) data.zibaiRadiance + "/100";
+                g.text(font, lbl, bx + 2, extraHudY - 10, readyStride ? 0xFF98FFEE : 0xFFFFE488, true);
+                g.fill(bx, extraHudY, bx + barW, extraHudY + 5, 0xFF28241C);
+                int fillW = (int) (barW * Math.min(1f, data.zibaiRadiance / 100f));
+                g.fill(bx, extraHudY, bx + fillW, extraHudY + 5, readyStride ? 0xFF7CFFDD : 0xFFFFD458);
+                // 70-Radiance threshold tick mark
+                int markX = bx + (int) (barW * 0.70f);
+                g.fill(markX, extraHudY - 1, markX + 1, extraHudY + 6, 0xFFFFFFFF);
+                extraHudY -= 23;
+            }
+
+            // Columbina Gravity Bar (0..60) while Gravity Ripple is active!
+            if (data.columbinaRippleTicks > 0 && data.isInParty("columbina")) {
+                int barW = 96;
+                int bx = w - barW - 10;
+                int domCol = data.columbinaDominantLunar == 1 ? 0xFFD2A6FF
+                        : (data.columbinaDominantLunar == 2 ? 0xFFFFE488 : 0xFF7CFFE0);
+                g.fill(bx - 2, extraHudY - 11, bx + barW + 2, extraHudY + 7, 0xCC0D1828);
+                g.outline(bx - 2, extraHudY - 11, barW + 4, 18, domCol);
+                String gLbl = "☽ Gravity " + (int) data.columbinaGravity + "/60";
+                g.text(font, gLbl, bx + 2, extraHudY - 9, domCol, true);
+                g.fill(bx, extraHudY, bx + barW, extraHudY + 4, 0xFF1D2434);
+                int fillW = (int) (barW * Math.min(1f, data.columbinaGravity / 60f));
+                g.fill(bx, extraHudY, bx + fillW, extraHudY + 4, domCol);
+                extraHudY -= 21;
+            }
+
+            // Lunar-Crystallize 3 Moondrift Statues Resonance Counter!
+            if (data.moondriftTicks > 0) {
+                int filled = Math.min(3, data.moondriftTriggerCount);
+                String mdTxt = "◆ Moondrift " + "✦".repeat(filled) + "✧".repeat(3 - filled)
+                        + " (" + String.format("%.1fs", data.moondriftTicks / 20.0) + ")";
+                int mw = font.width(mdTxt) + 8;
+                int mx = w - mw - 10;
+                g.fill(mx, extraHudY - 2, mx + mw, extraHudY + 10, 0xCC221B0D);
+                g.outline(mx, extraHudY - 2, mw, 12, 0xFFFFDC66);
+                g.text(font, mdTxt, mx + 4, extraHudY, 0xFFFFEA99, true);
             }
         }
 
@@ -287,17 +337,31 @@ public final class GenshinHudRenderer {
             }
         }
 
-        // Stamina-Food Hunger Conservation active buff badge
+        // Stamina-Food Hunger Conservation & Statue of the Seven KeepInventory Ward badges
+        int topRightBadgeY = 19;
+        String hudDimId = client.player.level().dimension().identifier().toString();
+        int hudMastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(data);
+        if (ClientGenshinState.worldStatues != null
+                && com.genshincraft.progression.TravelerOculiProgression.findProtectingStatue(
+                        hudMastery, ClientGenshinState.worldStatues, hudDimId,
+                        client.player.getX(), client.player.getY(), client.player.getZ()) != null) {
+            String wardTxt = "✦ Statue Ward (KeepInventory)";
+            int ww = font.width(wardTxt) + 8;
+            int wx = w - ww - 6;
+            g.fill(wx, topRightBadgeY, wx + ww, topRightBadgeY + 11, 0xAA0C222E);
+            g.outline(wx, topRightBadgeY, ww, 11, 0xFF66E8FF);
+            g.text(font, wardTxt, wx + 4, topRightBadgeY + 2, 0xFF99F4FF, true);
+            topRightBadgeY += 13;
+        }
         if (data.foodStaminaBuffTicks > 0 && data.foodStaminaReduction > 0.0) {
             int secs = (data.foodStaminaBuffTicks + 19) / 20;
             String stamTxt = String.format("✦ -%.0f%% Hunger Drain (%d:%02d)",
                     data.foodStaminaReduction * 100.0, secs / 60, secs % 60);
             int sw = font.width(stamTxt) + 8;
             int sx = w - sw - 6;
-            int sy = 19;
-            g.fill(sx, sy, sx + sw, sy + 11, 0xAA1C142B);
-            g.outline(sx, sy, sw, 11, 0xFFB896FF);
-            g.text(font, stamTxt, sx + 4, sy + 2, 0xFFD8C2FF, true);
+            g.fill(sx, topRightBadgeY, sx + sw, topRightBadgeY + 11, 0xAA1C142B);
+            g.outline(sx, topRightBadgeY, sw, 11, 0xFFB896FF);
+            g.text(font, stamTxt, sx + 4, topRightBadgeY + 2, 0xFFD8C2FF, true);
         }
 
         if (active != null && (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.activeAlternateSprint)) {

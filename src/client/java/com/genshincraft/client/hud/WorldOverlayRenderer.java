@@ -153,6 +153,46 @@ public final class WorldOverlayRenderer {
                 renderLaumaStagMorph(poseStack, collector, camera, camPos,
                         px, py, pz, (float) Math.toRadians(-client.player.getYRot()), timeSec);
             }
+            // 6. Lunar-Crystallize: 3 glowing Geo Moondrift Statues (Moondrift Harmony triangle!)
+            if (pData.moondriftTicks > 0) {
+                float fade = Math.min(1.0f, pData.moondriftTicks / 20.0f);
+                renderThreeMoondriftStatues(poseStack, collector, camera, camPos,
+                        pData.moondriftX, pData.moondriftY, pData.moondriftZ,
+                        pData.moondriftTriggerCount, timeSec, fade);
+            }
+            // 7. Lunar-Charged: Hovering Silver-Violet Thundercloud!
+            if (pData.thundercloudTicks > 0) {
+                float fade = Math.min(1.0f, pData.thundercloudTicks / 18.0f);
+                renderLunarThundercloud(poseStack, collector, camera, camPos,
+                        pData.thundercloudX, pData.thundercloudY, pData.thundercloudZ, timeSec, fade);
+            }
+            // 8. Columbina Gravity Ripple (orbiting active player) & Lunar Domain (silver-aqua dome)!
+            if (pData.columbinaRippleTicks > 0) {
+                float fade = Math.min(1.0f, pData.columbinaRippleTicks / 20.0f);
+                renderColumbinaGravityRipple(poseStack, collector, camera, camPos, px, py + 0.14, pz,
+                        pData.columbinaGravity / 60.0f, pData.columbinaDominantLunar, timeSec, fade);
+            }
+            if (pData.columbinaDomainTicks > 0) {
+                float fade = Math.min(1.0f, pData.columbinaDomainTicks / 25.0f);
+                renderColumbinaLunarDomain(poseStack, collector, camPos,
+                        pData.columbinaDomainX, pData.columbinaDomainY, pData.columbinaDomainZ,
+                        10.5f, 8.6f, timeSec, fade);
+            }
+            // 9. Ineffa Birgitta Floating Electro Drone!
+            if (pData.ineffaBirgittaTicks > 0) {
+                float fade = Math.min(1.0f, pData.ineffaBirgittaTicks / 20.0f);
+                renderIneffaBirgittaDrone(poseStack, collector, camera, camPos,
+                        pData.ineffaBirgittaX, pData.ineffaBirgittaY, pData.ineffaBirgittaZ, timeSec, fade);
+            }
+            // 10. Zibai Lunar Phase Shift ambient golden-celadon adeptal ring!
+            if (pData.zibaiPhaseTicks > 0 && activeCi != null && "zibai".equals(activeCi.characterId)) {
+                float fade = Math.min(1.0f, pData.zibaiPhaseTicks / 20.0f);
+                int zAlpha = (int) (fade * (pData.zibaiRadiance >= 70f ? 225 : 155));
+                renderHorizontalRing(poseStack, collector, camPos, px, py + 0.08, pz, 1.85f, 0.28f, 20, timeSec * 2.2f, 255, 228, 130, zAlpha);
+                if (pData.zibaiRadiance >= 70f) {
+                    renderHorizontalRing(poseStack, collector, camPos, px, py + 0.16, pz, 2.35f, 0.22f, 24, -timeSec * 3.0f, 165, 255, 225, zAlpha);
+                }
+            }
         }
 
         // === 4. VOLUMETRIC GREEN BLOOM LIGHT FLASHES ===
@@ -311,6 +351,23 @@ public final class WorldOverlayRenderer {
                 renderOrientedSlashRibbon(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
                         vfx.yawRad, vfx.pitchRad, rad * 1.05f, 0.26f, tilt, sweep, t,
                         Math.min(255, r + 95), Math.min(255, g + 95), Math.min(255, b + 95), (int) (alpha * 0.92f));
+            }
+            case SkillVfxPayload.ZIBAI_HORSE_CHARGE -> {
+                // Spectral celadon-gold White Horse surging forward during Zibai's Spirit Steed's Stride!
+                renderZibaiSpectralHorse(poseStack, collector, camera, camPos,
+                        vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.radius, t, alpha);
+            }
+            case SkillVfxPayload.MOONDRIFT_BEAM -> {
+                // Brilliant golden Geo Moondrift Harmony beam from statue to target!
+                renderOrientedLanceBeam(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
+                        vfx.yawRad, vfx.pitchRad, vfx.radius, 0.32f * fade + 0.08f, 255, 230, 120, alpha);
+                renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z, 0.72f * fade, 255, 245, 190, alpha);
+            }
+            case SkillVfxPayload.THUNDERCLOUD_BOLT -> {
+                // Silver-violet vertical Lunar-Charged lightning bolt striking down from Thundercloud!
+                renderOrientedLanceBeam(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
+                        vfx.yawRad, vfx.pitchRad, vfx.radius, 0.36f * fade + 0.07f, 205, 165, 255, alpha);
+                renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z, 0.95f * fade, 235, 210, 255, alpha);
             }
             default -> {}
         }
@@ -892,6 +949,155 @@ public final class WorldOverlayRenderer {
                         ix0, 0f, iz0, ox0, 0f, oz0, ox1, 0f, oz1, ix1, 0f, iz1,
                         r, g, b, alpha);
             }
+        });
+        poseStack.popPose();
+    }
+
+    /** 3 Glowing Geo Moondrift Statues (Lunar-Crystallize Moondrift Harmony triangle per gcsim!) */
+    private static void renderThreeMoondriftStatues(PoseStack poseStack, SubmitNodeCollector collector,
+                                                    CameraRenderState camera, Vec3 camPos,
+                                                    double cx, double cy, double cz, int progressCount,
+                                                    float timeSec, float fade) {
+        int aBody = Math.max(0, Math.min(255, (int) (fade * 215)));
+        int aGlow = Math.max(0, Math.min(255, (int) (fade * 240)));
+        if (aBody <= 5) return;
+        double[][] offs = com.genshincraft.element.ElementalCombatEngine.MOONDRIFT_OFFSETS;
+        // Ground lunar triangle ring tying the 3 statues together
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.06, cz, 2.05f, 0.20f, 3, timeSec * 0.35f, 255, 224, 120, (int) (aBody * 0.72f));
+        for (int i = 0; i < 3; i++) {
+            double sx = cx + offs[i][0];
+            double sz = cz + offs[i][1];
+            float bob = (float) Math.sin(timeSec * 3.2f + i * 2.1f) * 0.12f;
+            boolean charged = i < progressCount;
+            int r = charged ? 255 : 245;
+            int g = charged ? 242 : 210;
+            int b = charged ? 165 : 105;
+
+            renderHorizontalRing(poseStack, collector, camPos, sx, cy + 0.08, sz, 0.65f, 0.16f, 8, timeSec * 2.0f + i, r, g, b, aBody);
+            poseStack.pushPose();
+            poseStack.translate(sx - camPos.x, cy - camPos.y + 0.25 + bob, sz - camPos.z);
+            collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+                // Tapered hexagonal/quad crystalline Geo Moondrift obelisk spire (1.65m tall)
+                float baseW = 0.24f, midW = 0.34f, topW = 0.04f;
+                float midY = 0.72f, topY = 1.65f;
+                for (int s = 0; s < 4; s++) {
+                    double a0 = timeSec * 0.9 + (Math.PI * 0.5 * s);
+                    double a1 = timeSec * 0.9 + (Math.PI * 0.5 * (s + 1));
+                    float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
+                    float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+                    emitDoubleSidedQuad(vc, pose,
+                            c0 * baseW, 0f, s0 * baseW, c1 * baseW, 0f, s1 * baseW,
+                            c1 * midW, midY, s1 * midW, c0 * midW, midY, s0 * midW,
+                            r, g, b, aBody);
+                    emitDoubleSidedQuad(vc, pose,
+                            c0 * midW, midY, s0 * midW, c1 * midW, midY, s1 * midW,
+                            c1 * topW, topY, s1 * topW, c0 * topW, topY, s0 * topW,
+                            255, 248, 195, aGlow);
+                }
+            });
+            poseStack.popPose();
+            // Crown lunar gem glow above each Moondrift Statue
+            renderBillboardGlow(poseStack, collector, camera, camPos, sx, cy + 2.02 + bob, sz, charged ? 0.52f : 0.38f, 255, 244, 175, aGlow);
+        }
+    }
+
+    /** Hovering Lunar-Charged Silver-Violet Thundercloud! */
+    private static void renderLunarThundercloud(PoseStack poseStack, SubmitNodeCollector collector,
+                                                CameraRenderState camera, Vec3 camPos,
+                                                double cx, double cy, double cz, float timeSec, float fade) {
+        int a = Math.max(0, Math.min(255, (int) (fade * 215)));
+        if (a <= 5) return;
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy, cz, 2.25f, 0.65f, 18, timeSec * 1.8f, 155, 110, 235, a);
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.35, cz, 1.55f, 0.55f, 14, -timeSec * 2.4f, 210, 185, 255, a);
+        renderBillboardGlow(poseStack, collector, camera, camPos, cx, cy + 0.15, cz, 1.75f, 190, 150, 255, (int) (a * 0.85f));
+    }
+
+    /** Columbina Gravity Ripple: orbiting moonlit water ribbon colored by dominant Lunar reaction! */
+    private static void renderColumbinaGravityRipple(PoseStack poseStack, SubmitNodeCollector collector,
+                                                     CameraRenderState camera, Vec3 camPos,
+                                                     double cx, double cy, double cz, float gravRatio, int domKind,
+                                                     float timeSec, float fade) {
+        int a = Math.max(0, Math.min(255, (int) (fade * 195)));
+        if (a <= 5) return;
+        int r = domKind == 1 ? 190 : (domKind == 2 ? 255 : 120);
+        int g = domKind == 1 ? 145 : (domKind == 2 ? 225 : 245);
+        int b = domKind == 1 ? 255 : (domKind == 2 ? 140 : 255);
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy, cz, 2.55f, 0.30f, 24, timeSec * 1.4f, 115, 225, 255, a);
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.05, cz, 1.65f + gravRatio * 0.7f, 0.22f, 20, -timeSec * 2.2f, r, g, b, a);
+        for (int k = 0; k < 3; k++) {
+            double ang = timeSec * 2.5 + k * (Math.PI * 2.0 / 3.0);
+            renderBillboardGlow(poseStack, collector, camera, camPos,
+                    cx + Math.cos(ang) * 2.2, cy + 0.9 + Math.sin(timeSec * 3.0 + k) * 0.28, cz + Math.sin(ang) * 2.2,
+                    0.34f + gravRatio * 0.16f, r, g, b, a);
+        }
+    }
+
+    /** Columbina Lunar Domain: towering silver-aqua crescent moon sanctuary dome! */
+    private static void renderColumbinaLunarDomain(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                                   double cx, double cy, double cz, float radius, float height,
+                                                   float timeSec, float fade) {
+        int aWall = Math.max(0, Math.min(255, (int) (fade * 115)));
+        int aTrim = Math.max(0, Math.min(255, (int) (fade * 190)));
+        if (aWall <= 4) return;
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.08, cz, radius, 0.45f, 32, timeSec * 0.3f, 130, 225, 255, aTrim);
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.12, cz, radius * 0.62f, 0.28f, 24, -timeSec * 0.45f, 215, 240, 255, aTrim);
+        renderVerticalCylinderWall(poseStack, collector, camPos, cx, cy, cz, radius, height * 0.45f, 24, 110, 200, 255, (int) (aWall * 0.55f));
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + height * 0.85, cz, radius * 0.42f, 0.35f, 20, timeSec * 0.8f, 220, 245, 255, aTrim);
+    }
+
+    /** Ineffa Birgitta Floating Electro Drone! */
+    private static void renderIneffaBirgittaDrone(PoseStack poseStack, SubmitNodeCollector collector,
+                                                  CameraRenderState camera, Vec3 camPos,
+                                                  double cx, double cy, double cz, float timeSec, float fade) {
+        int a = Math.max(0, Math.min(255, (int) (fade * 225)));
+        if (a <= 5) return;
+        double by = cy + Math.sin(timeSec * 4.2) * 0.18;
+        renderHorizontalRing(poseStack, collector, camPos, cx, by, cz, 0.85f, 0.18f, 12, timeSec * 3.4f, 195, 135, 255, a);
+        renderHorizontalRing(poseStack, collector, camPos, cx, by + 0.25, cz, 0.55f, 0.14f, 10, -timeSec * 4.2f, 120, 235, 255, a);
+        renderBillboardGlow(poseStack, collector, camera, camPos, cx, by + 0.1, cz, 0.55f, 215, 170, 255, a);
+    }
+
+    /** Zibai Spirit Steed's Stride: radiant golden-celadon spectral White Horse charge! */
+    private static void renderZibaiSpectralHorse(PoseStack poseStack, SubmitNodeCollector collector,
+                                                 CameraRenderState camera, Vec3 camPos,
+                                                 double cx, double cy, double cz, float yawRad,
+                                                 float radius, float t, int alpha) {
+        double fx = Math.sin(yawRad), fz = Math.cos(yawRad);
+        double rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
+        double advance = t * radius * 0.85;
+        double hx = cx + fx * advance;
+        double hz = cz + fz * advance;
+
+        renderHorizontalRing(poseStack, collector, camPos, hx, cy + 0.08, hz, 2.2f * (0.6f + t * 0.5f), 0.34f, 18, t * 4.0f, 255, 230, 130, alpha);
+        renderBillboardGlow(poseStack, collector, camera, camPos, hx + fx * 0.8, cy + 1.55, hz + fz * 0.8, 1.05f, 255, 248, 200, alpha);
+
+        poseStack.pushPose();
+        poseStack.translate(hx - camPos.x, cy - camPos.y, hz - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+            // Glowing celadon-gold spectral charging steed body, arched neck & flowing mane!
+            float hw = 0.42f;
+            for (float side : new float[]{-hw, hw}) {
+                emitDoubleSidedQuad(vc, pose,
+                        (float) (-fx * 1.15 + rx * side), 0.72f, (float) (-fz * 1.15 + rz * side),
+                        (float) (fx * 1.05 + rx * side), 0.82f, (float) (fz * 1.05 + rz * side),
+                        (float) (fx * 1.05 + rx * side), 1.62f, (float) (fz * 1.05 + rz * side),
+                        (float) (-fx * 1.15 + rx * side), 1.48f, (float) (-fz * 1.15 + rz * side),
+                        255, 242, 185, alpha);
+            }
+            // Charging horse neck & radiant head crest
+            emitDoubleSidedQuad(vc, pose,
+                    (float) (fx * 0.65 - rx * 0.25), 1.40f, (float) (fz * 0.65 - rz * 0.25),
+                    (float) (fx * 0.65 + rx * 0.25), 1.40f, (float) (fz * 0.65 + rz * 0.25),
+                    (float) (fx * 1.38 + rx * 0.20), 2.38f, (float) (fz * 1.38 + rz * 0.20),
+                    (float) (fx * 1.38 - rx * 0.20), 2.38f, (float) (fz * 1.38 - rz * 0.20),
+                    195, 255, 232, alpha);
+            // Sweeping celadon wind-mane ribbon trailing backward
+            emitDoubleSidedQuad(vc, pose,
+                    (float) (fx * 1.15), 2.15f, (float) (fz * 1.15),
+                    (float) (-fx * 1.65), 1.65f, (float) (-fz * 1.65),
+                    (float) (-fx * 1.65), 2.05f, (float) (-fz * 1.65),
+                    (float) (fx * 1.15), 2.48f, (float) (fz * 1.15),
+                    145, 255, 220, (int) (alpha * 0.88f));
         });
         poseStack.popPose();
     }

@@ -9,10 +9,28 @@
   "char.aino.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/aino/na"
-      },
+        "name": "genshincraft:char/aino/na_1"
+      }
+    ]
+  },
+  "char.aino.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aino/na_1"
+      }
+    ]
+  },
+  "char.aino.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/aino/na_2"
+      }
+    ]
+  },
+  "char.aino.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aino/na_3"
       }
     ]
   },
@@ -33,10 +51,35 @@
   "char.albedo.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/albedo/na"
-      },
+        "name": "genshincraft:char/albedo/na_1"
+      }
+    ]
+  },
+  "char.albedo.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/albedo/na_1"
+      }
+    ]
+  },
+  "char.albedo.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/albedo/na_2"
+      }
+    ]
+  },
+  "char.albedo.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/albedo/na_3"
+      }
+    ]
+  },
+  "char.albedo.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/albedo/na_4"
       }
     ]
   },
@@ -64,10 +107,35 @@
   "char.alhaitham.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/alhaitham/na"
-      },
+        "name": "genshincraft:char/alhaitham/na_1"
+      }
+    ]
+  },
+  "char.alhaitham.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alhaitham/na_1"
+      }
+    ]
+  },
+  "char.alhaitham.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/alhaitham/na_2"
+      }
+    ]
+  },
+  "char.alhaitham.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alhaitham/na_3"
+      }
+    ]
+  },
+  "char.alhaitham.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alhaitham/na_4"
       }
     ]
   },
@@ -75,6 +143,41 @@
     "sounds": [
       {
         "name": "genshincraft:char/alhaitham/skill"
+      }
+    ]
+  },
+  "char.aloy.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aloy/na_1"
+      }
+    ]
+  },
+  "char.aloy.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aloy/na_1"
+      }
+    ]
+  },
+  "char.aloy.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aloy/na_2"
+      }
+    ]
+  },
+  "char.aloy.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aloy/na_3"
+      }
+    ]
+  },
+  "char.aloy.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/aloy/na_4"
       }
     ]
   },
@@ -95,10 +198,35 @@
   "char.alyosha.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/alyosha/na"
-      },
+        "name": "genshincraft:char/alyosha/na_1"
+      }
+    ]
+  },
+  "char.alyosha.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alyosha/na_1"
+      }
+    ]
+  },
+  "char.alyosha.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/alyosha/na_2"
+      }
+    ]
+  },
+  "char.alyosha.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alyosha/na_3"
+      }
+    ]
+  },
+  "char.alyosha.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/alyosha/na_4"
       }
     ]
   },
@@ -126,10 +254,35 @@
   "char.amber.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/amber/na"
-      },
+        "name": "genshincraft:char/amber/na_1"
+      }
+    ]
+  },
+  "char.amber.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/amber/na_1"
+      }
+    ]
+  },
+  "char.amber.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/amber/na_2"
+      }
+    ]
+  },
+  "char.amber.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/amber/na_3"
+      }
+    ]
+  },
+  "char.amber.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/amber/na_4"
       }
     ]
   },
@@ -151,7 +304,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/anastasya/na"
-      },
+      }
+    ]
+  },
+  "char.anastasya.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/anastasya/na"
+      }
+    ]
+  },
+  "char.anastasya.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/anastasya/na_2"
       }
@@ -161,6 +325,41 @@
     "sounds": [
       {
         "name": "genshincraft:char/anastasya/skill"
+      }
+    ]
+  },
+  "char.arataki_itto.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arataki_itto/na_1"
+      }
+    ]
+  },
+  "char.arataki_itto.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arataki_itto/na_1"
+      }
+    ]
+  },
+  "char.arataki_itto.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arataki_itto/na_2"
+      }
+    ]
+  },
+  "char.arataki_itto.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arataki_itto/na_3"
+      }
+    ]
+  },
+  "char.arataki_itto.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/arataki_itto/na_4"
       }
     ]
   },
@@ -209,10 +408,35 @@
   "char.ayaka.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/ayaka/na"
-      },
+        "name": "genshincraft:char/ayaka/na_1"
+      }
+    ]
+  },
+  "char.ayaka.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayaka/na_1"
+      }
+    ]
+  },
+  "char.ayaka.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/ayaka/na_2"
+      }
+    ]
+  },
+  "char.ayaka.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayaka/na_3"
+      }
+    ]
+  },
+  "char.ayaka.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayaka/na_4"
       }
     ]
   },
@@ -240,10 +464,35 @@
   "char.ayato.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/ayato/na"
-      },
+        "name": "genshincraft:char/ayato/na_1"
+      }
+    ]
+  },
+  "char.ayato.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayato/na_1"
+      }
+    ]
+  },
+  "char.ayato.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/ayato/na_2"
+      }
+    ]
+  },
+  "char.ayato.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayato/na_3"
+      }
+    ]
+  },
+  "char.ayato.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ayato/na_4"
       }
     ]
   },
@@ -285,10 +534,35 @@
   "char.barbara.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/barbara/na"
-      },
+        "name": "genshincraft:char/barbara/na_1"
+      }
+    ]
+  },
+  "char.barbara.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/barbara/na_1"
+      }
+    ]
+  },
+  "char.barbara.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/barbara/na_2"
+      }
+    ]
+  },
+  "char.barbara.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/barbara/na_3"
+      }
+    ]
+  },
+  "char.barbara.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/barbara/na_4"
       }
     ]
   },
@@ -309,10 +583,35 @@
   "char.beidou.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/beidou/na"
-      },
+        "name": "genshincraft:char/beidou/na_1"
+      }
+    ]
+  },
+  "char.beidou.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/beidou/na_1"
+      }
+    ]
+  },
+  "char.beidou.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/beidou/na_2"
+      }
+    ]
+  },
+  "char.beidou.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/beidou/na_3"
+      }
+    ]
+  },
+  "char.beidou.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/beidou/na_4"
       }
     ]
   },
@@ -340,10 +639,35 @@
   "char.bennett.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/bennett/na"
-      },
+        "name": "genshincraft:char/bennett/na_1"
+      }
+    ]
+  },
+  "char.bennett.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/bennett/na_1"
+      }
+    ]
+  },
+  "char.bennett.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/bennett/na_2"
+      }
+    ]
+  },
+  "char.bennett.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/bennett/na_3"
+      }
+    ]
+  },
+  "char.bennett.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/bennett/na_4"
       }
     ]
   },
@@ -371,10 +695,35 @@
   "char.candace.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/candace/na"
-      },
+        "name": "genshincraft:char/candace/na_1"
+      }
+    ]
+  },
+  "char.candace.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/candace/na_1"
+      }
+    ]
+  },
+  "char.candace.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/candace/na_2"
+      }
+    ]
+  },
+  "char.candace.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/candace/na_3"
+      }
+    ]
+  },
+  "char.candace.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/candace/na_4"
       }
     ]
   },
@@ -430,10 +779,35 @@
   "char.chasca.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/chasca/na"
-      },
+        "name": "genshincraft:char/chasca/na_1"
+      }
+    ]
+  },
+  "char.chasca.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chasca/na_1"
+      }
+    ]
+  },
+  "char.chasca.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/chasca/na_2"
+      }
+    ]
+  },
+  "char.chasca.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chasca/na_3"
+      }
+    ]
+  },
+  "char.chasca.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chasca/na_4"
       }
     ]
   },
@@ -482,10 +856,35 @@
   "char.chiori.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/chiori/na"
-      },
+        "name": "genshincraft:char/chiori/na_1"
+      }
+    ]
+  },
+  "char.chiori.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chiori/na_1"
+      }
+    ]
+  },
+  "char.chiori.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/chiori/na_2"
+      }
+    ]
+  },
+  "char.chiori.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chiori/na_3"
+      }
+    ]
+  },
+  "char.chiori.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/chiori/na_4"
       }
     ]
   },
@@ -534,10 +933,28 @@
   "char.citlali.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/citlali/na"
-      },
+        "name": "genshincraft:char/citlali/na_1"
+      }
+    ]
+  },
+  "char.citlali.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/citlali/na_1"
+      }
+    ]
+  },
+  "char.citlali.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/citlali/na_2"
+      }
+    ]
+  },
+  "char.citlali.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/citlali/na_3"
       }
     ]
   },
@@ -558,10 +975,35 @@
   "char.clorinde.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/clorinde/na"
-      },
+        "name": "genshincraft:char/clorinde/na_1"
+      }
+    ]
+  },
+  "char.clorinde.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/clorinde/na_1"
+      }
+    ]
+  },
+  "char.clorinde.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/clorinde/na_2"
+      }
+    ]
+  },
+  "char.clorinde.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/clorinde/na_3"
+      }
+    ]
+  },
+  "char.clorinde.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/clorinde/na_4"
       }
     ]
   },
@@ -575,10 +1017,35 @@
   "char.collei.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/collei/na"
-      },
+        "name": "genshincraft:char/collei/na_1"
+      }
+    ]
+  },
+  "char.collei.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/collei/na_1"
+      }
+    ]
+  },
+  "char.collei.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/collei/na_2"
+      }
+    ]
+  },
+  "char.collei.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/collei/na_3"
+      }
+    ]
+  },
+  "char.collei.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/collei/na_4"
       }
     ]
   },
@@ -600,6 +1067,34 @@
     "sounds": [
       {
         "name": "genshincraft:char/columbina/ca"
+      }
+    ]
+  },
+  "char.columbina.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/na_1"
+      }
+    ]
+  },
+  "char.columbina.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/na_1"
+      }
+    ]
+  },
+  "char.columbina.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/na_2"
+      }
+    ]
+  },
+  "char.columbina.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/columbina/na_3"
       }
     ]
   },
@@ -627,10 +1122,35 @@
   "char.cyno.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/cyno/na"
-      },
+        "name": "genshincraft:char/cyno/na_1"
+      }
+    ]
+  },
+  "char.cyno.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/cyno/na_1"
+      }
+    ]
+  },
+  "char.cyno.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/cyno/na_2"
+      }
+    ]
+  },
+  "char.cyno.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/cyno/na_3"
+      }
+    ]
+  },
+  "char.cyno.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/cyno/na_4"
       }
     ]
   },
@@ -707,10 +1227,35 @@
   "char.dehya.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/dehya/na"
-      },
+        "name": "genshincraft:char/dehya/na_1"
+      }
+    ]
+  },
+  "char.dehya.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dehya/na_1"
+      }
+    ]
+  },
+  "char.dehya.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/dehya/na_2"
+      }
+    ]
+  },
+  "char.dehya.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dehya/na_3"
+      }
+    ]
+  },
+  "char.dehya.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dehya/na_4"
       }
     ]
   },
@@ -724,10 +1269,35 @@
   "char.diluc.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/diluc/na"
-      },
+        "name": "genshincraft:char/diluc/na_1"
+      }
+    ]
+  },
+  "char.diluc.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diluc/na_1"
+      }
+    ]
+  },
+  "char.diluc.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/diluc/na_2"
+      }
+    ]
+  },
+  "char.diluc.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diluc/na_3"
+      }
+    ]
+  },
+  "char.diluc.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diluc/na_4"
       }
     ]
   },
@@ -755,10 +1325,35 @@
   "char.diona.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/diona/na"
-      },
+        "name": "genshincraft:char/diona/na_1"
+      }
+    ]
+  },
+  "char.diona.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diona/na_1"
+      }
+    ]
+  },
+  "char.diona.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/diona/na_2"
+      }
+    ]
+  },
+  "char.diona.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diona/na_3"
+      }
+    ]
+  },
+  "char.diona.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/diona/na_4"
       }
     ]
   },
@@ -786,10 +1381,28 @@
   "char.dori.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/dori/na"
-      },
+        "name": "genshincraft:char/dori/na_1"
+      }
+    ]
+  },
+  "char.dori.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dori/na_1"
+      }
+    ]
+  },
+  "char.dori.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/dori/na_2"
+      }
+    ]
+  },
+  "char.dori.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/dori/na_3"
       }
     ]
   },
@@ -817,10 +1430,35 @@
   "char.durin.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/durin/na"
-      },
+        "name": "genshincraft:char/durin/na_1"
+      }
+    ]
+  },
+  "char.durin.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/durin/na_1"
+      }
+    ]
+  },
+  "char.durin.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/durin/na_2"
+      }
+    ]
+  },
+  "char.durin.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/durin/na_3"
+      }
+    ]
+  },
+  "char.durin.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/durin/na_4"
       }
     ]
   },
@@ -890,10 +1528,35 @@
   "char.eula.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/eula/na"
-      },
+        "name": "genshincraft:char/eula/na_1"
+      }
+    ]
+  },
+  "char.eula.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/eula/na_1"
+      }
+    ]
+  },
+  "char.eula.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/eula/na_2"
+      }
+    ]
+  },
+  "char.eula.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/eula/na_3"
+      }
+    ]
+  },
+  "char.eula.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/eula/na_4"
       }
     ]
   },
@@ -921,10 +1584,35 @@
   "char.faruzan.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/faruzan/na"
-      },
+        "name": "genshincraft:char/faruzan/na_1"
+      }
+    ]
+  },
+  "char.faruzan.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/faruzan/na_1"
+      }
+    ]
+  },
+  "char.faruzan.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/faruzan/na_2"
+      }
+    ]
+  },
+  "char.faruzan.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/faruzan/na_3"
+      }
+    ]
+  },
+  "char.faruzan.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/faruzan/na_4"
       }
     ]
   },
@@ -932,6 +1620,34 @@
     "sounds": [
       {
         "name": "genshincraft:char/faruzan/skill"
+      }
+    ]
+  },
+  "char.feiyan.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/feiyan/na_1"
+      }
+    ]
+  },
+  "char.feiyan.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/feiyan/na_1"
+      }
+    ]
+  },
+  "char.feiyan.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/feiyan/na_2"
+      }
+    ]
+  },
+  "char.feiyan.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/feiyan/na_3"
       }
     ]
   },
@@ -952,10 +1668,35 @@
   "char.fischl.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/fischl/na"
-      },
+        "name": "genshincraft:char/fischl/na_1"
+      }
+    ]
+  },
+  "char.fischl.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/fischl/na_1"
+      }
+    ]
+  },
+  "char.fischl.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/fischl/na_2"
+      }
+    ]
+  },
+  "char.fischl.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/fischl/na_3"
+      }
+    ]
+  },
+  "char.fischl.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/fischl/na_4"
       }
     ]
   },
@@ -983,10 +1724,35 @@
   "char.flins.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/flins/na"
-      },
+        "name": "genshincraft:char/flins/na_1"
+      }
+    ]
+  },
+  "char.flins.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/flins/na_1"
+      }
+    ]
+  },
+  "char.flins.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/flins/na_2"
+      }
+    ]
+  },
+  "char.flins.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/flins/na_3"
+      }
+    ]
+  },
+  "char.flins.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/flins/na_4"
       }
     ]
   },
@@ -1035,10 +1801,35 @@
   "char.furina.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/furina/na"
-      },
+        "name": "genshincraft:char/furina/na_1"
+      }
+    ]
+  },
+  "char.furina.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/furina/na_1"
+      }
+    ]
+  },
+  "char.furina.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/furina/na_2"
+      }
+    ]
+  },
+  "char.furina.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/furina/na_3"
+      }
+    ]
+  },
+  "char.furina.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/furina/na_4"
       }
     ]
   },
@@ -1094,10 +1885,35 @@
   "char.ganyu.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/ganyu/na"
-      },
+        "name": "genshincraft:char/ganyu/na_1"
+      }
+    ]
+  },
+  "char.ganyu.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ganyu/na_1"
+      }
+    ]
+  },
+  "char.ganyu.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/ganyu/na_2"
+      }
+    ]
+  },
+  "char.ganyu.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ganyu/na_3"
+      }
+    ]
+  },
+  "char.ganyu.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ganyu/na_4"
       }
     ]
   },
@@ -1118,10 +1934,35 @@
   "char.gorou.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/gorou/na"
-      },
+        "name": "genshincraft:char/gorou/na_1"
+      }
+    ]
+  },
+  "char.gorou.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gorou/na_1"
+      }
+    ]
+  },
+  "char.gorou.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/gorou/na_2"
+      }
+    ]
+  },
+  "char.gorou.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gorou/na_3"
+      }
+    ]
+  },
+  "char.gorou.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/gorou/na_4"
       }
     ]
   },
@@ -1149,10 +1990,35 @@
   "char.hu_tao.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/hu_tao/na"
-      },
+        "name": "genshincraft:char/hu_tao/na_1"
+      }
+    ]
+  },
+  "char.hu_tao.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/hu_tao/na_1"
+      }
+    ]
+  },
+  "char.hu_tao.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/hu_tao/na_2"
+      }
+    ]
+  },
+  "char.hu_tao.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/hu_tao/na_3"
+      }
+    ]
+  },
+  "char.hu_tao.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/hu_tao/na_4"
       }
     ]
   },
@@ -1222,10 +2088,35 @@
   "char.illuga.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/illuga/na"
-      },
+        "name": "genshincraft:char/illuga/na_1"
+      }
+    ]
+  },
+  "char.illuga.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/illuga/na_1"
+      }
+    ]
+  },
+  "char.illuga.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/illuga/na_2"
+      }
+    ]
+  },
+  "char.illuga.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/illuga/na_3"
+      }
+    ]
+  },
+  "char.illuga.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/illuga/na_4"
       }
     ]
   },
@@ -1275,7 +2166,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/itto/na"
-      },
+      }
+    ]
+  },
+  "char.itto.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/itto/na"
+      }
+    ]
+  },
+  "char.itto.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/itto/na_2"
       }
@@ -1305,10 +2207,28 @@
   "char.jahoda.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/jahoda/na"
-      },
+        "name": "genshincraft:char/jahoda/na_1"
+      }
+    ]
+  },
+  "char.jahoda.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jahoda/na_1"
+      }
+    ]
+  },
+  "char.jahoda.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/jahoda/na_2"
+      }
+    ]
+  },
+  "char.jahoda.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jahoda/na_3"
       }
     ]
   },
@@ -1337,7 +2257,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/jean/na"
-      },
+      }
+    ]
+  },
+  "char.jean.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/jean/na"
+      }
+    ]
+  },
+  "char.jean.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/jean/na_2"
       }
@@ -1381,10 +2312,35 @@
   "char.kaeya.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/kaeya/na"
-      },
+        "name": "genshincraft:char/kaeya/na_1"
+      }
+    ]
+  },
+  "char.kaeya.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaeya/na_1"
+      }
+    ]
+  },
+  "char.kaeya.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/kaeya/na_2"
+      }
+    ]
+  },
+  "char.kaeya.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaeya/na_3"
+      }
+    ]
+  },
+  "char.kaeya.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaeya/na_4"
       }
     ]
   },
@@ -1412,10 +2368,35 @@
   "char.kaveh.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/kaveh/na"
-      },
+        "name": "genshincraft:char/kaveh/na_1"
+      }
+    ]
+  },
+  "char.kaveh.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaveh/na_1"
+      }
+    ]
+  },
+  "char.kaveh.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/kaveh/na_2"
+      }
+    ]
+  },
+  "char.kaveh.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaveh/na_3"
+      }
+    ]
+  },
+  "char.kaveh.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kaveh/na_4"
       }
     ]
   },
@@ -1443,10 +2424,35 @@
   "char.kazuha.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/kazuha/na"
-      },
+        "name": "genshincraft:char/kazuha/na_1"
+      }
+    ]
+  },
+  "char.kazuha.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kazuha/na_1"
+      }
+    ]
+  },
+  "char.kazuha.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/kazuha/na_2"
+      }
+    ]
+  },
+  "char.kazuha.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kazuha/na_3"
+      }
+    ]
+  },
+  "char.kazuha.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kazuha/na_4"
       }
     ]
   },
@@ -1474,10 +2480,35 @@
   "char.keqing.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/keqing/na"
-      },
+        "name": "genshincraft:char/keqing/na_1"
+      }
+    ]
+  },
+  "char.keqing.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/keqing/na_1"
+      }
+    ]
+  },
+  "char.keqing.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/keqing/na_2"
+      }
+    ]
+  },
+  "char.keqing.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/keqing/na_3"
+      }
+    ]
+  },
+  "char.keqing.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/keqing/na_4"
       }
     ]
   },
@@ -1548,7 +2579,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/klee/na"
-      },
+      }
+    ]
+  },
+  "char.klee.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/klee/na"
+      }
+    ]
+  },
+  "char.klee.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/klee/na_2"
       }
@@ -1599,10 +2641,35 @@
   "char.kujou_sara.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/kujou_sara/na"
-      },
+        "name": "genshincraft:char/kujou_sara/na_1"
+      }
+    ]
+  },
+  "char.kujou_sara.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kujou_sara/na_1"
+      }
+    ]
+  },
+  "char.kujou_sara.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/kujou_sara/na_2"
+      }
+    ]
+  },
+  "char.kujou_sara.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kujou_sara/na_3"
+      }
+    ]
+  },
+  "char.kujou_sara.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kujou_sara/na_4"
       }
     ]
   },
@@ -1630,10 +2697,35 @@
   "char.kuki_shinobu.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/kuki_shinobu/na"
-      },
+        "name": "genshincraft:char/kuki_shinobu/na_1"
+      }
+    ]
+  },
+  "char.kuki_shinobu.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kuki_shinobu/na_1"
+      }
+    ]
+  },
+  "char.kuki_shinobu.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/kuki_shinobu/na_2"
+      }
+    ]
+  },
+  "char.kuki_shinobu.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kuki_shinobu/na_3"
+      }
+    ]
+  },
+  "char.kuki_shinobu.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/kuki_shinobu/na_4"
       }
     ]
   },
@@ -1682,10 +2774,28 @@
   "char.lauma.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/lauma/na"
-      },
+        "name": "genshincraft:char/lauma/na_1"
+      }
+    ]
+  },
+  "char.lauma.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lauma/na_1"
+      }
+    ]
+  },
+  "char.lauma.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/lauma/na_2"
+      }
+    ]
+  },
+  "char.lauma.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lauma/na_3"
       }
     ]
   },
@@ -1713,10 +2823,28 @@
   "char.layla.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/layla/na"
-      },
+        "name": "genshincraft:char/layla/na_1"
+      }
+    ]
+  },
+  "char.layla.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/layla/na_1"
+      }
+    ]
+  },
+  "char.layla.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/layla/na_2"
+      }
+    ]
+  },
+  "char.layla.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/layla/na_3"
       }
     ]
   },
@@ -1744,10 +2872,28 @@
   "char.linnea.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/linnea/na"
-      },
+        "name": "genshincraft:char/linnea/na_1"
+      }
+    ]
+  },
+  "char.linnea.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/linnea/na_1"
+      }
+    ]
+  },
+  "char.linnea.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/linnea/na_2"
+      }
+    ]
+  },
+  "char.linnea.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/linnea/na_3"
       }
     ]
   },
@@ -1831,10 +2977,35 @@
   "char.lynette.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/lynette/na"
-      },
+        "name": "genshincraft:char/lynette/na_1"
+      }
+    ]
+  },
+  "char.lynette.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lynette/na_1"
+      }
+    ]
+  },
+  "char.lynette.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/lynette/na_2"
+      }
+    ]
+  },
+  "char.lynette.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lynette/na_3"
+      }
+    ]
+  },
+  "char.lynette.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/lynette/na_4"
       }
     ]
   },
@@ -1866,6 +3037,34 @@
       }
     ]
   },
+  "char.marionettenew.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/marionettenew/na_1"
+      }
+    ]
+  },
+  "char.marionettenew.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/marionettenew/na_1"
+      }
+    ]
+  },
+  "char.marionettenew.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/marionettenew/na_2"
+      }
+    ]
+  },
+  "char.marionettenew.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/marionettenew/na_3"
+      }
+    ]
+  },
   "char.mavuika.burst": {
     "sounds": [
       {
@@ -1883,10 +3082,35 @@
   "char.mavuika.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/mavuika/na"
-      },
+        "name": "genshincraft:char/mavuika/na_1"
+      }
+    ]
+  },
+  "char.mavuika.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mavuika/na_1"
+      }
+    ]
+  },
+  "char.mavuika.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/mavuika/na_2"
+      }
+    ]
+  },
+  "char.mavuika.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mavuika/na_3"
+      }
+    ]
+  },
+  "char.mavuika.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mavuika/na_4"
       }
     ]
   },
@@ -1907,10 +3131,35 @@
   "char.mika.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/mika/na"
-      },
+        "name": "genshincraft:char/mika/na_1"
+      }
+    ]
+  },
+  "char.mika.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mika/na_1"
+      }
+    ]
+  },
+  "char.mika.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/mika/na_2"
+      }
+    ]
+  },
+  "char.mika.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mika/na_3"
+      }
+    ]
+  },
+  "char.mika.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mika/na_4"
       }
     ]
   },
@@ -1939,7 +3188,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/mitya/na"
-      },
+      }
+    ]
+  },
+  "char.mitya.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mitya/na"
+      }
+    ]
+  },
+  "char.mitya.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/mitya/na_2"
       }
@@ -1983,8 +3243,19 @@
   "char.mona.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/mona/na"
-      },
+        "name": "genshincraft:char/mona/na_1"
+      }
+    ]
+  },
+  "char.mona.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/mona/na_1"
+      }
+    ]
+  },
+  "char.mona.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/mona/na_2"
       }
@@ -2042,10 +3313,35 @@
   "char.nahida.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/nahida/na"
-      },
+        "name": "genshincraft:char/nahida/na_1"
+      }
+    ]
+  },
+  "char.nahida.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nahida/na_1"
+      }
+    ]
+  },
+  "char.nahida.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/nahida/na_2"
+      }
+    ]
+  },
+  "char.nahida.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nahida/na_3"
+      }
+    ]
+  },
+  "char.nahida.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nahida/na_4"
       }
     ]
   },
@@ -2094,10 +3390,35 @@
   "char.nefer.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/nefer/na"
-      },
+        "name": "genshincraft:char/nefer/na_1"
+      }
+    ]
+  },
+  "char.nefer.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nefer/na_1"
+      }
+    ]
+  },
+  "char.nefer.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/nefer/na_2"
+      }
+    ]
+  },
+  "char.nefer.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nefer/na_3"
+      }
+    ]
+  },
+  "char.nefer.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nefer/na_4"
       }
     ]
   },
@@ -2153,10 +3474,28 @@
   "char.nicole.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/nicole/na"
-      },
+        "name": "genshincraft:char/nicole/na_1"
+      }
+    ]
+  },
+  "char.nicole.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nicole/na_1"
+      }
+    ]
+  },
+  "char.nicole.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/nicole/na_2"
+      }
+    ]
+  },
+  "char.nicole.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nicole/na_3"
       }
     ]
   },
@@ -2184,10 +3523,28 @@
   "char.nilou.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/nilou/na"
-      },
+        "name": "genshincraft:char/nilou/na_1"
+      }
+    ]
+  },
+  "char.nilou.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nilou/na_1"
+      }
+    ]
+  },
+  "char.nilou.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/nilou/na_2"
+      }
+    ]
+  },
+  "char.nilou.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/nilou/na_3"
       }
     ]
   },
@@ -2236,10 +3593,28 @@
   "char.noelle.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/noelle/na"
-      },
+        "name": "genshincraft:char/noelle/na_1"
+      }
+    ]
+  },
+  "char.noelle.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/noelle/na_1"
+      }
+    ]
+  },
+  "char.noelle.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/noelle/na_2"
+      }
+    ]
+  },
+  "char.noelle.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/noelle/na_3"
       }
     ]
   },
@@ -2267,10 +3642,35 @@
   "char.odette.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/odette/na"
-      },
+        "name": "genshincraft:char/odette/na_1"
+      }
+    ]
+  },
+  "char.odette.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/odette/na_1"
+      }
+    ]
+  },
+  "char.odette.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/odette/na_2"
+      }
+    ]
+  },
+  "char.odette.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/odette/na_3"
+      }
+    ]
+  },
+  "char.odette.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/odette/na_4"
       }
     ]
   },
@@ -2298,10 +3698,28 @@
   "char.ororon.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/ororon/na"
-      },
+        "name": "genshincraft:char/ororon/na_1"
+      }
+    ]
+  },
+  "char.ororon.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ororon/na_1"
+      }
+    ]
+  },
+  "char.ororon.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/ororon/na_2"
+      }
+    ]
+  },
+  "char.ororon.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/ororon/na_3"
       }
     ]
   },
@@ -2329,10 +3747,28 @@
   "char.prune.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/prune/na"
-      },
+        "name": "genshincraft:char/prune/na_1"
+      }
+    ]
+  },
+  "char.prune.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/prune/na_1"
+      }
+    ]
+  },
+  "char.prune.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/prune/na_2"
+      }
+    ]
+  },
+  "char.prune.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/prune/na_3"
       }
     ]
   },
@@ -2340,6 +3776,41 @@
     "sounds": [
       {
         "name": "genshincraft:char/prune/skill"
+      }
+    ]
+  },
+  "char.qin.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qin/na_1"
+      }
+    ]
+  },
+  "char.qin.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qin/na_1"
+      }
+    ]
+  },
+  "char.qin.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qin/na_2"
+      }
+    ]
+  },
+  "char.qin.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qin/na_3"
+      }
+    ]
+  },
+  "char.qin.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qin/na_4"
       }
     ]
   },
@@ -2360,10 +3831,35 @@
   "char.qiqi.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/qiqi/na"
-      },
+        "name": "genshincraft:char/qiqi/na_1"
+      }
+    ]
+  },
+  "char.qiqi.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qiqi/na_1"
+      }
+    ]
+  },
+  "char.qiqi.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/qiqi/na_2"
+      }
+    ]
+  },
+  "char.qiqi.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qiqi/na_3"
+      }
+    ]
+  },
+  "char.qiqi.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/qiqi/na_4"
       }
     ]
   },
@@ -2392,7 +3888,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/raiden/na"
-      },
+      }
+    ]
+  },
+  "char.raiden.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden/na"
+      }
+    ]
+  },
+  "char.raiden.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/raiden/na_2"
       }
@@ -2402,6 +3909,41 @@
     "sounds": [
       {
         "name": "genshincraft:char/raiden/skill"
+      }
+    ]
+  },
+  "char.raiden_shogun.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden_shogun/na_1"
+      }
+    ]
+  },
+  "char.raiden_shogun.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden_shogun/na_1"
+      }
+    ]
+  },
+  "char.raiden_shogun.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden_shogun/na_2"
+      }
+    ]
+  },
+  "char.raiden_shogun.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden_shogun/na_3"
+      }
+    ]
+  },
+  "char.raiden_shogun.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/raiden_shogun/na_4"
       }
     ]
   },
@@ -2422,10 +3964,35 @@
   "char.razor.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/razor/na"
-      },
+        "name": "genshincraft:char/razor/na_1"
+      }
+    ]
+  },
+  "char.razor.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/razor/na_1"
+      }
+    ]
+  },
+  "char.razor.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/razor/na_2"
+      }
+    ]
+  },
+  "char.razor.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/razor/na_3"
+      }
+    ]
+  },
+  "char.razor.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/razor/na_4"
       }
     ]
   },
@@ -2453,10 +4020,35 @@
   "char.rosaria.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/rosaria/na"
-      },
+        "name": "genshincraft:char/rosaria/na_1"
+      }
+    ]
+  },
+  "char.rosaria.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/rosaria/na_1"
+      }
+    ]
+  },
+  "char.rosaria.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/rosaria/na_2"
+      }
+    ]
+  },
+  "char.rosaria.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/rosaria/na_3"
+      }
+    ]
+  },
+  "char.rosaria.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/rosaria/na_4"
       }
     ]
   },
@@ -2485,7 +4077,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/sandrone/na"
-      },
+      }
+    ]
+  },
+  "char.sandrone.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sandrone/na"
+      }
+    ]
+  },
+  "char.sandrone.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/sandrone/na_2"
       }
@@ -2515,10 +4118,35 @@
   "char.sayu.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/sayu/na"
-      },
+        "name": "genshincraft:char/sayu/na_1"
+      }
+    ]
+  },
+  "char.sayu.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sayu/na_1"
+      }
+    ]
+  },
+  "char.sayu.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/sayu/na_2"
+      }
+    ]
+  },
+  "char.sayu.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sayu/na_3"
+      }
+    ]
+  },
+  "char.sayu.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sayu/na_4"
       }
     ]
   },
@@ -2560,10 +4188,35 @@
   "char.shenhe.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/shenhe/na"
-      },
+        "name": "genshincraft:char/shenhe/na_1"
+      }
+    ]
+  },
+  "char.shenhe.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shenhe/na_1"
+      }
+    ]
+  },
+  "char.shenhe.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/shenhe/na_2"
+      }
+    ]
+  },
+  "char.shenhe.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shenhe/na_3"
+      }
+    ]
+  },
+  "char.shenhe.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shenhe/na_4"
       }
     ]
   },
@@ -2591,10 +4244,35 @@
   "char.shikanoin_heizou.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/shikanoin_heizou/na"
-      },
+        "name": "genshincraft:char/shikanoin_heizou/na_1"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shikanoin_heizou/na_1"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/shikanoin_heizou/na_2"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shikanoin_heizou/na_3"
+      }
+    ]
+  },
+  "char.shikanoin_heizou.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/shikanoin_heizou/na_4"
       }
     ]
   },
@@ -2615,10 +4293,28 @@
   "char.sigewinne.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/sigewinne/na"
-      },
+        "name": "genshincraft:char/sigewinne/na_1"
+      }
+    ]
+  },
+  "char.sigewinne.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sigewinne/na_1"
+      }
+    ]
+  },
+  "char.sigewinne.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/sigewinne/na_2"
+      }
+    ]
+  },
+  "char.sigewinne.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sigewinne/na_3"
       }
     ]
   },
@@ -2647,7 +4343,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/skirk/na"
-      },
+      }
+    ]
+  },
+  "char.skirk.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirk/na"
+      }
+    ]
+  },
+  "char.skirk.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/skirk/na_2"
       }
@@ -2657,6 +4364,41 @@
     "sounds": [
       {
         "name": "genshincraft:char/skirk/skill"
+      }
+    ]
+  },
+  "char.skirknew.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirknew/na_1"
+      }
+    ]
+  },
+  "char.skirknew.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirknew/na_1"
+      }
+    ]
+  },
+  "char.skirknew.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirknew/na_2"
+      }
+    ]
+  },
+  "char.skirknew.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirknew/na_3"
+      }
+    ]
+  },
+  "char.skirknew.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/skirknew/na_4"
       }
     ]
   },
@@ -2670,10 +4412,35 @@
   "char.sucrose.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/sucrose/na"
-      },
+        "name": "genshincraft:char/sucrose/na_1"
+      }
+    ]
+  },
+  "char.sucrose.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sucrose/na_1"
+      }
+    ]
+  },
+  "char.sucrose.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/sucrose/na_2"
+      }
+    ]
+  },
+  "char.sucrose.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sucrose/na_3"
+      }
+    ]
+  },
+  "char.sucrose.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/sucrose/na_4"
       }
     ]
   },
@@ -2688,6 +4455,41 @@
     "sounds": [
       {
         "name": "genshincraft:char/tartaglia/ca"
+      }
+    ]
+  },
+  "char.tartaglia.na": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/na_1"
+      }
+    ]
+  },
+  "char.tartaglia.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/na_1"
+      }
+    ]
+  },
+  "char.tartaglia.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/na_2"
+      }
+    ]
+  },
+  "char.tartaglia.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/na_3"
+      }
+    ]
+  },
+  "char.tartaglia.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tartaglia/na_4"
       }
     ]
   },
@@ -2715,10 +4517,35 @@
   "char.thoma.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/thoma/na"
-      },
+        "name": "genshincraft:char/thoma/na_1"
+      }
+    ]
+  },
+  "char.thoma.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/thoma/na_1"
+      }
+    ]
+  },
+  "char.thoma.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/thoma/na_2"
+      }
+    ]
+  },
+  "char.thoma.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/thoma/na_3"
+      }
+    ]
+  },
+  "char.thoma.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/thoma/na_4"
       }
     ]
   },
@@ -2739,10 +4566,35 @@
   "char.tighnari.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/tighnari/na"
-      },
+        "name": "genshincraft:char/tighnari/na_1"
+      }
+    ]
+  },
+  "char.tighnari.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tighnari/na_1"
+      }
+    ]
+  },
+  "char.tighnari.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/tighnari/na_2"
+      }
+    ]
+  },
+  "char.tighnari.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tighnari/na_3"
+      }
+    ]
+  },
+  "char.tighnari.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/tighnari/na_4"
       }
     ]
   },
@@ -2763,7 +4615,35 @@
   "char.traveler.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/traveler/na"
+        "name": "genshincraft:char/traveler/na_1"
+      }
+    ]
+  },
+  "char.traveler.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/na_1"
+      }
+    ]
+  },
+  "char.traveler.na_2": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/na_2"
+      }
+    ]
+  },
+  "char.traveler.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/na_3"
+      }
+    ]
+  },
+  "char.traveler.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/traveler/na_4"
       }
     ]
   },
@@ -2833,10 +4713,28 @@
   "char.varesa.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/varesa/na"
-      },
+        "name": "genshincraft:char/varesa/na_1"
+      }
+    ]
+  },
+  "char.varesa.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varesa/na_1"
+      }
+    ]
+  },
+  "char.varesa.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/varesa/na_2"
+      }
+    ]
+  },
+  "char.varesa.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varesa/na_3"
       }
     ]
   },
@@ -2864,10 +4762,35 @@
   "char.varka.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/varka/na"
-      },
+        "name": "genshincraft:char/varka/na_1"
+      }
+    ]
+  },
+  "char.varka.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varka/na_1"
+      }
+    ]
+  },
+  "char.varka.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/varka/na_2"
+      }
+    ]
+  },
+  "char.varka.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varka/na_3"
+      }
+    ]
+  },
+  "char.varka.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/varka/na_4"
       }
     ]
   },
@@ -2888,10 +4811,35 @@
   "char.venti.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/venti/na"
-      },
+        "name": "genshincraft:char/venti/na_1"
+      }
+    ]
+  },
+  "char.venti.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/venti/na_1"
+      }
+    ]
+  },
+  "char.venti.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/venti/na_2"
+      }
+    ]
+  },
+  "char.venti.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/venti/na_3"
+      }
+    ]
+  },
+  "char.venti.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/venti/na_4"
       }
     ]
   },
@@ -2919,10 +4867,35 @@
   "char.vesna.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/vesna/na"
-      },
+        "name": "genshincraft:char/vesna/na_1"
+      }
+    ]
+  },
+  "char.vesna.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vesna/na_1"
+      }
+    ]
+  },
+  "char.vesna.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/vesna/na_2"
+      }
+    ]
+  },
+  "char.vesna.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vesna/na_3"
+      }
+    ]
+  },
+  "char.vesna.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vesna/na_4"
       }
     ]
   },
@@ -2950,10 +4923,35 @@
   "char.vodyanitsa.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/vodyanitsa/na"
-      },
+        "name": "genshincraft:char/vodyanitsa/na_1"
+      }
+    ]
+  },
+  "char.vodyanitsa.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vodyanitsa/na_1"
+      }
+    ]
+  },
+  "char.vodyanitsa.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/vodyanitsa/na_2"
+      }
+    ]
+  },
+  "char.vodyanitsa.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vodyanitsa/na_3"
+      }
+    ]
+  },
+  "char.vodyanitsa.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/vodyanitsa/na_4"
       }
     ]
   },
@@ -2981,10 +4979,28 @@
   "char.wanderer.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/wanderer/na"
-      },
+        "name": "genshincraft:char/wanderer/na_1"
+      }
+    ]
+  },
+  "char.wanderer.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wanderer/na_1"
+      }
+    ]
+  },
+  "char.wanderer.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/wanderer/na_2"
+      }
+    ]
+  },
+  "char.wanderer.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/wanderer/na_3"
       }
     ]
   },
@@ -3019,10 +5035,35 @@
   "char.xiangling.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/xiangling/na"
-      },
+        "name": "genshincraft:char/xiangling/na_1"
+      }
+    ]
+  },
+  "char.xiangling.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiangling/na_1"
+      }
+    ]
+  },
+  "char.xiangling.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/xiangling/na_2"
+      }
+    ]
+  },
+  "char.xiangling.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiangling/na_3"
+      }
+    ]
+  },
+  "char.xiangling.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiangling/na_4"
       }
     ]
   },
@@ -3064,10 +5105,35 @@
   "char.xiao.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/xiao/na"
-      },
+        "name": "genshincraft:char/xiao/na_1"
+      }
+    ]
+  },
+  "char.xiao.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiao/na_1"
+      }
+    ]
+  },
+  "char.xiao.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/xiao/na_2"
+      }
+    ]
+  },
+  "char.xiao.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiao/na_3"
+      }
+    ]
+  },
+  "char.xiao.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xiao/na_4"
       }
     ]
   },
@@ -3095,10 +5161,28 @@
   "char.xilonen.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/xilonen/na"
-      },
+        "name": "genshincraft:char/xilonen/na_1"
+      }
+    ]
+  },
+  "char.xilonen.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xilonen/na_1"
+      }
+    ]
+  },
+  "char.xilonen.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/xilonen/na_2"
+      }
+    ]
+  },
+  "char.xilonen.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xilonen/na_3"
       }
     ]
   },
@@ -3119,10 +5203,35 @@
   "char.xingqiu.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/xingqiu/na"
-      },
+        "name": "genshincraft:char/xingqiu/na_1"
+      }
+    ]
+  },
+  "char.xingqiu.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xingqiu/na_1"
+      }
+    ]
+  },
+  "char.xingqiu.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/xingqiu/na_2"
+      }
+    ]
+  },
+  "char.xingqiu.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xingqiu/na_3"
+      }
+    ]
+  },
+  "char.xingqiu.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xingqiu/na_4"
       }
     ]
   },
@@ -3150,10 +5259,35 @@
   "char.xinyan.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/xinyan/na"
-      },
+        "name": "genshincraft:char/xinyan/na_1"
+      }
+    ]
+  },
+  "char.xinyan.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xinyan/na_1"
+      }
+    ]
+  },
+  "char.xinyan.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/xinyan/na_2"
+      }
+    ]
+  },
+  "char.xinyan.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xinyan/na_3"
+      }
+    ]
+  },
+  "char.xinyan.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/xinyan/na_4"
       }
     ]
   },
@@ -3181,10 +5315,28 @@
   "char.yae_miko.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/yae_miko/na"
-      },
+        "name": "genshincraft:char/yae_miko/na_1"
+      }
+    ]
+  },
+  "char.yae_miko.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yae_miko/na_1"
+      }
+    ]
+  },
+  "char.yae_miko.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/yae_miko/na_2"
+      }
+    ]
+  },
+  "char.yae_miko.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yae_miko/na_3"
       }
     ]
   },
@@ -3206,7 +5358,18 @@
     "sounds": [
       {
         "name": "genshincraft:char/yanfei/na"
-      },
+      }
+    ]
+  },
+  "char.yanfei.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yanfei/na"
+      }
+    ]
+  },
+  "char.yanfei.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/yanfei/na_2"
       }
@@ -3236,10 +5399,35 @@
   "char.yaoyao.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/yaoyao/na"
-      },
+        "name": "genshincraft:char/yaoyao/na_1"
+      }
+    ]
+  },
+  "char.yaoyao.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yaoyao/na_1"
+      }
+    ]
+  },
+  "char.yaoyao.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/yaoyao/na_2"
+      }
+    ]
+  },
+  "char.yaoyao.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yaoyao/na_3"
+      }
+    ]
+  },
+  "char.yaoyao.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yaoyao/na_4"
       }
     ]
   },
@@ -3260,10 +5448,35 @@
   "char.yelan.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/yelan/na"
-      },
+        "name": "genshincraft:char/yelan/na_1"
+      }
+    ]
+  },
+  "char.yelan.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yelan/na_1"
+      }
+    ]
+  },
+  "char.yelan.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/yelan/na_2"
+      }
+    ]
+  },
+  "char.yelan.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yelan/na_3"
+      }
+    ]
+  },
+  "char.yelan.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yelan/na_4"
       }
     ]
   },
@@ -3284,10 +5497,35 @@
   "char.yoimiya.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/yoimiya/na"
-      },
+        "name": "genshincraft:char/yoimiya/na_1"
+      }
+    ]
+  },
+  "char.yoimiya.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yoimiya/na_1"
+      }
+    ]
+  },
+  "char.yoimiya.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/yoimiya/na_2"
+      }
+    ]
+  },
+  "char.yoimiya.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yoimiya/na_3"
+      }
+    ]
+  },
+  "char.yoimiya.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yoimiya/na_4"
       }
     ]
   },
@@ -3315,10 +5553,35 @@
   "char.yunjin.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/yunjin/na"
-      },
+        "name": "genshincraft:char/yunjin/na_1"
+      }
+    ]
+  },
+  "char.yunjin.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yunjin/na_1"
+      }
+    ]
+  },
+  "char.yunjin.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/yunjin/na_2"
+      }
+    ]
+  },
+  "char.yunjin.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yunjin/na_3"
+      }
+    ]
+  },
+  "char.yunjin.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/yunjin/na_4"
       }
     ]
   },
@@ -3346,10 +5609,35 @@
   "char.zhongli.na": {
     "sounds": [
       {
-        "name": "genshincraft:char/zhongli/na"
-      },
+        "name": "genshincraft:char/zhongli/na_1"
+      }
+    ]
+  },
+  "char.zhongli.na_1": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zhongli/na_1"
+      }
+    ]
+  },
+  "char.zhongli.na_2": {
+    "sounds": [
       {
         "name": "genshincraft:char/zhongli/na_2"
+      }
+    ]
+  },
+  "char.zhongli.na_3": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zhongli/na_3"
+      }
+    ]
+  },
+  "char.zhongli.na_4": {
+    "sounds": [
+      {
+        "name": "genshincraft:char/zhongli/na_4"
       }
     ]
   },

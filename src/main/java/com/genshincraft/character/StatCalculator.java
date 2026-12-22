@@ -221,6 +221,24 @@ public final class StatCalculator {
                     addStat(sums, StatType.ELECTRO_DMG, erAbove * 0.40);
                 }
                 case "xilonen" -> addStat(sums, StatType.DEF_PCT, 0.20);
+                case "zibai" -> {
+                    // Authentic gcsim Zibai A4: +15% DEF per OTHER Geo party member, +60 EM per Hydro party member!
+                    if (partyElements != null) {
+                        int otherGeos = 0;
+                        int hydros = 0;
+                        boolean skippedSelf = false;
+                        for (Element pe : partyElements) {
+                            if (pe == Element.GEO) {
+                                if (!skippedSelf) skippedSelf = true;
+                                else otherGeos++;
+                            } else if (pe == Element.HYDRO) {
+                                hydros++;
+                            }
+                        }
+                        if (otherGeos > 0) addStat(sums, StatType.DEF_PCT, 0.15 * otherGeos);
+                        if (hydros > 0) addStat(sums, StatType.EM, 60.0 * hydros);
+                    }
+                }
                 default -> {}
             }
         }

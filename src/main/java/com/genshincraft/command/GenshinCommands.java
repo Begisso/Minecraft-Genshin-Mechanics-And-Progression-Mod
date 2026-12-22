@@ -321,7 +321,27 @@ public final class GenshinCommands {
                                         .withStyle(s -> s.withColor(0xFFD740)));
                                 return 1;
                             }))
+                    .then(Commands.literal("maxall")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> executeMaxAll(ctx.getSource().getPlayerOrException())))
             );
+
+            // Top-level convenient /maxall alias!
+            dispatcher.register(Commands.literal("maxall")
+                    .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .executes(ctx -> executeMaxAll(ctx.getSource().getPlayerOrException())));
         });
+    }
+
+    private static int executeMaxAll(ServerPlayer p) {
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
+        int maxed = MaxAllLoadoutBuilder.applyMaxAll(data, RNG);
+        PartyManager.applyActiveCharacterStatsToPlayer(p, data, data.getActiveCharacter());
+        PartyManager.enforceHotbarSlots(p);
+        PartyManager.syncToClient(p);
+        p.sendSystemMessage(Component.literal("★ MAXALL COMPLETE! All " + maxed
+                + " characters set to Lv.100, C6, Talents 10/10/10, equipped with Lv.90 R5 Signature Weapons & 5★ Lv.20 Best-in-Slot Artifacts (plus Max Statue Resonance Lv.10)!")
+                .withStyle(s -> s.withColor(0xFFD740)));
+        return 1;
     }
 }

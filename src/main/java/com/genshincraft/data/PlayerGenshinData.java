@@ -108,6 +108,59 @@ public class PlayerGenshinData {
     public int laumaPaleHymnTicks = 0;
     public double laumaPaleHymnBonus = 0.0;
     public int laumaSanctuaryTicks = 0;
+    // Authentic Nod-Krai Ineffa (Birgitta + A4 EM), Columbina (Gravity Ripple + Lunar Domain),
+    // Zibai (Lunar Phase Shift + Radiance 0..100 + Spirit Steed's Stride),
+    // Lunar-Crystallize (3 Moondrift Statues + Moondrift Harmony), & Lunar-Charged (Thundercloud)!
+    public int zibaiPhaseTicks = 0;
+    public float zibaiRadiance = 0f;
+    public int zibaiStridesUsed = 0;
+    public int zibaiRadianceNaIcdTicks = 0;
+    public int zibaiRadianceLcrIcdTicks = 0;
+    public int zibaiSelenicDescentTicks = 0;
+    public boolean zibaiC1FirstStrideBonus = false;
+    public boolean zibaiC4ScattermoonReady = false;
+
+    public int columbinaRippleTicks = 0;
+    public float columbinaGravity = 0f;
+    public float columbinaGravLc = 0f;
+    public float columbinaGravLb = 0f;
+    public float columbinaGravLcr = 0f;
+    public int columbinaGravityWindowTicks = 0;
+    public int columbinaDominantLunar = 0; // 0=Bloom, 1=Charged, 2=Crystallize
+    public int columbinaDomainTicks = 0;
+    public double columbinaDomainX = 0.0;
+    public double columbinaDomainY = 0.0;
+    public double columbinaDomainZ = 0.0;
+    public int columbinaA1Stacks = 0;
+    public int columbinaA1Ticks = 0;
+
+    public int ineffaBirgittaTicks = 0;
+    public double ineffaBirgittaX = 0.0;
+    public double ineffaBirgittaY = 0.0;
+    public double ineffaBirgittaZ = 0.0;
+    public int ineffaA4EmTicks = 0;
+    public double ineffaA4EmBonus = 0.0;
+
+    public int moondriftTicks = 0;
+    public int moondriftTriggerCount = 0;
+    public int moondriftHarmonyIcdTicks = 0;
+    public double moondriftX = 0.0;
+    public double moondriftY = 0.0;
+    public double moondriftZ = 0.0;
+
+    public int thundercloudTicks = 0;
+    public int thundercloudStrikeCdTicks = 0;
+    public double thundercloudX = 0.0;
+    public double thundercloudY = 0.0;
+    public double thundercloudZ = 0.0;
+
+    // Genshin Dash charges (2 consecutive dashes) & Universal Plunge state
+    public int dashCharges = 2;
+    public int dashChargeCooldownTicks = 0;
+    public int dashInternalCdTicks = 0;
+    public boolean plungingActive = false;
+    public double plungeStartY = 0.0;
+    public int plungeTicks = 0;
     public boolean furinaPneumaMode = false;
     public int keqingStilettoTicks = 0;
     public double keqingStilettoX = 0.0;
@@ -388,7 +441,8 @@ public class PlayerGenshinData {
         double em = (barbaraLoopTicks > 0 && barbaraHasA4 ? 120.0 : 0.0)
                 + (nahidaShrineTicks > 0 ? nahidaEmShare : 0.0)
                 + (travelerEmBuffTicks > 0 ? 80.0 : 0.0)
-                + (sucroseEmShareTicks > 0 ? sucroseEmShare : 0.0);
+                + (sucroseEmShareTicks > 0 ? sucroseEmShare : 0.0)
+                + (ineffaA4EmTicks > 0 ? ineffaA4EmBonus : 0.0);
         double furinaFanfareDmg = furinaBurstTicks > 0
                 ? Math.min(0.45, (furinaHasC1 ? 0.25 : 0.15) + furinaFanfareStacks * 0.0025)
                 : 0.0;
@@ -396,7 +450,8 @@ public class PlayerGenshinData {
                 + (mavuikaBuffTicks > 0 ? 0.20 : 0.0)
                 + (barbaraLoopTicks > 0 && barbaraHasA4 ? 0.15 : 0.0)
                 + (kazuhaDmgBonusTicks > 0 ? kazuhaDmgBonus : 0.0);
-        double critRate = foodAtkBuffTicks > 0 ? foodCritRate : 0.0;
+        double critRate = (foodAtkBuffTicks > 0 ? foodCritRate : 0.0)
+                + (columbinaA1Ticks > 0 ? columbinaA1Stacks * 0.05 : 0.0);
         double defPct = foodDefBuffTicks > 0 ? foodDefPct : 0.0;
         double heal = furinaBurstTicks > 0 ? Math.min(0.30, 0.12 + furinaFanfareStacks * 0.0015) : 0.0;
         return new StatCalculator.ActiveTeamBuffs(atkPct, flatAtk, em, allDmg, critRate, defPct, heal);
@@ -614,6 +669,42 @@ public class PlayerGenshinData {
         if (verdantDewStacks > 0 && !hasLunarBloomEnabler()) {
             verdantDewStacks = 0;
             verdantDewCooldownTicks = 0;
+            cleared++;
+        }
+        if ((zibaiPhaseTicks > 0 || zibaiRadiance > 0f || zibaiSelenicDescentTicks > 0) && !inParty.contains("zibai")) {
+            zibaiPhaseTicks = 0;
+            zibaiRadiance = 0f;
+            zibaiStridesUsed = 0;
+            zibaiSelenicDescentTicks = 0;
+            zibaiC1FirstStrideBonus = false;
+            zibaiC4ScattermoonReady = false;
+            cleared++;
+        }
+        if ((columbinaRippleTicks > 0 || columbinaDomainTicks > 0 || columbinaGravity > 0f || columbinaA1Ticks > 0) && !inParty.contains("columbina")) {
+            columbinaRippleTicks = 0;
+            columbinaGravity = 0f;
+            columbinaGravLc = 0f;
+            columbinaGravLb = 0f;
+            columbinaGravLcr = 0f;
+            columbinaGravityWindowTicks = 0;
+            columbinaDomainTicks = 0;
+            columbinaA1Stacks = 0;
+            columbinaA1Ticks = 0;
+            cleared++;
+        }
+        if ((ineffaBirgittaTicks > 0 || ineffaA4EmTicks > 0) && !inParty.contains("ineffa")) {
+            ineffaBirgittaTicks = 0;
+            ineffaA4EmTicks = 0;
+            ineffaA4EmBonus = 0.0;
+            cleared++;
+        }
+        if (moondriftTicks > 0 && !hasLunarCrystallizeEnabler()) {
+            moondriftTicks = 0;
+            moondriftTriggerCount = 0;
+            cleared++;
+        }
+        if (thundercloudTicks > 0 && !hasLunarChargedEnabler()) {
+            thundercloudTicks = 0;
             cleared++;
         }
         if (keqingStilettoTicks > 0 && !inParty.contains("keqing")) {
@@ -889,6 +980,44 @@ public class PlayerGenshinData {
         return hasNefer && hasOtherNodKrai;
     }
 
+    /** True if the active 4-slot party enables Lunar-Charged (Ineffa, Columbina, or Flins). */
+    public boolean hasLunarChargedEnabler() {
+        return isInParty("ineffa") || isInParty("columbina") || isInParty("flins");
+    }
+
+    /** True if the active 4-slot party enables Lunar-Crystallize (Zibai, Columbina, Illuga, or Linnea). */
+    public boolean hasLunarCrystallizeEnabler() {
+        return isInParty("zibai") || isInParty("columbina") || isInParty("illuga") || isInParty("linnea");
+    }
+
+    /** True if the party reaches Moonsign: Ascendant Gleam (2+ Nod-Krai / Moonsign characters!). */
+    public boolean hasAscendantGleam() {
+        int count = 0;
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = getPartyCharacter(i);
+            if (m == null) continue;
+            if ("Nod-Krai".equalsIgnoreCase(m.def().region()) || "zibai".equals(m.characterId)) {
+                count++;
+            }
+        }
+        return count >= 2;
+    }
+
+    /** Adds Zibai Phase Shift Radiance (0..100), respecting C6's +50% Radiance gain rate! */
+    public void addZibaiRadiance(float amount) {
+        if (zibaiPhaseTicks <= 0 || amount <= 0f) return;
+        CharacterInstance zibai = roster.get("zibai");
+        float mult = (zibai != null && zibai.constellation >= 6) ? 1.5f : 1.0f;
+        zibaiRadiance = Math.min(100f, zibaiRadiance + amount * mult);
+    }
+
+    /** Opens Columbina's 2.0s Gravity accumulation window for the given Lunar reaction (0=Bloom, 1=Charged, 2=Crystallize). */
+    public void notifyColumbinaLunarReaction(int lunarKind) {
+        if (columbinaRippleTicks <= 0 || !isInParty("columbina")) return;
+        columbinaDominantLunar = Math.max(0, Math.min(2, lunarKind));
+        columbinaGravityWindowTicks = 40; // Authentic 2.0s accumulation window per gcsim!
+    }
+
     /** Grants +1 Verdant Dew stack (up to 3 crescent moons) when Lunar-Bloom triggers. */
     public boolean grantVerdantDew() {
         if (verdantDewStacks >= 3 || verdantDewCooldownTicks > 0) return false;
@@ -978,6 +1107,55 @@ public class PlayerGenshinData {
                 laumaPaleHymnBonus = 0.0;
             }
         }
+        if (dashInternalCdTicks > 0) dashInternalCdTicks--;
+        if (dashCharges < 2) {
+            if (dashChargeCooldownTicks > 0) dashChargeCooldownTicks--;
+            if (dashChargeCooldownTicks <= 0) {
+                dashCharges++;
+                if (dashCharges < 2) dashChargeCooldownTicks = 18;
+            }
+        }
+        if (zibaiRadianceNaIcdTicks > 0) zibaiRadianceNaIcdTicks--;
+        if (zibaiRadianceLcrIcdTicks > 0) zibaiRadianceLcrIcdTicks--;
+        if (zibaiSelenicDescentTicks > 0) zibaiSelenicDescentTicks--;
+        if (zibaiPhaseTicks > 0) {
+            zibaiPhaseTicks--;
+            // Authentic gcsim Zibai Radiance passive ticker: +10 points per second (+0.5 per tick, ×1.5 at C6)!
+            addZibaiRadiance(0.5f);
+            if (zibaiPhaseTicks == 0) {
+                zibaiRadiance = 0f;
+                zibaiStridesUsed = 0;
+                zibaiC1FirstStrideBonus = false;
+            }
+        }
+        if (columbinaRippleTicks > 0) {
+            columbinaRippleTicks--;
+            if (columbinaRippleTicks == 0) {
+                columbinaGravity = 0f;
+                columbinaGravLc = 0f;
+                columbinaGravLb = 0f;
+                columbinaGravLcr = 0f;
+                columbinaGravityWindowTicks = 0;
+            }
+        }
+        if (columbinaGravityWindowTicks > 0) columbinaGravityWindowTicks--;
+        if (columbinaDomainTicks > 0) columbinaDomainTicks--;
+        if (columbinaA1Ticks > 0) {
+            columbinaA1Ticks--;
+            if (columbinaA1Ticks == 0) columbinaA1Stacks = 0;
+        }
+        if (ineffaBirgittaTicks > 0) ineffaBirgittaTicks--;
+        if (ineffaA4EmTicks > 0) {
+            ineffaA4EmTicks--;
+            if (ineffaA4EmTicks == 0) ineffaA4EmBonus = 0.0;
+        }
+        if (moondriftHarmonyIcdTicks > 0) moondriftHarmonyIcdTicks--;
+        if (moondriftTicks > 0) {
+            moondriftTicks--;
+            if (moondriftTicks == 0) moondriftTriggerCount = 0;
+        }
+        if (thundercloudStrikeCdTicks > 0) thundercloudStrikeCdTicks--;
+        if (thundercloudTicks > 0) thundercloudTicks--;
         if (keqingStilettoTicks > 0) keqingStilettoTicks--;
         if (mavuikaBuffTicks > 0) mavuikaBuffTicks--;
         if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
@@ -1075,6 +1253,30 @@ public class PlayerGenshinData {
         nbt.putDouble("nSX", nahidaShrineX);
         nbt.putDouble("nSY", nahidaShrineY);
         nbt.putDouble("nSZ", nahidaShrineZ);
+        // Sync Nod-Krai Lunar HUD & 3D World Construct state (Zibai / Columbina / Ineffa / Moondrift / Thundercloud)
+        nbt.putInt("zibaiPhase", zibaiPhaseTicks);
+        nbt.putFloat("zibaiRad", zibaiRadiance);
+        nbt.putInt("zibaiStrides", zibaiStridesUsed);
+        nbt.putInt("colRipple", columbinaRippleTicks);
+        nbt.putFloat("colGrav", columbinaGravity);
+        nbt.putInt("colDomType", columbinaDominantLunar);
+        nbt.putInt("colDomT", columbinaDomainTicks);
+        nbt.putDouble("colDX", columbinaDomainX);
+        nbt.putDouble("colDY", columbinaDomainY);
+        nbt.putDouble("colDZ", columbinaDomainZ);
+        nbt.putInt("inefBirgT", ineffaBirgittaTicks);
+        nbt.putDouble("inefBX", ineffaBirgittaX);
+        nbt.putDouble("inefBY", ineffaBirgittaY);
+        nbt.putDouble("inefBZ", ineffaBirgittaZ);
+        nbt.putInt("mdTicks", moondriftTicks);
+        nbt.putInt("mdCnt", moondriftTriggerCount);
+        nbt.putDouble("mdX", moondriftX);
+        nbt.putDouble("mdY", moondriftY);
+        nbt.putDouble("mdZ", moondriftZ);
+        nbt.putInt("tcTicks", thundercloudTicks);
+        nbt.putDouble("tcX", thundercloudX);
+        nbt.putDouble("tcY", thundercloudY);
+        nbt.putDouble("tcZ", thundercloudZ);
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
@@ -1178,6 +1380,29 @@ public class PlayerGenshinData {
         data.nahidaShrineX = nbt.getDoubleOr("nSX", 0.0);
         data.nahidaShrineY = nbt.getDoubleOr("nSY", 0.0);
         data.nahidaShrineZ = nbt.getDoubleOr("nSZ", 0.0);
+        data.zibaiPhaseTicks = Math.max(0, nbt.getIntOr("zibaiPhase", 0));
+        data.zibaiRadiance = Math.max(0f, Math.min(100f, nbt.getFloatOr("zibaiRad", 0f)));
+        data.zibaiStridesUsed = Math.max(0, nbt.getIntOr("zibaiStrides", 0));
+        data.columbinaRippleTicks = Math.max(0, nbt.getIntOr("colRipple", 0));
+        data.columbinaGravity = Math.max(0f, Math.min(60f, nbt.getFloatOr("colGrav", 0f)));
+        data.columbinaDominantLunar = Math.max(0, Math.min(2, nbt.getIntOr("colDomType", 0)));
+        data.columbinaDomainTicks = Math.max(0, nbt.getIntOr("colDomT", 0));
+        data.columbinaDomainX = nbt.getDoubleOr("colDX", 0.0);
+        data.columbinaDomainY = nbt.getDoubleOr("colDY", 0.0);
+        data.columbinaDomainZ = nbt.getDoubleOr("colDZ", 0.0);
+        data.ineffaBirgittaTicks = Math.max(0, nbt.getIntOr("inefBirgT", 0));
+        data.ineffaBirgittaX = nbt.getDoubleOr("inefBX", 0.0);
+        data.ineffaBirgittaY = nbt.getDoubleOr("inefBY", 0.0);
+        data.ineffaBirgittaZ = nbt.getDoubleOr("inefBZ", 0.0);
+        data.moondriftTicks = Math.max(0, nbt.getIntOr("mdTicks", 0));
+        data.moondriftTriggerCount = Math.max(0, Math.min(6, nbt.getIntOr("mdCnt", 0)));
+        data.moondriftX = nbt.getDoubleOr("mdX", 0.0);
+        data.moondriftY = nbt.getDoubleOr("mdY", 0.0);
+        data.moondriftZ = nbt.getDoubleOr("mdZ", 0.0);
+        data.thundercloudTicks = Math.max(0, nbt.getIntOr("tcTicks", 0));
+        data.thundercloudX = nbt.getDoubleOr("tcX", 0.0);
+        data.thundercloudY = nbt.getDoubleOr("tcY", 0.0);
+        data.thundercloudZ = nbt.getDoubleOr("tcZ", 0.0);
         if (nbt.contains("gemTiers")) {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
             for (Element el : Element.sevenElements()) {

@@ -135,16 +135,46 @@ public final class AbilityExecutor {
             return;
         }
 
+        int hitStep = data.normalComboStep;
         data.normalComboStep = (data.normalComboStep + 1) % 4;
         data.comboResetTicks = 35;
-        data.normalAttackCooldownTicks = charged ? 13 : switch (def.weaponType()) {
+        data.normalAttackCooldownTicks = charged ? 12 : switch (def.weaponType()) {
             case CLAYMORE -> 11;
             case SWORD, POLEARM -> 7;
             case BOW, CATALYST -> 8;
         };
 
+        // Authentic gcsim Columbina Moondew Cleanse CA: if Verdant Dew > 0, costs 0 hunger/stamina,
+        // consumes 1 Verdant Dew, and deals 3 rapid HP-scaled DEF-ignoring CRIT Dendro Lunar-Bloom hits!
+        if (charged && "columbina".equals(ci.characterId) && data.verdantDewStacks > 0) {
+            data.consumeVerdantDew(1);
+            data.notifyColumbinaLunarReaction(0);
+            Vec3 eyeP = player.getEyePosition();
+            Vec3 lookP = player.getLookAngle();
+            List<LivingEntity> dewTargets = findTargetsInFront(world, player, 12.0, true);
+            Vec3 hitCenter = dewTargets.isEmpty() ? eyeP.add(lookP.scale(7.0)) : dewTargets.get(0).position().add(0, 0.5, 0);
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BLOOM_STAR_BURST,
+                    hitCenter.x, hitCenter.y, hitCenter.z, 0f, 0f, 4.6f, 0.58f, 0x7CFFDC, 1);
+            AbilityVfxEngine.playFieldCircle(world, hitCenter.x, player.getY(), hitCenter.z, Element.DENDRO, 4.2f, 0.60f);
+            GenshinSounds.playCharacterAttack(world, hitCenter, "columbina", WeaponType.CATALYST, true, 3);
+            double dewBase = (stats.maxHp() * 0.24 + 1.2) * CharacterDef.talentLevelFactor(ci.normalTalent);
+            for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                    AABB.ofSize(hitCenter, 8.0, 4.5, 8.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                for (int h = 0; h < 3; h++) {
+                    ElementalCombatEngine.dealLunarDamage(world, player, data, ci, stats, mob,
+                            Element.DENDRO, dewBase, 0.0, 0xFF8CFFCE);
+                }
+            }
+            GenshinNetworking.broadcastPopup(world, hitCenter.x, hitCenter.y + 1.6, hitCenter.z,
+                    "☽ MOONDEW CLEANSE ×3!", 0xFF8CFFCE, true, true);
+            PartyManager.syncToClient(player);
+            return;
+        }
+
         Element attackElement;
-        if (def.weaponType() == WeaponType.CATALYST) {
+        if ("zibai".equals(ci.characterId) && data.zibaiPhaseTicks > 0) {
+            attackElement = Element.GEO; // Authentic un-overridable Geo infusion during Lunar Phase Shift!
+        } else if (def.weaponType() == WeaponType.CATALYST) {
             attackElement = def.element();
         } else if (def.weaponType() == WeaponType.BOW && (charged || ci.infusionTicks > 0)) {
             attackElement = def.element();
@@ -215,7 +245,7 @@ public final class AbilityExecutor {
                     nilouSwordWave ? 0x4CE2FF : 0xFFE680, data.normalComboStep);
         }
 
-        GenshinSounds.playCharacterAttack(world, player.position(), ci.characterId, def.weaponType(), charged, data.normalComboStep);
+        GenshinSounds.playCharacterAttack(world, player.position(), ci.characterId, def.weaponType(), charged, hitStep);
 
         // Authentic Genshin Gauge Units: Charged Bow shots & Charged Geo/Claymore Geo swings = 2U; light attacks = 1U!
         float naGauge = attackElement == Element.PHYSICAL ? 0f
@@ -274,6 +304,22 @@ public final class AbilityExecutor {
                         Element.ANEMO, scaling, 1.10, talentFactor, 1.0f,
                         "traveler_windblade", true, false, false, false);
                 AbilityVfxEngine.playVortex(world, target.getX(), target.getY(), target.getZ(), Element.ANEMO, 2.5f, 0.35f);
+            }
+            // Authentic gcsim Zibai Lunar Phase Shift NAs: +5 Radiance per NA hit (0.5s ICD) + N4 Lunar-Crystallize bonus strike!
+            if ("zibai".equals(ci.characterId) && data.zibaiPhaseTicks > 0) {
+                if (!charged && data.zibaiRadianceNaIcdTicks <= 0) {
+                    data.zibaiRadianceNaIcdTicks = 10; // 0.5s ICD
+                    data.addZibaiRadiance(5f);
+                }
+                if (!charged && hitStep == 3) {
+                    double n4Mult = data.zibaiC4ScattermoonReady ? 2.5 : 1.0;
+                    data.zibaiC4ScattermoonReady = false;
+                    double n4Base = (stats.totalDef() * 0.16 + 1.1) * talentFactor * n4Mult;
+                    ElementalCombatEngine.dealLunarDamage(world, player, data, ci, stats, target,
+                            Element.GEO, n4Base, 0.0, 0xFFFFE699);
+                    GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
+                            target.getX(), target.getY() + 0.3, target.getZ(), 0f, 0f, 2.6f, 0.32f, 0xFFE688, 0);
+                }
             }
 
             triggerCoordinatedNormalAttacks(world, player, data, target);
@@ -337,6 +383,12 @@ public final class AbilityExecutor {
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
         CharacterDef def = ci.def();
+
+        // === 0. ZIBAI SPIRIT STEED'S STRIDE SPECIAL E RECAST (usable during Lunar Phase Shift even while base E is on CD!) ===
+        if ("zibai".equals(ci.characterId) && data.zibaiPhaseTicks > 0) {
+            castZibaiSpiritSteedStride(player.level(), player, data, ci, def, data.computeStats(ci));
+            return;
+        }
 
         boolean inRecastWindow = ci.skillRecastStep > 0 && ci.skillRecastWindowTicks > 0;
         int maxCharges = SkillKitRules.maxSkillCharges(ci.characterId, ci.constellation);
@@ -2051,20 +2103,87 @@ public final class AbilityExecutor {
                 return true;
             }
             case "columbina" -> {
-                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
-                int dewUsed = held ? data.consumeVerdantDew(1) : 0;
-                AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.HYDRO, held ? 7.2f : 5.5f, 0.85f);
-                AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, held ? 7.8f : 5.8f, 0.55f);
-                replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
-                        "turret_columbina", "columbina", Element.HYDRO, pos.x + look.x * 2.2, pos.y + 1.2, pos.z + look.z * 2.2,
-                        false, 280, 26, scaling, (1.25 + dewUsed * 0.45) * tf));
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(held ? 8.5 : 6.5, 4.0, held ? 8.5 : 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
-                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
-                            scaling, def.skillMultiplier() * (1.0 + dewUsed * 0.65), tf, 1.5f, "columbina_e", true, false, false, false);
+                // Authentic gcsim Columbina Eternal Tides (Gravity Ripple):
+                // - Initial HP-scaled AoE Hydro strike
+                // - 25s (500-tick) orbiting Gravity Ripple following active character, pulsing AoE Hydro every 2.0s!
+                // - Accumulates Gravity (0..60) from Lunar reactions -> triggers Kuuvahki Interference!
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, 340)); // 17s CD per gcsim!
+                if (data.columbinaRippleTicks <= 0) {
+                    data.columbinaGravity = 0f;
+                    data.columbinaGravLc = 0f;
+                    data.columbinaGravLb = 0f;
+                    data.columbinaGravLcr = 0f;
                 }
-                finishSkillCast(world, player, Element.HYDRO,
-                        dewUsed > 0 ? "☽ Moonlit Tide (1 Dew Empowered!)" : def.skillName() + "!", 3);
+                data.columbinaRippleTicks = 500; // 25s Gravity Ripple!
+                AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.HYDRO, 6.2f, 0.90f);
+                AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, 6.6f, 0.55f);
+                replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                        "columbina_ripple", "columbina", Element.HYDRO, pos.x, pos.y, pos.z,
+                        true, 500, 40, scaling, 1.30 * tf));
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(6.5, 4.0, 6.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
+                            scaling, def.skillMultiplier(), tf, 1.0f, "columbina_e_init", true, false, false, false);
+                }
+                // Authentic Columbina C1: immediate free Kuuvahki Interference on Skill cast!
+                if (ci.constellation >= 1) {
+                    triggerColumbinaGravityInterference(world, player, data, ci, stats, false);
+                }
+                finishSkillCast(world, player, Element.HYDRO, "☽ Eternal Tides · Gravity Ripple!", 3);
+                return true;
+            }
+            case "ineffa" -> {
+                // Authentic gcsim Ineffa Cleaning Mode: Carrier Frequency:
+                // - Initial AoE Electro strike
+                // - 20s ATK-scaling Optical Flow Shield Barrier
+                // - 20s Birgitta off-field periodic Electro drone (strikes every 2.0s + A1 extra 65% ATK Lunar-Charged discharge!)
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, 320)); // 16s CD per gcsim!
+                float shieldHp = (float) (7.5 + stats.totalAtk() * 1.15 * tf);
+                GenshinAttachments.getAura(player).grantShield(Element.ELECTRO, shieldHp, 400, "ineffa");
+                AbilityVfxEngine.playShieldDome(world, player, Element.ELECTRO, 2.5f);
+                AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.ELECTRO, 5.2f, 0.48f);
+
+                Vec3 birgPos = pos.add(look.scale(2.0)).add(0, 1.5, 0);
+                data.ineffaBirgittaTicks = 400; // 20s Birgitta duration!
+                data.ineffaBirgittaX = birgPos.x;
+                data.ineffaBirgittaY = birgPos.y;
+                data.ineffaBirgittaZ = birgPos.z;
+                replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                        "birgitta_ineffa", "ineffa", Element.ELECTRO, birgPos.x, birgPos.y, birgPos.z,
+                        false, 400, 40, scaling, 1.25 * tf));
+
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(5.2, 3.5, 5.2), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
+                            scaling, def.skillMultiplier(), tf, 1.0f, "ineffa_e_init", true, false, false, false);
+                }
+                finishSkillCast(world, player, Element.ELECTRO, "⚡ Optical Flow Shield + Birgitta!", 2);
+                return true;
+            }
+            case "zibai" -> {
+                // Authentic gcsim Zibai Heaven and Earth Made Manifest -> 15s Lunar Phase Shift mode!
+                // - Geo Sword infusion (cannot be overridden) + Phase Shift Radiance (0..100) bar
+                // - Press [R] at >=70 Radiance -> Spirit Steed's Stride white horse charge (up to 4x, 5x at C1)!
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, 360)); // 18s CD per gcsim!
+                data.zibaiPhaseTicks = 300; // 15s Lunar Phase Shift!
+                ci.infusionTicks = 300;
+                data.zibaiStridesUsed = 0;
+                data.zibaiRadiance = ci.constellation >= 1 ? 100f : 15f; // C1 immediately grants 100 Radiance!
+                data.zibaiC1FirstStrideBonus = ci.constellation >= 1;
+                data.zibaiSelenicDescentTicks = 80; // A1 Selenic Descent (4s)!
+
+                AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.GEO, 5.2f, 0.80f);
+                AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.GEO, 5.5f, 0.48f);
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.ZIBAI_HORSE_CHARGE,
+                        pos.x, pos.y + 0.4, pos.z, (float) Math.toRadians(-player.getYRot()), 0f, 3.8f, 0.55f, 0xFFE899, 0);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(5.0, 3.0, 5.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.GEO,
+                            scaling, def.skillMultiplier() * 0.70, tf, 1.0f, "zibai_e_enter", true, false, false, true);
+                }
+                player.sendOverlayMessage(Component.literal("✦ Lunar Phase Shift Active! Build 70 Radiance -> Press [R] for Spirit Steed's Stride!")
+                        .withStyle(s -> s.withColor(0xFFE888)));
+                finishSkillCast(world, player, Element.GEO, "✦ LUNAR PHASE SHIFT!", 2);
                 return true;
             }
             case "yelan", "sayu", "kirara", "mualani" -> {
@@ -2228,6 +2347,21 @@ public final class AbilityExecutor {
                             "turret_fischl", "fischl", Element.ELECTRO, pos.x + look.x * 2.5, pos.y + 1.5, pos.z + look.z * 2.5,
                             false, 240, 24, scaling, 1.35 * talentFactor));
                 }
+                // Authentic gcsim Zibai Tri-Sphere Eminence Burst: 2-hit DEF-scaled Geo nuke (2nd hit = Direct Lunar-Crystallize!) + extends Lunar Phase Shift +1.7s!
+                if ("zibai".equals(ci.characterId)) {
+                    if (data.zibaiPhaseTicks > 0) {
+                        data.zibaiPhaseTicks += 34; // +1.7s exact gcsim extension!
+                        ci.infusionTicks = Math.max(ci.infusionTicks, data.zibaiPhaseTicks);
+                    }
+                    double q2Base = (stats.totalDef() * 0.45 + 2.2) * talentFactor;
+                    for (LivingEntity mob : targets) {
+                        ElementalCombatEngine.dealLunarDamage(world, player, data, ci, stats, mob,
+                                Element.GEO, q2Base, 0.0, 0xFFFFEA99);
+                    }
+                    if (data.moondriftTicks > 0 && !targets.isEmpty()) {
+                        ElementalCombatEngine.triggerMoondriftHarmony(world, player, data, ci, stats, targets.get(0));
+                    }
+                }
                 world.sendParticles(ParticleTypes.EXPLOSION, pos.x, pos.y + 1.0, pos.z, 3, 2.0, 0.8, 2.0, 0.05);
             }
             case INFUSION_STANCE -> {
@@ -2262,6 +2396,35 @@ public final class AbilityExecutor {
                 }
             }
             case ORBIT_PULSE_ZONE -> {
+                if ("ineffa".equals(ci.characterId)) {
+                    // Authentic gcsim Ineffa Burst: Huge AoE Electro rocket punch + refreshes Birgitta (20s) + A4 party EM buff (+6% ATK for 20s) + C2 shield/nuke!
+                    AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, Element.ELECTRO, 7.5f, false);
+                    for (LivingEntity mob : targets) {
+                        ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
+                                scaling, def.burstMultiplier(), talentFactor, 1.0f, "ineffa_q", true, false, true, false);
+                        if (ci.constellation >= 2) {
+                            ElementalCombatEngine.dealLunarDamage(world, player, data, ci, stats, mob,
+                                    Element.ELECTRO, stats.totalAtk() * 0.42 * talentFactor, 0.0, 0xFFD2A6FF);
+                        }
+                    }
+                    Vec3 bPos = pos.add(look.scale(2.4)).add(0, 1.5, 0);
+                    data.ineffaBirgittaTicks = 400;
+                    data.ineffaBirgittaX = bPos.x;
+                    data.ineffaBirgittaY = bPos.y;
+                    data.ineffaBirgittaZ = bPos.z;
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "birgitta_ineffa", "ineffa", Element.ELECTRO, bPos.x, bPos.y, bPos.z,
+                            false, 400, 40, scaling, 1.25 * CharacterDef.talentLevelFactor(ci.effectiveSkillTalent())));
+                    if (ci.hasA4Passive()) {
+                        data.ineffaA4EmTicks = 400;
+                        data.ineffaA4EmBonus = Math.min(220.0, stats.totalAtk() * 3.2); // Minecraft-scaled equivalent of 6% GI ATK (~120-180 EM!)
+                    }
+                    if (ci.constellation >= 2) {
+                        GenshinAttachments.getAura(player).grantShield(Element.ELECTRO, (float) (7.5 + stats.totalAtk() * 1.15), 400, "ineffa");
+                        AbilityVfxEngine.playShieldDome(world, player, Element.ELECTRO, 2.5f);
+                    }
+                    break;
+                }
                 boolean follows = "xiangling".equals(ci.characterId) || "kaeya".equals(ci.characterId);
                 Vec3 center = follows ? pos : pos.add(look.scale(3.5));
                 AbilityVfxEngine.playFieldCircle(world, center.x, pos.y, center.z, el, 7.5f, 1.2f);
@@ -2310,6 +2473,16 @@ public final class AbilityExecutor {
                     data.nahidaShrineX = pos.x;
                     data.nahidaShrineY = pos.y;
                     data.nahidaShrineZ = pos.z;
+                }
+                if ("columbina".equals(ci.characterId)) {
+                    // Authentic gcsim Columbina Lunar Domain (20s = 400 ticks):
+                    // Boosts all Lunar Reaction DMG (+35%), +33% bonus Thundercloud & Moondrift strikes, bonus Dew on Lunar-Bloom!
+                    data.columbinaDomainTicks = 400;
+                    data.columbinaDomainX = pos.x;
+                    data.columbinaDomainY = pos.y;
+                    data.columbinaDomainZ = pos.z;
+                    GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 3.0, pos.z,
+                            "☽ LUNAR DOMAIN (20s)!", 0xFF9CE8FF, true, true);
                 }
                 if ("lauma".equals(ci.characterId)) {
                     // Authentic Lauma Burst (Runo: All Hearts Become the Beating Moon):
@@ -2418,7 +2591,56 @@ public final class AbilityExecutor {
             if (owner == null) continue;
             ComputedStats ownerStats = data.computeStats(owner);
 
-            if ("baizhu_seamless".equals(dep.kind)) {
+            if ("birgitta_ineffa".equals(dep.kind)) {
+                // Authentic gcsim Ineffa Birgitta periodic AoE Electro discharge (every 2.0s) + A1 extra 65% ATK Direct Lunar-Charged!
+                AABB bBox = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 20.0, 8.0, 20.0);
+                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, bBox, e -> ElementalCombatEngine.canAffectEntity(player, e));
+                LivingEntity primary = null;
+                double bestD = Double.MAX_VALUE;
+                for (LivingEntity m : mobs) {
+                    double d = m.distanceToSqr(player);
+                    if (d < bestD) { bestD = d; primary = m; }
+                }
+                if (primary != null) {
+                    dep.x = primary.getX();
+                    dep.y = primary.getY() + primary.getBbHeight() + 1.1;
+                    dep.z = primary.getZ();
+                    data.ineffaBirgittaX = dep.x;
+                    data.ineffaBirgittaY = dep.y;
+                    data.ineffaBirgittaZ = dep.z;
+                    AbilityVfxEngine.playShockwave(world, primary.getX(), primary.getY() + 0.4, primary.getZ(), Element.ELECTRO, 4.2f, 0.38f);
+                    for (LivingEntity m : world.getEntitiesOfClass(LivingEntity.class,
+                            primary.getBoundingBox().inflate(4.0, 3.0, 4.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                        ElementalCombatEngine.dealElementalHit(world, player, m, owner, ownerStats,
+                                Element.ELECTRO, dep.powerStat, dep.multiplier, 1.0, 1.0f,
+                                "birgitta_dot", true, false, false, false);
+                        // Ineffa A1: if Thundercloud is active, deal extra 65% ATK Direct Lunar-Charged discharge!
+                        if (owner.hasA1Passive() && data.thundercloudTicks > 0) {
+                            ElementalCombatEngine.dealLunarDamage(world, player, data, owner, ownerStats, m,
+                                    Element.ELECTRO, ownerStats.totalAtk() * 0.24, 0.0, 0xFFD2A6FF);
+                        }
+                    }
+                    if (world.getRandom().nextFloat() < 0.66f) {
+                        PartyManager.grantElementalParticles(player, Element.ELECTRO, 1);
+                    }
+                }
+            } else if ("columbina_ripple".equals(dep.kind)) {
+                // Authentic gcsim Columbina Gravity Ripple periodic AoE Hydro pulse around active character (every 2.0s)!
+                double rad = data.hasAscendantGleam() ? 6.0 : 4.5;
+                AbilityVfxEngine.playShockwave(world, dep.x, dep.y + 0.15, dep.z, Element.HYDRO, (float) rad, 0.36f);
+                GenshinSounds.play(world, dep.x, dep.y + 0.7, dep.z, GenshinSounds.COMBAT_AURA_PULSE_HYDRO, SoundSource.PLAYERS, 0.34f, 1.08f);
+                boolean hitAny = false;
+                for (LivingEntity m : world.getEntitiesOfClass(LivingEntity.class,
+                        AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), rad * 2.0, 4.5, rad * 2.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, m, owner, ownerStats,
+                            Element.HYDRO, dep.powerStat, dep.multiplier, 1.0, 1.0f,
+                            "columbina_ripple_dot", true, false, false, false);
+                    hitAny = true;
+                }
+                if (hitAny) {
+                    PartyManager.grantElementalParticles(player, Element.HYDRO, world.getRandom().nextFloat() < 0.67f ? 1 : 2);
+                }
+            } else if ("baizhu_seamless".equals(dep.kind)) {
                 // Authentic Baizhu Seamless Shield refresh + active heal + Dendro Spiritvein attack!
                 GenshinAttachments.getAura(player).grantShield(Element.DENDRO, (float) (2.8 + ownerStats.maxHp() * 0.16), 60, "baizhu");
                 PartyManager.healCharacter(player, data.getActiveCharacter(),
@@ -2535,5 +2757,335 @@ public final class AbilityExecutor {
             if (dist < 1.8) return true;
             return toMob.normalize().dot(look) >= minDot;
         });
+    }
+
+    // =========================================================================
+    // GENSHIN DASH (SHIFT), UNIVERSAL PLUNGE ATTACKS, AND NOD-KRAI TICK ENGINE
+    // =========================================================================
+
+    /**
+     * Authentic Genshin Impact Dash on Left Shift press:
+     * 2 consecutive dash charges (0.9s recharge), 0.35s dodge i-frames, forward impulse burst,
+     * stamina-to-hunger exhaustion, and smooth transition into Sprint while Shift stays held!
+     */
+    public static void handleGenshinDash(ServerPlayer player) {
+        if (isPlayerIncapacitated(player) || player.isSpectator() || player.isPassenger()) return;
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance ci = data.getActiveCharacter();
+        if (ci.ko || data.dashInternalCdTicks > 0 || data.dashCharges <= 0) return;
+
+        data.dashCharges--;
+        data.dashInternalCdTicks = 7;
+        if (data.dashChargeCooldownTicks <= 0) {
+            data.dashChargeCooldownTicks = 18; // 0.9s charge recharge
+        }
+        player.setInvulnerableTime(7); // 0.35s authentic dodge i-frames!
+        player.causeFoodExhaustion(0.12f);
+
+        ServerLevel world = player.level();
+        Vec3 look = player.getLookAngle();
+        Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+        if (horiz.lengthSqr() < 1e-4) horiz = new Vec3(0, 0, 1);
+        else horiz = horiz.normalize();
+
+        double dashSpeed = 0.88;
+        double vy = player.onGround() ? 0.09 : Math.max(player.getDeltaMovement().y, 0.02);
+        launchPlayer(player, horiz.x * dashSpeed, vy, horiz.z * dashSpeed);
+
+        Element el = ci.def().element();
+        Vec3 pos = player.position();
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
+                pos.x, pos.y + 0.15, pos.z, 0f, 0f, 1.9f, 0.28f, el.rgbColor(), 0);
+        ElementalCombatEngine.spawnElementParticles(world, pos.x, pos.y + 0.7, pos.z, el, 10);
+        GenshinSounds.play(world, pos.x, pos.y + 0.8, pos.z, GenshinSounds.COMBAT_DASH, SoundSource.PLAYERS, 0.80f, 1.04f);
+    }
+
+    /**
+     * Universal Genshin Plunge Attack triggered by airborne Left-Click for ANY character/weapon!
+     * Drives the player sharply downward, cancels fall damage, and unleashes a height-scaled
+     * Low/High Plunge blunt AoE impact on touchdown (elemental for Catalysts, infusions, Kazuha/Xiao/Xianyun/Gaming!).
+     */
+    public static void performPlungeAttack(ServerPlayer player) {
+        if (isPlayerIncapacitated(player) || player.onGround() || player.isInWater() || player.isSpectator()) return;
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance ci = data.getActiveCharacter();
+        if (ci.ko || data.plungingActive) return;
+
+        data.plungingActive = true;
+        data.plungeStartY = player.getY();
+        data.plungeTicks = 0;
+
+        Vec3 look = player.getLookAngle();
+        launchPlayer(player, look.x * 0.18, -1.25, look.z * 0.18);
+
+        ServerLevel world = player.level();
+        Element el = resolvePlungeElement(data, ci);
+        GenshinSounds.playCharacterAttack(world, player.position(), ci.characterId, ci.def().weaponType(), true, 3);
+        ElementalCombatEngine.spawnElementParticles(world, player.getX(), player.getY() + 0.6, player.getZ(), el, 8);
+    }
+
+    private static Element resolvePlungeElement(PlayerGenshinData data, CharacterInstance ci) {
+        CharacterDef def = ci.def();
+        if ("zibai".equals(ci.characterId) && data.zibaiPhaseTicks > 0) return Element.GEO;
+        if (def.weaponType() == WeaponType.CATALYST) return def.element();
+        if (ci.infusionTicks > 0) return def.element();
+        if ("kazuha".equals(ci.characterId) || "xiao".equals(ci.characterId)
+                || "xianyun".equals(ci.characterId) || "gaming".equals(ci.characterId)) {
+            return def.element();
+        }
+        return Element.PHYSICAL;
+    }
+
+    /**
+     * Authentic gcsim Zibai Spirit Steed's Stride (special [R] skill during 15s Lunar Phase Shift):
+     * Consumes 70 Radiance (or all Radiance at C6 for elevation bonus!), surges forward with a spectral White Horse wave,
+     * deals 2-hit DEF-scaled Geo + Direct Lunar-Crystallize damage, resets Lunar-Crystallize Radiance ICD,
+     * and resonates nearby 3 Moondrift Statues!
+     */
+    public static void castZibaiSpiritSteedStride(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                                  CharacterInstance ci, CharacterDef def, ComputedStats stats) {
+        if (data.zibaiRadiance < 70f) {
+            player.sendOverlayMessage(Component.literal("Need 70 Phase Shift Radiance for Spirit Steed's Stride ("
+                    + (int) data.zibaiRadiance + "/100)!").withStyle(s -> s.withColor(0xFFCC66)));
+            return;
+        }
+        double c6Elev = 0.0;
+        if (ci.constellation >= 6) {
+            c6Elev = Math.max(0.0, (data.zibaiRadiance - 70.0) * 0.016);
+            data.zibaiRadiance = 0f;
+        } else {
+            data.zibaiRadiance = Math.max(0f, data.zibaiRadiance - 70f);
+        }
+        data.zibaiRadianceLcrIcdTicks = 0; // Exact gcsim: Spirit Steed resets Lunar-Crystallize Radiance 4s ICD!
+        data.zibaiStridesUsed++;
+        int maxStrides = ci.constellation >= 1 ? 5 : 4;
+
+        Vec3 pos = player.position();
+        Vec3 look = player.getLookAngle();
+        Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+        if (horiz.lengthSqr() > 1e-4) horiz = horiz.normalize();
+        launchPlayer(player, horiz.x * 1.35, 0.24, horiz.z * 1.35);
+
+        float yaw = (float) Math.toRadians(-player.getYRot());
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.ZIBAI_HORSE_CHARGE,
+                pos.x + horiz.x * 2.2, pos.y + 0.5, pos.z + horiz.z * 2.2, yaw, 0f, 5.2f, 0.65f, 0xFFE899, 1);
+        AbilityVfxEngine.playShockwave(world, pos.x + horiz.x * 2.5, pos.y + 0.1, pos.z + horiz.z * 2.5, Element.GEO, 5.8f, 0.48f);
+        ElementalOreBreaker.breakOresAlongPath(world, player, pos.add(0, 0.5, 0), horiz, 7.0, 2.2, 2.0f);
+
+        double tf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent() + CharacterSpecialPassives.bonusPartySkillTalent(data));
+        double scaling = def.extractScalingValue(stats, ci.level);
+        double a1Bonus = 0.0;
+        if (ci.hasA1Passive() && data.zibaiSelenicDescentTicks > 0) {
+            double defRatio = (ci.constellation >= 2 && data.hasAscendantGleam()) ? 0.55 : 0.18;
+            a1Bonus = stats.totalDef() * defRatio;
+        }
+        double c1Bonus = data.zibaiC1FirstStrideBonus ? 2.20 : 0.0;
+        data.zibaiC1FirstStrideBonus = false;
+
+        Vec3 hitCenter = pos.add(horiz.scale(2.5));
+        List<LivingEntity> hits = world.getEntitiesOfClass(LivingEntity.class,
+                AABB.ofSize(hitCenter, 8.5, 4.5, 8.5), e -> ElementalCombatEngine.canAffectEntity(player, e));
+        for (LivingEntity mob : hits) {
+            // Hit 1: DEF-scaled Geo Blunt strike (applies 2U Geo -> triggers Lunar-Crystallize!)
+            ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.GEO,
+                    scaling, def.skillMultiplier() * 1.20 * (1.0 + c6Elev), tf, 2.0f,
+                    "zibai_stride_1", true, false, false, true);
+            // Hit 2: Direct Lunar-Crystallize CRIT DEF-ignoring strike!
+            double hit2Base = (stats.totalDef() * 0.36 * tf + a1Bonus) * (1.0 + c6Elev);
+            ElementalCombatEngine.dealLunarDamage(world, player, data, ci, stats, mob,
+                    Element.GEO, hit2Base, c1Bonus, 0xFFFFEA88);
+        }
+        if (!hits.isEmpty() && ci.constellation >= 4) {
+            data.zibaiC4ScattermoonReady = true;
+        }
+        // Resonate active 3 Moondrift Statues if present!
+        if (data.moondriftTicks > 0 && !hits.isEmpty()) {
+            ElementalCombatEngine.triggerMoondriftHarmony(world, player, data, ci, stats, hits.get(0));
+        }
+
+        if (data.zibaiStridesUsed >= maxStrides) {
+            data.zibaiPhaseTicks = 0;
+            data.zibaiRadiance = 0f;
+            ci.infusionTicks = 0;
+        }
+        GenshinSounds.play(world, pos.x, pos.y + 0.9, pos.z, GenshinSounds.COMBAT_DASH, SoundSource.PLAYERS, 0.88f, 0.92f);
+        finishSkillCast(world, player, Element.GEO, "★ SPIRIT STEED'S STRIDE (" + data.zibaiStridesUsed + "/" + maxStrides + ")! ★", 2);
+    }
+
+    /**
+     * Authentic gcsim Columbina Kuuvahki / Gravity Interference burst triggered at 60 Gravity (or C1 on Skill)!
+     * Fires Electro (Lunar-Charged), 5-hit Dendro (Lunar-Bloom), or Geo (Lunar-Crystallize) HP-scaled Lunar DMG,
+     * grants A1 +5% CRIT Rate stack (up to 3 stacks = +15% CRIT Rate), and C1 Energy/Rainsea Hydro Shield!
+     */
+    public static void triggerColumbinaGravityInterference(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                                           CharacterInstance columbina, ComputedStats stats, boolean clearGravity) {
+        int dom = data.columbinaDominantLunar;
+        if (data.columbinaGravLc > 0 || data.columbinaGravLb > 0 || data.columbinaGravLcr > 0) {
+            if (data.columbinaGravLc >= data.columbinaGravLb && data.columbinaGravLc >= data.columbinaGravLcr) dom = 1;
+            else if (data.columbinaGravLcr >= data.columbinaGravLb) dom = 2;
+            else dom = 0;
+        }
+        if (clearGravity) {
+            data.columbinaGravity = 0f;
+            data.columbinaGravLc = 0f;
+            data.columbinaGravLb = 0f;
+            data.columbinaGravLcr = 0f;
+        }
+        // Columbina A1: +5% CRIT Rate stacking up to 3x for 10s!
+        if (columbina.hasA1Passive()) {
+            data.columbinaA1Stacks = Math.min(3, data.columbinaA1Stacks + 1);
+            data.columbinaA1Ticks = 200;
+        }
+        // Columbina C1 perks on Gravity Interference!
+        if (columbina.constellation >= 1) {
+            if (dom == 1) {
+                data.getActiveCharacter().addEnergy(6.0f, 1.0);
+            } else if (dom == 2) {
+                GenshinAttachments.getAura(player).grantShield(Element.HYDRO, (float) (4.5 + stats.maxHp() * 0.24), 160, "columbina");
+                AbilityVfxEngine.playShieldDome(world, player, Element.HYDRO, 2.3f);
+            }
+        }
+
+        Element el = dom == 1 ? Element.ELECTRO : (dom == 2 ? Element.GEO : Element.DENDRO);
+        int argb = dom == 1 ? 0xFFD2A6FF : (dom == 2 ? 0xFFFFE688 : 0xFF8CFFCE);
+        String label = dom == 1 ? "☽ KUUVAHKI: LUNAR-CHARGED!" : (dom == 2 ? "☽ KUUVAHKI: LUNAR-CRYSTALLIZE!" : "☽ KUUVAHKI: LUNAR-BLOOM!");
+
+        Vec3 pos = player.position();
+        double tf = CharacterDef.talentLevelFactor(columbina.effectiveSkillTalent());
+        double baseVal = (stats.maxHp() * 0.34 + 1.8) * tf;
+
+        AbilityVfxEngine.playShockwave(world, pos.x, pos.y + 0.2, pos.z, el, 6.8f, 0.50f);
+        GenshinSounds.playCharacterSkill(world, pos, "columbina", el, true);
+        List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class,
+                player.getBoundingBox().inflate(7.5, 4.5, 7.5), e -> ElementalCombatEngine.canAffectEntity(player, e));
+        for (LivingEntity mob : mobs) {
+            if (dom == 0) {
+                // 3-hit Dendro barrage (scaled cleanly for MC)
+                for (int h = 0; h < 3; h++) {
+                    ElementalCombatEngine.dealLunarDamage(world, player, data, columbina, stats, mob,
+                            Element.DENDRO, baseVal * 0.42, 0.0, argb);
+                }
+            } else {
+                ElementalCombatEngine.dealLunarDamage(world, player, data, columbina, stats, mob,
+                        el, baseVal, 0.0, argb);
+            }
+        }
+        GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.5, pos.z, label, argb, true, true);
+        PartyManager.syncToClient(player);
+    }
+
+    /**
+     * Per-tick server update for Universal Plunge landing, Lunar-Charged Thundercloud strikes,
+     * and Columbina's 0..60 Gravity accumulation!
+     */
+    public static void tickPlungeAndNodKrai(ServerPlayer player) {
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        ServerLevel world = player.level();
+
+        // 1. Universal Plunge Attack touchdown shockwave!
+        if (data.plungingActive) {
+            data.plungeTicks++;
+            player.fallDistance = 0f; // Plunge attacks safely cancel fall damage!
+            CharacterInstance ci = data.getActiveCharacter();
+            Element el = resolvePlungeElement(data, ci);
+            if (data.plungeTicks % 2 == 0) {
+                ElementalCombatEngine.spawnElementParticles(world, player.getX(), player.getY() + 0.5, player.getZ(), el, 3);
+            }
+            if (player.onGround() || player.isInWater() || data.plungeTicks >= 55) {
+                data.plungingActive = false;
+                player.fallDistance = 0f;
+                if (!ci.ko) {
+                    CharacterDef def = ci.def();
+                    ComputedStats stats = data.computeStats(ci);
+                    double dropH = Math.max(0.0, data.plungeStartY - player.getY());
+                    boolean highPlunge = dropH >= 3.2;
+                    double rad = highPlunge ? 5.8 : 4.4;
+                    double mv = (highPlunge ? 1.85 : 1.40) * def.normalMultiplier();
+                    double scaling = def.extractScalingValue(stats, ci.level);
+                    double tf = CharacterDef.talentLevelFactor(ci.normalTalent + CharacterSpecialPassives.bonusPartyNormalTalent(data));
+                    Vec3 pos = player.position();
+
+                    String popup = highPlunge ? "HIGH PLUNGE!" : "LOW PLUNGE!";
+                    if ("kazuha".equals(ci.characterId) && ci.infusionTicks > 0) {
+                        ci.infusionTicks = 0;
+                        rad = 6.8;
+                        mv = def.skillMultiplier() * 1.40;
+                        AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, 6.8f, 0.55f);
+                        popup = "MIDARE RANZAN!";
+                    } else if ("gaming".equals(ci.characterId) && ci.infusionTicks > 0) {
+                        ci.infusionTicks = 0;
+                        rad = 6.2;
+                        mv = def.skillMultiplier() * 1.40;
+                        popup = "CHARMED CLOUDSTRIDER!";
+                    } else if ("xianyun".equals(ci.characterId) && ci.skillRecastStep > 0 && ci.skillRecastWindowTicks > 0) {
+                        ci.skillRecastStep = 0;
+                        ci.skillRecastWindowTicks = 0;
+                        consumeSkillChargeOrStartCd(data, ci, def.skillCooldownTicks());
+                        rad = 6.8;
+                        mv = def.skillMultiplier() * 1.45;
+                        AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, 6.5f, 0.55f);
+                        popup = "DRIFTCLOUD WAVE!";
+                    }
+
+                    AbilityVfxEngine.playShockwave(world, pos.x, pos.y + 0.1, pos.z, el, (float) rad, 0.45f);
+                    GenshinSounds.playHitImpact(world, pos, def.weaponType(), true);
+                    if (el == Element.GEO) {
+                        ElementalOreBreaker.breakOresInSphere(world, player, pos.add(0, 0.4, 0), rad * 0.65, highPlunge ? 2.0f : 1.0f);
+                    }
+                    for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(rad, 3.2, rad), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                        ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
+                                scaling, mv, tf, el == Element.PHYSICAL ? 0f : (highPlunge ? 2.0f : 1.0f),
+                                ci.characterId + "_plunge", true, false, false, true);
+                    }
+                    GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.0, pos.z, popup, el.argbColor(), highPlunge, true);
+                    PartyManager.syncToClient(player);
+                }
+            } else {
+                Vec3 cur = player.getDeltaMovement();
+                if (cur.y > -1.05) {
+                    launchPlayer(player, cur.x, -1.25, cur.z);
+                }
+            }
+        }
+
+        // 2. Lunar-Charged Hovering Thundercloud periodic lightning strikes (every 2.0s = 40 ticks per gcsim!)
+        if (data.thundercloudTicks > 0 && data.thundercloudStrikeCdTicks <= 0 && data.hasLunarChargedEnabler()) {
+            Vec3 cPos = new Vec3(data.thundercloudX, data.thundercloudY - 2.4, data.thundercloudZ);
+            List<LivingEntity> near = world.getEntitiesOfClass(LivingEntity.class,
+                    AABB.ofSize(cPos, 16.0, 8.0, 16.0), e -> ElementalCombatEngine.canAffectEntity(player, e));
+            if (!near.isEmpty()) {
+                data.thundercloudStrikeCdTicks = 40; // 2.0s strike interval!
+                CharacterInstance actor = data.isInParty("ineffa") && data.roster.get("ineffa") != null
+                        ? data.roster.get("ineffa")
+                        : (data.isInParty("columbina") && data.roster.get("columbina") != null
+                            ? data.roster.get("columbina") : data.getActiveCharacter());
+                ComputedStats st = data.computeStats(actor);
+                double baseVal = com.genshincraft.element.ReactionCalculator.levelMultiplier(actor.level) * 1.75;
+                LivingEntity target = near.get(0);
+                ElementalCombatEngine.fireLunarThundercloudBolt(world, player, data, actor, st, target, baseVal);
+                // Authentic gcsim Columbina A4: inside Lunar Domain, 33% chance for a bonus Thundercloud strike!
+                if (data.columbinaDomainTicks > 0 && data.isInParty("columbina") && world.getRandom().nextFloat() < 0.33f) {
+                    ElementalCombatEngine.fireLunarThundercloudBolt(world, player, data, actor, st,
+                            near.get(near.size() > 1 ? 1 : 0), baseVal);
+                }
+            }
+        }
+
+        // 3. Columbina Gravity (0..60) accumulation during 2.0s post-Lunar-reaction window -> Kuuvahki Interference!
+        if (data.columbinaRippleTicks > 0 && data.columbinaGravityWindowTicks > 0 && data.isInParty("columbina")) {
+            CharacterInstance col = data.roster.get("columbina");
+            if (col != null) {
+                float rate = 0.5f * (col.constellation >= 2 ? 1.34f : 1.0f); // 10 Gravity/s (13.4/s at C2) per gcsim!
+                data.columbinaGravity = Math.min(60f, data.columbinaGravity + rate);
+                if (data.columbinaDominantLunar == 1) data.columbinaGravLc += rate;
+                else if (data.columbinaDominantLunar == 2) data.columbinaGravLcr += rate;
+                else data.columbinaGravLb += rate;
+
+                if (data.columbinaGravity >= 60f) {
+                    triggerColumbinaGravityInterference(world, player, data, col, data.computeStats(col), true);
+                }
+            }
+        }
     }
 }

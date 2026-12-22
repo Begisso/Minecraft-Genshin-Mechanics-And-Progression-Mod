@@ -284,7 +284,7 @@ public final class GenshinSounds {
         if (exact != null) return exact;
         // 2. Shared Normal/Charged sword swings fall back from traveler_<el> -> traveler;
         //    Skills/Bursts fall back cleanly to verified element.<el>.skill / .burst instead!
-        if ("na".equals(slot) || "ca".equals(slot)) {
+        if ("na".equals(slot) || "ca".equals(slot) || slot.startsWith("na_")) {
             return CHAR_SOUNDS.get("char." + normalizeCharAudioKey(charId) + "." + slot);
         }
         return null;
@@ -373,11 +373,39 @@ public final class GenshinSounds {
     public static void playCharacterAttack(ServerLevel world, Vec3 pos, String charId, WeaponType weaponType,
                                            boolean charged, int comboStep) {
         if (world == null || pos == null) return;
-        SoundEvent ev = getCharacterSound(charId, charged ? "ca" : "na");
-        if (ev == null && charged) ev = getCharacterSound(charId, "na");
-        if (ev == null) ev = forWeapon(weaponType);
-        float pitch = charged ? 1.0f : (0.95f + (comboStep % 4) * 0.045f);
-        play(world, pos.x, pos.y + 0.9, pos.z, ev, SoundSource.PLAYERS, charged ? 0.85f : 0.72f, pitch);
+        SoundEvent ev = null;
+        float pitch = 1.0f;
+        if (charged) {
+            ev = getCharacterSound(charId, "ca");
+        } else {
+            int step = Math.floorMod(comboStep, 4);
+            // Strictly ordered combo sequence so finale SFX NEVER shuffles mid-combo!
+            if (getCharacterSound(charId, "na_4") != null) {
+                ev = getCharacterSound(charId, "na_" + (step + 1));
+            } else if (getCharacterSound(charId, "na_3") != null) {
+                ev = getCharacterSound(charId, "na_" + (Math.floorMod(comboStep, 3) + 1));
+            } else if (getCharacterSound(charId, "na_2") != null) {
+                // 2-clip bank: hits 1-3 play light na_1 with subtle pitch climb, hit 4 plays finale na_2!
+                if (step == 3) {
+                    ev = getCharacterSound(charId, "na_2");
+                } else {
+                    ev = getCharacterSound(charId, "na_1");
+                    pitch = 0.96f + step * 0.04f;
+                }
+            } else {
+                ev = getCharacterSound(charId, "na_1");
+                pitch = 0.95f + step * 0.045f;
+            }
+        }
+        if (ev == null) {
+            ev = getCharacterSound(charId, "na");
+            if (!charged) pitch = 0.95f + Math.floorMod(comboStep, 4) * 0.045f;
+        }
+        if (ev == null) {
+            ev = forWeapon(weaponType);
+            if (!charged) pitch = 0.95f + Math.floorMod(comboStep, 4) * 0.045f;
+        }
+        play(world, pos.x, pos.y + 0.9, pos.z, ev, SoundSource.PLAYERS, charged ? 0.85f : 0.74f, pitch);
     }
 
     public static void playCharacterSkill(ServerLevel world, Vec3 pos, String charId, Element element, boolean held) {

@@ -132,7 +132,7 @@ public final class ElementalCombatEngine {
             boolean isBlunt
     ) {
         if (target == null || !target.isAlive()) return 0.0;
-        if (attacker != null) {
+        if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
 
@@ -373,13 +373,17 @@ public final class ElementalCombatEngine {
                 spawnElementParticles(world, target.getX(), target.getY() + 0.7, target.getZ(), Element.CRYO, 14);
             }
             case ELECTRO_CHARGED -> {
-                dealRawReactionDamage(world, attacker, target, r.transformativeDamage(), Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
-                applyElectroChargedMicrostun(world, target);
-                AABB chain = target.getBoundingBox().inflate(5.0);
-                for (LivingEntity other : world.getEntitiesOfClass(LivingEntity.class, chain,
-                        e -> e != target && e.isAlive() && canAffectEntity(attacker, e) && GenshinAttachments.getAura(e).hasAura(Element.HYDRO))) {
-                    dealRawReactionDamage(world, attacker, other, r.transformativeDamage() * 0.85, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
-                    applyElectroChargedMicrostun(world, other);
+                if (pData != null && pData.hasLunarChargedEnabler()) {
+                    triggerLunarChargedReaction(world, attacker, pData, charInst, stats, target);
+                } else {
+                    dealRawReactionDamage(world, attacker, target, r.transformativeDamage(), Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                    applyElectroChargedMicrostun(world, target);
+                    AABB chain = target.getBoundingBox().inflate(5.0);
+                    for (LivingEntity other : world.getEntitiesOfClass(LivingEntity.class, chain,
+                            e -> e != target && e.isAlive() && canAffectEntity(attacker, e) && GenshinAttachments.getAura(e).hasAura(Element.HYDRO))) {
+                        dealRawReactionDamage(world, attacker, other, r.transformativeDamage() * 0.85, Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                        applyElectroChargedMicrostun(world, other);
+                    }
                 }
             }
             case SWIRL -> {
@@ -429,6 +433,12 @@ public final class ElementalCombatEngine {
                 boolean lunarBloomReaction = hasLunarBloomEnabler(pData);
                 if (lunarBloomReaction && pData != null) {
                     boolean gainedDew = pData.grantVerdantDew();
+                    // Columbina Lunar Domain A4: grants extra Verdant Dew on Lunar-Bloom inside Domain!
+                    if (!gainedDew && pData.columbinaDomainTicks > 0 && pData.verdantDewStacks < 3 && pData.isInParty("columbina")) {
+                        pData.verdantDewStacks = Math.min(3, pData.verdantDewStacks + 1);
+                        gainedDew = true;
+                    }
+                    pData.notifyColumbinaLunarReaction(0);
                     GenshinNetworking.broadcastPopup(world,
                             target.getX(), target.getY() + target.getBbHeight() + 1.25, target.getZ(),
                             gainedDew ? "☽ LUNAR-BLOOM (+DEW)" : "☽ LUNAR-BLOOM", 0xFF8CFFCE, false, true);
@@ -471,13 +481,17 @@ public final class ElementalCombatEngine {
                 world.addFreshEntity(core);
             }
             case CRYSTALLIZE -> {
-                CrystallizeShardEntity shard = new CrystallizeShardEntity(ModEntities.CRYSTALLIZE_SHARD, world);
-                shard.snapTo(
-                        target.getX() + (RNG.nextDouble() - 0.5) * 1.8,
-                        target.getY() + 0.25,
-                        target.getZ() + (RNG.nextDouble() - 0.5) * 1.8, 0, 0);
-                shard.configure(r.swirledOrShardElement(), r.crystallizeShieldHp());
-                world.addFreshEntity(shard);
+                if (r.swirledOrShardElement() == Element.HYDRO && pData != null && pData.hasLunarCrystallizeEnabler()) {
+                    triggerLunarCrystallizeReaction(world, attacker, pData, charInst, stats, target);
+                } else {
+                    CrystallizeShardEntity shard = new CrystallizeShardEntity(ModEntities.CRYSTALLIZE_SHARD, world);
+                    shard.snapTo(
+                            target.getX() + (RNG.nextDouble() - 0.5) * 1.8,
+                            target.getY() + 0.25,
+                            target.getZ() + (RNG.nextDouble() - 0.5) * 1.8, 0, 0);
+                    shard.configure(r.swirledOrShardElement(), r.crystallizeShieldHp());
+                    world.addFreshEntity(shard);
+                }
             }
             case FROZEN -> {
                 if (isFreezeImmune(target)) {
@@ -518,7 +532,7 @@ public final class ElementalCombatEngine {
     public static void dealRawReactionDamage(ServerLevel world, ServerPlayer attacker, LivingEntity target,
                                              double rawDamage, Element element, ReactionType reactionType) {
         if (!target.isAlive() || rawDamage <= 0.05) return;
-        if (attacker != null) {
+        if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
         AuraState aura = GenshinAttachments.getAura(target);
@@ -536,6 +550,223 @@ public final class ElementalCombatEngine {
                 target.getY() + target.getBbHeight() + 0.5,
                 target.getZ() + (RNG.nextDouble() - 0.5) * 0.7,
                 String.format("%.1f", finalDmg), reactionType.argbColor(), false, false);
+    }
+
+    /** Exact gcsim triangle offsets for the 3 Lunar-Crystallize Moondrift Statues (scaled cleanly to MC blocks). */
+    public static final double[][] MOONDRIFT_OFFSETS = {
+            {0.0, 1.9},
+            {1.65, -0.95},
+            {-1.65, -0.95}
+    };
+
+    /**
+     * Authentic gcsim Lunar Reaction / Direct Lunar Damage roll:
+     * - Ignores 100% enemy DEF
+     * - CAN CRIT using actor CRIT Rate & CRIT DMG (plus Columbina C6 +80% CRIT DMG inside Domain!)
+     * - Scales with EM + Nod-Krai Lunar Base DMG bonuses (Ineffa ATK, Zibai DEF, Columbina HP, Lunar Domain, Zibai C2)
+     */
+    public static double dealLunarDamage(ServerLevel world, ServerPlayer attacker, PlayerGenshinData pData,
+                                         CharacterInstance actor, ComputedStats stats, LivingEntity target,
+                                         Element element, double baseScaledValue, double extraReactBonus,
+                                         int popupColorArgb) {
+        if (target == null || !target.isAlive() || baseScaledValue <= 0.02) return 0.0;
+        if (attacker != null && !attacker.isCreative()) {
+            GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
+        }
+        double em = stats != null ? stats.em() : 0.0;
+        double cr = stats != null ? stats.critRate() : 0.05;
+        double cd = stats != null ? stats.critDmg() : 0.50;
+
+        double lunarBaseBonus = 0.0;
+        double lunarReactBonus = extraReactBonus;
+        if (pData != null) {
+            if (pData.isInParty("columbina")) {
+                CharacterInstance col = pData.roster.get("columbina");
+                if (col != null) {
+                    ComputedStats cSt = pData.computeStats(col);
+                    lunarBaseBonus += Math.min(0.07, (cSt.maxHp() * 2.0) / 100.0 * 0.002);
+                    if (pData.columbinaDomainTicks > 0) {
+                        lunarReactBonus += 0.35; // Lunar Domain reaction DMG bonus!
+                        if (col.constellation >= 6) cd += 0.80; // Columbina C6 +80% CRIT DMG!
+                    }
+                    if (col.constellation >= 1) {
+                        double[] elev = {0.0, 0.015, 0.085, 0.10, 0.115, 0.13, 0.20};
+                        lunarBaseBonus += elev[Math.min(6, col.constellation)];
+                    }
+                }
+            }
+            if (element == Element.ELECTRO && pData.isInParty("ineffa")) {
+                CharacterInstance inef = pData.roster.get("ineffa");
+                if (inef != null) {
+                    ComputedStats iSt = pData.computeStats(inef);
+                    lunarBaseBonus += Math.min(0.14, iSt.totalAtk() * 0.007);
+                    if (inef.constellation >= 1) lunarReactBonus += Math.min(0.50, iSt.totalAtk() * 0.025);
+                }
+            }
+            if (element == Element.GEO && pData.isInParty("zibai")) {
+                CharacterInstance zb = pData.roster.get("zibai");
+                if (zb != null) {
+                    ComputedStats zSt = pData.computeStats(zb);
+                    lunarBaseBonus += Math.min(0.14, zSt.totalDef() * 0.007);
+                    if (zb.constellation >= 2 && pData.zibaiPhaseTicks > 0) lunarReactBonus += 0.30;
+                }
+            }
+        }
+
+        boolean isCrit = RNG.nextDouble() < Math.min(1.0, Math.max(0.0, cr));
+        double critMult = isCrit ? (1.0 + cd) : 1.0;
+        double emMult = 1.0 + ReactionCalculator.transformativeEmBonus(em) * 0.45 + lunarReactBonus;
+        AuraState aura = GenshinAttachments.getAura(target);
+        double netRes = 0.10 - aura.getTotalResShred(element);
+        double resMult = netRes < 0 ? (1.0 - netRes / 2.0) : (1.0 - Math.min(0.75, netRes));
+
+        double finalDmg = Math.max(0.35, baseScaledValue * (1.0 + lunarBaseBonus) * emMult * critMult * resMult);
+        target.setInvulnerableTime(0);
+        DamageSource source = attacker != null
+                ? world.damageSources().playerAttack(attacker)
+                : world.damageSources().magic();
+        target.hurtServer(world, source, (float) finalDmg);
+        spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), element, 10);
+        GenshinNetworking.broadcastPopup(world,
+                target.getX() + (RNG.nextDouble() - 0.5) * 0.7,
+                target.getY() + target.getBbHeight() + 0.55,
+                target.getZ() + (RNG.nextDouble() - 0.5) * 0.7,
+                String.format("%.1f%s", finalDmg, isCrit ? "!" : ""), popupColorArgb, isCrit, false);
+        return finalDmg;
+    }
+
+    /**
+     * Authentic gcsim Lunar-Charged reaction (Ineffa / Columbina / Flins):
+     * Spawns / refreshes a hovering Thundercloud (5.5s = 110 ticks) that strikes enemies every 2.0s
+     * with DEF-ignoring CRIT-capable Electro lightning!
+     */
+    public static void triggerLunarChargedReaction(ServerLevel world, ServerPlayer attacker, PlayerGenshinData pData,
+                                                   CharacterInstance actor, ComputedStats stats, LivingEntity target) {
+        pData.thundercloudTicks = 110; // Authentic 5.5s Thundercloud duration!
+        pData.thundercloudX = target.getX();
+        pData.thundercloudY = target.getY() + target.getBbHeight() + 2.8;
+        pData.thundercloudZ = target.getZ();
+        pData.notifyColumbinaLunarReaction(1);
+
+        double base = ReactionCalculator.levelMultiplier(actor.level) * 1.80;
+        fireLunarThundercloudBolt(world, attacker, pData, actor, stats, target, base);
+        applyElectroChargedMicrostun(world, target);
+        GenshinNetworking.broadcastPopup(world,
+                target.getX(), target.getY() + target.getBbHeight() + 1.25, target.getZ(),
+                "⚡ LUNAR-CHARGED!", 0xFFD2A6FF, true, true);
+        if (attacker != null) {
+            com.genshincraft.party.PartyManager.syncToClient(attacker);
+        }
+    }
+
+    public static void fireLunarThundercloudBolt(ServerLevel world, ServerPlayer attacker, PlayerGenshinData pData,
+                                                 CharacterInstance actor, ComputedStats stats, LivingEntity target, double baseVal) {
+        double cx = pData.thundercloudX;
+        double cy = pData.thundercloudY;
+        double cz = pData.thundercloudZ;
+        Vec3 diff = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(cx, cy, cz);
+        float yaw = (float) Math.atan2(-diff.x, diff.z);
+        float pitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.THUNDERCLOUD_BOLT,
+                cx, cy, cz, yaw, pitch, (float) Math.max(2.0, diff.length()), 0.34f, 0xCFA8FF, 0);
+        dealLunarDamage(world, attacker, pData, actor, stats, target, Element.ELECTRO, baseVal, 0.0, 0xFFD2A6FF);
+        GenshinSounds.playReaction(world, target.position(), ReactionType.ELECTRO_CHARGED, Element.ELECTRO);
+    }
+
+    /**
+     * Authentic gcsim Lunar-Crystallize reaction (Zibai / Columbina / Illuga / Linnea):
+     * Summons 3 glowing Geo Moondrift Statues in a triangle (9.0s = 180 ticks); every 3 triggers fires
+     * Moondrift Harmony — 3 simultaneous DEF-ignoring CRIT-capable Geo beams!
+     */
+    public static void triggerLunarCrystallizeReaction(ServerLevel world, ServerPlayer attacker, PlayerGenshinData pData,
+                                                       CharacterInstance actor, ComputedStats stats, LivingEntity target) {
+        boolean firstSpawn = pData.moondriftTicks <= 0;
+        pData.moondriftTicks = 180; // Authentic 9.0s construct duration!
+        if (firstSpawn || target.distanceToSqr(pData.moondriftX, pData.moondriftY, pData.moondriftZ) > 12.0 * 12.0) {
+            pData.moondriftX = target.getX();
+            pData.moondriftY = target.getY();
+            pData.moondriftZ = target.getZ();
+        }
+        pData.moondriftTriggerCount = Math.min(6, pData.moondriftTriggerCount + 1);
+        pData.notifyColumbinaLunarReaction(2);
+
+        // Zibai Ascendant Gleam / Lunar Phase Shift passive: +35 Radiance on Lunar-Crystallize (4s ICD, reset by Spirit Steed!)
+        if (pData.zibaiPhaseTicks > 0 && pData.zibaiRadianceLcrIcdTicks <= 0) {
+            pData.zibaiRadianceLcrIcdTicks = 80;
+            pData.addZibaiRadiance(35f);
+        }
+
+        if (firstSpawn) {
+            GenshinNetworking.broadcastPopup(world,
+                    target.getX(), target.getY() + target.getBbHeight() + 1.25, target.getZ(),
+                    "✦ 3 MOONDRIFT STATUES!", 0xFFFFE499, true, true);
+        } else {
+            GenshinNetworking.broadcastPopup(world,
+                    target.getX(), target.getY() + target.getBbHeight() + 1.20, target.getZ(),
+                    "✦ LUNAR-CRYSTALLIZE (" + Math.min(3, pData.moondriftTriggerCount) + "/3)", 0xFFFFE499, false, true);
+        }
+
+        // Every 3 Lunar-Crystallize triggers -> Moondrift Harmony!
+        if (pData.moondriftTriggerCount >= 3 && pData.moondriftHarmonyIcdTicks <= 0) {
+            pData.moondriftTriggerCount -= 3;
+            pData.moondriftHarmonyIcdTicks = 12;
+            triggerMoondriftHarmony(world, attacker, pData, actor, stats, target);
+        }
+        if (attacker != null) {
+            com.genshincraft.party.PartyManager.syncToClient(attacker);
+        }
+    }
+
+    /** Fires 3 simultaneous CRIT-capable Geo Moondrift Harmony beams from the 3 Geo Moondrift Statues! */
+    public static void triggerMoondriftHarmony(ServerLevel world, ServerPlayer attacker, PlayerGenshinData pData,
+                                               CharacterInstance actor, ComputedStats stats, LivingEntity primaryTarget) {
+        if (pData == null || pData.moondriftTicks <= 0) return;
+        pData.moondriftTicks = 180; // Extend construct duration by 9s on Harmony per gcsim!
+        if (pData.isInParty("zibai")) {
+            pData.zibaiSelenicDescentTicks = 80; // Authentic Zibai A1: +60% DEF (or +550% C2) for 4s!
+        }
+
+        Vec3 center = new Vec3(pData.moondriftX, pData.moondriftY, pData.moondriftZ);
+        List<LivingEntity> nearby = world.getEntitiesOfClass(LivingEntity.class,
+                AABB.ofSize(center, 18.0, 8.0, 18.0),
+                e -> e.isAlive() && canAffectEntity(attacker, e));
+        if (nearby.isEmpty() && primaryTarget != null && primaryTarget.isAlive()) {
+            nearby = List.of(primaryTarget);
+        }
+        if (nearby.isEmpty()) return;
+
+        // Prefer Zibai / Geo contributor stats when computing Moondrift Harmony scaling!
+        CharacterInstance beamActor = actor;
+        ComputedStats beamStats = stats;
+        if (pData.isInParty("zibai") && pData.roster.get("zibai") != null) {
+            beamActor = pData.roster.get("zibai");
+            beamStats = pData.computeStats(beamActor);
+        }
+        double baseBeamDmg = ReactionCalculator.levelMultiplier(beamActor.level) * 1.45
+                + (beamStats != null ? beamStats.totalDef() * 0.08 : 0.0);
+
+        int hits = 3;
+        // Authentic gcsim Columbina A4: inside Lunar Domain, 33% chance per statue for an extra Moondrift strike!
+        if (pData.columbinaDomainTicks > 0 && pData.isInParty("columbina") && RNG.nextDouble() < 0.33) {
+            hits = 4;
+        }
+        for (int i = 0; i < hits; i++) {
+            double[] off = MOONDRIFT_OFFSETS[i % 3];
+            double sx = pData.moondriftX + off[0];
+            double sy = pData.moondriftY + 1.55;
+            double sz = pData.moondriftZ + off[1];
+            LivingEntity hitMob = nearby.get(i % nearby.size());
+            Vec3 diff = hitMob.position().add(0, hitMob.getBbHeight() * 0.55, 0).subtract(sx, sy, sz);
+            float yaw = (float) Math.atan2(-diff.x, diff.z);
+            float pitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.MOONDRIFT_BEAM,
+                    sx, sy, sz, yaw, pitch, (float) Math.max(1.5, diff.length()), 0.42f, 0xFFE688, i);
+            dealLunarDamage(world, attacker, pData, beamActor, beamStats, hitMob, Element.GEO, baseBeamDmg, 0.0, 0xFFFFE488);
+        }
+        GenshinSounds.playReaction(world, center, ReactionType.CRYSTALLIZE, Element.GEO);
+        GenshinNetworking.broadcastPopup(world,
+                center.x, center.y + 2.5, center.z,
+                "★ MOONDRIFT HARMONY ×" + hits + "! ★", 0xFFFFEA99, true, true);
     }
 
     /**

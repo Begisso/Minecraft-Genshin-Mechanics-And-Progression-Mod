@@ -152,6 +152,9 @@ public final class GenshinNetworking {
         public static final int NAHIDA_KEYCAP = 15;
         public static final int NAHIDA_DRAG_BOX = 16;
         public static final int NILOU_CRESCENT = 17;
+        public static final int ZIBAI_HORSE_CHARGE = 18;
+        public static final int MOONDRIFT_BEAM = 19;
+        public static final int THUNDERCLOUD_BOLT = 20;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(
@@ -191,6 +194,8 @@ public final class GenshinNetworking {
         public static final int SPRINT_TICK = 7;
         public static final int SPRINT_RELEASE = 8;
         public static final int DOUBLE_JUMP = 9;
+        public static final int DASH = 10;
+        public static final int PLUNGE = 11;
 
         public static final Type<CastAbilityPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "cast_ability"));
         public static final StreamCodec<RegistryFriendlyByteBuf, CastAbilityPayload> CODEC = StreamCodec.composite(

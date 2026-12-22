@@ -53,6 +53,8 @@ public class GenshinCraftClient implements ClientModInitializer {
     private int lastSelectedHotbarSlot = -1;
     private boolean wasJumpDown = false;
     private boolean usedMidAirDoubleJump = false;
+    private boolean wasShiftDashDown = false;
+    private boolean plungedThisPress = false;
 
     @Override
     public void onInitializeClient() {
@@ -209,6 +211,16 @@ public class GenshinCraftClient implements ClientModInitializer {
                     pd.laumaPaleHymnTicks--;
                     if (pd.laumaPaleHymnTicks == 0) pd.laumaPaleHymnStacks = 0;
                 }
+                if (pd.zibaiPhaseTicks > 0) {
+                    pd.zibaiPhaseTicks--;
+                    pd.zibaiRadiance = Math.min(100f, pd.zibaiRadiance + 0.5f);
+                    if (pd.zibaiPhaseTicks == 0) pd.zibaiRadiance = 0f;
+                }
+                if (pd.columbinaRippleTicks > 0) pd.columbinaRippleTicks--;
+                if (pd.columbinaDomainTicks > 0) pd.columbinaDomainTicks--;
+                if (pd.ineffaBirgittaTicks > 0) pd.ineffaBirgittaTicks--;
+                if (pd.moondriftTicks > 0) pd.moondriftTicks--;
+                if (pd.thundercloudTicks > 0) pd.thundercloudTicks--;
             }
 
             int sel = client.player.getInventory().getSelectedSlot();
@@ -332,14 +344,37 @@ public class GenshinCraftClient implements ClientModInitializer {
             if (attackHeld) {
                 attackHoldTicks++;
                 if (attackHoldTicks == 1) {
-                    ClientGenshinState.triggerAttackAnim(false);
-                    client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
-                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
-                } else if (continuousHoldAttack) {
-                    if (attackHoldTicks >= 7) {
+                    net.minecraft.core.BlockPos plungeCheckPos = net.minecraft.core.BlockPos.containing(
+                            client.player.getX(), client.player.getY() - 0.85, client.player.getZ());
+                    boolean airbornePlunge = !client.player.onGround()
+                            && !client.player.isInWater()
+                            && !client.player.isInLava()
+                            && !client.player.isFallFlying()
+                            && !client.player.getAbilities().flying
+                            && !client.player.isPassenger()
+                            && !client.player.onClimbable()
+                            && client.level != null
+                            && client.level.getBlockState(plungeCheckPos).getCollisionShape(client.level, plungeCheckPos).isEmpty();
+                    if (airbornePlunge) {
+                        plungedThisPress = true;
+                        ClientGenshinState.triggerAttackAnim(true);
+                        client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                        Vec3 curV = client.player.getDeltaMovement();
+                        Vec3 lookV = client.player.getLookAngle();
+                        client.player.setDeltaMovement(lookV.x * 0.18, Math.min(curV.y, -1.15), lookV.z * 0.18);
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.PLUNGE));
+                    } else {
+                        plungedThisPress = false;
+                        ClientGenshinState.triggerAttackAnim(false);
+                        client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
+                    }
+                } else if (!plungedThisPress && continuousHoldAttack) {
+                    // Snappy 5-tick (0.25s) hold threshold matching Genshin Charged Attack cadence!
+                    if (attackHoldTicks >= 5) {
                         ClientGenshinState.activeHoldAttackChannel = true;
                         ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
-                        if (attackHoldTicks == 7 || (attackHoldTicks - 7) % 4 == 0) {
+                        if (attackHoldTicks == 5 || (attackHoldTicks - 5) % 4 == 0) {
                             if (HoldAttackAndSprintRules.holdAttackStyle(curCharId) == HoldAttackAndSprintRules.HoldAttackStyle.CLAYMORE_SPIN) {
                                 ClientGenshinState.triggerAttackAnim(true);
                                 client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
@@ -347,7 +382,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                             ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_HOLD_TICK));
                         }
                     }
-                } else if (attackHoldTicks == 8 || (attackHoldTicks > 8 && (attackHoldTicks - 8) % 14 == 0)) {
+                } else if (!plungedThisPress && (attackHoldTicks == 5 || (attackHoldTicks > 5 && (attackHoldTicks - 5) % 12 == 0))) {
                     ClientGenshinState.triggerAttackAnim(true);
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED));
@@ -358,14 +393,29 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ClientGenshinState.activeHoldAttackChannel = false;
                 }
                 attackHoldTicks = 0;
+                plungedThisPress = false;
             }
 
-            // Hold-Run / Hold-Shift OR Minecraft Sprint Alternate Sprint & Genshin Dash I-Frames
-            boolean runHeld = client.gui.screen() == null
-                    && (client.options.keySprint.isDown() || client.player.isSprinting())
+            // Genshin Controls: Left Shift = instant Dash (rising edge) -> seamless Sprint while held (Left Ctrl = Crouch)!
+            boolean shiftDashDown = client.gui.screen() == null
+                    && client.options.keySprint.isDown()
                     && !client.player.isSpectator()
                     && !client.player.isPassenger();
+            if (shiftDashDown && !wasShiftDashDown && !ClientGenshinState.isLocalPlayerBurstLocked()
+                    && !ClientGenshinState.isEntityFrozen(client.player.getId())
+                    && !ClientGenshinState.isEntityStunned(client.player.getId())) {
+                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.DASH));
+                client.player.setSprinting(true);
+            }
+            wasShiftDashDown = shiftDashDown;
+
+            boolean runHeld = shiftDashDown
+                    || (client.gui.screen() == null && client.player.isSprinting()
+                        && !client.player.isSpectator() && !client.player.isPassenger());
             if (runHeld) {
+                if (shiftDashDown && !client.player.isCrouching()) {
+                    client.player.setSprinting(true);
+                }
                 ClientGenshinState.sprintHoldTicks++;
                 ClientGenshinState.activeAlternateSprint = HoldAttackAndSprintRules.hasAlternateSprint(curCharId);
                 if (ClientGenshinState.sprintHoldTicks == 1 || ClientGenshinState.sprintHoldTicks % 4 == 0) {

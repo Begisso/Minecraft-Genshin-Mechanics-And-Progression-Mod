@@ -1527,5 +1527,115 @@ public class GenshinSystemsTest {
         assertTrue(root.has("char.barbara.burst"), "Missing Barbara Burst sound!");
         assertTrue(root.has("combat.aura_pulse_hydro"), "Missing Hydro off-field aura pulse sound!");
         assertTrue(root.has("combat.aura_pulse_dendro"), "Missing Dendro off-field aura pulse sound!");
+        // Strictly ordered basic attack combo events (Barbara N1..N4 + zero shuffled multi-sound char.*.na pools!)
+        for (int s = 1; s <= 4; s++) {
+            assertTrue(root.has("char.barbara.na_" + s), "Missing ordered Barbara combo sound char.barbara.na_" + s);
+        }
+        for (String key : root.keySet()) {
+            if (key.matches("^char\\.[^.]+\\.na$")) {
+                assertEquals(1, root.getAsJsonObject(key).getAsJsonArray("sounds").size(),
+                        "char.*.na must not randomly shuffle finale sounds mid-combo: " + key);
+            }
+        }
+    }
+
+    @Test
+    void testMaxAllLoadoutStatueKeepInventoryAndNodKraiLunarKits() {
+        // 1. /maxall loadout builder: ALL characters Lv.100, Asc 6, C6, Talents 10/10/10, signature R5 Lv.90 weapon, 5* Lv.20 artifacts!
+        PlayerGenshinData maxData = new PlayerGenshinData();
+        int count = com.genshincraft.command.MaxAllLoadoutBuilder.applyMaxAll(maxData, new Random(42L));
+        assertEquals(CharacterRegistry.all().size(), count, "/maxall must unlock & max every registered character!");
+        for (CharacterDef def : CharacterRegistry.all()) {
+            CharacterInstance ci = maxData.roster.get(def.id());
+            assertNotNull(ci, "Missing maxed character: " + def.id());
+            assertEquals(100, ci.level, def.id() + " must be Lv.100");
+            assertEquals(6, ci.ascension, def.id() + " must be Asc 6");
+            assertEquals(6, ci.constellation, def.id() + " must be C6");
+            assertEquals(10, ci.normalTalent, def.id() + " NA must be 10");
+            assertEquals(10, ci.skillTalent, def.id() + " Skill must be 10");
+            assertEquals(10, ci.burstTalent, def.id() + " Burst must be 10");
+            assertNotNull(ci.equippedWeaponUuid, def.id() + " missing equipped weapon");
+            WeaponInstance w = maxData.weapons.get(ci.equippedWeaponUuid);
+            assertNotNull(w);
+            assertEquals(90, w.level);
+            assertEquals(5, w.refinement);
+            assertEquals(def.weaponType(), w.def().weaponType(), def.id() + " signature weapon type mismatch!");
+            for (int slot = 0; slot < 5; slot++) {
+                assertNotNull(ci.equippedArtifactUuids[slot], def.id() + " missing artifact slot " + slot);
+                ArtifactInstance art = maxData.artifacts.get(ci.equippedArtifactUuids[slot]);
+                assertNotNull(art);
+                assertEquals(5, art.rarity);
+                assertEquals(20, art.level);
+            }
+        }
+
+        // 2. Statue of the Seven KeepInventory Protection Zone (same-dim distance + Lv.5 Nether/End + Lv.10 modded dim!)
+        PlayerGenshinData lowTraveler = new PlayerGenshinData();
+        int lowMastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(lowTraveler);
+        int maxMastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(maxData);
+        com.genshincraft.data.GenshinWorldData worldData = new com.genshincraft.data.GenshinWorldData();
+        worldData.addStatue("Spawn Statue", "minecraft:overworld", new net.minecraft.core.BlockPos(0, 64, 0), null, "Tester");
+        assertNotNull(com.genshincraft.progression.TravelerOculiProgression.findProtectingStatue(
+                lowMastery, worldData, "minecraft:overworld", 100.0, 64.0, 100.0), "Within teleport zone must protect!");
+        assertNull(com.genshincraft.progression.TravelerOculiProgression.findProtectingStatue(
+                lowMastery, worldData, "minecraft:overworld", 2500.0, 64.0, 2500.0), "Outside teleport zone must NOT protect!");
+        assertNull(com.genshincraft.progression.TravelerOculiProgression.findProtectingStatue(
+                lowMastery, worldData, "minecraft:the_nether", 0.0, 64.0, 0.0), "Lv.1 Statue must NOT protect Nether!");
+        assertNotNull(com.genshincraft.progression.TravelerOculiProgression.findProtectingStatue(
+                maxMastery, worldData, "minecraft:the_nether", 0.0, 64.0, 0.0), "Max Statue (Lv.10) must protect Nether!");
+        assertNotNull(com.genshincraft.progression.TravelerOculiProgression.findProtectingStatue(
+                maxMastery, worldData, "twilightforest:twilight_forest", 0.0, 64.0, 0.0), "Max Statue (Lv.10) must protect modded dimensions!");
+
+        // 3. Nod-Krai Lunar kits (Ineffa / Columbina / Zibai) + Zibai A4 DEF/EM + Radiance ticker + Non-party purge!
+        PlayerGenshinData lunar = new PlayerGenshinData();
+        CharacterInstance zibai = lunar.unlockOrUpgradeCharacter("zibai", true);
+        zibai.level = 90; zibai.ascension = 6;
+        CharacterInstance columbina = lunar.unlockOrUpgradeCharacter("columbina", true);
+        columbina.level = 90; columbina.ascension = 6;
+        CharacterInstance ineffa = lunar.unlockOrUpgradeCharacter("ineffa", true);
+        ineffa.level = 90; ineffa.ascension = 6;
+        CharacterInstance zhongli = lunar.unlockOrUpgradeCharacter("zhongli", true);
+        zhongli.level = 90; zhongli.ascension = 6;
+
+        lunar.party[0] = "zibai"; lunar.party[1] = "columbina"; lunar.party[2] = "ineffa"; lunar.party[3] = "zhongli";
+        assertTrue(lunar.hasLunarCrystallizeEnabler());
+        assertTrue(lunar.hasLunarChargedEnabler());
+        assertTrue(lunar.hasLunarBloomEnabler());
+        assertTrue(lunar.hasAscendantGleam());
+
+        // Zibai A4: +15% DEF for other Geo (Zhongli) + +60 EM for Hydro (Columbina)
+        ComputedStats zWithAllies = lunar.computeStats(zibai);
+        lunar.party[1] = "amber"; lunar.party[3] = "amber";
+        ComputedStats zSolo = lunar.computeStats(zibai);
+        assertTrue(zWithAllies.totalDef() > zSolo.totalDef() * 1.05, "Zibai A4 must boost DEF per extra Geo ally!");
+        assertTrue(zWithAllies.em() >= zSolo.em() + 59.0, "Zibai A4 must grant +60 EM per Hydro ally!");
+
+        // Zibai Phase Shift passive Radiance (+10/s = +0.5/tick) & NBT roundtrip
+        lunar.party[1] = "columbina"; lunar.party[2] = "ineffa"; lunar.party[3] = "zhongli";
+        lunar.zibaiPhaseTicks = 300;
+        lunar.zibaiRadiance = 0f;
+        for (int t = 0; t < 20; t++) lunar.tickTimers();
+        assertEquals(10.0f, lunar.zibaiRadiance, 0.05f, "Zibai must passively gain +10 Radiance/sec in Lunar Phase Shift!");
+
+        lunar.moondriftTicks = 180;
+        lunar.moondriftTriggerCount = 2;
+        lunar.thundercloudTicks = 110;
+        lunar.columbinaRippleTicks = 500;
+        lunar.columbinaGravity = 42f;
+        PlayerGenshinData reloadedLunar = PlayerGenshinData.fromNbt(lunar.toNbt());
+        assertEquals(180, reloadedLunar.moondriftTicks);
+        assertEquals(2, reloadedLunar.moondriftTriggerCount);
+        assertEquals(110, reloadedLunar.thundercloudTicks);
+        assertEquals(42f, reloadedLunar.columbinaGravity, 0.01f);
+
+        // Removing Ineffa/Columbina/Zibai from party cleanly purges their transient Lunar states
+        lunar.assignPartySlot(0, "amber");
+        lunar.assignPartySlot(1, "kaeya");
+        lunar.assignPartySlot(2, "barbara");
+        lunar.assignPartySlot(3, "traveler_anemo");
+        assertEquals(0, lunar.zibaiPhaseTicks);
+        assertEquals(0, lunar.columbinaRippleTicks);
+        assertEquals(0, lunar.moondriftTicks);
+        assertEquals(0, lunar.thundercloudTicks);
     }
 }

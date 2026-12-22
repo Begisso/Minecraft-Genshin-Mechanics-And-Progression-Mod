@@ -131,11 +131,19 @@ public final class PartyManager {
         if (!prev.ko) {
             prev.currentHp = Math.max(0.5f, player.getHealth());
         }
+        if ("zibai".equals(prev.characterId)) {
+            data.zibaiPhaseTicks = 0;
+            data.zibaiRadiance = 0f;
+            data.zibaiStridesUsed = 0;
+            data.zibaiC4ScattermoonReady = false;
+            prev.infusionTicks = 0;
+        }
 
         data.activePartyIndex = targetSlot;
         data.swapCooldownTicks = force ? 0 : 16;
         data.activeChannelTicks = 0;
         data.activeSprintTicks = 0;
+        data.plungingActive = false;
 
         applyActiveCharacterStatsToPlayer(player, data, target);
 
