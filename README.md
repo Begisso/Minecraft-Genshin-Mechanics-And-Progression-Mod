@@ -1,70 +1,73 @@
-# GenshinCraft — Genshin Impact Mechanics for Minecraft 1.21.1 (Fabric)
+# GenshinCraft — Genshin Impact Mechanics & Progression for Minecraft 26.4.1 (Fabric)
 
-A Fabric 1.21.1 mod implementing authentic Genshin Impact combat, elemental reactions, character progression, exploration-driven gacha, and anti-powercreep rebalanced characters — all adapted cleanly to Minecraft's health and damage scale.
+A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character & weapon models, authentic non-haptic Genshin sound effects, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
 
-## Key Features
-- **Permanent 4-Slot Party Hotbar (`1–4`) & Live Skin Swapping:**
-  - Slots `1–4` are soulbound party characters that **never drop on death**. Pressing `1–4` switches active characters and **live-swaps your Minecraft skin**!
-  - Slots `5–9` remain completely normal Minecraft utility slots (pickaxes, blocks, food, torches).
-  - **KO Auto-Swap:** Dropping to 0 HP KO's the active character and swaps automatically to the next alive party member.
-- **Complete 7-Element Gauge Unit Reaction Engine:**
-  - Pyro, Hydro, Cryo, Electro, Anemo, Geo, Dendro with authentic Gauge Units, decay, 0.8× aura tax, and 2.5s / 3-hit Standard ICD.
-  - **Amplifying:** Vaporize (`2.0×`/`1.5×`), Melt (`2.0×`/`1.5×`).
-  - **Transformative:** Overloaded, Superconduct (`-40% Phys RES`), Electro-Charged (coexistence + wet chains), Swirl (elemental spread), Shatter, Burning, Bloom (in-world **Dendro Core** entity) → **Burgeon** (Pyro) & **Hyperbloom** (Electro homing strike!).
-  - **Additive:** Quicken → Aggravate & Spread.
-  - **Utility:** Frozen (movement lock) & Crystallize (pickupable **Elemental Shard** → Shield with 250% matching-element absorption).
-  - **Minecraft Environment Synergy:** Rain/Water applies Hydro, Fire/Lava applies Pyro, Powder Snow applies Cryo, innate mob auras (Blaze, Stray, Drowned).
-- **Anti-Powercreep Rebalanced Full Roster (ALL 104 Playable Characters across Every Region & Element!):**
-  - Includes **all 6 Traveler Elements** + **Mondstadt (19)** + **Liyue (22)** + **Inazuma (17)** + **Sumeru (14)** + **Fontaine (15)** + **Natlan (11)** — every single character has unique Normal/Charged Attacks, **Elemental Skill**, **Elemental Burst (Ultimate)**, **A1 & A4 Ascension Passives**, **C1–C6 Constellations**, and a generated 64×64 Minecraft skin + 32×32 portrait!
-  - Standardized role power budgets so 1.0 classics (Diluc, Amber, Kaeya, Lisa, Barbara, Venti, Jean, Qiqi, Keqing, Noelle, Fischl) rival modern icons (Mavuika, Xilonen, Neuvillette, Arlecchino, Furina, Citlali, Chasca, Varesa, Skirk) with zero split-scaling traps and 4★ C6 = 5★ C0 parity.
-- **Exploration Regional Chronicle Banners & Faithful Genshin Wishing:**
-  - Craft **Intertwined Fates** on a Crafting Table using **5 Diamonds in a `+` cross** (slots 2, 4, 5, 6, 8).
-  - Find **8 Regional & Specialty Chronicle Banners** (*Standard*, *Mondstadt*, *Liyue*, *Inazuma*, *Sumeru*, *Fontaine*, *Natlan*, *Epitome Invocation Weapons*) in Minecraft chests, right-click to unlock permanently, and **choose ANY 5★ character (or weapon) from that region** to target with exact Genshin pity (`0.6%` base, Soft Pity 74, Hard Pity 90, 50/50 + Guarantee; `5.1%` 4★, Hard Pity 10; Constellations C0–C6 + C6 Fate refunds!).
-- **Minecraft-Native Survival Economy (Gold = Mora, Resin Ore, Night Ley Lines & Petrified Trees):**
-  - **Gold = Mora:** `1 Gold Nugget = 10,000 Mora` (`1 Gold Ingot = 90,000 Mora`, `1 Gold Block = 810,000 Mora`, auto-breaking into change!). There are **NO Mora Ley Lines** — mine Gold in Minecraft!
-  - **Resin Ore → Resin Grains:** `Resin Ore` & `Deepslate Resin Ore` generate across the Overworld with **Coal Ore rarity**, spread uniformly from world bottom (`-64`) to top (`+320`). Smelt or Blast Resin Ore into **Resin Grains** (`20 Resin Grains` opens a Night Ley Line or Petrified Artifact Tree!).
-  - **Nighttime Ley Line Outcrops:** Glowing blue Ley Lines spawn randomly during the night — open with **20 Resin Grains** to fight element-infused waves for **Leveling Materials** (Character EXP, Elemental Gems, Talent Books, Weapon Ore — no Mora!).
-  - **Nighttime Petrified Artifact Trees:** Glowing golden starlight trees sprout randomly during the night — open with **20 Resin Grains** to clear guardians and claim **4★–5★ Artifacts + 3★ fodder**!
-  - **Mob Artifact Drops, Redstone & Amethyst Artifact EXP:** Regular mobs randomly drop **1★, 2★, 3★, and 4★ Artifacts**. Level artifacts by feeding unwanted artifacts, **Redstone Dust** (250 EXP each), or **Amethyst Shards** (10× pure EXP — 2,500 EXP each!) in `C` → Artifacts with 80% carryover & 2×/5× procs!
-  - **Glowstone & Amethyst Weapon EXP + Boss Prototype Billets:** Level weapons with **Glowstone Dust** (`8 Glowstone` = `+5 Lv`) or **Amethyst Shards** (`1 Amethyst` = `+6 Lv`, 10× Glowstone)! Defeating the **Wither** or **Ender Dragon** guarantees a random **Prototype Billet** (`Sword / Claymore / Polearm / Bow / Catalyst`) — right-click a Billet with **50 Iron Blocks + 50 Coal Blocks** to forge a refinable 4★ Prototype Weapon!
-  - **Minecraft Monster Materials (No Boss Mats!):** Character Ascensions & Talents use native Minecraft monster drops (**Pyro:** Blaze Powder, **Hydro:** Slimeball, **Cryo:** Bone, **Electro:** Gunpowder, **Anemo:** String, **Geo:** Rotten Flesh, **Dendro:** Spider Eye) — ZERO boss mats required!
-  - **Rare Chest Finds:** Intertwined Fates, Prototype Billets, Sealed Weapons (3★–4★ non-banner), and Artifact Reliquaries can also rarely appear in Minecraft chests!
+## Core Highlights
+- **Permanent 4-Slot Party Hotbar (`1–4`), 3D Character & Weapon Models & Lv.100 Outfits:**
+  - Hotbar slots `1–4` are soulbound party slots that **never drop on death** and never occupy your off-hand; slots `5–9` stay normal Minecraft utility slots.
+  - Pressing `1–4` live-swaps your active character with **3D Genshin character models, 3D weapon models, official portraits, and talent icons**.
+  - **25 Alternate Skins** unlock permanently when raising a character to **Lv.100** (via Masterless Stella Fortuna / Nether Stars).
+  - **Combat Team/Gear Lock & KO Rules:** Changing team composition or gear is locked for `20s` after dealing/taking damage (**bypassed in Creative Mode**). Swapping a unit out of your party clears that character's active buffs/deployables to prevent off-team buff stacking. Dropping to `0 HP` triggers **Barbara C6 off-field auto-revive** (if ready), else KO auto-swaps to the next alive teammate; if all 4 teammates fall, you die. Sleeping in a bed revives fallen characters at 50% HP.
+  - **Character Search & 6 Team Presets** (supports running multiple Elemental Travelers in the same team!).
+
+- **130 Playable Characters Across Every Region (Mondstadt → Natlan → Nod-Krai):**
+  - Covers **all 7 Traveler Elements** plus characters from Mondstadt, Liyue, Inazuma, Sumeru, Fontaine, Natlan, and **Nod-Krai** (including **Lauma, Nefer, Ineffa, Columbina, Zibai, Flins, Varka, Durin, Jahoda, Illuga**, and more), rebalanced to vanilla Minecraft mob HP with Genshin's authentic Lv.1→90 scaling curve.
+  - Includes Tap vs. Hold Elemental Skills, Camera Viewfinder Hold-E (**Nahida** 8-target lock + flora harvest, **Charlotte**), Multi-Step / Multi-Charge skills (**Nilou** 3-step Pirouette, **Diluc**, **Keqing**, **Yae Miko**, **Xianyun**, **Clorinde**, **Dehya**), Continuous Hold-LMB morphs/beams (**Lauma** Spirit Envoy Stag, **Neuvillette** Hydro Pump, **Arlecchino** Wing Glide, Claymore spins), Alternate Sprints & water-walking (**Furina**, **Ayaka**, **Mona**, **Lauma**, **Mualani**, **Mavuika**), mid-air Double Jumps, and Special Passives (**Tartaglia, Skirk, Chevreuse, Escoffier, Citlali, Baizhu**, etc.).
+  - **Elemental Burst Cinematics:** Bursts grant invulnerability + movement lock during cast and switch 3rd-person view into a Genshin close-up burst camera.
+
+- **Complete 7-Element Gauge Unit & Nod-Krai Lunar Reaction Engine:**
+  - Authentic Gauge Units, decay, ICD, EM scaling, official floating Element icons above entities, and **Player Elemental Applications** (quartered Freeze on players, 0.25s Electro-Charged microstun, Overload Knockback I exempting the causer, Milk cleanses auras, Stamina effects map to Minecraft Hunger).
+  - **Amplifying:** Vaporize, Melt.
+  - **Transformative & Additive:** Overloaded (breaks ores in AoE), Superconduct, Electro-Charged, Swirl, Shatter, Burning, Quicken → Aggravate / Spread, Crystallize, and **Bloom** (3D physalis-style Dendro Cores with green flash light + Burgeon / Hyperbloom / Nilou Bountiful Cores / Kaveh Rupture / Nefer Seeds of Deceit).
+  - **Nod-Krai Lunar Reactions (`gcsim`-verified):**
+    - **Lunar-Bloom** (Lauma / Columbina / Nefer): spawns Bloom/Bountiful core + generates **Verdant Dew (`0–3` crescent moons)**; **Lauma A1 (`+15%`)** & **Nahida C2 (`+20%`)** Bloom CRITs stack cleanly (including on Nilou Bountiful Cores!).
+    - **Lunar-Charged** (Ineffa / Columbina / Flins): spawns a hovering **Thundercloud** (`5.5s`) firing periodic DEF-ignoring CRIT-capable Electro lightning bolts (boosted by Ineffa's **Birgitta** drone & A1/A4).
+    - **Lunar-Crystallize** (Zibai / Columbina / Illuga / Linnea): Geo + Hydro summons **3 glowing Geo Moondrift Statues** in a triangle (`9s`); every 3 triggers unleashes **Moondrift Harmony** (3 simultaneous DEF-ignoring CRIT-capable Geo beams), synergizing with **Zibai's Lunar Phase Shift (`0–100` Radiance bar + `[R]` Spirit Steed's Stride horse charge)** and **Columbina's Gravity Ripple (`0–60` Gravity → Kuuvahki Interference) & Lunar Domain**.
+  - **Geo & Overload Ore Breaking:** 1U breaks Stone-Pickaxe-tier ores, 2U breaks Iron-Pickaxe-tier ores (no Silk Touch).
+
+- **Authentic Non-Haptic Genshin Combat & Menu Audio (904 Sound Events):**
+  - Strictly ordered `na_1`–`na_4` sequential combo SFX for 90 characters (including silent-arena Barbara N1–N4), dedicated CA/Skill/Burst clips, all elemental reactions, UI/menu/wish SFX, and zero DualSense haptic vibration noise.
+
+- **Statues of the Seven & World Oculi Progression:**
+  - **Oculi** spawn across the world across all 7 Elements (`20` Oculi unlocks that Traveler Element; `40 / 60 / 80 / 100 / 120 / 140` unlock C1–C6!). Craft an **Oculi Compass** (3 uses) with a Compass surrounded by Diamonds to point at the closest Oculus at any distance.
+  - Craft an unbreakable **Statue of the Seven** (Nether Star top, Diamond Block center, Stone flanks/base, Diamonds bottom corners): provides out-of-combat stored healing, teleportation (cross-dimension Nether/End at middle levels; deploy & teleport across any/modded dimension at max level), and **automatic KeepInventory on death while inside any Statue's allowed teleport zone** (shown as `✦ Statue Ward (KeepInventory)` on HUD).
+
+- **7 Elemental Shields, Cooking Furnace & Exploration Gacha:**
+  - **7 Elemental Shields:** Vanilla Shield = Dendro; craft **Cryo** (Ice), **Pyro** (Blaze Rods), **Hydro** (Water Buckets, buckets returned), **Geo** (Cobblestone), **Electro** (Redstone), and **Anemo** (Feathers) shields; mobs can naturally spawn carrying them too.
+  - **Genshin Cooking:** Extra ingredient slots added to the Furnace; learn recipes from chests, exploration, or Butcher/Cook villager trades (learned recipes stop spawning and existing chest/trader scrolls swap to unlearned ones!).
+  - **Individual Character & Weapon Banners:** Craft **Intertwined Fates** (5 Diamonds in a `+` cross). Find individual 5★ Character & Weapon Banners (each with randomized 4★ rate-ups; craftable Prototypes excluded from weapon gacha!) with authentic Genshin pity & C6 refunds (5★ C6 dupes grant Nether Stars).
+  - **Vanilla-Friendly Progression:**
+    - **Gold = Mora** (`1 Gold Nugget = 10,000 Mora`), **Nether Quartz = Hero's Wit** (`20,000` Character EXP), plus **Minecraft XP** levels characters independently (calibrated so vanilla Lv.70 total XP equals Lv.1→90 Genshin EXP without modifying vanilla XP).
+    - **Monumental Night Petrified Artifact Trees** (30 glowing guardians with 128-block aggro, opened with **Copper Nuggets**), **43 Artifact Sets** with rarity-framed piece icons, **60 Weapons**, 4-tier Elemental Ascension Gems (Grains/Shards/Stones/Gems + Dust of Azoth conversion), and **Boss Prototype Billets** from the Wither & Ender Dragon.
 
 ## Controls
 | Input | Action |
 |---|---|
-| `1`, `2`, `3`, `4` | Switch active Party Character (live skin swap!) |
-| `Left-Click` *(holding slot 1–4)* | Basic / Normal Attack combo |
-| `Hold Left-Click` *(holding slot 1–4)* | Charged / Hold Attack |
-| `R` *(rebindable)* | Cast **Elemental Skill** |
-| `G` *(rebindable)* | Cast **Elemental Burst (Ultimate)** |
-| `C` | Open **Character & Party Menu** (Stats, Weapons, Artifacts + Feeding, Talents/A1/A4, Constellations) |
-| `J` | Open **Wish Screen** |
-| `E` / `Q` | Standard vanilla Minecraft Inventory & Drop (untouched!) |
+| `1`, `2`, `3`, `4` | Switch active Party Character |
+| `Left-Click` *(slot 1–4)* | Normal Attack combo (ordered `N1→N4` SFX) |
+| `Hold Left-Click` *(0.25s, slot 1–4)* | Charged Attack / Hold-Attack Morph or Beam |
+| `Airborne Left-Click` *(slot 1–4)* | Universal **Plunge Attack** (Low/High Plunge, cancels fall damage) |
+| `Left Shift` *(default swapped)* | **Genshin Dash** (2 charges + dodge i-frames) → Hold for **Sprint / Alternate Sprint** |
+| `Left Ctrl` *(default swapped)* | **Crouch / Sneak** |
+| `R` *(rebindable)* | **Elemental Skill** (Tap / Hold / Recast) |
+| `G` *(rebindable)* | **Elemental Burst (Ultimate)** |
+| `C` | **Character, Party, Presets & Gear Menu** |
+| `J` | **Wish / Banner Menu** |
+| `B` / `E` | Inventory / Bag |
 
-## Helpful Commands
-- `/genshin menu` / `/genshin wish` — Open menus
+## Commands
+- `/genshin menu` / `/genshin wish` / `/genshin recipes` — Open Genshin menus
 - `/genshin heal` — Full party heal & revive
-- `/genshin spawnleyline` *(OP)* — Spawn a Night Ley Line Outcrop in front of you
-- `/genshin spawntree` *(OP)* — Spawn a glowing Petrified Artifact Tree in front of you
-- `/genshin giveresin <1-256>` *(OP)* — Give Resin Grains for testing
 - `/genshin domain` — Start a 3-Wave Artifact Domain challenge
-- `/genshin givefate <1-180>` *(OP)* — Give Intertwined Fates for testing
-- `/genshin givebanner <id|all>` *(OP)* — Give exploration Banner items
-- `/genshin unlockall` *(OP)* — Unlock all 104 characters, all 8 regional banners, 42 artifact sets & mats for quick sandbox testing
+- `/maxall` or `/genshin maxall` *(OP)* — Unlock & max ALL 130 characters (Lv.100, C6, 10/10/10 talents, signature Lv.90 R5 weapons, 5★ Lv.20 BiS artifacts, 140 Oculi/element, all banners & recipes)
+- `/genshin unlockall` *(OP)* — Unlock roster, banners, and test materials
+- `/genshin spawntree` / `/genshin spawnbloom <type|all>` *(OP)* — Spawn a Night Artifact Tree or Bloom cores
+- `/genshin givefate <n>` / `/genshin givebanner <id|all>` / `/genshin giverecipe <id|all>` / `/genshin giveshields` / `/genshin givecopper <n>` / `/genshin givequartz <n>` *(OP)* — Sandbox item helpers
 
-## Installing into Your Minecraft Launcher
-1. Install **Fabric Loader** for **Minecraft 1.21.1** and **Fabric API** (`1.21.1`).
-2. Copy `build/libs/genshincraft-0.1.0-mvp.jar` into your `.minecraft/mods/` folder!
-3. Or run directly from this workspace: `.\run-gradle.cmd runClient`
-
-## Converting More Character Models into Minecraft Skins
-Point the included converter at any Genshin GI-Assets model folder containing `*_Tex_Face_Diffuse.png`, `*_Tex_Hair_Diffuse.png`, and `*_Tex_Body_Diffuse.png`:
-```bat
-.toolchain\jdk-21.0.13.1+2\bin\java.exe tools\GenshinSkinGenerator.java convert "D:\path\to\CharacterFolder" char_id slim pyro
-```
-Or batch-convert an entire folder containing all your GI-Assets character folders at once:
-```bat
-.toolchain\jdk-21.0.13.1+2\bin\java.exe tools\GenshinSkinGenerator.java batch "D:\path\to\AllModelsRoot"
-```
-It outputs 64×64 Minecraft skins to `src/main/resources/assets/genshincraft/textures/skins/<char_id>.png` and 32×32 HUD portraits to `src/main/resources/assets/genshincraft/textures/portraits/<char_id>.png`!
+## Building & Installing (Minecraft 26.4.1 / Java 25)
+1. Install **Fabric Loader `>=0.20.1`** and **Fabric API** for **Minecraft 26.4.1** (Java 25).
+2. Build from source (includes full JUnit test suite):
+   ```bat
+   .\run-gradle.cmd --no-daemon build
+   ```
+3. Copy `build/libs/genshincraft-0.2.0-26.4.1.jar` into `.minecraft/mods/`, or launch directly via `.\run-gradle.cmd runClient`.

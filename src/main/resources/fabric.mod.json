@@ -3,7 +3,7 @@
   "id": "genshincraft",
   "version": "${version}",
   "name": "GenshinCraft",
-  "description": "Authentic Genshin Impact mechanics adapted for vanilla-friendly Minecraft 26.4.1: 7-element Gauge Unit reactions, 104 rebalanced characters with live skin swapping on hotbar slots 1-4, individual character banners with randomized 4-star rate-ups, Quartz leveling, Copper Nugget artifact trees, Gold-as-Mora, 42 artifact sets, and 60 weapons.",
+  "description": "Authentic Genshin Impact mechanics for Minecraft 26.4.1 (Fabric): 130 playable characters with 3D character/weapon models & Lv.100 outfits, 7-element Gauge Unit & Nod-Krai Lunar reactions, 904 non-haptic Genshin SFX, Statues of the Seven (KeepInventory ward, healing, cross-dim teleport) & Oculi, Genshin Cooking, 7 Elemental Shields, Ctrl/Shift Dash-Sprint & Plunge combat, 43 artifact sets, and 60 weapons.",
   "authors": [
     "GenshinCraft"
   ],
