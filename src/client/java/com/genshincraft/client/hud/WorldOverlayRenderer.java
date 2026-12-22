@@ -193,6 +193,17 @@ public final class WorldOverlayRenderer {
                     renderHorizontalRing(poseStack, collector, camPos, px, py + 0.16, pz, 2.35f, 0.22f, 24, -timeSec * 3.0f, 165, 255, 225, zAlpha);
                 }
             }
+            // 11. Persistent World 3D SkillObj Deployables (Guoba, Oz, Yae Sesshou Sakura, Kokomi Jellyfish, Albedo Flower, Layla Dreamsphere, Ushi, Jade Screen, Yuegui, etc.)!
+            for (var dep : pData.deployables) {
+                if (dep.remainingTicks <= 0) continue;
+                var depObj = com.genshincraft.model3d.SkillObjRegistry.forDeployable(dep.ownerCharId, dep.kind);
+                if (depObj == null) continue;
+                double dx = dep.followsPlayer ? px : dep.x;
+                double dy = dep.followsPlayer ? py : dep.y;
+                double dz = dep.followsPlayer ? pz : dep.z;
+                com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderPersistentDeployable(
+                        poseStack, collector, camPos, depObj, dx, dy, dz, dep.remainingTicks, timeSec);
+            }
         }
 
         // === 4. VOLUMETRIC GREEN BLOOM LIGHT FLASHES ===
@@ -368,6 +379,15 @@ public final class WorldOverlayRenderer {
                 renderOrientedLanceBeam(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
                         vfx.yawRad, vfx.pitchRad, vfx.radius, 0.36f * fade + 0.07f, 205, 165, 255, alpha);
                 renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z, 0.95f * fade, 235, 210, 255, alpha);
+            }
+            case SkillVfxPayload.SKILL_OBJ_3D -> {
+                var def = com.genshincraft.model3d.SkillObjRegistry.byIndex(vfx.variant);
+                if (def != null) {
+                    float timeSec = (System.currentTimeMillis() % 60_000L) / 1000.0f;
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderTimedEffect(
+                            poseStack, collector, camPos, def, vfx.x, vfx.y, vfx.z,
+                            vfx.yawRad, vfx.radius, t, timeSec);
+                }
             }
             default -> {}
         }

@@ -5,7 +5,7 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
 ## Core Highlights
 - **Permanent 4-Slot Party Hotbar (`1–4`), 3D Character & Weapon Models & Lv.100 Outfits:**
   - Hotbar slots `1–4` are soulbound party slots that **never drop on death** and never occupy your off-hand; slots `5–9` stay normal Minecraft utility slots.
-  - Pressing `1–4` live-swaps your active character with **3D Genshin character models, 3D weapon models, official portraits, and talent icons**.
+  - Pressing `1–4` live-swaps your active character with **3D Genshin character models, 3D weapon models, 48 3D Skill/Burst/Summon SkillObj models** (Guoba, Oz, Sesshou Sakura, Bake-Kurage Jellyfish, Ushi, Jade Screen, Dawn Phoenix, Monoceros Whale, Boo Tao, Yuegui, Dreamsphere, etc.), **official portraits, and talent icons**.
   - **25 Alternate Skins** unlock permanently when raising a character to **Lv.100** (via Masterless Stella Fortuna / Nether Stars).
   - **Combat Team/Gear Lock & KO Rules:** Changing team composition or gear is locked for `20s` after dealing/taking damage (**bypassed in Creative Mode**). Swapping a unit out of your party clears that character's active buffs/deployables to prevent off-team buff stacking. Dropping to `0 HP` triggers **Barbara C6 off-field auto-revive** (if ready), else KO auto-swaps to the next alive teammate; if all 4 teammates fall, you die. Sleeping in a bed revives fallen characters at 50% HP.
   - **Character Search & 6 Team Presets** (supports running multiple Elemental Travelers in the same team!).

@@ -155,6 +155,7 @@ public final class GenshinNetworking {
         public static final int ZIBAI_HORSE_CHARGE = 18;
         public static final int MOONDRIFT_BEAM = 19;
         public static final int THUNDERCLOUD_BOLT = 20;
+        public static final int SKILL_OBJ_3D = 21;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(

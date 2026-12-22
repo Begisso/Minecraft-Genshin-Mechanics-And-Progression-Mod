@@ -1,0 +1,225 @@
+package com.genshincraft.client.render;
+
+import com.genshincraft.model3d.Genshin3DWeaponData;
+import com.genshincraft.model3d.SkillObjRegistry;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+
+/**
+ * Renders baked 3D Genshin Impact SkillObj models (Guoba, Oz, Sesshou Sakura, Bake-Kurage Jellyfish,
+ * Ushi, Cuilein-Anbar, Jumpy Dumpty, Yuegui, Exquisite Throw Dice, Boo Tao, Dawn Phoenix, Monoceros Whale,
+ * Jade Screen, Solar Isotoma, Celestial Dreamsphere, etc.) cleanly in world space!
+ */
+public final class Genshin3DSkillObjRenderer {
+    private static final float KEY_LX = 0.30f;
+    private static final float KEY_LY = 0.78f;
+    private static final float KEY_LZ = 0.55f;
+
+    private Genshin3DSkillObjRenderer() {}
+
+    /** Renders a timed Skill/Burst 3D SkillObj effect driven by {@code SkillVfxPayload.SKILL_OBJ_3D}. */
+    public static void renderTimedEffect(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                         SkillObjRegistry.SkillObjDef def,
+                                         double x, double y, double z,
+                                         float yawRad, float radiusScale, float progress, float timeSec) {
+        if (def == null) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get(def.id());
+        if (loaded == null) return;
+
+        // Smooth pop-in (first 12%) and fade-out (last 22%)
+        float popIn = Math.min(1.0f, progress / 0.12f);
+        float easeIn = 1.0f - (1.0f - popIn) * (1.0f - popIn);
+        float fadeOut = progress > 0.78f ? Math.max(0.0f, (1.0f - progress) / 0.22f) : 1.0f;
+        float scale = def.scaleMul() * Math.max(0.55f, radiusScale) * (0.25f + 0.75f * easeIn) * (0.65f + 0.35f * fadeOut);
+
+        double rx = x;
+        double ry = y + def.heightOffset();
+        double rz = z;
+        float rotY = -yawRad;
+        float tiltX = 0.0f;
+
+        switch (def.motion()) {
+            case GROUNDED_STATIC -> {
+                float pulse = 1.0f + (float) Math.sin(timeSec * 5.2f) * 0.04f;
+                scale *= pulse;
+            }
+            case GROUNDED_SPIN -> rotY += timeSec * 1.15f;
+            case FLOAT_BOB -> {
+                ry += Math.sin(timeSec * 3.1f) * 0.16;
+                rotY += (float) Math.sin(timeSec * 1.4f) * 0.25f;
+            }
+            case FLOAT_SPIN -> {
+                ry += Math.sin(timeSec * 2.6f) * 0.14;
+                rotY += timeSec * 1.85f;
+            }
+            case FORWARD_LUNGE -> {
+                // Surges smoothly forward along attacker facing direction (Diluc Phoenix, Hu Tao Boo Tao, Tartaglia Whale!)
+                double dist = progress * 7.5;
+                rx += Math.sin(yawRad) * dist;
+                rz += Math.cos(yawRad) * dist;
+                ry += Math.sin(progress * Math.PI) * 0.75;
+                tiltX = (float) (-Math.cos(progress * Math.PI) * 0.22);
+            }
+            case ORBIT_PLAYER -> {
+                float orbitAng = timeSec * 2.6f + def.index() * 0.7f;
+                rx += Math.cos(orbitAng) * 1.15;
+                rz += Math.sin(orbitAng) * 1.15;
+                ry += Math.sin(timeSec * 3.5f) * 0.12;
+                rotY = -orbitAng;
+            }
+            case SKY_RISE -> {
+                ry += easeIn * 0.65 + Math.sin(timeSec * 2.2f) * 0.12;
+                rotY += (float) Math.sin(timeSec * 1.1f) * 0.18f;
+            }
+        }
+
+        int alpha = def.translucentGlow()
+                ? clampByte(fadeOut * easeIn * 215.0f)
+                : clampByte(fadeOut * 255.0f);
+        if (alpha <= 6) return;
+
+        renderMeshAt(poseStack, collector, camPos, loaded, def, rx, ry, rz, rotY, tiltX, scale, alpha);
+    }
+
+    /** Renders a persistent world Deployable / Turret / Summon 3D SkillObj (Guoba, Oz, Yae Totem, Jellyfish, etc.). */
+    public static void renderPersistentDeployable(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                                  SkillObjRegistry.SkillObjDef def,
+                                                  double x, double y, double z,
+                                                  int remainingTicks, float timeSec) {
+        if (def == null || remainingTicks <= 0) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get(def.id());
+        if (loaded == null) return;
+
+        float fade = Math.min(1.0f, remainingTicks / 16.0f);
+        float scale = def.scaleMul() * (0.70f + 0.30f * fade);
+        double rx = x;
+        double ry = y + def.heightOffset();
+        double rz = z;
+        float rotY = 0.0f;
+
+        switch (def.motion()) {
+            case GROUNDED_STATIC -> {
+                float breathe = 1.0f + (float) Math.sin(timeSec * 4.2f) * 0.035f;
+                scale *= breathe;
+                rotY = (float) Math.sin(timeSec * 0.9f) * 0.15f;
+            }
+            case GROUNDED_SPIN -> rotY = timeSec * 1.1f;
+            case FLOAT_BOB -> {
+                ry += Math.sin(timeSec * 3.0f) * 0.18;
+                rotY = timeSec * 0.75f;
+            }
+            case FLOAT_SPIN -> {
+                ry += Math.sin(timeSec * 2.4f) * 0.15;
+                rotY = timeSec * 1.8f;
+            }
+            case ORBIT_PLAYER -> {
+                float ang = timeSec * 2.4f;
+                rx += Math.cos(ang) * 1.10;
+                rz += Math.sin(ang) * 1.10;
+                ry += Math.sin(timeSec * 3.2f) * 0.14;
+                rotY = -ang;
+            }
+            default -> {
+                ry += Math.sin(timeSec * 2.5f) * 0.12;
+                rotY = timeSec * 0.9f;
+            }
+        }
+
+        int alpha = def.translucentGlow()
+                ? clampByte(fade * 210.0f)
+                : clampByte(fade * 255.0f);
+        if (alpha <= 6) return;
+
+        renderMeshAt(poseStack, collector, camPos, loaded, def, rx, ry, rz, rotY, 0.0f, scale, alpha);
+    }
+
+    private static void renderMeshAt(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                     Genshin3DSkillObjLoader.LoadedSkillObj loaded,
+                                     SkillObjRegistry.SkillObjDef def,
+                                     double x, double y, double z,
+                                     float rotY, float tiltX, float scale, int alpha) {
+        Genshin3DWeaponData mesh = loaded.mesh();
+        int tint = def.tintRgb();
+        float tintR = ((tint >> 16) & 0xFF) / 255.0f;
+        float tintG = ((tint >> 8) & 0xFF) / 255.0f;
+        float tintB = (tint & 0xFF) / 255.0f;
+
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        if (Math.abs(rotY) > 1e-4f || Math.abs(tiltX) > 1e-4f) {
+            Matrix4f rotMat = new Matrix4f();
+            if (Math.abs(rotY) > 1e-4f) rotMat.rotateY(rotY);
+            if (Math.abs(tiltX) > 1e-4f) rotMat.rotateX(tiltX);
+            poseStack.mulPose(rotMat);
+        }
+        if (Math.abs(scale - 1.0f) > 1e-4f) {
+            poseStack.scale(scale, scale, scale);
+        }
+
+        RenderType rt = (def.translucentGlow() || alpha < 250)
+                ? RenderTypes.entityTranslucentEmissive(loaded.textureId())
+                : Genshin3DCharacterLayer.getGenshinCelRenderType(loaded.textureId());
+
+        final float[] posArr = mesh.pos;
+        final float[] normArr = mesh.norm;
+        final float[] uvArr = mesh.uv;
+        final int[] idxArr = mesh.indices;
+        final int triCount = mesh.triCount;
+        final int fullBright = 0x00F000F0;
+        final int overlay = OverlayTexture.NO_OVERLAY;
+
+        collector.submitCustomGeometry(poseStack, rt, (pose, consumer) -> {
+            for (int t = 0; t < triCount; t++) {
+                int tb = t * 3;
+                int i0 = idxArr[tb];
+                int i1 = idxArr[tb + 1];
+                int i2 = idxArr[tb + 2];
+                emit(consumer, pose, posArr, normArr, uvArr, i0, tintR, tintG, tintB, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, i1, tintR, tintG, tintB, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, i2, tintR, tintG, tintB, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, i2, tintR, tintG, tintB, alpha, overlay, fullBright);
+            }
+        });
+
+        poseStack.popPose();
+    }
+
+    private static void emit(VertexConsumer vc, PoseStack.Pose pose,
+                             float[] pos, float[] norm, float[] uv, int vi,
+                             float tr, float tg, float tb, int alpha, int overlay, int packedLight) {
+        int p3 = vi * 3;
+        int u2 = vi * 2;
+        float nx = norm[p3];
+        float ny = norm[p3 + 1];
+        float nz = norm[p3 + 2];
+        // Clean anime 2-tone cel shading matching character & weapon shaders
+        float ndotl = nx * KEY_LX + ny * KEY_LY + nz * KEY_LZ;
+        float s = smoothstep(-0.18f, 0.25f, ndotl);
+        int cr = clampByte((0.86f + 0.14f * s) * tr * 255.0f);
+        int cg = clampByte((0.86f + 0.14f * s) * tg * 255.0f);
+        int cb = clampByte((0.90f + 0.10f * s) * tb * 255.0f);
+
+        vc.addVertex(pose, pos[p3], pos[p3 + 1], pos[p3 + 2])
+                .setColor(cr, cg, cb, alpha)
+                .setUv(uv[u2], uv[u2 + 1])
+                .setOverlay(overlay)
+                .setLight(packedLight)
+                .setNormal(pose, nx, ny, nz);
+    }
+
+    private static float smoothstep(float e0, float e1, float x) {
+        float t = Math.max(0.0f, Math.min(1.0f, (x - e0) / (e1 - e0)));
+        return t * t * (3.0f - 2.0f * t);
+    }
+
+    private static int clampByte(float v) {
+        int i = Math.round(v);
+        return i < 0 ? 0 : Math.min(255, i);
+    }
+}

@@ -1896,4 +1896,57 @@ public class GenshinSystemsTest {
                 com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL).extraDmgBonus(), 0.0001,
                 "Swapping out a character must purge all their GcsimBuffEngine party buffs!");
     }
+
+    @Test
+    void testAll48SkillObjMeshesTexturesAndDeployableSync() throws Exception {
+        assertEquals(48, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 48 baked 3D SkillObj models!");
+        java.nio.file.Path meshDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/skillobjs");
+        java.nio.file.Path texDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/skillobjs");
+
+        java.util.Set<String> seenIds = new java.util.HashSet<>();
+        for (int i = 0; i < com.genshincraft.model3d.SkillObjRegistry.count(); i++) {
+            var def = com.genshincraft.model3d.SkillObjRegistry.byIndex(i);
+            assertNotNull(def);
+            assertEquals(i, def.index());
+            assertTrue(seenIds.add(def.id()), "Duplicate SkillObj id: " + def.id());
+            assertNotNull(CharacterRegistry.get(def.characterId()), "Unknown characterId on SkillObj: " + def.characterId());
+
+            java.nio.file.Path meshFile = meshDir.resolve(def.id() + ".gcskill");
+            java.nio.file.Path texFile = texDir.resolve(def.id() + ".png");
+            assertTrue(java.nio.file.Files.exists(meshFile), "Missing .gcskill mesh: " + meshFile);
+            assertTrue(java.nio.file.Files.exists(texFile), "Missing SkillObj PNG texture: " + texFile);
+
+            try (var is = java.nio.file.Files.newInputStream(meshFile)) {
+                var parsed = com.genshincraft.model3d.Genshin3DWeaponData.parse(is);
+                assertTrue(parsed.vertCount >= 20, def.id() + " too few verts: " + parsed.vertCount);
+                assertTrue(parsed.triCount >= 20, def.id() + " too few tris: " + parsed.triCount);
+            }
+        }
+
+        // Verify iconic character mappings
+        assertEquals("xiangling_guoba", com.genshincraft.model3d.SkillObjRegistry.forDeployable("xiangling", "turret_xiangling").id());
+        assertNull(com.genshincraft.model3d.SkillObjRegistry.forDeployable("xiangling", "ring_xiangling"));
+        assertEquals("fischl_oz", com.genshincraft.model3d.SkillObjRegistry.forDeployable("fischl", "turret_fischl").id());
+        assertEquals("yae_totem", com.genshincraft.model3d.SkillObjRegistry.forSkill("yae_miko").id());
+        assertEquals("yae_fox", com.genshincraft.model3d.SkillObjRegistry.forBurst("yae_miko").id());
+        assertEquals("kokomi_jellyfish", com.genshincraft.model3d.SkillObjRegistry.forSkill("kokomi").id());
+        assertEquals("diluc_phoenix", com.genshincraft.model3d.SkillObjRegistry.forBurst("diluc").id());
+        assertEquals("tartaglia_whale", com.genshincraft.model3d.SkillObjRegistry.forBurst("tartaglia").id());
+        assertEquals("hutao_ghost", com.genshincraft.model3d.SkillObjRegistry.forBurst("hu_tao").id());
+        assertEquals("ningguang_screen", com.genshincraft.model3d.SkillObjRegistry.forSkill("ningguang").id());
+        assertEquals("traveler_dendro_lamp", com.genshincraft.model3d.SkillObjRegistry.forBurst("traveler_dendro").id());
+
+        // Verify ActiveDeployable NBT client sync roundtrip & non-party purge
+        PlayerGenshinData depData = new PlayerGenshinData();
+        depData.unlockOrUpgradeCharacter("xiangling", true);
+        depData.party[0] = "xiangling";
+        depData.deployables.add(new PlayerGenshinData.ActiveDeployable(
+                "turret_xiangling", "xiangling", Element.PYRO, 10.5, 64.0, -5.25, false, 240, 20, 12.0, 1.0));
+        PlayerGenshinData synced = PlayerGenshinData.fromNbt(depData.toNbt());
+        assertEquals(1, synced.deployables.size(), "Active deployables must sync cleanly to client via NBT!");
+        assertEquals("xiangling", synced.deployables.get(0).ownerCharId);
+        assertEquals(10.5, synced.deployables.get(0).x, 0.001);
+        depData.assignPartySlot(0, "traveler_anemo");
+        assertTrue(depData.deployables.isEmpty(), "Removing character from party must purge its 3D SkillObj deployable!");
+    }
 }

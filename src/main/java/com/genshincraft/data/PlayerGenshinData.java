@@ -1290,6 +1290,23 @@ public class PlayerGenshinData {
             nbt.putFloat("gHudM", gcsim.hudGaugeMax);
             nbt.putInt("gHudC", gcsim.hudGaugeRgb);
         }
+        if (!deployables.isEmpty()) {
+            ListTag depList = new ListTag();
+            for (ActiveDeployable dep : deployables) {
+                if (dep.remainingTicks <= 0) continue;
+                CompoundTag dt = new CompoundTag();
+                dt.putString("k", dep.kind);
+                dt.putString("o", dep.ownerCharId);
+                dt.putString("e", dep.element.id());
+                dt.putDouble("x", dep.x);
+                dt.putDouble("y", dep.y);
+                dt.putDouble("z", dep.z);
+                dt.putBoolean("f", dep.followsPlayer);
+                dt.putInt("t", dep.remainingTicks);
+                depList.add(dt);
+            }
+            if (!depList.isEmpty()) nbt.put("deps", depList);
+        }
 
         CompoundTag gemsTag = new CompoundTag();
         for (Element el : Element.sevenElements()) {
@@ -1420,6 +1437,25 @@ public class PlayerGenshinData {
         data.gcsim.hudGaugeValue = Math.max(0f, nbt.getFloatOr("gHudV", 0f));
         data.gcsim.hudGaugeMax = Math.max(1f, nbt.getFloatOr("gHudM", 100f));
         data.gcsim.hudGaugeRgb = nbt.getIntOr("gHudC", 0xFFFFFF);
+        data.deployables.clear();
+        if (nbt.contains("deps")) {
+            ListTag depList = nbt.getListOrEmpty("deps");
+            for (int i = 0; i < depList.size(); i++) {
+                CompoundTag dt = depList.getCompoundOrEmpty(i);
+                int rem = Math.max(0, dt.getIntOr("t", 0));
+                if (rem <= 0) continue;
+                data.deployables.add(new ActiveDeployable(
+                        dt.getStringOr("k", ""),
+                        dt.getStringOr("o", ""),
+                        Element.fromId(dt.getStringOr("e", "anemo")),
+                        dt.getDoubleOr("x", 0.0),
+                        dt.getDoubleOr("y", 0.0),
+                        dt.getDoubleOr("z", 0.0),
+                        dt.getBooleanOr("f", false),
+                        rem, 20, 0.0, 0.0
+                ));
+            }
+        }
         if (nbt.contains("gemTiers")) {
             CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
             for (Element el : Element.sevenElements()) {

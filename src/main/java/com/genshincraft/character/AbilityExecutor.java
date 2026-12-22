@@ -2241,6 +2241,28 @@ public final class AbilityExecutor {
         String cid = activeCi.characterId;
         boolean isHeld = popupName != null && popupName.contains("Hold");
         com.genshincraft.gcsim.GcsimCombatBridge.onSkillCast(world, player, pData, activeCi, pData.computeStats(activeCi), isHeld);
+        // Broadcast authentic 3D SkillObj model on Skill cast (for characters without an already-active persistent deployable)!
+        var skillObj = com.genshincraft.model3d.SkillObjRegistry.forSkill(cid);
+        if (skillObj != null) {
+            boolean alreadyDeployed = false;
+            for (var dep : pData.deployables) {
+                if (cid.equals(dep.ownerCharId) && dep.remainingTicks > 0
+                        && com.genshincraft.model3d.SkillObjRegistry.forDeployable(dep.ownerCharId, dep.kind) != null) {
+                    alreadyDeployed = true;
+                    break;
+                }
+            }
+            if (!alreadyDeployed) {
+                Vec3 look = player.getLookAngle();
+                double ox = skillObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.ORBIT_PLAYER
+                        ? pos.x : pos.x + look.x * 2.1;
+                double oz = skillObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.ORBIT_PLAYER
+                        ? pos.z : pos.z + look.z * 2.1;
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SKILL_OBJ_3D,
+                        ox, pos.y, oz, (float) Math.toRadians(-player.getYRot()), 0f,
+                        1.0f, Math.min(4.5f, skillObj.defaultDurationSec()), el.rgbColor(), skillObj.index());
+            }
+        }
         PartyManager.grantElementalParticles(player, el, particles);
         ElementalCombatEngine.spawnElementParticles(world, pos.x, pos.y + 1.0, pos.z, el, 18);
         GenshinSounds.playCharacterSkill(world, pos, cid, el, isHeld);
@@ -2308,6 +2330,18 @@ public final class AbilityExecutor {
                     pos.x, pos.y + 0.1, pos.z, 0f, 0f, 5.5f, 1.25f, 0x72E4FF, 2);
         } else {
             AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, el, 8.8f, meteorBurst);
+        }
+
+        // Broadcast authentic 3D SkillObj model for Elemental Burst (Phoenix, Monoceros Whale, Boo Tao, Wolf, Kitsune, Planetarium, etc.)!
+        var burstObj = com.genshincraft.model3d.SkillObjRegistry.forBurst(ci.characterId);
+        if (burstObj != null) {
+            boolean centered = burstObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.ORBIT_PLAYER
+                    || burstObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.SKY_RISE;
+            double bx = centered ? pos.x : pos.x + look.x * 1.9;
+            double bz = centered ? pos.z : pos.z + look.z * 1.9;
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SKILL_OBJ_3D,
+                    bx, pos.y, bz, (float) Math.toRadians(-player.getYRot()), 0f,
+                    1.0f, Math.min(4.5f, burstObj.defaultDurationSec()), el.rgbColor(), burstObj.index());
         }
 
         // Geo Elemental Bursts (2U) shatter all Iron-pickaxe-tier ores in the blast zone!
