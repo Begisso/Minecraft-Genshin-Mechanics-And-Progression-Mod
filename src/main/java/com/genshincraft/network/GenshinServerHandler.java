@@ -61,7 +61,7 @@ public final class GenshinServerHandler {
                     case GenshinNetworking.CastAbilityPayload.SPRINT_TICK -> AbilityExecutor.handleSprintTick(player);
                     case GenshinNetworking.CastAbilityPayload.SPRINT_RELEASE -> AbilityExecutor.handleSprintRelease(player);
                     case GenshinNetworking.CastAbilityPayload.DOUBLE_JUMP -> AbilityExecutor.handleDoubleJump(player);
-                    case GenshinNetworking.CastAbilityPayload.DASH -> AbilityExecutor.handleGenshinDash(player);
+                    case GenshinNetworking.CastAbilityPayload.DASH -> AbilityExecutor.handleGenshinDash(player, payload.dirX(), payload.dirZ());
                     case GenshinNetworking.CastAbilityPayload.PLUNGE -> AbilityExecutor.performPlungeAttack(player);
                     default -> {}
                 }

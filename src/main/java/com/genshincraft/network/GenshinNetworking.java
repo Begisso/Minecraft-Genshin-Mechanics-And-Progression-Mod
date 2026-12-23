@@ -228,7 +228,7 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record CastAbilityPayload(int action) implements CustomPacketPayload {
+    public record CastAbilityPayload(int action, float dirX, float dirZ) implements CustomPacketPayload {
         public static final int NORMAL = 0;
         public static final int CHARGED = 1;
         public static final int SKILL = 2;
@@ -242,9 +242,15 @@ public final class GenshinNetworking {
         public static final int DASH = 10;
         public static final int PLUNGE = 11;
 
+        public CastAbilityPayload(int action) {
+            this(action, 0f, 0f);
+        }
+
         public static final Type<CastAbilityPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "cast_ability"));
         public static final StreamCodec<RegistryFriendlyByteBuf, CastAbilityPayload> CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, CastAbilityPayload::action,
+                ByteBufCodecs.FLOAT, CastAbilityPayload::dirX,
+                ByteBufCodecs.FLOAT, CastAbilityPayload::dirZ,
                 CastAbilityPayload::new
         );
 

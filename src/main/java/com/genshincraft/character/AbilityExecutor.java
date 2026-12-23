@@ -2836,6 +2836,10 @@ public final class AbilityExecutor {
      * stamina-to-hunger exhaustion, and smooth transition into Sprint while Shift stays held!
      */
     public static void handleGenshinDash(ServerPlayer player) {
+        handleGenshinDash(player, 0.0f, 0.0f);
+    }
+
+    public static void handleGenshinDash(ServerPlayer player, float moveDirX, float moveDirZ) {
         if (isPlayerIncapacitated(player) || player.isSpectator() || player.isPassenger()) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
@@ -2850,10 +2854,17 @@ public final class AbilityExecutor {
         player.causeFoodExhaustion(0.12f);
 
         ServerLevel world = player.level();
-        Vec3 look = player.getLookAngle();
-        Vec3 horiz = new Vec3(look.x, 0.0, look.z);
-        if (horiz.lengthSqr() < 1e-4) horiz = new Vec3(0, 0, 1);
-        else horiz = horiz.normalize();
+        // Use active WASD movement direction if provided; otherwise dash forward along look direction!
+        Vec3 horiz;
+        if (Float.isFinite(moveDirX) && Float.isFinite(moveDirZ)
+                && (moveDirX * moveDirX + moveDirZ * moveDirZ) > 1e-4f) {
+            horiz = new Vec3(moveDirX, 0.0, moveDirZ).normalize();
+        } else {
+            Vec3 look = player.getLookAngle();
+            horiz = new Vec3(look.x, 0.0, look.z);
+            if (horiz.lengthSqr() < 1e-4) horiz = new Vec3(0, 0, 1);
+            else horiz = horiz.normalize();
+        }
 
         double dashSpeed = 0.88;
         double vy = player.onGround() ? 0.09 : Math.max(player.getDeltaMovement().y, 0.02);

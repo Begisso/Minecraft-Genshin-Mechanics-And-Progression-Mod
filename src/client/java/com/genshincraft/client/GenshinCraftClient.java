@@ -409,8 +409,28 @@ public class GenshinCraftClient implements ClientModInitializer {
             if (shiftDashDown && !wasShiftDashDown && !ClientGenshinState.isLocalPlayerBurstLocked()
                     && !ClientGenshinState.isEntityFrozen(client.player.getId())
                     && !ClientGenshinState.isEntityStunned(client.player.getId())) {
-                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.DASH));
-                client.player.setSprinting(true);
+                // Authentic Genshin Dash: launches in active WASD movement direction (or forward if standing still!)
+                float fwd = (client.options.keyUp.isDown() ? 1.0f : 0.0f) - (client.options.keyDown.isDown() ? 1.0f : 0.0f);
+                float left = (client.options.keyLeft.isDown() ? 1.0f : 0.0f) - (client.options.keyRight.isDown() ? 1.0f : 0.0f);
+                float dirX = 0.0f, dirZ = 0.0f;
+                if (fwd != 0.0f || left != 0.0f) {
+                    double yawRad = Math.toRadians(client.player.getYRot());
+                    double sin = Math.sin(yawRad);
+                    double cos = Math.cos(yawRad);
+                    // Matches vanilla Entity.getInputVector: x = left*cos - fwd*sin, z = fwd*cos + left*sin
+                    double wx = left * cos - fwd * sin;
+                    double wz = fwd * cos + left * sin;
+                    double len = Math.hypot(wx, wz);
+                    if (len > 1e-4) {
+                        dirX = (float) (wx / len);
+                        dirZ = (float) (wz / len);
+                    }
+                }
+                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                        GenshinNetworking.CastAbilityPayload.DASH, dirX, dirZ));
+                if (fwd > 0.0f || (fwd == 0.0f && left == 0.0f)) {
+                    client.player.setSprinting(true);
+                }
             }
             wasShiftDashDown = shiftDashDown;
 
