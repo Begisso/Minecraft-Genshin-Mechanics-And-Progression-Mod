@@ -256,6 +256,13 @@ public final class AbilityExecutor {
                     (float) Math.toRadians(-player.getYRot()), (float) Math.toRadians(player.getXRot()),
                     nilouSwordWave ? 4.4f : 2.7f, nilouSwordWave ? 0.44f : 0.30f,
                     nilouSwordWave ? 0x4CE2FF : 0xFFE680, hitStep);
+        } else if ("lauma".equals(ci.characterId)) {
+            Vec3 lPos = player.getEyePosition().add(player.getLookAngle().scale(charged ? 3.6 : 2.5)).add(0, -0.22, 0);
+            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NILOU_CRESCENT,
+                    lPos.x, lPos.y, lPos.z,
+                    (float) Math.toRadians(-player.getYRot()), (float) Math.toRadians(player.getXRot()),
+                    charged ? 3.8f : 2.6f, charged ? 0.46f : 0.34f,
+                    0x72FFCE, 10 + hitStep);
         }
 
         GenshinSounds.playCharacterAttack(world, player.position(), ci.characterId, def.weaponType(), charged, hitStep);

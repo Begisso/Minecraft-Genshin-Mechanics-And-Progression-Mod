@@ -52,18 +52,18 @@
 - Sync Burst animations with `CameraMixin.java` (`burstAnimTicks` / `getBurstCinematicProgress()`).
 - Weapon visibility rules (`Genshin3DWeaponRenderer.java`): catalysts materialize gracefully at back-left shoulder during combat, hover calmly, hide during Burst close-ups, and fade out after idle timeout.
 
-### Step D — Custom VFX Sprites (Nano Banana Only — No Procedural Java 2D!)
-- **Standing Art Rule:** **NEVER** use Java `Graphics2D` / procedural code to draw character VFX textures. Always generate all character VFX sprites using the **`image-generator` subagent (Nano Banana)**.
-- **Generation Prompt Formula:**
-  - Always request **pure solid jet-black background (`#000000`)**, centered with generous black margin (never cropped), zero scenery/characters/text/watermarks, high-contrast Genshin Impact cel-shaded luminous anime VFX style.
-  - For floor decals/mandalas: explicitly specify **strictly flat 2D top-down orthographic view (no perspective tilt)**.
-  - For wide ribbons/staves: request `16:9` horizontal straight edge-to-edge layout; crop vertically and wrap in UV chunks strictly inside `[0.0..1.0]` per repeat so `CLAMP_TO_EDGE` samplers never glitch.
-- **Black-to-Alpha Pipeline:** Convert generated Nano Banana `.jpg`s into straight-alpha RGBA `.png`s using Python `Pillow` (`floor` noise strip + gamma-balanced un-premultiplied luminance-alpha, `LANCZOS` resize to power-of-two `256`/`512`/`1024x256`, then `oxipng -o 3 -s`).
-- **Dual-Background Visual QA:** Always render and visually inspect contact sheets on **both** a dark cave background (`#0E121E`) and bright Minecraft grass green (`#60984A`) to guarantee zero black boxes or gray halos before wiring into `WorldOverlayRenderer.java`.
+### Step D — Custom VFX Sprites (Blender 5.2 3D Shaders + Selective Bloom ONLY!)
+- **Standing Art Rule:** **NEVER** use Java `Graphics2D` procedural code AND **NEVER** use Nano Banana / quota-limited cloud image generators for character VFX textures. Always author & render character VFX sprites locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + real 3D geometry/curves/Fresnel/Voronoi/Wave shaders + Compositor `Bloom` glare + `film_transparent = True`).
+- **Blender 5.2 Calibration Rules (`Standard` View Transform):**
+  - Keep saturated body/color `Emission Strength` strictly in **`0.60..1.18`** (never `3.0+`, which clips to blown-out white!), pushing only specular highlights & sparkle cores to `1.50..1.85` with `CompositorNodeGlare(Type="Bloom", Threshold=0.80, Strength=0.34, Size=0.44)`.
+  - Set `mat.surface_render_method = 'BLENDED'` on all translucent materials (`use_backface_culling = True` on hollow glass soap bubbles & Fresnel spirit meshes).
+  - **Bloom-Alpha Post-Processing Rule:** Blender saves straight-alpha PNGs where translucent mesh pixels (`a >= 0.015`) carry full surface RGB even at `a = 0.04` (hollow glass bubble centers / stained glass), whereas outer Bloom glow sits strictly at `a < 0.015`. Only fold additive Bloom RGB into alpha where `a < 0.015` (with a 4% border fade so edges reach exact `0.000` alpha, zero square boxes!), then compress with `oxipng -o 3 -s`.
+- **Dual-Background Visual QA:** Always inspect contact sheets on **both** dark cave (`#0E121E`) and daylight grass (`#60984A`) backgrounds before wiring into `WorldOverlayRenderer.java`.
 - **Rendering APIs (MC 26.4.1):**
   - `RenderTypes.entityTranslucentEmissive(texId)`
   - Light constant `0x00F000F0` (never `LightTexture.FULL_BRIGHT`)
   - Billboarding via `poseStack.rotate(camera.orientation)`
+  - For repeating ribbon cylinders (e.g. Barbara's `1024x256` musical staff), keep UVs strictly inside `[0.0..1.0]` per repeat segment to avoid `CLAMP_TO_EDGE` artifacts.
 
 ---
 

@@ -14,7 +14,7 @@
 - **Never** extract or decrypt proprietary encrypted `.blk` archives from the Genshin Impact game client; only use user-provided open exports (`D:\My Trash\GI-Assets-main`, gameplay captures in `D:\My Trash\Barbara Arts\`, open-source `gcsim` mechanics, or newly authored assets).
 - Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `34/34` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
 - Never alter vanilla Minecraft's XP curve; Genshin character EXP from Minecraft XP runs in parallel (`Lv.70` vanilla MC XP == `Lv.1→90` Genshin EXP).
-- **VFX Texture Rule:** Ditch procedural Java 2D texture generation — generate all character VFX sprites using **Nano Banana (`image-generator`)** on pure `#000000` black backgrounds, converted to clean straight-alpha PNGs + visually verified on dark and daylight backgrounds.
+- **VFX Texture Rule:** Author & render ALL character VFX sprites locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + 3D Fresnel/Voronoi/Wave shaders + selective `Bloom` + straight-alpha QA on dark & daylight backgrounds) — **NO Java 2D procedural textures, NO Nano Banana.**
 
 ---
 
@@ -77,13 +77,13 @@
   - Added reusable **`GenshinCharacterAnimator`** with choreographed 6-bone poses for Barbara N1–N4, CA, E spin, and 3-beat Q Burst synced 1:1 with `CameraMixin`.
   - Upgraded Catalyst rendering: fades in at back-left shoulder during combat, hovers calmly, hides during Burst close-up, fades out after ~3s idle.
   - Added initial custom Barbara VFX textures (`barbara_star_sigil`, `barbara_pastel_star`, `barbara_bubble`, `barbara_music_note`, `barbara_burst_mandala`) + N1–N4 splashes, CA 5-band Pastel Rainbow Arch, E bubble fanfare + 5-line Melody Loop staff, and Q Burst stage (`34/34` tests).
-- **Nano Banana VFX Overhaul (`2026-12-23`, Barbara Dark + Reference + With Enemy)**:
-  - Permanently replaced procedural Java 2D VFX textures with **13 Nano Banana anime-painted straight-alpha VFX sprites** (verified on dark cave + daylight grass backgrounds):
-    - **Barbara (9/9 complete, 1:1 `Barbara Dark.mp4` + `Barbara Gameplay.mp4`)**: `barbara_star_sigil.png` (twin flying convex-rounded liquid-ribbon N4 pentagrams with iridescent mint→cyan→periwinkle shift), `barbara_water_splash.png` (N1–N4 spiky cobalt-aqua water-crown impact + hand-origin ripple orb), `barbara_pastel_star.png` (chubby rounded 5-pt tintable pastel stars), `barbara_bubble.png`, `barbara_water_crescent.png` (E Cast Phase 1: 3 orbiting liquid water crescents → Phase 2 fusing liquid ring), `barbara_melody_staff.png` (Phase 3: 4-wave royal-blue 5-line `𝄞 2/4` staff ribbon with iridescent pink-cyan glints), `barbara_puddle_ripple.png` (dripping raindrops + concentric floor ripples), `barbara_burst_mandala.png`, `barbara_music_note.png`.
-    - **Nilou (2/3 wired)**: `nilou_water_pool.png` (ornate cerulean-gold lotus-filigree Tranquility Aura pool) & `nilou_lotus_burst.png` (Dance of Abzendegi blooming water lotus `NILOU_LOTUS_BURST = 24`).
-    - **Nahida (1/4 wired)**: `nahida_shrine_floor.png` (ornate golden-emerald Sumeru Shrine of Maya palace floor mandala).
-    - **Shared Bloom / Bountiful Core / Lunar-Bloom (1/1 wired)**: `dendro_bloom_burst.png` (explosive golden-lime & emerald 4-point Dendro starburst).
-  - **Queued for Nano Banana once 5-hour image quota resets (8 sprites)**: `nilou_slash_wave`, `nahida_keycap_rune`, `nahida_trikarma_lotus`, `nahida_shrine_arch`, `lauma_moon_antler_arch`, `lauma_sanctuary_ring`, `lauma_spectral_stag`, `lauma_lunar_crescent`.
+- **Full 21-Sprite Blender 5.2 3D VFX Pipeline (`2026-12-23`, Barbara + Nilou + Nahida + Lauma + Bloom — Zero Nano Banana, Zero Java 2D)**:
+  - Rebuilt **all 21** character & reaction VFX textures locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + 3D sculpted meshes/Bezier ribbons/Fresnel glass/Voronoi caustics + selective `Bloom` + hollow-Fresnel-preserving straight-alpha post-processing, visually QA'd on dark cave + daylight grass):
+    - **Barbara (`9/9`):** `barbara_star_sigil.png` (N4 twin curved iridescent pentagrams + crystal-clear central orb), `barbara_water_splash.png` (spiky cobalt-aqua water-crown), `barbara_pastel_star.png` (chubby puffed 5-pt tintable star), `barbara_bubble.png` (crystal-clear iridescent soap bubble), `barbara_water_crescent.png` (E Cast Phase 1 orbital liquid arcs), `barbara_melody_staff.png` (1024×256 seamless 5-line royal-blue 3D staff with `𝄞 2/4` & sparkles), `barbara_puddle_ripple.png` (raindrop floor ripples), `barbara_burst_mandala.png`, `barbara_music_note.png`.
+    - **Nilou (`3/3`):** `nilou_water_pool.png` (cerulean-gold lotus Tranquility Aura pool + pink petals), `nilou_slash_wave.png` (Sword Dance sweeping Hydro wave ribbon), `nilou_lotus_burst.png` (Dance of Abzendegi 16-petal blooming water lotus).
+    - **Nahida (`4/4`):** `nahida_keycap_rune.png` (NA beveled emerald keycap + 4-leaf clover), `nahida_trikarma_lotus.png` (E Seed of Skandha / Tri-Karma glowing lotus star), `nahida_shrine_arch.png` (8 towering translucent emerald Sumeru cathedral archways with hanging jewel lantern mounted around Shrine of Maya!), `nahida_shrine_floor.png` (golden-emerald Sumeru floor mandala).
+    - **Lauma (`4/4`):** `lauma_moon_antler_arch.png` (Q towering branching Sacred Stag Antler Archway cradling blazing Crescent Moon), `lauma_sanctuary_ring.png` (E Frostgrove Sanctuary jade ring + 8 silver crescent moons), `lauma_spectral_stag.png` (Hold-LMB translucent leaping ethereal stag + flanking deer wisps), `lauma_lunar_crescent.png` (NA/CA/Lunar-Bloom sweeping silver-mint crescent wave).
+    - **Shared Dendro Bloom / Bountiful Core (`1/1`):** `dendro_bloom_burst.png` (explosive golden-lime 4-pt starburst + emerald leaves).
 
 ---
 

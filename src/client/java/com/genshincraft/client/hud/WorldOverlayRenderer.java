@@ -33,7 +33,7 @@ import java.util.Map;
  */
 public final class WorldOverlayRenderer {
     private static final Identifier BLOOM_GLOW_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/entity/bloom_glow.png");
-    // Nano Banana hand-painted Genshin VFX textures (straight-alpha PNGs)
+    // Blender 5.2 3D Shader + Selective Bloom straight-alpha Genshin VFX textures (21 sprites, zero Nano Banana / zero Java 2D!)
     private static final Identifier BARBARA_STAR_SIGIL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_star_sigil.png");
     private static final Identifier BARBARA_WATER_SPLASH_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_water_splash.png");
     private static final Identifier BARBARA_PASTEL_STAR_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_pastel_star.png");
@@ -44,8 +44,16 @@ public final class WorldOverlayRenderer {
     private static final Identifier BARBARA_BURST_MANDALA_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_burst_mandala.png");
     private static final Identifier BARBARA_PUDDLE_RIPPLE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_puddle_ripple.png");
     private static final Identifier NILOU_WATER_POOL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nilou_water_pool.png");
+    private static final Identifier NILOU_SLASH_WAVE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nilou_slash_wave.png");
     private static final Identifier NILOU_LOTUS_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nilou_lotus_burst.png");
+    private static final Identifier NAHIDA_KEYCAP_RUNE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nahida_keycap_rune.png");
+    private static final Identifier NAHIDA_TRIKARMA_LOTUS_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nahida_trikarma_lotus.png");
+    private static final Identifier NAHIDA_SHRINE_ARCH_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nahida_shrine_arch.png");
     private static final Identifier NAHIDA_SHRINE_FLOOR_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nahida_shrine_floor.png");
+    private static final Identifier LAUMA_MOON_ANTLER_ARCH_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/lauma_moon_antler_arch.png");
+    private static final Identifier LAUMA_SANCTUARY_RING_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/lauma_sanctuary_ring.png");
+    private static final Identifier LAUMA_SPECTRAL_STAG_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/lauma_spectral_stag.png");
+    private static final Identifier LAUMA_LUNAR_CRESCENT_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/lauma_lunar_crescent.png");
     private static final Identifier DENDRO_BLOOM_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/dendro_bloom_burst.png");
     // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
@@ -381,28 +389,29 @@ public final class WorldOverlayRenderer {
                 renderNilouLotusBurst(poseStack, collector, camera, camPos, vfx, t, easeOut, fade, alpha);
             }
             case SkillVfxPayload.NAHIDA_KEYCAP -> {
-                // Iconic luminous lime square keycap rune stamped on the ground!
-                float sz = vfx.radius * (0.75f + easeOut * 0.32f);
-                renderSquareGroundFrame(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, sz, 0.20f, vfx.yawRad, r, g, b, alpha);
-                renderSquareGroundFrame(poseStack, collector, camPos, vfx.x, vfx.y + 0.04, vfx.z, sz * 0.55f, 0.14f, vfx.yawRad, 215, 255, 165, (int) (alpha * 0.92f));
+                // Blender 5.2 beveled neon-emerald Nahida keycap rune tile stamped cleanly on the ground!
+                float sz = vfx.radius * (0.78f + easeOut * 0.34f);
+                renderTexturedGroundDisc(poseStack, collector, camPos, NAHIDA_KEYCAP_RUNE_TEX,
+                        vfx.x, vfx.y + 0.04, vfx.z, sz, vfx.yawRad, 245, 255, 235, alpha);
             }
             case SkillVfxPayload.NAHIDA_DRAG_BOX -> {
-                // Iconic glowing green drag-select selection rectangle for Nahida Charged Attack!
-                float sz = vfx.radius * (0.45f + easeOut * 0.65f);
-                renderGroundGlowPool(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, sz * 0.85f, r, g, b, (int) (alpha * 0.40f));
-                renderSquareGroundFrame(poseStack, collector, camPos, vfx.x, vfx.y + 0.06, vfx.z, sz, 0.28f, vfx.yawRad, r, g, b, alpha);
+                // Iconic glowing green drag-select selection rectangle + keycap highlight for Nahida Charged Attack!
+                float sz = vfx.radius * (0.48f + easeOut * 0.65f);
+                renderTexturedGroundDisc(poseStack, collector, camPos, NAHIDA_KEYCAP_RUNE_TEX,
+                        vfx.x, vfx.y + 0.04, vfx.z, sz * 1.02f, vfx.yawRad, 225, 255, 200, (int) (alpha * 0.82f));
                 renderSquareGroundFrame(poseStack, collector, camPos, vfx.x, vfx.y + 0.95f * (1.0f - t), vfx.z, sz * 0.95f, 0.16f, vfx.yawRad, 210, 255, 155, (int) (alpha * 0.80f));
             }
             case SkillVfxPayload.NILOU_CRESCENT -> {
-                // Wide dazzling sweeping golden-or-aqua crescent ribbon for Nilou Sword Dance & Water Wheel!
-                float rad = vfx.radius * (0.76f + easeOut * 0.36f);
-                float sweep = (vfx.variant >= 4) ? (float) (Math.PI * 1.65) : (float) (Math.PI * 1.18);
-                float tilt = (vfx.variant % 2 == 0) ? 0.18f : -0.22f;
-                renderOrientedSlashRibbon(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
-                        vfx.yawRad, vfx.pitchRad, rad, 0.62f, tilt, sweep, t, r, g, b, alpha);
-                renderOrientedSlashRibbon(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
-                        vfx.yawRad, vfx.pitchRad, rad * 1.05f, 0.26f, tilt, sweep, t,
-                        Math.min(255, r + 95), Math.min(255, g + 95), Math.min(255, b + 95), (int) (alpha * 0.92f));
+                // Blender 5.2 sweeping textured liquid Hydro wave (Nilou) or Lunar Crescent energy wave (Lauma variant >= 10)!
+                boolean isLauma = vfx.variant >= 10;
+                Identifier slashTex = isLauma ? LAUMA_LUNAR_CRESCENT_TEX : NILOU_SLASH_WAVE_TEX;
+                float rad = vfx.radius * (0.78f + easeOut * 0.36f);
+                float tilt = (vfx.variant % 2 == 0) ? 0.20f : -0.24f;
+                int cr = isLauma ? 235 : (vfx.rgbColor == 0xFFE680 ? 255 : 225);
+                int cg = isLauma ? 255 : (vfx.rgbColor == 0xFFE680 ? 234 : 248);
+                int cb = isLauma ? 245 : (vfx.rgbColor == 0xFFE680 ? 155 : 255);
+                renderTexturedSlashArc(poseStack, collector, camPos, slashTex,
+                        vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.pitchRad, rad, tilt, t, cr, cg, cb, alpha);
             }
             case SkillVfxPayload.ZIBAI_HORSE_CHARGE -> {
                 // Spectral celadon-gold White Horse surging forward during Zibai's Spirit Steed's Stride!
@@ -699,90 +708,73 @@ public final class WorldOverlayRenderer {
     // PERSISTENT & SIGNATURE GENSHIN 3D VFX RENDERERS
     // =========================================================================
 
-    /** Persistent Nahida Shrine of Maya: glowing arched emerald Sumeru palace dome with 8 pillars & lotus crown! */
+    /** Persistent Nahida Shrine of Maya: 8 towering Blender 5.2 Sumeru stained-glass cathedral archways + palace floor mandala & arched dome ribs! */
     private static void renderNahidaShrineDome(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
                                                double cx, double cy, double cz, float radius, float height,
                                                float timeSec, float fade) {
-        int aWall = Math.max(0, Math.min(255, (int) (fade * 125)));
-        int aTrim = Math.max(0, Math.min(255, (int) (fade * 190)));
+        int aWall = Math.max(0, Math.min(255, (int) (fade * 195)));
+        int aTrim = Math.max(0, Math.min(255, (int) (fade * 165)));
         if (aWall <= 4) return;
-        // Ornate Nano Banana golden-emerald Sumeru palace floor mandala beneath Shrine of Maya!
+        // Ornate Blender 5.2 golden-emerald Sumeru palace floor mandala beneath Shrine of Maya!
         renderTexturedGroundDisc(poseStack, collector, camPos, NAHIDA_SHRINE_FLOOR_TEX,
-                cx, cy + 0.06, cz, radius * 1.02f, -timeSec * 0.06f, 245, 255, 235, Math.min(255, (int) (fade * 220)));
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.09, cz, radius, 0.36f, 32, timeSec * 0.22f, 135, 252, 145, (int) (aTrim * 0.78f));
+                cx, cy + 0.06, cz, radius * 1.02f, -timeSec * 0.05f, 245, 255, 235, Math.min(255, (int) (fade * 228)));
 
+        int bays = 8;
+        float archH = height * 0.72f;
+        float apexH = height * 1.12f;
+
+        // 1. Mount 8 towering translucent Blender 5.2 Sumeru Cathedral Archway panels seamlessly around the dome perimeter!
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(NAHIDA_SHRINE_ARCH_TEX), (pose, vc) -> {
+            for (int i = 0; i < bays; i++) {
+                double a0 = (Math.PI * 2.0 * i) / bays + timeSec * 0.04;
+                double a1 = (Math.PI * 2.0 * (i + 1)) / bays + timeSec * 0.04;
+                float x0 = (float) Math.cos(a0) * radius, z0 = (float) Math.sin(a0) * radius;
+                float x1 = (float) Math.cos(a1) * radius, z1 = (float) Math.sin(a1) * radius;
+                float nx = (float) Math.cos((a0 + a1) * 0.5), nz = (float) Math.sin((a0 + a1) * 0.5);
+                // Outer face
+                vc.addVertex(pose, x0, 0.04f, z0).setColor(240, 255, 235, aWall).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                vc.addVertex(pose, x1, 0.04f, z1).setColor(240, 255, 235, aWall).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                vc.addVertex(pose, x1, archH, z1).setColor(240, 255, 235, aWall).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                vc.addVertex(pose, x0, archH, z0).setColor(240, 255, 235, aWall).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                // Inner face (double-sided so it looks breathtaking from INSIDE the Shrine!)
+                vc.addVertex(pose, x0, archH, z0).setColor(240, 255, 235, aWall).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+                vc.addVertex(pose, x1, archH, z1).setColor(240, 255, 235, aWall).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+                vc.addVertex(pose, x1, 0.04f, z1).setColor(240, 255, 235, aWall).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+                vc.addVertex(pose, x0, 0.04f, z0).setColor(240, 255, 235, aWall).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+            }
+        });
+        // 2. Arched golden-emerald palace dome ribs converging from the arch crowns to the lotus apex!
         collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
-            int pillars = 8;
-            float archBaseH = height * 0.58f;
-            float apexH = height * 1.12f;
-            for (int i = 0; i < pillars; i++) {
-                double ang = (Math.PI * 2.0 * i) / pillars + timeSec * 0.06;
-                double nextAng = (Math.PI * 2.0 * (i + 1)) / pillars + timeSec * 0.06;
+            for (int i = 0; i < bays; i++) {
+                double ang = (Math.PI * 2.0 * i) / bays + timeSec * 0.04;
                 float c = (float) Math.cos(ang), s = (float) Math.sin(ang);
-                float tx = -s * 0.34f, tz = c * 0.34f;
+                float tx = -s * 0.24f, tz = c * 0.24f;
                 float px = c * radius, pz = s * radius;
-                // Tall glowing Sumeru temple pillar
-                emitDoubleSidedQuad(vc, pose,
-                        px - tx, 0f, pz - tz, px + tx, 0f, pz + tz,
-                        px + tx, archBaseH, pz + tz, px - tx, archBaseH, pz - tz,
-                        105, 238, 125, aWall);
-                // Arched dome rib curving from pillar top to lotus apex
-                float midR = radius * 0.58f;
+                float midR = radius * 0.56f;
                 float midY = height * 0.96f;
                 float mx = c * midR, mz = s * midR;
                 emitDoubleSidedQuad(vc, pose,
-                        px - tx * 0.7f, archBaseH, pz - tz * 0.7f,
-                        px + tx * 0.7f, archBaseH, pz + tz * 0.7f,
-                        mx + tx * 0.5f, midY, mz + tz * 0.5f,
-                        mx - tx * 0.5f, midY, mz - tz * 0.5f,
-                        145, 255, 145, aTrim);
+                        px - tx, archH * 0.92f, pz - tz, px + tx, archH * 0.92f, pz + tz,
+                        mx + tx * 0.65f, midY, mz + tz * 0.65f, mx - tx * 0.65f, midY, mz - tz * 0.65f,
+                        185, 255, 145, aTrim);
                 emitDoubleSidedQuad(vc, pose,
-                        mx - tx * 0.5f, midY, mz - tz * 0.5f,
-                        mx + tx * 0.5f, midY, mz + tz * 0.5f,
-                        tx * 0.18f, apexH, tz * 0.18f,
-                        -tx * 0.18f, apexH, -tz * 0.18f,
-                        185, 255, 175, aTrim);
-                // Luminous translucent arch-window frieze connecting neighboring pillars
-                float nc = (float) Math.cos(nextAng), ns = (float) Math.sin(nextAng);
-                float nx = nc * radius, nz = ns * radius;
-                emitDoubleSidedQuad(vc, pose,
-                        px, archBaseH - 0.85f, pz, nx, archBaseH - 0.85f, nz,
-                        nx, archBaseH + 0.35f, nz, px, archBaseH + 0.35f, pz,
-                        95, 225, 115, (int) (aWall * 0.72f));
+                        mx - tx * 0.65f, midY, mz - tz * 0.65f, mx + tx * 0.65f, midY, mz + tz * 0.65f,
+                        tx * 0.20f, apexH, tz * 0.20f, -tx * 0.20f, apexH, -tz * 0.20f,
+                        235, 255, 175, aTrim);
             }
         });
         poseStack.popPose();
     }
 
-    /** Persistent Nahida Seed of Skandha: rotating glowing 4-leaf green clover mark on marked enemies! */
+    /** Persistent Nahida Seed of Skandha / Tri-Karma Purification: radiant Blender 5.2 4-petal emerald-gold lotus star! */
     private static void renderSeedOfSkandhaClover(PoseStack poseStack, SubmitNodeCollector collector,
                                                   CameraRenderState camera, Vec3 camPos,
                                                   double x, double y, double z, float size, float phase) {
-        float pulse = 0.92f + 0.10f * (float) Math.sin(phase * Math.PI * 4.0);
-        float rOuter = size * pulse;
-        float wPetal = size * 0.28f;
-        poseStack.pushPose();
-        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        poseStack.rotate(camera.orientation);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
-            for (int k = 0; k < 4; k++) {
-                double a = (Math.PI * 0.5 * k) + Math.PI * 0.25;
-                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-                float px = -dy * wPetal, py = dx * wPetal;
-                float mid = rOuter * 0.48f;
-                emitDoubleSidedQuad(vc, pose,
-                        0f, 0f, 0f,
-                        dx * mid + px, dy * mid + py, 0f,
-                        dx * rOuter, dy * rOuter, 0f,
-                        dx * mid - px, dy * mid - py, 0f,
-                        135, 255, 88, 220);
-            }
-            float c = size * 0.16f;
-            emitDoubleSidedQuad(vc, pose, -c, -c, 0.01f, c, -c, 0.01f, c, c, 0.01f, -c, c, 0.01f, 235, 255, 175, 245);
-        });
-        poseStack.popPose();
+        float pulse = 0.92f + 0.12f * (float) Math.sin(phase * Math.PI * 4.0);
+        renderBillboardSprite(poseStack, collector, camera, camPos, NAHIDA_TRIKARMA_LOTUS_TEX,
+                x, y, z, size * pulse * 1.15f, 245, 255, 235, 240);
     }
 
     /**
@@ -1350,121 +1342,133 @@ public final class WorldOverlayRenderer {
         }
     }
 
-    /** Persistent Lauma Frostgrove Sanctuary: glowing emerald-mint moon ground ring with rotating lunar arcs! */
+    /** Persistent Lauma Frostgrove Sanctuary: Blender 5.2 rotating jade-emerald & 8-silver-crescent-moon domain floor ring! */
     private static void renderLaumaSanctuaryRing(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
                                                  double cx, double cy, double cz, float radius, float timeSec, float fade) {
-        int aPool = Math.max(0, Math.min(255, (int) (fade * 105)));
-        int aRing = Math.max(0, Math.min(255, (int) (fade * 210)));
+        int aRing = Math.max(0, Math.min(255, (int) (fade * 232)));
         if (aRing <= 5) return;
-        renderGroundGlowPool(poseStack, collector, camPos, cx, cy, cz, radius * 0.96f, 65, 245, 185, aPool);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.03, cz, radius, 0.42f, 28, timeSec * 0.9f, 95, 255, 200, aRing);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.06, cz, radius * 0.64f, 0.24f, 20, -timeSec * 1.4f, 180, 255, 230, (int) (aRing * 0.85f));
+        renderTexturedGroundDisc(poseStack, collector, camPos, LAUMA_SANCTUARY_RING_TEX,
+                cx, cy + 0.04, cz, radius * 1.06f, timeSec * 0.22f, 235, 255, 248, aRing);
+        // Subtle outer expanding lunar mist shimmer ring
+        float cyc = (timeSec * 0.50f) % 1.0f;
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.07, cz,
+                radius * (0.45f + cyc * 0.62f), 0.16f, 24, -timeSec * 0.7f, 155, 255, 222, (int) (aRing * (1.0f - cyc) * 0.65f));
     }
 
-    /** Lauma Spirit Envoy Morph: glowing translucent white-cyan spectral Stag silhouette, branching Moon-Antlers & flanking spirit wisps! */
+    /** Lauma Spirit Envoy Morph: Blender 5.2 glowing translucent leaping spectral Stag + flanking deer spirit wisps! */
     private static void renderLaumaStagMorph(PoseStack poseStack, SubmitNodeCollector collector,
                                              CameraRenderState camera, Vec3 camPos,
                                              double cx, double cy, double cz, float yawRad, float timeSec) {
         double fx = Math.sin(yawRad), fz = Math.cos(yawRad);
         double rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
-        float bob = (float) Math.sin(timeSec * 7.5f) * 0.08f;
+        float bob = (float) Math.sin(timeSec * 8.0f) * 0.10f;
 
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.08, cz, 1.55f, 0.28f, 18, timeSec * 2.5f, 115, 255, 225, 185);
+        // Rotating mini lunar circle beneath bounding hooves
+        renderTexturedGroundDisc(poseStack, collector, camPos, LAUMA_SANCTUARY_RING_TEX,
+                cx, cy + 0.05, cz, 1.55f, timeSec * 1.6f, 215, 255, 242, 205);
+
+        // Main bounding translucent Blender 5.2 Spectral Stag aligned cleanly along Lauma's facing direction!
         poseStack.pushPose();
-        poseStack.translate(cx - camPos.x, cy - camPos.y + bob, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
-            // Luminous spectral Stag torso & arched chest/neck aligned with movement facing
-            float bodyY0 = 0.68f, bodyY1 = 1.38f;
-            float back = -0.82f, front = 0.78f;
-            float hw = 0.34f;
-            // Left & right glowing translucent stag body flanks
-            for (float side : new float[]{-hw, hw}) {
-                emitDoubleSidedQuad(vc, pose,
-                        (float) (fx * back + rx * side), bodyY0, (float) (fz * back + rz * side),
-                        (float) (fx * front + rx * side), bodyY0 + 0.10f, (float) (fz * front + rz * side),
-                        (float) (fx * front + rx * side), bodyY1 + 0.14f, (float) (fz * front + rz * side),
-                        (float) (fx * back + rx * side), bodyY1, (float) (fz * back + rz * side),
-                        195, 255, 248, 175);
-            }
-            // Graceful luminous neck & glowing crown above Lauma
-            emitDoubleSidedQuad(vc, pose,
-                    (float) (fx * 0.42 - rx * 0.22), 1.25f, (float) (fz * 0.42 - rz * 0.22),
-                    (float) (fx * 0.42 + rx * 0.22), 1.25f, (float) (fz * 0.42 + rz * 0.22),
-                    (float) (fx * 0.78 + rx * 0.16), 2.08f, (float) (fz * 0.78 + rz * 0.16),
-                    (float) (fx * 0.78 - rx * 0.16), 2.08f, (float) (fz * 0.78 - rz * 0.16),
-                    220, 255, 252, 200);
-            // Branching glowing Moon-Antlers sweeping out & up on both sides!
-            for (float sgn : new float[]{-1f, 1f}) {
-                float ax0 = (float) (fx * 0.15 + rx * sgn * 0.16), az0 = (float) (fz * 0.15 + rz * sgn * 0.16);
-                float ax1 = (float) (fx * 0.05 + rx * sgn * 0.72), az1 = (float) (fz * 0.05 + rz * sgn * 0.72);
-                float ax2 = (float) (fx * -0.05 + rx * sgn * 1.08), az2 = (float) (fz * -0.05 + rz * sgn * 1.08);
-                emitDoubleSidedQuad(vc, pose, ax0, 1.98f, az0, ax1, 2.38f, az1, ax1, 2.52f, az1, ax0, 2.10f, az0, 165, 255, 238, 235);
-                emitDoubleSidedQuad(vc, pose, ax1, 2.38f, az1, ax2, 2.95f, az2, ax2, 3.06f, az2, ax1, 2.50f, az1, 210, 255, 248, 245);
-                // Inner antler tine
-                float tx1 = (float) (fx * 0.18 + rx * sgn * 0.56), tz1 = (float) (fz * 0.18 + rz * sgn * 0.56);
-                emitDoubleSidedQuad(vc, pose, ax1, 2.40f, az1, tx1, 2.88f, tz1, tx1, 2.98f, tz1, ax1, 2.50f, az1, 235, 255, 252, 230);
-            }
-            // 4 bounding translucent spectral stag legs
-            float stride = (float) Math.sin(timeSec * 12.0f) * 0.28f;
-            float[][] legs = {{-0.55f, -0.26f, stride}, {-0.55f, 0.26f, -stride}, {0.55f, -0.26f, -stride}, {0.55f, 0.26f, stride}};
-            for (float[] leg : legs) {
-                float lx0 = (float) (fx * leg[0] + rx * leg[1]), lz0 = (float) (fz * leg[0] + rz * leg[1]);
-                float lx1 = (float) (fx * (leg[0] + leg[2]) + rx * leg[1]), lz1 = (float) (fz * (leg[0] + leg[2]) + rz * leg[1]);
-                emitDoubleSidedQuad(vc, pose,
-                        lx0 - 0.06f, 0.72f, lz0, lx0 + 0.06f, 0.72f, lz0,
-                        lx1 + 0.05f, 0.04f, lz1, lx1 - 0.05f, 0.04f, lz1,
-                        175, 255, 242, 185);
+        poseStack.translate(cx - camPos.x, cy - camPos.y + 1.38 + bob, cz - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(LAUMA_SPECTRAL_STAG_TEX), (pose, vc) -> {
+            float halfL = 1.48f;
+            float halfH = 1.42f;
+            float x0 = (float) (-fx * halfL), z0 = (float) (-fz * halfL);
+            float x1 = (float) ( fx * halfL), z1 = (float) ( fz * halfL);
+            // Crossed pair of vertical facing-aligned stag silhouettes (reads crisply from both side & 3/4 rear camera!)
+            for (float offset : new float[]{-0.18f, 0.18f}) {
+                float ox = (float) (rx * offset), oz = (float) (rz * offset);
+                vc.addVertex(pose, x0 + ox, -halfH, z0 + oz).setColor(230, 255, 248, 225).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) rx, 0f, (float) rz);
+                vc.addVertex(pose, x1 + ox, -halfH, z1 + oz).setColor(230, 255, 248, 225).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) rx, 0f, (float) rz);
+                vc.addVertex(pose, x1 + ox,  halfH, z1 + oz).setColor(230, 255, 248, 225).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) rx, 0f, (float) rz);
+                vc.addVertex(pose, x0 + ox,  halfH, z0 + oz).setColor(230, 255, 248, 225).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) rx, 0f, (float) rz);
+
+                vc.addVertex(pose, x0 + ox,  halfH, z0 + oz).setColor(230, 255, 248, 225).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -rx, 0f, (float) -rz);
+                vc.addVertex(pose, x1 + ox,  halfH, z1 + oz).setColor(230, 255, 248, 225).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -rx, 0f, (float) -rz);
+                vc.addVertex(pose, x1 + ox, -halfH, z1 + oz).setColor(230, 255, 248, 225).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -rx, 0f, (float) -rz);
+                vc.addVertex(pose, x0 + ox, -halfH, z0 + oz).setColor(230, 255, 248, 225).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -rx, 0f, (float) -rz);
             }
         });
         poseStack.popPose();
 
-        // 2 leaping ghostly emerald-cyan deer spirit wisps flanking Lauma!
+        // 2 leaping ethereal emerald-mint deer spirit wisps flanking Lauma (Reference.mp4 02:00-02:02)!
         for (float side : new float[]{-1.85f, 1.85f}) {
             float leap = (float) Math.abs(Math.sin(timeSec * 3.8f + (side > 0 ? 1.5f : 0f))) * 0.65f;
             double sx = cx + rx * side - fx * 0.65;
-            double sy = cy + 0.95 + leap;
+            double sy = cy + 1.15 + leap;
             double sz = cz + rz * side - fz * 0.65;
-            renderBillboardGlow(poseStack, collector, camera, camPos, sx, sy, sz, 0.68f, 130, 255, 220, 175);
+            renderBillboardSprite(poseStack, collector, camera, camPos, LAUMA_SPECTRAL_STAG_TEX,
+                    sx, sy, sz, 0.92f, 210, 255, 240, 195);
         }
     }
 
-    /** Towering glowing emerald-cyan Moon-Antler / Sacred Tree emblem behind Lauma during Burst! */
+    /** Towering Blender 5.2 Sacred Moon-Antler Archway + blazing Crescent Moon rising behind Lauma during Burst! */
     private static void renderLaumaMoonAntlerArch(PoseStack poseStack, SubmitNodeCollector collector,
                                                   CameraRenderState camera, Vec3 camPos,
                                                   double cx, double cy, double cz, float yawRad,
                                                   float radius, float t, int alpha) {
-        float grow = Math.min(1.0f, t * 3.2f);
-        float scale = 0.55f + grow * 0.55f;
+        float grow = Math.min(1.0f, t * 3.4f);
+        float ease = 1.0f - (1.0f - grow) * (1.0f - grow);
+        float scale = 0.58f + ease * 0.52f;
         double fx = Math.sin(yawRad), fz = Math.cos(yawRad);
         double rx = Math.cos(yawRad), rz = -Math.sin(yawRad);
-        double bx = cx - fx * 1.4, bz = cz - fz * 1.4;
+        double bx = cx - fx * 1.45, bz = cz - fz * 1.45;
 
-        // Luminous silver-mint full moon halo at the crown of the Moon-Antler tree!
-        renderBillboardGlow(poseStack, collector, camera, camPos, bx, cy + 5.2 * scale, bz, 1.85f * scale, 215, 255, 240, alpha);
+        // Rotating Blender 5.2 lunar floor ring beneath Lauma!
+        renderTexturedGroundDisc(poseStack, collector, camPos, LAUMA_SANCTUARY_RING_TEX,
+                cx, cy + 0.06, cz, radius * (0.45f + ease * 0.55f), t * 0.8f, 235, 255, 246, alpha);
 
+        // Colossal upright Sacred Stag Antler Archway cradling the Crescent Moon (8.6 blocks tall!)
+        float halfW = 4.35f * scale;
+        float fullH = 8.60f * scale;
         poseStack.pushPose();
         poseStack.translate(bx - camPos.x, cy - camPos.y, bz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
-            // Central luminous emerald trunk
-            float tw = 0.36f * scale;
-            emitDoubleSidedQuad(vc, pose,
-                    (float) (-rx * tw), 0f, (float) (-rz * tw),
-                    (float) (rx * tw), 0f, (float) (rz * tw),
-                    (float) (rx * tw * 0.65f), 4.6f * scale, (float) (rz * tw * 0.65f),
-                    (float) (-rx * tw * 0.65f), 4.6f * scale, (float) (-rz * tw * 0.65f),
-                    90, 255, 195, alpha);
-            // Sweeping left & right glowing Sacred Antler boughs!
-            for (float sgn : new float[]{-1f, 1f}) {
-                float x1 = (float) (rx * sgn * 1.8f * scale), z1 = (float) (rz * sgn * 1.8f * scale);
-                float x2 = (float) (rx * sgn * 3.8f * scale), z2 = (float) (rz * sgn * 3.8f * scale);
-                float x3 = (float) (rx * sgn * 4.8f * scale), z3 = (float) (rz * sgn * 4.8f * scale);
-                emitDoubleSidedQuad(vc, pose, 0f, 3.2f * scale, 0f, x1, 4.4f * scale, z1, x1, 4.95f * scale, z1, 0f, 3.8f * scale, 0f, 110, 255, 200, alpha);
-                emitDoubleSidedQuad(vc, pose, x1, 4.4f * scale, z1, x2, 6.2f * scale, z2, x2, 6.65f * scale, z2, x1, 4.9f * scale, z1, 155, 255, 225, alpha);
-                emitDoubleSidedQuad(vc, pose, x2, 6.2f * scale, z2, x3, 7.6f * scale, z3, x3, 7.95f * scale, z3, x2, 6.6f * scale, z2, 215, 255, 245, alpha);
-                // Vertical upper crescent tine
-                float ux = (float) (rx * sgn * 2.5f * scale), uz = (float) (rz * sgn * 2.5f * scale);
-                emitDoubleSidedQuad(vc, pose, x1, 4.7f * scale, z1, ux, 7.1f * scale, uz, ux, 7.45f * scale, uz, x1, 5.1f * scale, z1, 185, 255, 235, alpha);
-            }
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(LAUMA_MOON_ANTLER_ARCH_TEX), (pose, vc) -> {
+            float x0 = (float) (-rx * halfW), z0 = (float) (-rz * halfW);
+            float x1 = (float) ( rx * halfW), z1 = (float) ( rz * halfW);
+            vc.addVertex(pose, x0, 0.05f, z0).setColor(235, 255, 248, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0f, (float) fz);
+            vc.addVertex(pose, x1, 0.05f, z1).setColor(235, 255, 248, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0f, (float) fz);
+            vc.addVertex(pose, x1, fullH, z1).setColor(235, 255, 248, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0f, (float) fz);
+            vc.addVertex(pose, x0, fullH, z0).setColor(235, 255, 248, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0f, (float) fz);
+
+            vc.addVertex(pose, x0, fullH, z0).setColor(235, 255, 248, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0f, (float) -fz);
+            vc.addVertex(pose, x1, fullH, z1).setColor(235, 255, 248, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0f, (float) -fz);
+            vc.addVertex(pose, x1, 0.05f, z1).setColor(235, 255, 248, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0f, (float) -fz);
+            vc.addVertex(pose, x0, 0.05f, z0).setColor(235, 255, 248, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0f, (float) -fz);
+        });
+        poseStack.popPose();
+    }
+
+    /** Renders a textured sweeping Blender 5.2 curved crescent slash wave (Nilou Hydro waves & Lauma Lunar crescents!). */
+    private static void renderTexturedSlashArc(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                               Identifier texId, double cx, double cy, double cz,
+                                               float yawRad, float pitchRad, float radius, float tilt, float t,
+                                               int r, int g, int b, int alpha) {
+        if (alpha <= 4 || radius <= 0.1f) return;
+        float sweepYaw = yawRad + (t - 0.5f) * 1.15f;
+        double fx = Math.sin(sweepYaw), fz = Math.cos(sweepYaw);
+        double rx = Math.cos(sweepYaw), rz = -Math.sin(sweepYaw);
+        float halfW = radius * 0.92f;
+        float depth = radius * 0.62f;
+        poseStack.pushPose();
+        poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(texId), (pose, vc) -> {
+            // Sweeping tilted horizontal crescent wave quad (2:1 aspect matching 512x256 texture!)
+            float lx0 = (float) (-rx * halfW - fx * depth * 0.35f), lz0 = (float) (-rz * halfW - fz * depth * 0.35f);
+            float rx0 = (float) ( rx * halfW - fx * depth * 0.35f), rz0 = (float) ( rz * halfW - fz * depth * 0.35f);
+            float rx1 = (float) ( rx * halfW + fx * depth * 0.65f), rz1 = (float) ( rz * halfW + fz * depth * 0.65f);
+            float lx1 = (float) (-rx * halfW + fx * depth * 0.65f), lz1 = (float) (-rz * halfW + fz * depth * 0.65f);
+            float yL = -tilt * halfW, yR = tilt * halfW;
+            // Top face
+            vc.addVertex(pose, lx0, yL, lz0).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, rx0, yR, rz0).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, rx1, yR + 0.16f, rz1).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, lx1, yL + 0.16f, lz1).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            // Underside (double-sided)
+            vc.addVertex(pose, lx1, yL + 0.16f, lz1).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            vc.addVertex(pose, rx1, yR + 0.16f, rz1).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            vc.addVertex(pose, rx0, yR, rz0).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            vc.addVertex(pose, lx0, yL, lz0).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
         });
         poseStack.popPose();
     }
