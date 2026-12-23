@@ -2356,6 +2356,12 @@ public final class AbilityExecutor {
         } else if ("nilou".equals(ci.characterId)) {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NILOU_LOTUS_BURST,
                     pos.x, pos.y + 0.12, pos.z, (float) Math.toRadians(-player.getYRot()), 0f, 7.6f, 2.15f, 0x5EEAFF, 0);
+        } else if ("arlecchino".equals(ci.characterId) || "mavuika".equals(ci.characterId)) {
+            int crestVar = "arlecchino".equals(ci.characterId) ? 99 : 98;
+            int burstKind = "mavuika".equals(ci.characterId)
+                    ? GenshinNetworking.SkillVfxPayload.METEOR_IMPACT : GenshinNetworking.SkillVfxPayload.BURST_PILLAR;
+            GenshinNetworking.broadcastSkillVfx(world, burstKind,
+                    pos.x, pos.y, pos.z, (float) Math.toRadians(-player.getYRot()), 0f, 8.8f, 1.35f, el.rgbColor() & 0xFFFFFF, crestVar);
         } else {
             AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, el, 8.8f, meteorBurst);
         }

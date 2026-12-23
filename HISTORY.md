@@ -10,11 +10,11 @@
 
 ## Standing Rules & Constraints
 - **Never** shut down the PC.
-- **Never** commit raw `.wav` files to the repository (use compressed `.ogg` only).
+- **Never** commit raw `.wav` or custom Genshin `.ogg` audio files — stick strictly to default vanilla Minecraft `SoundEvents` (`sounds/` and `sounds.json` removed per user request).
 - **Never** extract or decrypt proprietary encrypted `.blk` archives from the Genshin Impact game client; only use user-provided open exports (`D:\My Trash\GI-Assets-main`, gameplay captures in `D:\My Trash\Barbara Arts\`, open-source `gcsim` mechanics, or newly authored assets).
-- Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `34/34` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
+- Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `35/35` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
 - Never alter vanilla Minecraft's XP curve; Genshin character EXP from Minecraft XP runs in parallel (`Lv.70` vanilla MC XP == `Lv.1→90` Genshin EXP).
-- **VFX Texture Rule:** Author & render ALL character VFX sprites locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + 3D Fresnel/Voronoi/Wave shaders + selective `Bloom` + straight-alpha QA on dark & daylight backgrounds) — **NO Java 2D procedural textures, NO Nano Banana.**
+- **VFX & 3D Model Rule:** Author & render ALL character VFX sprites (`41` total) and custom 3D `SkillObj` models (`68` total) locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + selective `Bloom` for VFX, Cycles `EMIT` + AO bake for 3D SkillObjs) — **NO Java 2D procedural textures, NO Nano Banana.**
 
 ---
 
@@ -26,12 +26,12 @@
 | Client Entry & State | `src/client/java/com/genshincraft/client/GenshinCraftClient.java`, `client/ClientGenshinState.java` |
 | Combat & Abilities | `character/AbilityExecutor.java`, `combat/ElementalCombatEngine.java`, `combat/StatCalculator.java`, `combat/GcsimBuffEngine.java`, `combat/GcsimArtifactHooks.java`, `combat/CharacterSpecialPassives.java` |
 | Roster / Gear Data | `character/CharacterRegistry.java` (130 chars), `character/WeaponRegistry.java` (60 weapons), `character/ArtifactSet.java` (55 sets), `data/PlayerGenshinData.java` |
-| 3D Character & Weapon Rendering | `client/render/Genshin3DCharacterLayer.java`, `client/render/Genshin3DModelLoader.java`, `client/render/GenshinCharacterAnimator.java`, `client/render/Genshin3DWeaponRenderer.java` |
-| 3D SkillObj Summons | `client/render/SkillObjRegistry.java`, `client/render/Genshin3DSkillObjLoader.java`, `client/render/Genshin3DSkillObjRenderer.java` |
-| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `combat/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` |
+| 3D Character & Weapon Rendering | `client/render/Genshin3DCharacterLayer.java`, `client/render/Genshin3DModelLoader.java`, `client/render/Genshin3DWeaponRenderer.java` (vanilla Minecraft poses, no custom combat animations) |
+| 3D SkillObj Summons | `model3d/SkillObjRegistry.java` (68 models), `client/render/Genshin3DSkillObjLoader.java`, `client/render/Genshin3DSkillObjRenderer.java` |
+| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `character/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` (41 Blender 5.2 sprites) |
 | Burst Camera & Mixins | `mixin/client/CameraMixin.java`, `mixin/client/PlayerRendererMixin.java`, `mixin/LiquidBlockMixin.java` |
-| Audio | `sound/GenshinSounds.java`, `src/main/resources/assets/genshincraft/sounds.json`, `src/main/resources/assets/genshincraft/sounds/` |
-| Tests | `src/test/java/com/genshincraft/GenshinSystemsTest.java` (`34` JUnit tests) |
+| Audio | `sound/GenshinSounds.java` (pure default vanilla Minecraft `SoundEvents`; zero custom `.ogg`/`sounds.json`) |
+| Tests | `src/test/java/com/genshincraft/GenshinSystemsTest.java` (`35` JUnit tests) |
 
 ---
 
@@ -84,6 +84,11 @@
     - **Nahida (`4/4`):** `nahida_keycap_rune.png` (NA beveled emerald keycap + 4-leaf clover), `nahida_trikarma_lotus.png` (E Seed of Skandha / Tri-Karma glowing lotus star), `nahida_shrine_arch.png` (8 towering translucent emerald Sumeru cathedral archways with hanging jewel lantern mounted around Shrine of Maya!), `nahida_shrine_floor.png` (golden-emerald Sumeru floor mandala).
     - **Lauma (`4/4`):** `lauma_moon_antler_arch.png` (Q towering branching Sacred Stag Antler Archway cradling blazing Crescent Moon), `lauma_sanctuary_ring.png` (E Frostgrove Sanctuary jade ring + 8 silver crescent moons), `lauma_spectral_stag.png` (Hold-LMB translucent leaping ethereal stag + flanking deer wisps), `lauma_lunar_crescent.png` (NA/CA/Lunar-Bloom sweeping silver-mint crescent wave).
     - **Shared Dendro Bloom / Bountiful Core (`1/1`):** `dendro_bloom_burst.png` (explosive golden-lime 4-pt starburst + emerald leaves).
+- **`907e24f` & `5b03f5c`**: GZIP-compressed `genshincraft:sync_player` NBT payload (fixes 2 MB `NbtAccounterException` disconnect after `/maxall`) + idempotent `/maxall` + 8-way WASD movement-directional Shift Dash (`35/35` tests).
+- **Vanilla Audio/Pose Cleanup + 20 New Blender 3D SkillObjs + 20 Roster-Wide Blender VFX (`2026-12-23`):**
+  - Removed all `927` custom Genshin `.ogg` files, `sounds.json`, and `GenshinCharacterAnimator.java`; routed `GenshinSounds.java` strictly to default vanilla Minecraft `SoundEvents` and restored clean vanilla `PlayerModel` character/weapon movement in `Genshin3DCharacterLayer.java` & `Genshin3DWeaponRenderer.java`.
+  - Sculpted & Cycles-Emit+AO baked **20 new 3D `.gcskill` models** in Blender 5.2 (`68` total in `SkillObjRegistry`): `zhongli_stele`, `zhongli_meteor`, `venti_stormeye`, `raiden_chakra`, `furina_salon`, `mavuika_sunring`, `arlecchino_balemoon`, `neuvillette_droplet`, `kazuha_maple`, `ayaka_frostflake`, `bennett_crest`, `xiao_yaksha_spear`, `navia_cannon`, `chiori_tamoto`, `emilie_lumidouce`, `xianyun_starwicker`, `columbina_seraph_halo`, `ineffa_birgitta`, `zibai_moondrift`, and `skirk_void_rift`.
+  - Rendered **20 new roster-wide Blender 5.2 EEVEE+Bloom VFX sprites** (`41` total in `textures/vfx/`): 6 elemental slash waves (`slash_{pyro,electro,cryo,anemo,geo,physical}`), 7 elemental ground field mandalas (`field_{pyro,hydro,cryo,electro,anemo,geo,dendro}`), and 7 universal combat/impact sigils (`vfx_catalyst_orb`, `vfx_spear_thrust`, `vfx_claymore_crack`, `vfx_vortex_spiral`, `vfx_shield_hex`, `vfx_lightning_strike`, `vfx_crimson_moon`), wired into `WorldOverlayRenderer.java` across every weapon type, skill, burst, and Lunar reaction (`35/35` tests).
 
 ---
 

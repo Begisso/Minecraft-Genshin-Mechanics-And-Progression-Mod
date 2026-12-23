@@ -1,9 +1,6 @@
 package com.genshincraft.client.render;
 
-import com.genshincraft.character.CharacterDef;
 import com.genshincraft.character.CharacterInstance;
-import com.genshincraft.character.CharacterRegistry;
-import com.genshincraft.character.WeaponType;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.FrozenRenderStateAccess;
 import com.genshincraft.model3d.Genshin3DAnchorData;
@@ -128,55 +125,18 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         float bodyY = parent.body.yRot;
         float bodyZ = parent.body.zRot;
 
-        // Check active Genshin combat weapon pose & combo swings (when wielding slots 1-4!)
-        boolean inCombatSlot = Genshin3DWeaponRenderer.isHoldingCombatSlotLocally();
-        boolean weaponDrawn = ClientGenshinState.isWeaponDrawn(inCombatSlot);
-        WeaponType activeWpnType = resolveActiveWeaponType();
-        long now = System.currentTimeMillis();
-
-        float swingDurMs = (activeWpnType == WeaponType.CLAYMORE) ? 460.0f : 320.0f;
-        float swingElapsed = (now - ClientGenshinState.lastGenshinAttackMs) / swingDurMs;
-        float swingT = (inCombatSlot && swingElapsed >= 0.0f && swingElapsed < 1.0f) ? swingElapsed : -1.0f;
-        float skillElapsed = (now - ClientGenshinState.lastGenshinSkillMs) / 420.0f;
-        float skillT = (inCombatSlot && skillElapsed >= 0.0f && skillElapsed < 1.0f) ? skillElapsed : -1.0f;
-        float burstElapsed = (now - ClientGenshinState.lastGenshinBurstMs) / 560.0f;
-        float burstT = (inCombatSlot && burstElapsed >= 0.0f && burstElapsed < 1.0f) ? burstElapsed : -1.0f;
-
-        // Evaluate character-specific signature animations (e.g. Barbara N1-N4, CA, E spin, Q Peace-Sign/Heart/Finale!)
-        String activeCharId = (ClientGenshinState.playerData != null && ClientGenshinState.playerData.getActiveCharacter() != null)
-                ? ClientGenshinState.playerData.getActiveCharacter().characterId : "";
-        GenshinCharacterAnimator.PoseDelta customPose = new GenshinCharacterAnimator.PoseDelta();
-        float headPitch = Math.max(-0.85f, Math.min(0.85f, parent.head.xRot));
-        float headYaw = Math.max(-0.65f, Math.min(0.65f, parent.head.yRot - bodyY));
-        boolean hasCustomPose = !state.isVisuallySwimming && !state.isFallFlying
-                && GenshinCharacterAnimator.evaluate(activeCharId, inCombatSlot, state.walkAnimationSpeed > 0.1f,
-                now, headPitch, headYaw, customPose);
-
-        // Add subtle natural upper-body torso twist during Genshin weapon slashes!
-        if (hasCustomPose) {
-            bodyX += customPose.bodyX;
-            bodyY += customPose.bodyY;
-            bodyZ += customPose.bodyZ;
-        } else if (swingT >= 0.0f && (activeWpnType == WeaponType.SWORD || activeWpnType == WeaponType.CLAYMORE || activeWpnType == WeaponType.POLEARM)) {
-            float s = (float) Math.sin(swingT * Math.PI);
-            float dir = (ClientGenshinState.genshinComboStep % 2 == 0) ? 1.0f : -1.0f;
-            float twistScale = (activeWpnType == WeaponType.CLAYMORE) ? 0.34f : 0.22f;
-            bodyY += dir * twistScale * s;
-        }
-
-        // 1. BODY (pelvis root)
-        float bodyShiftY = crouchY + (hasCustomPose ? customPose.bodyOffsetY : 0.0f);
+        // 1. BODY (pelvis root — pure vanilla Minecraft PlayerModel pose)
         buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_BODY],
                 mesh.pivotX[Genshin3DModelData.LIMB_BODY],
                 mesh.pivotY[Genshin3DModelData.LIMB_BODY],
                 mesh.pivotZ[Genshin3DModelData.LIMB_BODY],
-                0.0f, bodyShiftY, 0.0f,
+                0.0f, crouchY, 0.0f,
                 bodyX, bodyY, bodyZ);
 
-        // 2. HEAD (inherits BODY position so neck stays 100% welded during crouch/swim, while tracking player aim!)
-        float finalHeadX = (hasCustomPose && customPose.overrideHead) ? customPose.headX : (parent.head.xRot - bodyX * 0.85f);
-        float finalHeadY = (hasCustomPose && customPose.overrideHead) ? customPose.headY : (parent.head.yRot - bodyY);
-        float finalHeadZ = (hasCustomPose && customPose.overrideHead) ? customPose.headZ : (parent.head.zRot - bodyZ);
+        // 2. HEAD (inherits BODY position so neck stays 100% welded during crouch/swim, tracking player aim)
+        float finalHeadX = parent.head.xRot - bodyX * 0.85f;
+        float finalHeadY = parent.head.yRot - bodyY;
+        float finalHeadZ = parent.head.zRot - bodyZ;
         buildPivotMatrix(tmp,
                 mesh.pivotX[Genshin3DModelData.LIMB_HEAD],
                 mesh.pivotY[Genshin3DModelData.LIMB_HEAD],
@@ -185,20 +145,19 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
                 finalHeadX, finalHeadY, finalHeadZ);
         outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_HEAD]);
 
-        // 3. RIGHT ARM & LEFT ARM — Responsive vanilla holding/using/blocking/eating + Genshin weapon poses!
+        // 3. RIGHT ARM & LEFT ARM — Clean vanilla Minecraft PlayerModel movement & item holding
         float restOutR = Genshin3DWeaponRenderer.computeRestArmOutAngle(mesh, anchor, true);
         float restOutL = Genshin3DWeaponRenderer.computeRestArmOutAngle(mesh, anchor, false);
 
         boolean rHasVanillaPose = isActiveArmPose(state.rightArmPose)
                 || (state.isUsingItem && state.useItemHand == net.minecraft.world.InteractionHand.MAIN_HAND && state.mainArm == HumanoidArm.RIGHT)
                 || (state.isUsingItem && state.useItemHand == net.minecraft.world.InteractionHand.OFF_HAND && state.mainArm == HumanoidArm.LEFT)
-                || (state.swingAnimation > 0.001f && !inCombatSlot);
+                || state.swingAnimation > 0.001f;
         boolean lHasVanillaPose = isActiveArmPose(state.leftArmPose)
                 || (state.isUsingItem && state.useItemHand == net.minecraft.world.InteractionHand.OFF_HAND && state.mainArm == HumanoidArm.RIGHT)
                 || (state.isUsingItem && state.useItemHand == net.minecraft.world.InteractionHand.MAIN_HAND && state.mainArm == HumanoidArm.LEFT);
 
-        // Base arm rotations from Minecraft's live PlayerModel:
-        // Full 1.0x tracking whenever holding/using/blocking/aiming/swinging, soft 0.78x stride damping only when empty & walking!
+        // Full 1.0x tracking whenever holding/using/blocking/aiming/swinging, soft 0.78x stride damping when empty & walking
         float rDamp = rHasVanillaPose ? 1.0f : 0.78f;
         float lDamp = lHasVanillaPose ? 1.0f : 0.78f;
         float rArmX = (parent.rightArm.xRot - bodyX * (rHasVanillaPose ? 0.25f : 0.45f)) * rDamp;
@@ -209,7 +168,7 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         float lArmY = parent.leftArm.yRot * (lHasVanillaPose ? 1.0f : 0.75f);
         float lArmZ = parent.leftArm.zRot;
 
-        // If holding a vanilla item (tools, blocks, food, shield) slightly lift forearm outward/forward clear of skirts!
+        // If holding a vanilla item (tools, blocks, food, shield) slightly lift forearm clear of skirts
         if (rHasVanillaPose && state.rightArmPose == HumanoidModel.ArmPose.ITEM && state.swingAnimation <= 0.001f && !state.isUsingItem) {
             rArmX = Math.min(rArmX, -0.38f);
         }
@@ -217,128 +176,13 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
             lArmX = Math.min(lArmX, -0.38f);
         }
 
-        // Apply authentic Genshin Impact combat arm animations when wielding Character Slots 1-4!
-        boolean genshinControllingR = false;
-        boolean genshinControllingL = false;
-
-        if (hasCustomPose) {
-            if (customPose.overrideRArm) {
-                rArmX = customPose.rArmX;
-                rArmY = customPose.rArmY;
-                rArmZ = customPose.rArmZ;
-                genshinControllingR = true;
-            }
-            if (customPose.overrideLArm) {
-                lArmX = customPose.lArmX;
-                lArmY = customPose.lArmY;
-                lArmZ = customPose.lArmZ;
-                genshinControllingL = true;
-            }
-        } else if (inCombatSlot && !state.isVisuallySwimming && !state.isFallFlying) {
-            if (activeWpnType == WeaponType.BOW && weaponDrawn) {
-                // Authentic Genshin Archer Stance: Left arm aims bow straight ahead, Right arm draws bowstring to cheek!
-                float drawPull = (swingT >= 0.0f) ? (float) Math.sin(swingT * Math.PI) : 0.0f;
-                if (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive) {
-                    drawPull = 1.0f;
-                }
-                lArmX = headPitch - 1.48f;
-                lArmY = headYaw + 0.14f;
-                lArmZ = 0.0f;
-                rArmX = headPitch - 1.44f + 0.08f * drawPull;
-                rArmY = headYaw - (0.48f + 0.24f * drawPull);
-                rArmZ = 0.0f;
-                genshinControllingR = true;
-                genshinControllingL = true;
-            } else if (activeWpnType == WeaponType.CATALYST && (swingT >= 0.0f || skillT >= 0.0f || burstT >= 0.0f
-                    || ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive)) {
-                // Graceful Genshin Catalyst spellcasting gesture!
-                float cast = 0.0f;
-                if (swingT >= 0.0f) cast = Math.max(cast, (float) Math.sin(swingT * Math.PI));
-                if (skillT >= 0.0f) cast = Math.max(cast, (float) Math.sin(skillT * Math.PI));
-                if (burstT >= 0.0f) cast = Math.max(cast, (float) Math.sin(burstT * Math.PI));
-                if (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive) cast = 1.0f;
-
-                boolean altHand = (ClientGenshinState.genshinComboStep % 2 == 1) && swingT >= 0.0f;
-                if (altHand) {
-                    lArmX = lerp(lArmX, headPitch - 1.32f, cast);
-                    lArmY = lerp(lArmY, headYaw + 0.18f, cast);
-                    genshinControllingL = true;
-                } else {
-                    rArmX = lerp(rArmX, headPitch - 1.32f, cast);
-                    rArmY = lerp(rArmY, headYaw - 0.18f, cast);
-                    genshinControllingR = true;
-                }
-            } else if ((activeWpnType == WeaponType.SWORD || activeWpnType == WeaponType.CLAYMORE || activeWpnType == WeaponType.POLEARM)
-                    && weaponDrawn) {
-                // Battle-ready melee stance + snappy 4-hit Genshin weapon combo swings!
-                float guardX = (activeWpnType == WeaponType.CLAYMORE) ? -0.34f
-                        : (activeWpnType == WeaponType.POLEARM) ? -0.52f : -0.46f;
-                rArmX = rArmX * 0.35f + guardX;
-                rArmY = -0.06f;
-                genshinControllingR = true;
-
-                if (swingT >= 0.0f) {
-                    // Smooth ease-out slash curve (fast snap into impact, graceful follow-through!)
-                    float s = (float) Math.sin(Math.pow(swingT, 0.72) * Math.PI);
-                    int step = ClientGenshinState.genshinComboStep;
-                    if (activeWpnType == WeaponType.CLAYMORE) {
-                        if (step % 2 == 0) {
-                            // Heavy diagonal right-to-left cleave
-                            rArmX = lerp(-2.15f, -0.18f, swingT);
-                            rArmY = lerp(-0.55f, 0.72f, swingT);
-                        } else {
-                            // Sweeping horizontal reverse cleave
-                            rArmX = -1.30f + 0.35f * s;
-                            rArmY = lerp(0.70f, -0.72f, swingT);
-                        }
-                    } else if (activeWpnType == WeaponType.POLEARM) {
-                        if (step == 0 || step == 2) {
-                            // Rapid forward spear lunge!
-                            rArmX = lerp(guardX, -1.45f, s);
-                            rArmY = -0.10f * s;
-                        } else {
-                            // Sweeping halberd arc
-                            float dir = (step == 1) ? 1.0f : -1.0f;
-                            rArmX = -1.25f * s + guardX * (1.0f - s);
-                            rArmY = dir * lerp(-0.65f, 0.65f, swingT);
-                        }
-                    } else {
-                        // Crisp 4-hit Genshin Swordsmanship combo!
-                        switch (step) {
-                            case 0 -> { rArmX = lerp(-2.05f, -0.25f, swingT); rArmY = lerp(-0.35f, 0.55f, swingT); }
-                            case 1 -> { rArmX = lerp(-0.35f, -1.85f, swingT); rArmY = lerp(0.55f, -0.45f, swingT); }
-                            case 2 -> { rArmX = -1.35f * s + guardX * (1.0f - s); rArmY = lerp(-0.55f, 0.62f, swingT); }
-                            default -> { rArmX = lerp(-2.35f, -0.15f, swingT); rArmY = 0.08f * s; }
-                        }
-                    }
-                }
-            }
-
-            // Skill / Burst flourish override (blends crisply on top!)
-            if (burstT >= 0.0f) {
-                float b = (float) Math.sin(burstT * Math.PI);
-                rArmX = lerp(rArmX, -2.35f, b);
-                lArmX = lerp(lArmX, -2.05f, b * 0.75f);
-                genshinControllingR = true;
-                genshinControllingL = true;
-            } else if (skillT >= 0.0f && activeWpnType != WeaponType.BOW) {
-                float sk = (float) Math.sin(skillT * Math.PI);
-                rArmX = lerp(rArmX, -1.65f, sk * 0.85f);
-                genshinControllingR = true;
-            }
-        }
-
-        // Skirt-safe forward-aim alignment:
-        // NEVER pull lowered arms inward along Z (which stabs hands/shields straight through wide dresses like Barbara/Furina!).
-        // Instead, keep lowered arms cleanly outside the dress, and ONLY smoothly align yaw (Y) inward once the arm
-        // is raised forward in front of the chest (-armX > 0.50 rad) so bows/weapons/blocking aim straight ahead!
+        // Skirt-safe forward-aim alignment so lowered arms stay outside wide dresses
         float rFwdRaise = clamp01((-rArmX - 0.50f) / 0.80f);
         float lFwdRaise = clamp01((-lArmX - 0.50f) / 0.80f);
 
         rArmY -= restOutR * rFwdRaise * 0.72f;
         lArmY += restOutL * lFwdRaise * 0.72f;
 
-        // Subtle outward skirt clearance whenever arms hang near the hips (idle, walking, or holding a side-slung shield/tool!)
         if (rFwdRaise < 0.35f) {
             rArmZ += (0.06f + Math.abs(rArmX) * 0.06f) * (1.0f - rFwdRaise);
         }
@@ -362,54 +206,27 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
                 lArmX, lArmY, lArmZ);
         outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_LEFT_ARM]);
 
-        // 4. RIGHT LEG & LEFT LEG (inherits body hop/spin during custom idol moves; smooth 0.76x stride damping otherwise)
+        // 4. RIGHT LEG & LEFT LEG — Clean vanilla Minecraft stride with smooth 0.76x damping
         float rLegX = parent.rightLeg.xRot * 0.76f;
         float rLegY = parent.rightLeg.yRot * 0.76f;
         float rLegZ = parent.rightLeg.zRot * 0.76f;
         float lLegX = parent.leftLeg.xRot * 0.76f;
         float lLegY = parent.leftLeg.yRot * 0.76f;
         float lLegZ = parent.leftLeg.zRot * 0.76f;
-        float legShiftY = hasCustomPose ? customPose.bodyOffsetY : 0.0f;
-        if (hasCustomPose && customPose.legBlend > 0.001f) {
-            rLegX = lerp(rLegX, customPose.rLegX, customPose.legBlend);
-            rLegY = lerp(rLegY, customPose.rLegY, customPose.legBlend);
-            rLegZ = lerp(rLegZ, customPose.rLegZ, customPose.legBlend);
-            lLegX = lerp(lLegX, customPose.lLegX, customPose.legBlend);
-            lLegY = lerp(lLegY, customPose.lLegY, customPose.legBlend);
-            lLegZ = lerp(lLegZ, customPose.lLegZ, customPose.legBlend);
-        }
-        if (hasCustomPose && Math.abs(customPose.bodyY) > 0.02f) {
-            // Rotate legs cleanly with torso during Barbara's 360° idol spins & twirls!
-            buildPivotMatrix(tmp,
-                    mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_LEG],
-                    mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_LEG],
-                    mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_LEG],
-                    0.0f, 0.0f, crouchLegZ,
-                    rLegX, rLegY, rLegZ);
-            outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_RIGHT_LEG]);
 
-            buildPivotMatrix(tmp,
-                    mesh.pivotX[Genshin3DModelData.LIMB_LEFT_LEG],
-                    mesh.pivotY[Genshin3DModelData.LIMB_LEFT_LEG],
-                    mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_LEG],
-                    0.0f, 0.0f, crouchLegZ,
-                    lLegX, lLegY, lLegZ);
-            outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_LEFT_LEG]);
-        } else {
-            buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_RIGHT_LEG],
-                    mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_LEG],
-                    mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_LEG],
-                    mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_LEG],
-                    0.0f, legShiftY, crouchLegZ,
-                    rLegX, rLegY, rLegZ);
+        buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_RIGHT_LEG],
+                mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_LEG],
+                mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_LEG],
+                mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_LEG],
+                0.0f, 0.0f, crouchLegZ,
+                rLegX, rLegY, rLegZ);
 
-            buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_LEFT_LEG],
-                    mesh.pivotX[Genshin3DModelData.LIMB_LEFT_LEG],
-                    mesh.pivotY[Genshin3DModelData.LIMB_LEFT_LEG],
-                    mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_LEG],
-                    0.0f, legShiftY, crouchLegZ,
-                    lLegX, lLegY, lLegZ);
-        }
+        buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_LEFT_LEG],
+                mesh.pivotX[Genshin3DModelData.LIMB_LEFT_LEG],
+                mesh.pivotY[Genshin3DModelData.LIMB_LEFT_LEG],
+                mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_LEG],
+                0.0f, 0.0f, crouchLegZ,
+                lLegX, lLegY, lLegZ);
     }
 
     /**
@@ -590,19 +407,6 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         return pose != null && pose != HumanoidModel.ArmPose.EMPTY;
     }
 
-    private static float computeArmRaiseFactor(float armX, boolean activelyHoldingOrCasting) {
-        if (activelyHoldingOrCasting) return 1.0f;
-        return clamp01((-armX - 0.18f) / 0.85f);
-    }
-
-    private static WeaponType resolveActiveWeaponType() {
-        if (ClientGenshinState.playerData == null) return WeaponType.SWORD;
-        CharacterInstance active = ClientGenshinState.playerData.getActiveCharacter();
-        if (active == null) return WeaponType.SWORD;
-        CharacterDef def = CharacterRegistry.get(active.characterId);
-        return def.weaponType();
-    }
-
     private static void emitVert(com.mojang.blaze3d.vertex.VertexConsumer vc, PoseStack.Pose pose,
                                  float[] pos, float[] uv, int[] r, int[] g, int[] b,
                                  int vi, int overlay, int packedLight) {
@@ -634,10 +438,6 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
             skinnedG = new int[vertCount];
             skinnedB = new int[vertCount];
         }
-    }
-
-    private static float lerp(float a, float b, float t) {
-        return a + (b - a) * t;
     }
 
     private static float clamp01(float x) {

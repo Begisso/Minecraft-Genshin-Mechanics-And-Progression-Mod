@@ -33,7 +33,7 @@ import java.util.Map;
  */
 public final class WorldOverlayRenderer {
     private static final Identifier BLOOM_GLOW_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/entity/bloom_glow.png");
-    // Blender 5.2 3D Shader + Selective Bloom straight-alpha Genshin VFX textures (21 sprites, zero Nano Banana / zero Java 2D!)
+    // Blender 5.2 3D Shader + Selective Bloom straight-alpha Genshin VFX textures (41 sprites total!)
     private static final Identifier BARBARA_STAR_SIGIL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_star_sigil.png");
     private static final Identifier BARBARA_WATER_SPLASH_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_water_splash.png");
     private static final Identifier BARBARA_PASTEL_STAR_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_pastel_star.png");
@@ -55,6 +55,27 @@ public final class WorldOverlayRenderer {
     private static final Identifier LAUMA_SPECTRAL_STAG_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/lauma_spectral_stag.png");
     private static final Identifier LAUMA_LUNAR_CRESCENT_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/lauma_lunar_crescent.png");
     private static final Identifier DENDRO_BLOOM_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/dendro_bloom_burst.png");
+    // 20 Roster-Wide Blender 5.2 VFX Sprites (All 8 Elemental Slashes, 7 Ground Mandalas, 7 Universal Impact/Sigil Sprites!)
+    private static final Identifier SLASH_PYRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_pyro.png");
+    private static final Identifier SLASH_ELECTRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_electro.png");
+    private static final Identifier SLASH_CRYO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_cryo.png");
+    private static final Identifier SLASH_ANEMO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_anemo.png");
+    private static final Identifier SLASH_GEO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_geo.png");
+    private static final Identifier SLASH_PHYSICAL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_physical.png");
+    private static final Identifier FIELD_PYRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_pyro.png");
+    private static final Identifier FIELD_HYDRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_hydro.png");
+    private static final Identifier FIELD_CRYO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_cryo.png");
+    private static final Identifier FIELD_ELECTRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_electro.png");
+    private static final Identifier FIELD_ANEMO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_anemo.png");
+    private static final Identifier FIELD_GEO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_geo.png");
+    private static final Identifier FIELD_DENDRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_dendro.png");
+    private static final Identifier VFX_CATALYST_ORB_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_catalyst_orb.png");
+    private static final Identifier VFX_SPEAR_THRUST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_spear_thrust.png");
+    private static final Identifier VFX_CLAYMORE_CRACK_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_claymore_crack.png");
+    private static final Identifier VFX_VORTEX_SPIRAL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_vortex_spiral.png");
+    private static final Identifier VFX_SHIELD_HEX_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_shield_hex.png");
+    private static final Identifier VFX_LIGHTNING_STRIKE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_lightning_strike.png");
+    private static final Identifier VFX_CRIMSON_MOON_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_crimson_moon.png");
     // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
             {255, 130, 210},
@@ -280,75 +301,100 @@ public final class WorldOverlayRenderer {
         int alpha = Math.max(0, Math.min(255, (int) (fade * (1.0f - 0.25f * t) * 235)));
         if (alpha <= 5) return;
 
+        Element vfxEl = resolveElementFromRgb(vfx.rgbColor);
         switch (vfx.kind) {
             case SkillVfxPayload.SLASH_ARC, SkillVfxPayload.CLAYMORE_SLAM -> {
                 boolean heavy = (vfx.kind == SkillVfxPayload.CLAYMORE_SLAM);
-                float rad = vfx.radius * (0.72f + easeOut * 0.38f);
-                float thick = heavy ? 0.62f : 0.38f;
+                float rad = vfx.radius * (0.76f + easeOut * 0.36f);
                 float tilt = switch (vfx.variant % 5) {
-                    case 0 -> 0.28f;
-                    case 1 -> -0.32f;
-                    case 2 -> 0.55f;
-                    case 3 -> -0.15f;
-                    default -> 0.05f;
+                    case 0 -> 0.24f;
+                    case 1 -> -0.28f;
+                    case 2 -> 0.44f;
+                    case 3 -> -0.14f;
+                    default -> 0.06f;
                 };
-                float sweepAngle = (vfx.variant >= 4) ? (float) (Math.PI * 1.35) : (float) (Math.PI * 0.92);
-                renderOrientedSlashRibbon(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
-                        vfx.yawRad, vfx.pitchRad, rad, thick, tilt, sweepAngle, t, r, g, b, alpha);
-                // Bright white-hot leading edge highlight
-                renderOrientedSlashRibbon(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
-                        vfx.yawRad, vfx.pitchRad, rad * 1.03f, thick * 0.38f, tilt, sweepAngle, t,
-                        Math.min(255, r + 90), Math.min(255, g + 90), Math.min(255, b + 90), (int) (alpha * 0.85f));
+                // Full Blender 5.2 element-matched slash wave sprite across all 8 damage types!
+                Identifier slashTex = slashTextureFor(vfxEl);
+                renderTexturedSlashArc(poseStack, collector, camPos, slashTex,
+                        vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.pitchRad,
+                        heavy ? rad * 1.15f : rad, tilt, t, 255, 255, 255, alpha);
+                if (heavy) {
+                    // Heavy Claymore Slam: stamp shattered-earth Blender impact fissure decal beneath strike!
+                    renderTexturedGroundDisc(poseStack, collector, camPos, VFX_CLAYMORE_CRACK_TEX,
+                            vfx.x, vfx.y - 0.65, vfx.z, rad * 0.88f, vfx.yawRad, r, g, b, (int) (alpha * 0.92f));
+                }
             }
             case SkillVfxPayload.THRUST_SPEAR, SkillVfxPayload.BEAM_SHOT -> {
                 boolean beam = (vfx.kind == SkillVfxPayload.BEAM_SHOT);
-                float len = vfx.radius * (beam ? 1.0f : (0.55f + easeOut * 0.55f));
-                float width = beam ? (vfx.variant > 0 ? 0.36f : 0.20f) : (vfx.variant >= 4 ? 0.48f : 0.30f);
-                renderOrientedLanceBeam(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
-                        vfx.yawRad, vfx.pitchRad, len, width * fade + 0.06f, r, g, b, alpha);
+                float len = vfx.radius * (beam ? 1.0f : (0.58f + easeOut * 0.52f));
+                float width = beam ? (vfx.variant > 0 ? 0.68f : 0.44f) : (vfx.variant >= 4 ? 0.82f : 0.56f);
+                renderOrientedTexturedBeam(poseStack, collector, camPos, VFX_SPEAR_THRUST_TEX,
+                        vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.pitchRad, len, width * (0.55f + 0.45f * fade), r, g, b, alpha);
             }
             case SkillVfxPayload.CATALYST_ORB -> {
-                float sz = vfx.radius * (0.65f + easeOut * 0.55f);
-                renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z, sz, r, g, b, alpha);
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, sz * 0.9f, 0.24f, 12, t * 2.5f, r, g, b, (int) (alpha * 0.85f));
+                float sz = vfx.radius * (0.68f + easeOut * 0.46f);
+                renderBillboardSprite(poseStack, collector, camera, camPos, VFX_CATALYST_ORB_TEX,
+                        vfx.x, vfx.y, vfx.z, sz * 0.72f, r, g, b, alpha);
+                renderTexturedGroundDisc(poseStack, collector, camPos, fieldTextureFor(vfxEl),
+                        vfx.x, vfx.y - 0.28, vfx.z, sz * 0.78f, t * 2.4f, 255, 255, 255, (int) (alpha * 0.78f));
             }
             case SkillVfxPayload.SHOCKWAVE_RING -> {
-                float rad = vfx.radius * (0.22f + easeOut * 0.88f);
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.12, vfx.z, rad, 0.45f * fade + 0.14f, 20, t * 1.5f, r, g, b, alpha);
-                renderVerticalCylinderWall(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, rad * 0.96f, 0.75f * fade + 0.15f, 18, r, g, b, (int) (alpha * 0.65f));
+                float rad = vfx.radius * (0.28f + easeOut * 0.84f);
+                renderTexturedGroundDisc(poseStack, collector, camPos, fieldTextureFor(vfxEl),
+                        vfx.x, vfx.y + 0.06, vfx.z, rad, t * 1.4f, 255, 255, 255, alpha);
+                renderTexturedGroundDisc(poseStack, collector, camPos, VFX_CLAYMORE_CRACK_TEX,
+                        vfx.x, vfx.y + 0.04, vfx.z, rad * 0.92f, -t * 0.8f, r, g, b, (int) (alpha * 0.70f));
             }
             case SkillVfxPayload.VORTEX_SPIRAL -> {
                 for (int layer = 0; layer < 4; layer++) {
-                    float layerY = (float) vfx.y + 0.25f + layer * 0.95f + t * 0.9f;
-                    float layerRad = vfx.radius * (0.28f + layer * 0.17f) * (1.0f - t * 0.25f);
-                    renderHorizontalRing(poseStack, collector, camPos, vfx.x, layerY, vfx.z, layerRad, 0.36f, 16, t * 5.0f + layer * 0.9f, r, g, b, (int) (alpha * 0.85f));
+                    float layerY = (float) vfx.y + 0.20f + layer * 0.95f + t * 0.85f;
+                    float layerRad = vfx.radius * (0.36f + layer * 0.19f) * (1.0f - t * 0.18f);
+                    renderTexturedGroundDisc(poseStack, collector, camPos, VFX_VORTEX_SPIRAL_TEX,
+                            vfx.x, layerY, vfx.z, layerRad, t * 5.2f + layer * 1.15f, r, g, b, (int) (alpha * 0.88f));
                 }
-                renderVerticalCylinderWall(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, vfx.radius * 0.32f, 4.2f, 14, r, g, b, (int) (alpha * 0.45f));
+                renderTexturedGroundDisc(poseStack, collector, camPos, fieldTextureFor(vfxEl),
+                        vfx.x, vfx.y + 0.06, vfx.z, vfx.radius * 0.85f, -t * 1.8f, 255, 255, 255, (int) (alpha * 0.85f));
             }
             case SkillVfxPayload.SHIELD_DOME -> {
-                float rad = vfx.radius * (0.65f + easeOut * 0.38f);
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y - 0.15, vfx.z, rad, 0.28f, 8, t * 1.8f, r, g, b, alpha);
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.55, vfx.z, rad * 0.82f, 0.24f, 8, -t * 1.8f, r, g, b, (int) (alpha * 0.9f));
-                renderVerticalCylinderWall(poseStack, collector, camPos, vfx.x, vfx.y - 0.9, vfx.z, rad * 0.92f, 1.95f, 8, r, g, b, (int) (alpha * 0.45f));
+                float rad = vfx.radius * (0.72f + easeOut * 0.34f);
+                renderHexShieldBarrier(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, rad, t * 1.4f, r, g, b, alpha);
+                renderTexturedGroundDisc(poseStack, collector, camPos, fieldTextureFor(vfxEl),
+                        vfx.x, vfx.y - 0.88, vfx.z, rad * 0.95f, -t * 1.2f, 255, 255, 255, (int) (alpha * 0.78f));
             }
             case SkillVfxPayload.FIELD_CIRCLE -> {
-                float rad = vfx.radius * (0.85f + easeOut * 0.18f);
-                renderGroundGlowPool(poseStack, collector, camPos, vfx.x, vfx.y + 0.04, vfx.z, rad, r, g, b, (int) (alpha * 0.55f));
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.08, vfx.z, rad, 0.42f, 24, t * 1.2f, r, g, b, alpha);
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.10, vfx.z, rad * 0.58f, 0.28f, 12, -t * 2.0f,
-                        Math.min(255, r + 60), Math.min(255, g + 60), Math.min(255, b + 60), (int) (alpha * 0.9f));
+                float rad = vfx.radius * (0.86f + easeOut * 0.16f);
+                renderTexturedGroundDisc(poseStack, collector, camPos, fieldTextureFor(vfxEl),
+                        vfx.x, vfx.y + 0.05, vfx.z, rad, t * 0.95f, 255, 255, 255, alpha);
             }
             case SkillVfxPayload.BURST_PILLAR, SkillVfxPayload.METEOR_IMPACT -> {
                 boolean meteor = (vfx.kind == SkillVfxPayload.METEOR_IMPACT);
-                float rad = vfx.radius * (0.35f + easeOut * 0.72f);
-                renderGroundGlowPool(poseStack, collector, camPos, vfx.x, vfx.y + 0.08, vfx.z, rad, r, g, b, (int) (alpha * 0.78f));
-                renderVerticalCylinderWall(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, rad * 0.35f * (1.0f - 0.3f * t), 9.5f, 16, r, g, b, (int) (alpha * 0.72f));
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.16, vfx.z, rad, 0.58f, 24, t * 2.2f, r, g, b, alpha);
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 1.8f + t * 2.2f, vfx.z, rad * 0.65f, 0.36f, 20, -t * 3.0f,
-                        Math.min(255, r + 70), Math.min(255, g + 70), Math.min(255, b + 70), (int) (alpha * 0.85f));
+                float rad = vfx.radius * (0.40f + easeOut * 0.68f);
+                // Ornate rotating Blender 5.2 elemental burst mandala floor!
+                renderTexturedGroundDisc(poseStack, collector, camPos, fieldTextureFor(vfxEl),
+                        vfx.x, vfx.y + 0.06, vfx.z, rad, t * 1.35f, 255, 255, 255, alpha);
+                // Ascending spiral energy layers + ground crack shockwave!
+                renderTexturedGroundDisc(poseStack, collector, camPos, VFX_VORTEX_SPIRAL_TEX,
+                        vfx.x, vfx.y + 1.45f + t * 2.4f, vfx.z, rad * 0.68f, -t * 3.8f, r, g, b, (int) (alpha * 0.85f));
+                if (vfxEl == Element.ELECTRO) {
+                    renderVerticalLightningPillar(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, 2.2f, 9.6f, 220, 165, 255, alpha);
+                } else {
+                    renderVerticalCylinderWall(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, rad * 0.30f * (1.0f - 0.25f * t), 9.2f, 16, r, g, b, (int) (alpha * 0.58f));
+                }
                 if (meteor) {
-                    double dropY = vfx.y + Math.max(0.6, (1.0 - Math.min(1.0, t * 2.8)) * 8.5);
-                    renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, dropY, vfx.z, 2.8f * (1.0f - 0.4f * t), r, g, b, alpha);
+                    renderTexturedGroundDisc(poseStack, collector, camPos, VFX_CLAYMORE_CRACK_TEX,
+                            vfx.x, vfx.y + 0.09, vfx.z, rad * 0.96f, 0.25f, r, g, b, alpha);
+                    double dropY = vfx.y + Math.max(0.8, (1.0 - Math.min(1.0, t * 2.6)) * 8.2);
+                    Identifier orbTex = (vfxEl == Element.PYRO) ? VFX_CRIMSON_MOON_TEX : VFX_CATALYST_ORB_TEX;
+                    renderBillboardSprite(poseStack, collector, camera, camPos, orbTex,
+                            vfx.x, dropY, vfx.z, 2.6f * (1.0f - 0.35f * t),
+                            vfxEl == Element.PYRO ? 255 : r, vfxEl == Element.PYRO ? 220 : g, vfxEl == Element.PYRO ? 180 : b, alpha);
+                }
+                if (vfx.variant == 99 || vfx.variant == 98) {
+                    // Arlecchino Balemoon (99: crimson) or Mavuika Solar Eclipse (98: blazing gold) crest!
+                    boolean sun = (vfx.variant == 98);
+                    renderBillboardSprite(poseStack, collector, camera, camPos, VFX_CRIMSON_MOON_TEX,
+                            vfx.x, vfx.y + 3.4 + easeOut * 1.2, vfx.z, 3.2f * (0.65f + easeOut * 0.45f),
+                            255, sun ? 225 : 255, sun ? 120 : 255, alpha);
                 }
             }
             case SkillVfxPayload.CAMERA_MARK -> {
@@ -419,16 +465,17 @@ public final class WorldOverlayRenderer {
                         vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.radius, t, alpha);
             }
             case SkillVfxPayload.MOONDRIFT_BEAM -> {
-                // Brilliant golden Geo Moondrift Harmony beam from statue to target!
-                renderOrientedLanceBeam(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
-                        vfx.yawRad, vfx.pitchRad, vfx.radius, 0.32f * fade + 0.08f, 255, 230, 120, alpha);
-                renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z, 0.72f * fade, 255, 245, 190, alpha);
+                // Brilliant golden Geo Moondrift Harmony beam from statue to target (Blender spear thrust)!
+                renderOrientedTexturedBeam(poseStack, collector, camPos, VFX_SPEAR_THRUST_TEX,
+                        vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.pitchRad, vfx.radius, 0.58f * fade + 0.14f, 255, 230, 120, alpha);
+                renderBillboardSprite(poseStack, collector, camera, camPos, VFX_CATALYST_ORB_TEX,
+                        vfx.x, vfx.y, vfx.z, 0.62f * fade, 255, 244, 180, alpha);
             }
             case SkillVfxPayload.THUNDERCLOUD_BOLT -> {
-                // Silver-violet vertical Lunar-Charged lightning bolt striking down from Thundercloud!
-                renderOrientedLanceBeam(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
-                        vfx.yawRad, vfx.pitchRad, vfx.radius, 0.36f * fade + 0.07f, 205, 165, 255, alpha);
-                renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z, 0.95f * fade, 235, 210, 255, alpha);
+                // Blazing jagged vertical Blender 5.2 lightning strike + ground scorch!
+                renderVerticalLightningPillar(poseStack, collector, camPos, vfx.x, vfx.y - vfx.radius, vfx.z, 1.45f, Math.max(3.5f, vfx.radius), 215, 175, 255, alpha);
+                renderTexturedGroundDisc(poseStack, collector, camPos, VFX_CLAYMORE_CRACK_TEX,
+                        vfx.x, vfx.y - vfx.radius + 0.08, vfx.z, 1.65f * fade, 0f, 195, 145, 255, alpha);
             }
             case SkillVfxPayload.SKILL_OBJ_3D -> {
                 var def = com.genshincraft.model3d.SkillObjRegistry.byIndex(vfx.variant);
@@ -1522,7 +1569,7 @@ public final class WorldOverlayRenderer {
         poseStack.popPose();
     }
 
-    /** 3 Glowing Geo Moondrift Statues (Lunar-Crystallize Moondrift Harmony triangle per gcsim!) */
+    /** 3 Sculpted Blender 5.2 3D Geo Moondrift Obelisk Statues + Geo Mandala Triangle! */
     private static void renderThreeMoondriftStatues(PoseStack poseStack, SubmitNodeCollector collector,
                                                     CameraRenderState camera, Vec3 camPos,
                                                     double cx, double cy, double cz, int progressCount,
@@ -1531,99 +1578,224 @@ public final class WorldOverlayRenderer {
         int aGlow = Math.max(0, Math.min(255, (int) (fade * 240)));
         if (aBody <= 5) return;
         double[][] offs = com.genshincraft.element.ElementalCombatEngine.MOONDRIFT_OFFSETS;
-        // Ground lunar triangle ring tying the 3 statues together
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.06, cz, 2.05f, 0.20f, 3, timeSec * 0.35f, 255, 224, 120, (int) (aBody * 0.72f));
+        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_GEO_TEX,
+                cx, cy + 0.05, cz, 2.35f, timeSec * 0.25f, 255, 245, 210, (int) (aBody * 0.85f));
+        var statueDef = com.genshincraft.model3d.SkillObjRegistry.byId("zibai_moondrift");
+        int fakeTicks = Math.max(1, (int) (fade * 20.0f));
         for (int i = 0; i < 3; i++) {
             double sx = cx + offs[i][0];
             double sz = cz + offs[i][1];
-            float bob = (float) Math.sin(timeSec * 3.2f + i * 2.1f) * 0.12f;
+            float bob = (float) Math.sin(timeSec * 3.2f + i * 2.1f) * 0.08f;
             boolean charged = i < progressCount;
-            int r = charged ? 255 : 245;
-            int g = charged ? 242 : 210;
-            int b = charged ? 165 : 105;
-
-            renderHorizontalRing(poseStack, collector, camPos, sx, cy + 0.08, sz, 0.65f, 0.16f, 8, timeSec * 2.0f + i, r, g, b, aBody);
-            poseStack.pushPose();
-            poseStack.translate(sx - camPos.x, cy - camPos.y + 0.25 + bob, sz - camPos.z);
-            collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
-                // Tapered hexagonal/quad crystalline Geo Moondrift obelisk spire (1.65m tall)
-                float baseW = 0.24f, midW = 0.34f, topW = 0.04f;
-                float midY = 0.72f, topY = 1.65f;
-                for (int s = 0; s < 4; s++) {
-                    double a0 = timeSec * 0.9 + (Math.PI * 0.5 * s);
-                    double a1 = timeSec * 0.9 + (Math.PI * 0.5 * (s + 1));
-                    float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
-                    float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
-                    emitDoubleSidedQuad(vc, pose,
-                            c0 * baseW, 0f, s0 * baseW, c1 * baseW, 0f, s1 * baseW,
-                            c1 * midW, midY, s1 * midW, c0 * midW, midY, s0 * midW,
-                            r, g, b, aBody);
-                    emitDoubleSidedQuad(vc, pose,
-                            c0 * midW, midY, s0 * midW, c1 * midW, midY, s1 * midW,
-                            c1 * topW, topY, s1 * topW, c0 * topW, topY, s0 * topW,
-                            255, 248, 195, aGlow);
-                }
-            });
-            poseStack.popPose();
-            // Crown lunar gem glow above each Moondrift Statue
-            renderBillboardGlow(poseStack, collector, camera, camPos, sx, cy + 2.02 + bob, sz, charged ? 0.52f : 0.38f, 255, 244, 175, aGlow);
+            if (statueDef != null) {
+                com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderPersistentDeployable(
+                        poseStack, collector, camPos, statueDef, sx, cy + bob, sz, fakeTicks, timeSec + i * 1.1f);
+            }
+            renderBillboardSprite(poseStack, collector, camera, camPos, VFX_CATALYST_ORB_TEX,
+                    sx, cy + 2.05 + bob, sz, charged ? 0.56f : 0.36f, 255, charged ? 245 : 225, charged ? 165 : 120, aGlow);
         }
     }
 
-    /** Hovering Lunar-Charged Silver-Violet Thundercloud! */
+    /** Hovering Lunar-Charged Silver-Violet Thundercloud (with Blender spiral + lightning core)! */
     private static void renderLunarThundercloud(PoseStack poseStack, SubmitNodeCollector collector,
                                                 CameraRenderState camera, Vec3 camPos,
                                                 double cx, double cy, double cz, float timeSec, float fade) {
-        int a = Math.max(0, Math.min(255, (int) (fade * 215)));
+        int a = Math.max(0, Math.min(255, (int) (fade * 220)));
         if (a <= 5) return;
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy, cz, 2.25f, 0.65f, 18, timeSec * 1.8f, 155, 110, 235, a);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.35, cz, 1.55f, 0.55f, 14, -timeSec * 2.4f, 210, 185, 255, a);
-        renderBillboardGlow(poseStack, collector, camera, camPos, cx, cy + 0.15, cz, 1.75f, 190, 150, 255, (int) (a * 0.85f));
+        renderTexturedGroundDisc(poseStack, collector, camPos, VFX_VORTEX_SPIRAL_TEX,
+                cx, cy, cz, 2.35f, timeSec * 2.2f, 175, 130, 255, a);
+        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_ELECTRO_TEX,
+                cx, cy + 0.28, cz, 1.65f, -timeSec * 1.8f, 255, 255, 255, (int) (a * 0.85f));
+        renderBillboardSprite(poseStack, collector, camera, camPos, VFX_CATALYST_ORB_TEX,
+                cx, cy + 0.15, cz, 1.15f, 210, 175, 255, (int) (a * 0.85f));
     }
 
-    /** Columbina Gravity Ripple: orbiting moonlit water ribbon colored by dominant Lunar reaction! */
+    /** Columbina Gravity Ripple: Blender 5.2 3D Seraph Halo + moonlit water mandala colored by dominant Lunar reaction! */
     private static void renderColumbinaGravityRipple(PoseStack poseStack, SubmitNodeCollector collector,
                                                      CameraRenderState camera, Vec3 camPos,
                                                      double cx, double cy, double cz, float gravRatio, int domKind,
                                                      float timeSec, float fade) {
-        int a = Math.max(0, Math.min(255, (int) (fade * 195)));
+        int a = Math.max(0, Math.min(255, (int) (fade * 205)));
         if (a <= 5) return;
         int r = domKind == 1 ? 190 : (domKind == 2 ? 255 : 120);
         int g = domKind == 1 ? 145 : (domKind == 2 ? 225 : 245);
         int b = domKind == 1 ? 255 : (domKind == 2 ? 140 : 255);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy, cz, 2.55f, 0.30f, 24, timeSec * 1.4f, 115, 225, 255, a);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.05, cz, 1.65f + gravRatio * 0.7f, 0.22f, 20, -timeSec * 2.2f, r, g, b, a);
+        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_HYDRO_TEX,
+                cx, cy, cz, 2.55f, timeSec * 0.65f, 235, 248, 255, a);
+        var haloDef = com.genshincraft.model3d.SkillObjRegistry.byId("columbina_seraph_halo");
+        if (haloDef != null) {
+            com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderPersistentDeployable(
+                    poseStack, collector, camPos, haloDef, cx, cy + 0.35, cz, Math.max(1, (int) (fade * 20)), timeSec);
+        }
         for (int k = 0; k < 3; k++) {
             double ang = timeSec * 2.5 + k * (Math.PI * 2.0 / 3.0);
-            renderBillboardGlow(poseStack, collector, camera, camPos,
+            renderBillboardSprite(poseStack, collector, camera, camPos, VFX_CATALYST_ORB_TEX,
                     cx + Math.cos(ang) * 2.2, cy + 0.9 + Math.sin(timeSec * 3.0 + k) * 0.28, cz + Math.sin(ang) * 2.2,
                     0.34f + gravRatio * 0.16f, r, g, b, a);
         }
     }
 
-    /** Columbina Lunar Domain: towering silver-aqua crescent moon sanctuary dome! */
+    /** Columbina Lunar Domain: towering silver-aqua crescent moon sanctuary dome + Blender Hydro floor! */
     private static void renderColumbinaLunarDomain(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
                                                    double cx, double cy, double cz, float radius, float height,
                                                    float timeSec, float fade) {
         int aWall = Math.max(0, Math.min(255, (int) (fade * 115)));
-        int aTrim = Math.max(0, Math.min(255, (int) (fade * 190)));
+        int aTrim = Math.max(0, Math.min(255, (int) (fade * 205)));
         if (aWall <= 4) return;
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.08, cz, radius, 0.45f, 32, timeSec * 0.3f, 130, 225, 255, aTrim);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.12, cz, radius * 0.62f, 0.28f, 24, -timeSec * 0.45f, 215, 240, 255, aTrim);
+        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_HYDRO_TEX,
+                cx, cy + 0.07, cz, radius, timeSec * 0.18f, 225, 245, 255, aTrim);
         renderVerticalCylinderWall(poseStack, collector, camPos, cx, cy, cz, radius, height * 0.45f, 24, 110, 200, 255, (int) (aWall * 0.55f));
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + height * 0.85, cz, radius * 0.42f, 0.35f, 20, timeSec * 0.8f, 220, 245, 255, aTrim);
+        renderTexturedGroundDisc(poseStack, collector, camPos, VFX_VORTEX_SPIRAL_TEX,
+                cx, cy + height * 0.85, cz, radius * 0.46f, timeSec * 0.7f, 215, 245, 255, aTrim);
     }
 
-    /** Ineffa Birgitta Floating Electro Drone! */
+    /** Ineffa Birgitta Floating 3D Blender Electro Automaton Drone + Electro Mandala Halo! */
     private static void renderIneffaBirgittaDrone(PoseStack poseStack, SubmitNodeCollector collector,
                                                   CameraRenderState camera, Vec3 camPos,
                                                   double cx, double cy, double cz, float timeSec, float fade) {
         int a = Math.max(0, Math.min(255, (int) (fade * 225)));
         if (a <= 5) return;
-        double by = cy + Math.sin(timeSec * 4.2) * 0.18;
-        renderHorizontalRing(poseStack, collector, camPos, cx, by, cz, 0.85f, 0.18f, 12, timeSec * 3.4f, 195, 135, 255, a);
-        renderHorizontalRing(poseStack, collector, camPos, cx, by + 0.25, cz, 0.55f, 0.14f, 10, -timeSec * 4.2f, 120, 235, 255, a);
-        renderBillboardGlow(poseStack, collector, camera, camPos, cx, by + 0.1, cz, 0.55f, 215, 170, 255, a);
+        var droneDef = com.genshincraft.model3d.SkillObjRegistry.byId("ineffa_birgitta");
+        if (droneDef != null) {
+            com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderPersistentDeployable(
+                    poseStack, collector, camPos, droneDef, cx, cy - 1.15, cz, Math.max(1, (int) (fade * 20)), timeSec);
+        }
+        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_ELECTRO_TEX,
+                cx, cy - 0.15, cz, 0.95f, timeSec * 2.2f, 255, 255, 255, (int) (a * 0.85f));
+    }
+
+    private static Element resolveElementFromRgb(int rgb) {
+        int c = rgb & 0xFFFFFF;
+        for (Element el : Element.sevenElements()) {
+            if ((el.rgbColor() & 0xFFFFFF) == c) return el;
+        }
+        int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+        if (Math.abs(r - g) < 28 && Math.abs(g - b) < 28) return Element.PHYSICAL;
+        if (r > 210 && g > 155 && b < 115) return Element.GEO;
+        if (r > 195 && g < 150 && b < 110) return Element.PYRO;
+        if (r > 150 && b > 195 && g < 165) return Element.ELECTRO;
+        if (g > 185 && r > 130 && b < 120) return Element.DENDRO;
+        if (g > 195 && b > 155 && r < 145) return Element.ANEMO;
+        if (b > 210 && g > 205 && r > 130) return Element.CRYO;
+        if (b > 195 && g > 140 && r < 120) return Element.HYDRO;
+        return Element.PHYSICAL;
+    }
+
+    private static Identifier slashTextureFor(Element el) {
+        return switch (el) {
+            case PYRO -> SLASH_PYRO_TEX;
+            case HYDRO -> NILOU_SLASH_WAVE_TEX;
+            case ELECTRO -> SLASH_ELECTRO_TEX;
+            case CRYO -> SLASH_CRYO_TEX;
+            case ANEMO -> SLASH_ANEMO_TEX;
+            case GEO -> SLASH_GEO_TEX;
+            case DENDRO -> LAUMA_LUNAR_CRESCENT_TEX;
+            case PHYSICAL -> SLASH_PHYSICAL_TEX;
+        };
+    }
+
+    private static Identifier fieldTextureFor(Element el) {
+        return switch (el) {
+            case PYRO -> FIELD_PYRO_TEX;
+            case HYDRO -> FIELD_HYDRO_TEX;
+            case CRYO -> FIELD_CRYO_TEX;
+            case ELECTRO -> FIELD_ELECTRO_TEX;
+            case ANEMO -> FIELD_ANEMO_TEX;
+            case GEO -> FIELD_GEO_TEX;
+            case DENDRO -> FIELD_DENDRO_TEX;
+            case PHYSICAL -> VFX_CLAYMORE_CRACK_TEX;
+        };
+    }
+
+    /** Renders two orthogonal crossed Blender-textured beam/lance planes oriented along (yawRad, pitchRad). */
+    private static void renderOrientedTexturedBeam(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                                   Identifier texId, double x, double y, double z,
+                                                   float yawRad, float pitchRad, float length, float halfWidth,
+                                                   int r, int g, int b, int alpha) {
+        if (alpha <= 4 || length <= 0.1f) return;
+        double fx = Math.sin(yawRad) * Math.cos(pitchRad);
+        double fy = -Math.sin(pitchRad);
+        double fz = Math.cos(yawRad) * Math.cos(pitchRad);
+        double rx = Math.cos(yawRad) * halfWidth;
+        double rz = -Math.sin(yawRad) * halfWidth;
+        float ex = (float) (fx * length), ey = (float) (fy * length), ez = (float) (fz * length);
+
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(texId), (pose, vc) -> {
+            // Horizontal blade plane (u=0 tail -> u=1 tip)
+            float x0 = (float) -rx, z0 = (float) -rz, x1 = (float) rx, z1 = (float) rz;
+            vc.addVertex(pose, x0, 0f, z0).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, ex + x0, ey, ez + z0).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, ex + x1, ey, ez + z1).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, x1, 0f, z1).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, x1, 0f, z1).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            vc.addVertex(pose, ex + x1, ey, ez + z1).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            vc.addVertex(pose, ex + x0, ey, ez + z0).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            vc.addVertex(pose, x0, 0f, z0).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            // Vertical cross plane
+            vc.addVertex(pose, 0f, -halfWidth, 0f).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 1f, 0f, 0f);
+            vc.addVertex(pose, ex, ey - halfWidth, ez).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 1f, 0f, 0f);
+            vc.addVertex(pose, ex, ey + halfWidth, ez).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 1f, 0f, 0f);
+            vc.addVertex(pose, 0f, halfWidth, 0f).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 1f, 0f, 0f);
+            vc.addVertex(pose, 0f, halfWidth, 0f).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -1f, 0f, 0f);
+            vc.addVertex(pose, ex, ey + halfWidth, ez).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -1f, 0f, 0f);
+            vc.addVertex(pose, ex, ey - halfWidth, ez).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -1f, 0f, 0f);
+            vc.addVertex(pose, 0f, -halfWidth, 0f).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -1f, 0f, 0f);
+        });
+        poseStack.popPose();
+    }
+
+    /** Renders a 6-panel translucent glowing Blender 5.2 hexagonal energy shield barrier around the caster. */
+    private static void renderHexShieldBarrier(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                               double cx, double cy, double cz, float radius, float rotY,
+                                               int r, int g, int b, int alpha) {
+        if (alpha <= 4 || radius <= 0.2f) return;
+        float halfW = radius * 0.56f;
+        float halfH = 0.96f;
+        poseStack.pushPose();
+        poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(VFX_SHIELD_HEX_TEX), (pose, vc) -> {
+            for (int i = 0; i < 6; i++) {
+                double ang = rotY + (Math.PI * 2.0 * i) / 6.0;
+                float nx = (float) Math.cos(ang), nz = (float) Math.sin(ang);
+                float tx = -nz * halfW, tz = nx * halfW;
+                float mx = nx * radius, mz = nz * radius;
+                vc.addVertex(pose, mx - tx, -halfH, mz - tz).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                vc.addVertex(pose, mx + tx, -halfH, mz + tz).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                vc.addVertex(pose, mx + tx,  halfH, mz + tz).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                vc.addVertex(pose, mx - tx,  halfH, mz - tz).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
+                vc.addVertex(pose, mx - tx,  halfH, mz - tz).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+                vc.addVertex(pose, mx + tx,  halfH, mz + tz).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+                vc.addVertex(pose, mx + tx, -halfH, mz + tz).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+                vc.addVertex(pose, mx - tx, -halfH, mz - tz).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
+            }
+        });
+        poseStack.popPose();
+    }
+
+    /** Renders two crossed vertical Blender 5.2 lightning strike thunderbolt planes from sky to ground. */
+    private static void renderVerticalLightningPillar(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                                      double cx, double cy, double cz, float halfWidth, float height,
+                                                      int r, int g, int b, int alpha) {
+        if (alpha <= 4) return;
+        poseStack.pushPose();
+        poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(VFX_LIGHTNING_STRIKE_TEX), (pose, vc) -> {
+            for (int p = 0; p < 2; p++) {
+                float dx = (p == 0) ? halfWidth : 0f;
+                float dz = (p == 0) ? 0f : halfWidth;
+                vc.addVertex(pose, -dx, 0f, -dz).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose,  dx, 0f,  dz).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose,  dx, height,  dz).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, -dx, height, -dz).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, -dx, height, -dz).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+                vc.addVertex(pose,  dx, height,  dz).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+                vc.addVertex(pose,  dx, 0f,  dz).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+                vc.addVertex(pose, -dx, 0f, -dz).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+            }
+        });
+        poseStack.popPose();
     }
 
     /** Zibai Spirit Steed's Stride: radiant golden-celadon spectral White Horse charge! */

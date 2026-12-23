@@ -99,25 +99,14 @@ public final class Genshin3DWeaponRenderer {
         float timeSec = state.ageInTicks * 0.05f;
         long now = System.currentTimeMillis();
 
-        // Compute normalized combat swing progress [0..1] for snappy wrist/blade follow-through
-        float swingDurMs = (cat == Genshin3DWeaponData.CAT_CLAYMORE) ? 460.0f : 320.0f;
-        float swingElapsed = (now - ClientGenshinState.lastGenshinAttackMs) / swingDurMs;
-        float swingT = (swingElapsed >= 0.0f && swingElapsed < 1.0f) ? swingElapsed : -1.0f;
-        float skillElapsed = (now - ClientGenshinState.lastGenshinSkillMs) / 420.0f;
-        float skillT = (skillElapsed >= 0.0f && skillElapsed < 1.0f) ? skillElapsed : -1.0f;
-        float burstElapsed = (now - ClientGenshinState.lastGenshinBurstMs) / 560.0f;
-        float burstT = (burstElapsed >= 0.0f && burstElapsed < 1.0f) ? burstElapsed : -1.0f;
-
         Matrix4f weaponMat = new Matrix4f();
 
         if (cat == Genshin3DWeaponData.CAT_CATALYST) {
-            // Authentic Genshin Catalyst behavior (seen in Barbara Gameplay.mp4):
-            // Materializes gracefully beside back-left shoulder during attacks/skills/bursts,
-            // hovers calmly with gentle bob (zero manic spinning!), and fades out smoothly ~3s after stopping!
+            // Catalyst materializes calmly beside back-left shoulder during combat and fades out cleanly ~3s after
             long idleMs = now - ClientGenshinState.lastWeaponDrawnMs;
             boolean channeling = ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive;
             boolean inBurst = ClientGenshinState.isBurstCinematicActive();
-            if (inBurst) return; // Hidden cleanly during Genshin Burst close-up cinematics!
+            if (inBurst) return;
             float visScale = 1.0f;
             if (!channeling) {
                 if (idleMs > 3250L || !inCombatSlot) return;
@@ -129,25 +118,18 @@ public final class Genshin3DWeaponRenderer {
             }
             if (visScale <= 0.02f) return;
 
-            float activeFlare = 0.0f;
-            if (swingT >= 0.0f) activeFlare = Math.max(activeFlare, (float) Math.sin(swingT * Math.PI));
-            if (skillT >= 0.0f) activeFlare = Math.max(activeFlare, (float) Math.sin(skillT * Math.PI));
-            if (channeling) activeFlare = 1.0f;
+            float bob = (float) Math.sin(timeSec * 2.1f) * 0.024f;
+            float orbitX = anchor.backX() + 0.36f;
+            float orbitY = anchor.backY() - 0.10f + bob;
+            float orbitZ = anchor.backZ() + 0.06f;
 
-            float bob = (float) Math.sin(timeSec * 2.1f) * 0.026f;
-            // Floats beside back-left shoulder (+X in model space = character's left, matching Barbara Gameplay.mp4!)
-            float orbitX = anchor.backX() + (0.36f + 0.06f * activeFlare);
-            float orbitY = anchor.backY() - 0.10f + bob - 0.03f * activeFlare;
-            float orbitZ = anchor.backZ() + 0.06f - 0.16f * activeFlare;
-
-            // Calm gentle sway/float (never spinning wildly!)
             long nowNs = System.nanoTime();
             float dt = tpLastFrameNs == 0L ? 0.016f : Math.max(0.0f, Math.min(0.05f, (nowNs - tpLastFrameNs) * 1.0e-9f));
             tpLastFrameNs = nowNs;
-            tpCatalystSpin = (tpCatalystSpin + dt * (0.32f + 0.42f * activeFlare)) % TWO_PI;
+            tpCatalystSpin = (tpCatalystSpin + dt * 0.32f) % TWO_PI;
 
-            float tiltX = (12.0f + 10.0f * activeFlare) * DEG2RAD;
-            float tiltZ = (float) Math.sin(timeSec * 1.5f) * 0.07f;
+            float tiltX = 12.0f * DEG2RAD;
+            float tiltZ = (float) Math.sin(timeSec * 1.5f) * 0.06f;
 
             weaponMat.set(boneMats[Genshin3DModelData.LIMB_BODY])
                     .translate(orbitX, orbitY, orbitZ)
@@ -156,7 +138,7 @@ public final class Genshin3DWeaponRenderer {
                     .rotateZ(tiltZ)
                     .scale(hScale * visScale);
         } else if (!drawn) {
-            // Authentic Genshin Impact back-sheath float behind upper back (diagonal, gentle hover bob!)
+            // Back-sheath float behind upper back when idle or holding non-combat tools
             float bob = (float) Math.sin(timeSec * 2.1f) * 0.022f;
             float backZOff = (cat == Genshin3DWeaponData.CAT_CLAYMORE) ? 0.045f
                     : (cat == Genshin3DWeaponData.CAT_BOW) ? 0.055f : 0.02f;
@@ -165,19 +147,16 @@ public final class Genshin3DWeaponRenderer {
                     .translate(anchor.backX(), anchor.backY() + bob + 0.04f, anchor.backZ() + backZOff);
 
             if (cat == Genshin3DWeaponData.CAT_BOW) {
-                // Bow stave flat against back, tilted gracefully diagonally
                 weaponMat.rotateZ(-28.0f * DEG2RAD)
                         .rotateY(90.0f * DEG2RAD)
                         .scale(hScale * 0.94f);
             } else if (cat == Genshin3DWeaponData.CAT_POLEARM) {
-                // Polearms float diagonally with the ornate spearhead / Crimson Moon Scythe rising proudly up-right!
                 weaponMat.rotateZ(-32.0f * DEG2RAD)
                         .rotateY(90.0f * DEG2RAD)
                         .rotateX(-90.0f * DEG2RAD)
                         .translate(0.0f, 0.0f, 0.06f * hScale)
                         .scale(hScale * 0.96f);
             } else {
-                // Sword / Claymore: hilt up-right, blade tip down-left, broadside flat against back!
                 weaponMat.rotateZ(-34.0f * DEG2RAD)
                         .rotateY(90.0f * DEG2RAD)
                         .rotateX(90.0f * DEG2RAD)
@@ -185,57 +164,20 @@ public final class Genshin3DWeaponRenderer {
                         .scale(hScale * 0.96f);
             }
         } else if (cat == Genshin3DWeaponData.CAT_BOW) {
-            // Bow drawn in LEFT HAND palm (stave vertical, bow belly aiming forward along left forearm!)
+            // Bow gripped cleanly in left palm (follows natural vanilla arm movement)
             weaponMat.set(boneMats[Genshin3DModelData.LIMB_LEFT_ARM])
                     .translate(anchor.lHandX(), anchor.lHandY(), anchor.lHandZ())
                     .rotateX(90.0f * DEG2RAD)
                     .scale(hScale);
         } else {
-            // Sword / Claymore / Polearm gripped firmly in RIGHT HAND palm!
-            float wristPitch = (cat == Genshin3DWeaponData.CAT_CLAYMORE) ? 14.0f * DEG2RAD
-                    : (cat == Genshin3DWeaponData.CAT_POLEARM) ? -8.0f * DEG2RAD : 6.0f * DEG2RAD;
-            float wristYaw = 0.0f;
-            float wristRoll = 0.0f;
-            float thrustZ = 0.0f;
-
-            if (swingT >= 0.0f) {
-                float s = (float) Math.sin(swingT * Math.PI);
-                int step = ClientGenshinState.genshinComboStep;
-                if (cat == Genshin3DWeaponData.CAT_POLEARM) {
-                    if (step == 0 || step == 2) {
-                        // Fast forward spear thrust!
-                        thrustZ = -0.32f * s;
-                        wristPitch -= 16.0f * DEG2RAD * s;
-                    } else {
-                        // Sweeping halberd slash
-                        wristYaw = (step == 1 ? 0.65f : -0.65f) * s;
-                        wristRoll = (step == 1 ? -0.55f : 0.55f) * s;
-                    }
-                } else if (cat == Genshin3DWeaponData.CAT_CLAYMORE) {
-                    float dir = (step % 2 == 0) ? 1.0f : -1.0f;
-                    wristPitch += 28.0f * DEG2RAD * s;
-                    wristRoll = dir * 0.72f * s;
-                    wristYaw = dir * 0.35f * s;
-                } else {
-                    // Crisp 4-hit swordsmanship wrist flicks
-                    switch (step) {
-                        case 0 -> { wristRoll = -0.65f * s; wristPitch += 18.0f * DEG2RAD * s; }
-                        case 1 -> { wristRoll = 0.65f * s;  wristPitch -= 12.0f * DEG2RAD * s; }
-                        case 2 -> { thrustZ = -0.18f * s;   wristRoll = 0.25f * s; }
-                        default -> { wristPitch += 34.0f * DEG2RAD * s; }
-                    }
-                }
-            }
-
-            // Compensate character's rest-pose arm outward splay so blade points straight forward!
+            // Sword / Claymore / Polearm gripped cleanly in right palm (follows vanilla arm swing)
+            float wristPitch = (cat == Genshin3DWeaponData.CAT_CLAYMORE) ? 12.0f * DEG2RAD
+                    : (cat == Genshin3DWeaponData.CAT_POLEARM) ? -6.0f * DEG2RAD : 6.0f * DEG2RAD;
             float restOutR = computeRestArmOutAngle(charMesh, anchor, true);
             weaponMat.set(boneMats[Genshin3DModelData.LIMB_RIGHT_ARM])
                     .translate(anchor.rHandX(), anchor.rHandY(), anchor.rHandZ())
                     .rotateZ(-restOutR * 0.85f)
-                    .rotateY(wristYaw)
                     .rotateX(wristPitch)
-                    .rotateZ(wristRoll)
-                    .translate(0.0f, 0.0f, thrustZ)
                     .scale(hScale);
         }
 
@@ -243,8 +185,8 @@ public final class Genshin3DWeaponRenderer {
     }
 
     /**
-     * Renders the active character's real 3D Genshin weapon in FIRST-PERSON view when holding slots 1-4!
-     * Note: First-person camera space has +X right, +Y up, -Z forward (opposite Y from entity model space).
+     * Renders the active character's real 3D Genshin weapon in FIRST-PERSON view when holding slots 1-4,
+     * driven cleanly by vanilla Minecraft equip and swing progress (no custom Genshin combat animations).
      */
     public static boolean submitFirstPersonWeapon(PoseStack poseStack, SubmitNodeCollector collector,
                                                   int packedLight, HumanoidArm arm,
@@ -258,61 +200,45 @@ public final class Genshin3DWeaponRenderer {
 
         long now = System.currentTimeMillis();
         float timeSec = (now % 600_000L) * 0.001f;
-        float swingDurMs = (cat == Genshin3DWeaponData.CAT_CLAYMORE) ? 420.0f : 290.0f;
-        float gSwing = (now - ClientGenshinState.lastGenshinAttackMs) / swingDurMs;
-        float gSwingSin = (gSwing >= 0.0f && gSwing < 1.0f) ? (float) Math.sin(gSwing * Math.PI) : 0.0f;
-        float combinedSwing = Math.max(gSwingSin, (float) Math.sin(Math.sqrt(Math.max(0.0f, swingProgress)) * Math.PI));
-
-        float skillElapsed = (now - ClientGenshinState.lastGenshinSkillMs) / 380.0f;
-        float skillSin = (skillElapsed >= 0.0f && skillElapsed < 1.0f) ? (float) Math.sin(skillElapsed * Math.PI) : 0.0f;
-        float burstElapsed = (now - ClientGenshinState.lastGenshinBurstMs) / 500.0f;
-        float burstSin = (burstElapsed >= 0.0f && burstElapsed < 1.0f) ? (float) Math.sin(burstElapsed * Math.PI) : 0.0f;
-        float castPulse = Math.max(skillSin, burstSin);
-        boolean holdingCharge = ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive;
+        float vanillaSwing = (float) Math.sin(Math.sqrt(Math.max(0.0f, swingProgress)) * Math.PI);
 
         poseStack.pushPose();
 
         // Equip drop & subtle breathing sway
-        float breathY = (float) Math.sin(timeSec * 2.3f) * 0.012f;
+        float breathY = (float) Math.sin(timeSec * 2.3f) * 0.010f;
         float equipDrop = -0.45f * equipProgress;
 
         if (cat == Genshin3DWeaponData.CAT_CATALYST) {
-            float flare = Math.max(combinedSwing, Math.max(castPulse, holdingCharge ? 0.9f : 0.0f));
             long nowNs = System.nanoTime();
             float dt = fpLastFrameNs == 0L ? 0.016f : Math.max(0.0f, Math.min(0.05f, (nowNs - fpLastFrameNs) * 1.0e-9f));
             fpLastFrameNs = nowNs;
-            fpCatalystSpin = (fpCatalystSpin + dt * (0.55f + 1.30f * flare)) % TWO_PI;
-            poseStack.translate(side * (0.48f - 0.14f * flare), -0.34f + breathY + equipDrop + 0.08f * flare, -0.82f - 0.16f * flare);
+            fpCatalystSpin = (fpCatalystSpin + dt * 0.45f) % TWO_PI;
+            poseStack.translate(side * 0.48f, -0.34f + breathY + equipDrop, -0.82f - 0.08f * vanillaSwing);
             poseStack.rotate(new Quaternionf()
                     .rotateY(fpCatalystSpin)
                     .rotateX(16.0f * DEG2RAD)
-                    .rotateZ(180.0f * DEG2RAD)); // Flip entity -Y up -> camera +Y up!
+                    .rotateZ(180.0f * DEG2RAD));
             poseStack.scale(0.85f, 0.85f, 0.85f);
         } else if (cat == Genshin3DWeaponData.CAT_BOW) {
-            float draw = Math.max(combinedSwing, holdingCharge ? 0.85f : 0.0f);
-            poseStack.translate(side * (0.46f - 0.18f * draw), -0.28f + breathY + equipDrop + 0.05f * draw, -0.78f + 0.12f * draw);
+            poseStack.translate(side * 0.46f, -0.28f + breathY + equipDrop, -0.78f);
             poseStack.rotate(new Quaternionf()
-                    .rotateY(side * (-14.0f + 12.0f * draw) * DEG2RAD)
-                    .rotateZ(side * (16.0f - 14.0f * draw) * DEG2RAD)
+                    .rotateY(side * -14.0f * DEG2RAD)
+                    .rotateZ(side * 16.0f * DEG2RAD)
                     .rotateX(-6.0f * DEG2RAD)
                     .rotateZ(180.0f * DEG2RAD));
             poseStack.scale(0.62f, 0.62f, 0.62f);
         } else {
-            // Sword / Claymore / Polearm in first-person right hand!
-            int step = ClientGenshinState.genshinComboStep;
-            float dir = (step % 2 == 0) ? 1.0f : -1.0f;
             float baseScale = (cat == Genshin3DWeaponData.CAT_POLEARM) ? 0.44f
                     : (cat == Genshin3DWeaponData.CAT_CLAYMORE) ? 0.46f : 0.58f;
 
-            float tx = side * 0.54f - side * 0.36f * combinedSwing * (step % 2 == 0 ? 1.0f : 0.55f);
-            float ty = -0.44f + breathY + equipDrop - 0.14f * combinedSwing + 0.16f * castPulse;
-            float tz = -0.72f - (cat == Genshin3DWeaponData.CAT_POLEARM ? 0.38f : 0.22f) * combinedSwing;
+            float tx = side * 0.54f - side * 0.20f * vanillaSwing;
+            float ty = -0.44f + breathY + equipDrop - 0.10f * vanillaSwing;
+            float tz = -0.72f - 0.14f * vanillaSwing;
             poseStack.translate(tx, ty, tz);
 
-            // Base RPG viewmodel pose: blade angled nicely upward-forward-inward; flips entity -Y -> camera +Y via scale/rot
-            float pitchDeg = 52.0f - 78.0f * combinedSwing + 18.0f * castPulse;
-            float yawDeg = side * (16.0f + dir * 48.0f * combinedSwing);
-            float rollDeg = side * (-14.0f - dir * 42.0f * combinedSwing);
+            float pitchDeg = 52.0f - 54.0f * vanillaSwing;
+            float yawDeg = side * (16.0f + 22.0f * vanillaSwing);
+            float rollDeg = side * (-14.0f - 18.0f * vanillaSwing);
 
             poseStack.rotate(new Quaternionf()
                     .rotateY(yawDeg * DEG2RAD)

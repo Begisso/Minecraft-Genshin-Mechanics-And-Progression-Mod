@@ -35,22 +35,14 @@
 - Inspect overview at `2–3 FPS` (`medium` resolution), then zoom into key attack/skill/burst windows at `6 FPS` (`high` resolution).
 - **Dark-background captures** (like `Barbara Dark.mp4` against dark cave rock) reveal translucent additive VFX, color shifts, ground ripples, staff symbols, and star silhouettes far better than daylight footage.
 
-### Step B — Clean Combat Audio Slicing (Silent-Room Captures)
-1. Identify exact timestamps of each isolated move (`N1..N4`, `CA`, `Skill`, `Burst`, aura pulse) from the video's audio/waveform.
-2. Cut cleanly into mono/stereo Vorbis `.ogg` (`libvorbis -q:a 5`, micro fade-in/out `5–20ms` to prevent clicks) into `src/main/resources/assets/genshincraft/sounds/char/<charId>/`:
-   - `na_1.ogg`..`na_4.ogg` (strictly ordered; verify no overlap bleed between consecutive hits!)
-   - `ca.ogg`, `skill.ogg`, `burst.ogg`
-3. Verify each clip by listening/reading its audio back before building.
-4. Register/verify events in `src/main/resources/assets/genshincraft/sounds.json` and `GenshinSounds.java`.
+### Step B — Audio Policy (Vanilla Minecraft `SoundEvents` Only)
+- Custom Genshin `.ogg` packs and `sounds.json` are **removed** per user direction.
+- Route all UI, combat, reaction, weapon, skill, burst, and world audio cues strictly through default vanilla Minecraft `SoundEvents` inside `src/main/java/com/genshincraft/sound/GenshinSounds.java`.
 
-### Step C — Choreographed 6-Bone Character Animations
-- Add per-character pose choreography inside `src/client/java/com/genshincraft/client/render/GenshinCharacterAnimator.java` (invoked by `Genshin3DCharacterLayer.java`).
-- Available rig bones: `head`, `torso`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg` + body yaw/hop offsets.
-- Sync combo steps between server and client:
-  - Always emit VFX using `hitStep` (pre-increment), never post-increment `data.normalComboStep`.
-  - Sync `ClientGenshinState.syncComboStepFromServer(int)` so client pose, VFX, and audio stay locked 1:1.
-- Sync Burst animations with `CameraMixin.java` (`burstAnimTicks` / `getBurstCinematicProgress()`).
-- Weapon visibility rules (`Genshin3DWeaponRenderer.java`): catalysts materialize gracefully at back-left shoulder during combat, hover calmly, hide during Burst close-ups, and fade out after idle timeout.
+### Step C — Character Movement & Weapon Rendering (Clean Vanilla Poses)
+- Custom 6-bone Genshin combat limb animations (`GenshinCharacterAnimator`) are **removed** per user direction; `Genshin3DCharacterLayer.java` tracks vanilla Minecraft's `PlayerModel` cleanly with skirt-clearance and palm item attachment.
+- Sync combo steps between server and client (`hitStep` pre-increment) so attack VFX arcs match the exact hit step.
+- Weapon visibility rules (`Genshin3DWeaponRenderer.java`): catalysts materialize calmly at back-left shoulder during combat, hide during Burst close-ups, and fade out after idle timeout; melee weapons and bows follow natural vanilla arm movement when drawn and sheath neatly behind the back when idle.
 
 ### Step D — Custom VFX Sprites (Blender 5.2 3D Shaders + Selective Bloom ONLY!)
 - **Standing Art Rule:** **NEVER** use Java `Graphics2D` procedural code AND **NEVER** use Nano Banana / quota-limited cloud image generators for character VFX textures. Always author & render character VFX sprites locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + real 3D geometry/curves/Fresnel/Voronoi/Wave shaders + Compositor `Bloom` glare + `film_transparent = True`).
@@ -81,9 +73,12 @@
 3. **Rigging & Orientation Verification:**
    - Never parent forearm vertices to Head bone; verify weapon anchor & sheath orientation (e.g., Polearms back-sheath tip-up).
    - Render a multi-angle contact sheet preview after batch baking and inspect before committing.
-4. **Runtime Wiring (`SkillObj`):**
+4. **Authoring New Stylized 3D `SkillObj` Models in Blender 5.2 (Cycles Emit+AO Bake):**
+   - Convert artist sRGB inputs (`c ** 2.2`) to Blender linear space inside `Emission` + `ShaderNodeAmbientOcclusion` + top-down `Normal.Z` gradient shaders so Cycles `EMIT` baking (`512x512`, `samples=6`) produces deep, jewel-like anime cel textures with zero harsh directional shadows.
+   - Export `GCW1` `.gcskill` with proper `+90°` X rotation `(bx, by, bz) → (bx, bz, -by)` (`cat=0` grounded `Y >= 0`, `cat=1` centered), and reload the exported `.gcskill` + `.png` files in Blender EEVEE to visually QA every model on a contact sheet before committing.
+5. **Runtime Wiring (`SkillObj`):**
    - Output `.gcskill` to `src/main/resources/assets/genshincraft/models3d/skillobjs/` and `.png` to `textures/models3d/skillobjs/`.
-   - Register in `SkillObjRegistry.java`, sync active deployables via `PlayerGenshinData` NBT, and render via `Genshin3DSkillObjRenderer.java` + `WorldOverlayRenderer.java`.
+   - Register in `SkillObjRegistry.java` (`68` total), sync active deployables via `PlayerGenshinData` NBT, and render via `Genshin3DSkillObjRenderer.java` + `WorldOverlayRenderer.java`.
 
 ---
 

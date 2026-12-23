@@ -1,11 +1,11 @@
 # GenshinCraft — Genshin Impact Mechanics & Progression for Minecraft 26.4.1 (Fabric)
 
-A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character & weapon models, authentic non-haptic Genshin sound effects, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
+A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 68 3D SkillObj models, 41 Blender 5.2 3D VFX sprites, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
 
 ## Core Highlights
 - **Permanent 4-Slot Party Hotbar (`1–4`), 3D Character & Weapon Models & Lv.100 Outfits:**
   - Hotbar slots `1–4` are soulbound party slots that **never drop on death** and never occupy your off-hand; slots `5–9` stay normal Minecraft utility slots.
-  - Pressing `1–4` live-swaps your active character with **3D Genshin character models, 3D weapon models, 48 3D Skill/Burst/Summon SkillObj models** (Guoba, Oz, Sesshou Sakura, Bake-Kurage Jellyfish, Ushi, Jade Screen, Dawn Phoenix, Monoceros Whale, Boo Tao, Yuegui, Dreamsphere, etc.), **official portraits, and talent icons**.
+  - Pressing `1–4` live-swaps your active character with **3D Genshin character models, 3D weapon models, 68 3D Skill/Burst/Summon SkillObj models** (Zhongli Stele & Meteor, Venti Stormeye, Raiden Chakra Desiderata, Furina Gentilhomme Usher, Mavuika Sunring, Arlecchino Balemoon, Neuvillette Droplet, Kazuha Maple, Ayaka Frostflake, Bennett Thumbs-Up Crest, Xiao Yaksha Mask & Spears, Navia Cannon, Chiori Tamoto, Emilie Lumidouce, Xianyun Starwicker, Columbina Seraph Halo, Ineffa Birgitta, Zibai Moondrift Obelisk, Skirk Void Rift, Guoba, Oz, Sesshou Sakura, Bake-Kurage Jellyfish, Ushi, Jade Screen, Dawn Phoenix, Monoceros Whale, Boo Tao, Yuegui, Dreamsphere, etc.), **official portraits, and talent icons**.
   - **25 Alternate Skins** unlock permanently when raising a character to **Lv.100** (via Masterless Stella Fortuna / Nether Stars).
   - **Combat Team/Gear Lock & KO Rules:** Changing team composition or gear is locked for `20s` after dealing/taking damage (**bypassed in Creative Mode**). Swapping a unit out of your party clears that character's active buffs/deployables to prevent off-team buff stacking. Dropping to `0 HP` triggers **Barbara C6 off-field auto-revive** (if ready), else KO auto-swaps to the next alive teammate; if all 4 teammates fall, you die. Sleeping in a bed revives fallen characters at 50% HP.
   - **Character Search & 6 Team Presets** (supports running multiple Elemental Travelers in the same team!).
@@ -26,8 +26,9 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
     - **Lunar-Crystallize** (Zibai / Columbina / Illuga / Linnea): Geo + Hydro summons **3 glowing Geo Moondrift Statues** in a triangle (`9s`); every 3 triggers unleashes **Moondrift Harmony** (3 simultaneous DEF-ignoring CRIT-capable Geo beams), synergizing with **Zibai's Lunar Phase Shift (`0–100` Radiance bar + `[R]` Spirit Steed's Stride horse charge)** and **Columbina's Gravity Ripple (`0–60` Gravity → Kuuvahki Interference) & Lunar Domain**.
   - **Geo & Overload Ore Breaking:** 1U breaks Stone-Pickaxe-tier ores, 2U breaks Iron-Pickaxe-tier ores (no Silk Touch).
 
-- **Authentic Non-Haptic Genshin Combat & Menu Audio (904 Sound Events):**
-  - Strictly ordered `na_1`–`na_4` sequential combo SFX for 90 characters (including silent-arena Barbara N1–N4), dedicated CA/Skill/Burst clips, all elemental reactions, UI/menu/wish SFX, and zero DualSense haptic vibration noise.
+- **Blender 5.2 3D Combat VFX & Clean Default Minecraft Audio:**
+  - **41 Blender 5.2 EEVEE + Selective Bloom straight-alpha VFX textures** covering all 8 elemental slash waves, all 7 elemental ground field/burst mandalas, hexagonal energy shields, piercing spear/arrow beams, shattered-earth claymore fissures, cyclones, vertical lightning strikes, crimson/solar eclipse crests, plus bespoke Barbara, Nilou, Nahida, Lauma, and Dendro Bloom visuals.
+  - Uses crisp **default vanilla Minecraft `SoundEvents`** across all combat, UI, wish, reaction, and world actions (zero custom Genshin audio bloat) and clean vanilla Minecraft character movement poses.
 
 - **Statues of the Seven & World Oculi Progression:**
   - **Oculi** spawn across the world across all 7 Elements (`20` Oculi unlocks that Traveler Element; `40 / 60 / 80 / 100 / 120 / 140` unlock C1–C6!). Craft an **Oculi Compass** (3 uses) with a Compass surrounded by Diamonds to point at the closest Oculus at any distance.
@@ -45,10 +46,10 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
 | Input | Action |
 |---|---|
 | `1`, `2`, `3`, `4` | Switch active Party Character |
-| `Left-Click` *(slot 1–4)* | Normal Attack combo (ordered `N1→N4` SFX) |
+| `Left-Click` *(slot 1–4)* | Normal Attack combo |
 | `Hold Left-Click` *(0.25s, slot 1–4)* | Charged Attack / Hold-Attack Morph or Beam |
 | `Airborne Left-Click` *(slot 1–4)* | Universal **Plunge Attack** (Low/High Plunge, cancels fall damage) |
-| `Left Shift` *(default swapped)* | **Genshin Dash** (2 charges + dodge i-frames) → Hold for **Sprint / Alternate Sprint** |
+| `Left Shift` *(default swapped)* | **Directional WASD Genshin Dash** (2 charges + dodge i-frames) → Hold for **Sprint / Alternate Sprint** |
 | `Left Ctrl` *(default swapped)* | **Crouch / Sneak** |
 | `R` *(rebindable)* | **Elemental Skill** (Tap / Hold / Recast) |
 | `G` *(rebindable)* | **Elemental Burst (Ultimate)** |

@@ -1442,101 +1442,33 @@ public class GenshinSystemsTest {
     }
 
     @Test
-    void testGenshinSoundsRegistryAndOggAssets() throws Exception {
+    void testVanillaMinecraftAudioAndZeroCustomAssets() throws Exception {
+        // Verify all custom Genshin .ogg assets, sounds.json, and broken custom animator have been removed
         java.nio.file.Path soundsJsonPath = java.nio.file.Path.of("src/main/resources/assets/genshincraft/sounds.json");
-        assertTrue(java.nio.file.Files.exists(soundsJsonPath), "sounds.json must exist!");
-
-        String rawJson = java.nio.file.Files.readString(soundsJsonPath, java.nio.charset.StandardCharsets.UTF_8);
-        com.google.gson.JsonObject root = com.google.gson.JsonParser.parseString(rawJson).getAsJsonObject();
-        assertTrue(root.size() >= 500, "Expected 500+ authentic Genshin sound events, got " + root.size());
-
-        // 1. Verify all core UI, Reaction, Combat, World, Weapon & Element fallback keys exist
-        String[] requiredCore = {
-                "ui.click", "ui.confirm", "ui.tab", "ui.error", "ui.menu_open", "ui.menu_close",
-                "ui.char_open", "ui.char_close", "ui.char_select", "ui.team_assign",
-                "ui.weapon_equip", "ui.artifact_equip", "ui.talent_upgrade", "ui.level_up", "ui.ascend", "ui.constellation",
-                "ui.wish_open", "ui.wish_close", "ui.wish_pull_3", "ui.wish_pull_4", "ui.wish_pull_5",
-                "ui.cook_open", "ui.cook_close", "ui.cook_finish", "ui.forge",
-                "ui.statue_open", "ui.statue_close", "ui.teleport",
-                "reaction.vaporize", "reaction.melt", "reaction.overloaded", "reaction.superconduct",
-                "reaction.electro_charged", "reaction.swirl_pyro", "reaction.swirl_hydro",
-                "reaction.swirl_cryo", "reaction.swirl_electro", "reaction.frozen", "reaction.shatter",
-                "reaction.burning", "reaction.bloom_spawn", "reaction.bloom_explode", "reaction.burgeon",
-                "reaction.hyperbloom", "reaction.quicken", "reaction.aggravate", "reaction.spread",
-                "reaction.crystallize", "reaction.crystallize_pickup",
-                "combat.hit_light", "combat.hit_heavy", "combat.hit_arrow",
-                "combat.shield_block", "combat.shield_block_ice", "combat.shield_block_rock", "combat.shield_break",
-                "combat.char_swap", "combat.char_swap_fail", "combat.dash", "combat.double_jump",
-                "combat.ko", "combat.revive", "combat.ore_break",
-                "combat.viewfinder_lock", "combat.viewfinder_snap", "combat.milk_cleanse",
-                "world.oculus_collect", "world.compass_ping", "world.statue_heal", "world.statue_deploy",
-                "world.domain_start", "world.domain_clear", "world.recipe_learn", "world.billet_forge",
-                "weapon.sword", "weapon.claymore", "weapon.polearm", "weapon.bow", "weapon.catalyst"
-        };
-        for (String key : requiredCore) {
-            assertTrue(root.has(key), "Missing required sound event in sounds.json: " + key);
-        }
-        for (Element el : Element.sevenElements()) {
-            assertTrue(root.has("element." + el.id() + ".skill"), "Missing element skill fallback: " + el.id());
-            assertTrue(root.has("element." + el.id() + ".burst"), "Missing element burst fallback: " + el.id());
-        }
-
-        // 2. Verify authentic per-character combat sound kits exist for signature characters & >= 115 characters total
-        java.util.Set<String> charsWithAudio = new java.util.HashSet<>();
-        int verifiedOggs = 0;
         java.nio.file.Path soundsDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/sounds");
-        for (String key : root.keySet()) {
-            if (key.startsWith("char.")) {
-                String[] parts = key.split("\\.");
-                if (parts.length >= 3) charsWithAudio.add(parts[1]);
-            }
-            com.google.gson.JsonArray arr = root.getAsJsonObject(key).getAsJsonArray("sounds");
-            assertNotNull(arr, "Event " + key + " missing sounds array!");
-            assertTrue(arr.size() > 0, "Event " + key + " has empty sounds array!");
-            for (com.google.gson.JsonElement el : arr) {
-                String name = el.isJsonObject() ? el.getAsJsonObject().get("name").getAsString() : el.getAsString();
-                assertTrue(name.startsWith("genshincraft:"), "Sound entry must be namespaced: " + name);
-                String rel = name.substring("genshincraft:".length());
-                java.nio.file.Path ogg = soundsDir.resolve(rel + ".ogg");
-                assertTrue(java.nio.file.Files.exists(ogg), "Referenced OGG file missing: " + ogg);
-                byte[] bytes = java.nio.file.Files.readAllBytes(ogg);
-                assertTrue(bytes.length >= 400, "OGG file too small/corrupt: " + ogg);
-                assertEquals((byte) 'O', bytes[0], "Invalid OggS magic byte 0 in " + ogg);
-                assertEquals((byte) 'g', bytes[1], "Invalid OggS magic byte 1 in " + ogg);
-                assertEquals((byte) 'g', bytes[2], "Invalid OggS magic byte 2 in " + ogg);
-                assertEquals((byte) 'S', bytes[3], "Invalid OggS magic byte 3 in " + ogg);
-                verifiedOggs++;
-            }
-        }
+        java.nio.file.Path animatorJava = java.nio.file.Path.of("src/client/java/com/genshincraft/client/render/GenshinCharacterAnimator.java");
+        assertFalse(java.nio.file.Files.exists(soundsJsonPath), "sounds.json must be removed (vanilla MC audio only)!");
+        assertFalse(java.nio.file.Files.exists(soundsDir), "Custom sounds/ directory must be removed!");
+        assertFalse(java.nio.file.Files.exists(animatorJava), "Custom GenshinCharacterAnimator.java must be removed!");
 
-        assertTrue(charsWithAudio.size() >= 115, "Expected >= 115 characters with dedicated Genshin combat SFX, got " + charsWithAudio.size());
-        for (String sig : new String[]{"amber", "kaeya", "furina", "arlecchino", "nahida", "raiden", "kazuha", "mavuika", "lauma", "traveler"}) {
-            assertTrue(charsWithAudio.contains(sig), "Missing dedicated character combat SFX for: " + sig);
+        // Verify GenshinSounds resolves cleanly to valid vanilla Minecraft SoundEvents
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        assertTrue(com.genshincraft.sound.GenshinSounds.registeredKeys().isEmpty());
+        assertTrue(com.genshincraft.sound.GenshinSounds.readSoundsJsonKeys().isEmpty());
+        assertNotNull(com.genshincraft.sound.GenshinSounds.UI_CLICK);
+        assertNotNull(com.genshincraft.sound.GenshinSounds.UI_WISH_PULL_5);
+        assertNotNull(com.genshincraft.sound.GenshinSounds.COMBAT_HIT_LIGHT);
+        assertNotNull(com.genshincraft.sound.GenshinSounds.COMBAT_DASH);
+        assertNotNull(com.genshincraft.sound.GenshinSounds.WORLD_STATUE_HEAL);
+        for (com.genshincraft.character.WeaponType wt : com.genshincraft.character.WeaponType.values()) {
+            assertNotNull(com.genshincraft.sound.GenshinSounds.forWeapon(wt), "Missing vanilla weapon sound for " + wt);
         }
-        assertTrue(verifiedOggs >= 600, "Expected 600+ validated OGG files, verified " + verifiedOggs);
+        for (ReactionType rt : ReactionType.values()) {
+            assertNotNull(com.genshincraft.sound.GenshinSounds.forReaction(rt, Element.PYRO), "Missing vanilla reaction sound for " + rt);
+        }
         assertEquals("traveler", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("traveler_hydro"));
         assertEquals("furina", com.genshincraft.sound.GenshinSounds.normalizeCharAudioKey("furina"));
-        // Verify per-element Traveler sound keys & dedicated Barbara + off-field aura pulse SFX!
-        assertTrue(root.has("char.traveler.na"), "Missing shared Traveler normal attack sound!");
-        assertTrue(root.has("char.traveler_electro.skill"), "Missing Electro Traveler skill sound!");
-        assertTrue(root.has("char.traveler_dendro.burst"), "Missing Dendro Traveler burst sound!");
-        assertTrue(root.has("char.traveler_geo.burst"), "Missing Geo Traveler burst sound!");
-        assertTrue(root.has("char.barbara.na"), "Missing Barbara normal attack sound!");
-        assertTrue(root.has("char.barbara.ca"), "Missing Barbara charged attack sound!");
-        assertTrue(root.has("char.barbara.skill"), "Missing Barbara Melody Loop sound!");
-        assertTrue(root.has("char.barbara.burst"), "Missing Barbara Burst sound!");
-        assertTrue(root.has("combat.aura_pulse_hydro"), "Missing Hydro off-field aura pulse sound!");
-        assertTrue(root.has("combat.aura_pulse_dendro"), "Missing Dendro off-field aura pulse sound!");
-        // Strictly ordered basic attack combo events (Barbara N1..N4 + zero shuffled multi-sound char.*.na pools!)
-        for (int s = 1; s <= 4; s++) {
-            assertTrue(root.has("char.barbara.na_" + s), "Missing ordered Barbara combo sound char.barbara.na_" + s);
-        }
-        for (String key : root.keySet()) {
-            if (key.matches("^char\\.[^.]+\\.na$")) {
-                assertEquals(1, root.getAsJsonObject(key).getAsJsonArray("sounds").size(),
-                        "char.*.na must not randomly shuffle finale sounds mid-combo: " + key);
-            }
-        }
     }
 
     @Test
@@ -1898,8 +1830,8 @@ public class GenshinSystemsTest {
     }
 
     @Test
-    void testAll48SkillObjMeshesTexturesAndDeployableSync() throws Exception {
-        assertEquals(48, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 48 baked 3D SkillObj models!");
+    void testAll68SkillObjMeshesTexturesAnd41BlenderVfx() throws Exception {
+        assertEquals(68, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 68 3D SkillObj models!");
         java.nio.file.Path meshDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/skillobjs");
         java.nio.file.Path texDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/skillobjs");
 
@@ -1923,7 +1855,7 @@ public class GenshinSystemsTest {
             }
         }
 
-        // Verify iconic character mappings
+        // Verify iconic character mappings (original 48 + 20 new Blender 5.2 models)
         assertEquals("xiangling_guoba", com.genshincraft.model3d.SkillObjRegistry.forDeployable("xiangling", "turret_xiangling").id());
         assertNull(com.genshincraft.model3d.SkillObjRegistry.forDeployable("xiangling", "ring_xiangling"));
         assertEquals("fischl_oz", com.genshincraft.model3d.SkillObjRegistry.forDeployable("fischl", "turret_fischl").id());
@@ -1935,6 +1867,20 @@ public class GenshinSystemsTest {
         assertEquals("hutao_ghost", com.genshincraft.model3d.SkillObjRegistry.forBurst("hu_tao").id());
         assertEquals("ningguang_screen", com.genshincraft.model3d.SkillObjRegistry.forSkill("ningguang").id());
         assertEquals("traveler_dendro_lamp", com.genshincraft.model3d.SkillObjRegistry.forBurst("traveler_dendro").id());
+        assertEquals("zhongli_stele", com.genshincraft.model3d.SkillObjRegistry.forSkill("zhongli").id());
+        assertEquals("zhongli_meteor", com.genshincraft.model3d.SkillObjRegistry.forBurst("zhongli").id());
+        assertEquals("venti_stormeye", com.genshincraft.model3d.SkillObjRegistry.forBurst("venti").id());
+        assertEquals("raiden_chakra", com.genshincraft.model3d.SkillObjRegistry.forSkill("raiden").id());
+        assertEquals("furina_salon", com.genshincraft.model3d.SkillObjRegistry.forSkill("furina").id());
+        assertEquals("mavuika_sunring", com.genshincraft.model3d.SkillObjRegistry.forBurst("mavuika").id());
+        assertEquals("arlecchino_balemoon", com.genshincraft.model3d.SkillObjRegistry.forBurst("arlecchino").id());
+        assertEquals("navia_cannon", com.genshincraft.model3d.SkillObjRegistry.forBurst("navia").id());
+        assertEquals("chiori_tamoto", com.genshincraft.model3d.SkillObjRegistry.forSkill("chiori").id());
+        assertEquals("emilie_lumidouce", com.genshincraft.model3d.SkillObjRegistry.forSkill("emilie").id());
+        assertEquals("columbina_seraph_halo", com.genshincraft.model3d.SkillObjRegistry.forBurst("columbina").id());
+        assertEquals("ineffa_birgitta", com.genshincraft.model3d.SkillObjRegistry.forSkill("ineffa").id());
+        assertEquals("zibai_moondrift", com.genshincraft.model3d.SkillObjRegistry.forSkill("zibai").id());
+        assertEquals("skirk_void_rift", com.genshincraft.model3d.SkillObjRegistry.forBurst("skirk").id());
 
         // Verify ActiveDeployable NBT client sync roundtrip & non-party purge
         PlayerGenshinData depData = new PlayerGenshinData();
@@ -1949,7 +1895,7 @@ public class GenshinSystemsTest {
         depData.assignPartySlot(0, "traveler_anemo");
         assertTrue(depData.deployables.isEmpty(), "Removing character from party must purge its 3D SkillObj deployable!");
 
-        // Verify all 21 Blender 5.2 VFX textures (Barbara 9 + Nilou 3 + Nahida 4 + Lauma 4 + Bloom 1)
+        // Verify all 41 Blender 5.2 VFX textures (21 Barbara/Nilou/Nahida/Lauma/Bloom + 20 Roster-Wide!)
         java.nio.file.Path vfxDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx");
         for (String name : new String[]{
                 "barbara_star_sigil.png", "barbara_water_splash.png", "barbara_pastel_star.png",
@@ -1958,7 +1904,11 @@ public class GenshinSystemsTest {
                 "nilou_water_pool.png", "nilou_slash_wave.png", "nilou_lotus_burst.png",
                 "nahida_keycap_rune.png", "nahida_trikarma_lotus.png", "nahida_shrine_arch.png", "nahida_shrine_floor.png",
                 "lauma_moon_antler_arch.png", "lauma_sanctuary_ring.png", "lauma_spectral_stag.png", "lauma_lunar_crescent.png",
-                "dendro_bloom_burst.png"}) {
+                "dendro_bloom_burst.png",
+                "slash_pyro.png", "slash_electro.png", "slash_cryo.png", "slash_anemo.png", "slash_geo.png", "slash_physical.png",
+                "field_pyro.png", "field_hydro.png", "field_cryo.png", "field_electro.png", "field_anemo.png", "field_geo.png", "field_dendro.png",
+                "vfx_catalyst_orb.png", "vfx_spear_thrust.png", "vfx_claymore_crack.png", "vfx_vortex_spiral.png",
+                "vfx_shield_hex.png", "vfx_lightning_strike.png", "vfx_crimson_moon.png"}) {
             java.nio.file.Path p = vfxDir.resolve(name);
             assertTrue(java.nio.file.Files.exists(p), "Missing Blender VFX texture: " + p);
             assertTrue(java.nio.file.Files.size(p) > 500, "Blender VFX texture too small: " + p);

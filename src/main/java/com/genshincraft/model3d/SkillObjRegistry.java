@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Registry of all 48 authentic 3D Genshin Impact SkillObj models baked from GI-Assets
- * ({@code models3d/skillobjs/<id>.gcskill} + {@code textures/models3d/skillobjs/<id>.png}).
+ * Registry of all 68 3D Genshin Impact SkillObj models (48 baked from GI-Assets + 20 Blender 5.2 sculpted
+ * character summons/constructs) ({@code models3d/skillobjs/<id>.gcskill} + {@code textures/models3d/skillobjs/<id>.png}).
  * Pure JVM (zero client dependencies) so both server-side VFX broadcasts and JUnit tests can reference it.
  */
 public final class SkillObjRegistry {
@@ -67,7 +67,7 @@ public final class SkillObjRegistry {
             new SkillObjDef(30, "traveler_dendro_lamp", "traveler_dendro", MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 12.0f, 0.02f, 1.05f),
             new SkillObjDef(31, "qiqi_talisman",        "qiqi",            MotionStyle.ORBIT_PLAYER,    true,  0xB8F4FF,  3.0f, 1.35f, 1.00f),
             new SkillObjDef(32, "razor_wolf",           "razor",           MotionStyle.SKY_RISE,        false, 0xDFB8FF,  3.2f, 0.25f, 1.20f),
-            new SkillObjDef(33, "sara_wings",           "sara",            MotionStyle.ORBIT_PLAYER,    false, 0xFFFFFF,  2.4f, 1.35f, 1.10f),
+            new SkillObjDef(33, "sara_wings",           "kujou_sara",      MotionStyle.ORBIT_PLAYER,    false, 0xFFFFFF,  2.4f, 1.35f, 1.10f),
             new SkillObjDef(34, "sayu_daruma",          "sayu",            MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 12.0f, 0.02f, 1.00f),
             new SkillObjDef(35, "shenhe_spirit",        "shenhe",          MotionStyle.SKY_RISE,        false, 0xD4F6FF,  3.2f, 0.15f, 1.10f),
             new SkillObjDef(36, "shinobu_ring",         "kuki_shinobu",    MotionStyle.FLOAT_SPIN,      false, 0xE6C8FF,  3.0f, 0.95f, 1.05f),
@@ -81,7 +81,28 @@ public final class SkillObjRegistry {
             new SkillObjDef(44, "yae_fox",              "yae_miko",        MotionStyle.SKY_RISE,        false, 0xFFCCEE,  2.8f, 0.15f, 1.20f),
             new SkillObjDef(45, "yaoyao_yuegui",        "yaoyao",          MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 10.0f, 0.02f, 1.00f),
             new SkillObjDef(46, "yelan_dice",           "yelan",           MotionStyle.ORBIT_PLAYER,    false, 0xC8ECFF,  3.5f, 1.95f, 1.00f),
-            new SkillObjDef(47, "yunjin_flags",         "yunjin",          MotionStyle.ORBIT_PLAYER,    false, 0xFFFFFF,  2.8f, 1.45f, 1.05f)
+            new SkillObjDef(47, "yunjin_flags",         "yunjin",          MotionStyle.ORBIT_PLAYER,    false, 0xFFFFFF,  2.8f, 1.45f, 1.05f),
+            // 20 Blender 5.2 Sculpted Character Summons, Halos, Turrets & Burst Constructs (indices 48..67)
+            new SkillObjDef(48, "zhongli_stele",        "zhongli",         MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 20.0f, 0.02f, 1.05f),
+            new SkillObjDef(49, "zhongli_meteor",       "zhongli",         MotionStyle.SKY_RISE,        false, 0xFFF2CC,  2.8f, 0.85f, 1.25f),
+            new SkillObjDef(50, "venti_stormeye",       "venti",           MotionStyle.FLOAT_SPIN,      false, 0xDCFFF5,  8.0f, 1.75f, 1.15f),
+            new SkillObjDef(51, "raiden_chakra",        "raiden",          MotionStyle.ORBIT_PLAYER,    false, 0xF2E0FF, 12.0f, 1.55f, 1.00f),
+            new SkillObjDef(52, "furina_salon",         "furina",          MotionStyle.FLOAT_BOB,       false, 0xFFFFFF, 14.0f, 1.35f, 1.00f),
+            new SkillObjDef(53, "mavuika_sunring",      "mavuika",         MotionStyle.ORBIT_PLAYER,    false, 0xFFF0D4, 12.0f, 1.65f, 1.05f),
+            new SkillObjDef(54, "arlecchino_balemoon",  "arlecchino",      MotionStyle.SKY_RISE,        false, 0xFFE2E2,  3.0f, 1.25f, 1.25f),
+            new SkillObjDef(55, "neuvillette_droplet",  "neuvillette",     MotionStyle.FLOAT_BOB,       false, 0xE8F8FF,  4.0f, 1.05f, 0.95f),
+            new SkillObjDef(56, "kazuha_maple",         "kazuha",          MotionStyle.FLOAT_SPIN,      false, 0xFFFFFF,  6.0f, 1.35f, 1.10f),
+            new SkillObjDef(57, "ayaka_frostflake",     "ayaka",           MotionStyle.FORWARD_LUNGE,   false, 0xECF9FF,  2.6f, 1.25f, 1.20f),
+            new SkillObjDef(58, "bennett_crest",        "bennett",         MotionStyle.GROUNDED_SPIN,   false, 0xFFF4DC, 12.0f, 0.04f, 1.15f),
+            new SkillObjDef(59, "xiao_yaksha_spear",    "xiao",            MotionStyle.SKY_RISE,        false, 0xE6FFF7,  3.0f, 0.55f, 1.15f),
+            new SkillObjDef(60, "navia_cannon",         "navia",           MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 12.0f, 0.02f, 1.05f),
+            new SkillObjDef(61, "chiori_tamoto",        "chiori",          MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 14.0f, 0.02f, 1.00f),
+            new SkillObjDef(62, "emilie_lumidouce",     "emilie",          MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 14.0f, 0.02f, 1.05f),
+            new SkillObjDef(63, "xianyun_starwicker",   "xianyun",         MotionStyle.ORBIT_PLAYER,    false, 0xFFFFFF, 12.0f, 1.65f, 1.00f),
+            new SkillObjDef(64, "columbina_seraph_halo","columbina",       MotionStyle.FLOAT_SPIN,      false, 0xF5FCFF, 12.0f, 1.85f, 1.10f),
+            new SkillObjDef(65, "ineffa_birgitta",      "ineffa",          MotionStyle.FLOAT_BOB,       false, 0xFFFFFF, 14.0f, 1.45f, 1.00f),
+            new SkillObjDef(66, "zibai_moondrift",      "zibai",           MotionStyle.GROUNDED_STATIC, false, 0xFFF7E0, 12.0f, 0.02f, 1.05f),
+            new SkillObjDef(67, "skirk_void_rift",      "skirk",           MotionStyle.FLOAT_SPIN,      false, 0xF4E8FF,  3.2f, 1.45f, 1.15f)
     );
 
     private static final Map<String, SkillObjDef> BY_ID = new HashMap<>();
@@ -114,6 +135,7 @@ public final class SkillObjRegistry {
         mapSkill("ningguang", "ningguang_screen");
         mapSkill("qiqi", "qiqi_talisman");
         mapSkill("sara", "sara_wings");
+        mapSkill("kujou_sara", "sara_wings");
         mapSkill("shenhe", "shenhe_spirit");
         mapSkill("kuki_shinobu", "shinobu_ring");
         mapSkill("tighnari", "tighnari_flower");
@@ -122,6 +144,19 @@ public final class SkillObjRegistry {
         mapSkill("yae_miko", "yae_totem");
         mapSkill("yaoyao", "yaoyao_yuegui");
         mapSkill("yunjin", "yunjin_flags");
+        mapSkill("zhongli", "zhongli_stele");
+        mapSkill("raiden", "raiden_chakra");
+        mapSkill("furina", "furina_salon");
+        mapSkill("mavuika", "mavuika_sunring");
+        mapSkill("neuvillette", "neuvillette_droplet");
+        mapSkill("kazuha", "kazuha_maple");
+        mapSkill("xiao", "xiao_yaksha_spear");
+        mapSkill("chiori", "chiori_tamoto");
+        mapSkill("emilie", "emilie_lumidouce");
+        mapSkill("columbina", "columbina_seraph_halo");
+        mapSkill("ineffa", "ineffa_birgitta");
+        mapSkill("zibai", "zibai_moondrift");
+        mapSkill("skirk", "skirk_void_rift");
 
         // Burst triggers (Elemental Burst [G])
         mapBurst("albedo", "albedo_blossom");
@@ -148,6 +183,7 @@ public final class SkillObjRegistry {
         mapBurst("qiqi", "qiqi_talisman");
         mapBurst("razor", "razor_wolf");
         mapBurst("sara", "sara_wings");
+        mapBurst("kujou_sara", "sara_wings");
         mapBurst("sayu", "sayu_daruma");
         mapBurst("shenhe", "shenhe_spirit");
         mapBurst("kuki_shinobu", "shinobu_ring");
@@ -160,6 +196,23 @@ public final class SkillObjRegistry {
         mapBurst("yaoyao", "yaoyao_yuegui");
         mapBurst("yelan", "yelan_dice");
         mapBurst("yunjin", "yunjin_flags");
+        mapBurst("zhongli", "zhongli_meteor");
+        mapBurst("venti", "venti_stormeye");
+        mapBurst("raiden", "raiden_chakra");
+        mapBurst("mavuika", "mavuika_sunring");
+        mapBurst("arlecchino", "arlecchino_balemoon");
+        mapBurst("neuvillette", "neuvillette_droplet");
+        mapBurst("kazuha", "kazuha_maple");
+        mapBurst("ayaka", "ayaka_frostflake");
+        mapBurst("bennett", "bennett_crest");
+        mapBurst("xiao", "xiao_yaksha_spear");
+        mapBurst("navia", "navia_cannon");
+        mapBurst("emilie", "emilie_lumidouce");
+        mapBurst("xianyun", "xianyun_starwicker");
+        mapBurst("columbina", "columbina_seraph_halo");
+        mapBurst("ineffa", "ineffa_birgitta");
+        mapBurst("zibai", "zibai_moondrift");
+        mapBurst("skirk", "skirk_void_rift");
 
         // Persistent world Deployable / Turret / Summon 3D models
         mapDep("albedo", "albedo_flower");
@@ -186,6 +239,20 @@ public final class SkillObjRegistry {
         mapDep("yae_miko", "yae_totem");
         mapDep("yaoyao", "yaoyao_yuegui");
         mapDep("yelan", "yelan_dice");
+        mapDep("zhongli", "zhongli_stele");
+        mapDep("venti", "venti_stormeye");
+        mapDep("raiden", "raiden_chakra");
+        mapDep("furina", "furina_salon");
+        mapDep("mavuika", "mavuika_sunring");
+        mapDep("kazuha", "kazuha_maple");
+        mapDep("bennett", "bennett_crest");
+        mapDep("navia", "navia_cannon");
+        mapDep("chiori", "chiori_tamoto");
+        mapDep("emilie", "emilie_lumidouce");
+        mapDep("xianyun", "xianyun_starwicker");
+        mapDep("columbina", "columbina_seraph_halo");
+        mapDep("ineffa", "ineffa_birgitta");
+        mapDep("zibai", "zibai_moondrift");
     }
 
     private static void mapSkill(String charId, String objId) { SKILL_BY_CHAR.put(charId, BY_ID.get(objId)); }
