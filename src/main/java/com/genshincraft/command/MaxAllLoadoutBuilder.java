@@ -374,15 +374,22 @@ public final class MaxAllLoadoutBuilder {
                 ci.equippedWeaponUuid = sigW.uuid;
             }
 
-            // Dedicated 5-piece 5* Lv.20 Best-in-Slot Artifacts with optimal Main Stats & Substats!
+            // Dedicated 5-piece 5* Lv.20 Best-in-Slot Artifacts (idempotent: reuse already-equipped BiS pieces!)
             ArtifactSet bisSet = bestArtifactSetFor(def);
             StatType[] mains = bestMainStatsFor(def);
             List<StatType> subPrio = bestSubstatsFor(def);
             ArtifactSlot[] slots = ArtifactSlot.values();
             for (int s = 0; s < slots.length; s++) {
-                ArtifactInstance art = createGodArtifact(bisSet, slots[s], mains[s], subPrio);
-                data.artifacts.put(art.uuid, art);
-                ci.equippedArtifactUuids[s] = art.uuid;
+                UUID existingId = ci.equippedArtifactUuids[s];
+                ArtifactInstance existingArt = existingId == null ? null : data.artifacts.get(existingId);
+                if (existingArt != null && existingArt.set == bisSet && existingArt.slot == slots[s]
+                        && existingArt.rarity == 5 && existingArt.mainStat == mains[s]) {
+                    existingArt.level = 20;
+                } else {
+                    ArtifactInstance art = createGodArtifact(bisSet, slots[s], mains[s], subPrio);
+                    data.artifacts.put(art.uuid, art);
+                    ci.equippedArtifactUuids[s] = art.uuid;
+                }
             }
 
             ComputedStats stats = data.computeStats(ci);
@@ -400,11 +407,24 @@ public final class MaxAllLoadoutBuilder {
         int mastery = TravelerOculiProgression.computeTravelerMasteryPoints(data);
         data.statueStoredHeal = TravelerOculiProgression.statueMaxStoredHeal(mastery);
         data.unlockedBanners.add(BannerRegistry.STANDARD_ID);
+        // Only unlock missing 5* Character/Weapon banners so repeated /maxall never bloats unlockedBanners!
+        java.util.Set<String> haveChars = new java.util.HashSet<>();
+        java.util.Set<String> haveWeaps = new java.util.HashSet<>();
+        for (String b : data.unlockedBanners) {
+            String fc = BannerRegistry.featuredCharacterId(b);
+            if (!fc.isEmpty()) haveChars.add(fc);
+            String fw = BannerRegistry.featuredWeaponId(b);
+            if (!fw.isEmpty()) haveWeaps.add(fw);
+        }
         for (String cid : CharacterRegistry.allPullableFiveStars()) {
-            data.unlockedBanners.add(BannerRegistry.rollCharacterBanner(cid, rng).id());
+            if (!haveChars.contains(cid)) {
+                data.unlockedBanners.add(BannerRegistry.rollCharacterBanner(cid, rng).id());
+            }
         }
         for (String wid : WeaponRegistry.pullableByRarity(5)) {
-            data.unlockedBanners.add(BannerRegistry.rollWeaponBanner(wid, rng).id());
+            if (!haveWeaps.contains(wid)) {
+                data.unlockedBanners.add(BannerRegistry.rollWeaponBanner(wid, rng).id());
+            }
         }
         for (FoodDef d : FoodRegistry.allBaseDishes()) {
             data.unlockedRecipes.add(d.id());

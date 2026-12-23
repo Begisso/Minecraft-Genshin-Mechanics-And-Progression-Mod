@@ -1949,14 +1949,51 @@ public class GenshinSystemsTest {
         depData.assignPartySlot(0, "traveler_anemo");
         assertTrue(depData.deployables.isEmpty(), "Removing character from party must purge its 3D SkillObj deployable!");
 
-        // Verify Barbara custom VFX textures (N4 5-point Star Sigil, Pastel Star, Bubble, Music Note, Burst Mandala)
+        // Verify all 21 Blender 5.2 VFX textures (Barbara 9 + Nilou 3 + Nahida 4 + Lauma 4 + Bloom 1)
         java.nio.file.Path vfxDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx");
         for (String name : new String[]{
-                "barbara_star_sigil.png", "barbara_pastel_star.png", "barbara_bubble.png",
-                "barbara_music_note.png", "barbara_burst_mandala.png"}) {
+                "barbara_star_sigil.png", "barbara_water_splash.png", "barbara_pastel_star.png",
+                "barbara_bubble.png", "barbara_melody_staff.png", "barbara_water_crescent.png",
+                "barbara_burst_mandala.png", "barbara_music_note.png", "barbara_puddle_ripple.png",
+                "nilou_water_pool.png", "nilou_slash_wave.png", "nilou_lotus_burst.png",
+                "nahida_keycap_rune.png", "nahida_trikarma_lotus.png", "nahida_shrine_arch.png", "nahida_shrine_floor.png",
+                "lauma_moon_antler_arch.png", "lauma_sanctuary_ring.png", "lauma_spectral_stag.png", "lauma_lunar_crescent.png",
+                "dendro_bloom_burst.png"}) {
             java.nio.file.Path p = vfxDir.resolve(name);
-            assertTrue(java.nio.file.Files.exists(p), "Missing Barbara VFX texture: " + p);
-            assertTrue(java.nio.file.Files.size(p) > 500, "Barbara VFX texture too small: " + p);
+            assertTrue(java.nio.file.Files.exists(p), "Missing Blender VFX texture: " + p);
+            assertTrue(java.nio.file.Files.size(p) > 500, "Blender VFX texture too small: " + p);
         }
+    }
+
+    @Test
+    void testLargeMaxAllSyncPayloadCompressionAndIdempotency() {
+        PlayerGenshinData data = new PlayerGenshinData();
+        Random rng = new Random(42L);
+        com.genshincraft.command.MaxAllLoadoutBuilder.applyMaxAll(data, rng);
+        int artCountAfterFirst = data.artifacts.size();
+        int bannerCountAfterFirst = data.unlockedBanners.size();
+
+        // Repeated /maxall must NOT create duplicate orphaned artifacts or duplicate banners!
+        com.genshincraft.command.MaxAllLoadoutBuilder.applyMaxAll(data, rng);
+        assertEquals(artCountAfterFirst, data.artifacts.size(), "Repeated /maxall must reuse equipped BiS artifacts!");
+        assertEquals(bannerCountAfterFirst, data.unlockedBanners.size(), "Repeated /maxall must not add duplicate banners!");
+
+        // Even with 1,500+ extra artifacts (>2 MB raw NBT), GZIP sync codec must stay tiny & decode cleanly!
+        for (int i = 0; i < 1500; i++) {
+            ArtifactInstance extra = new ArtifactInstance(java.util.UUID.randomUUID(), ArtifactSet.GLADIATORS_FINALE,
+                    ArtifactSlot.FLOWER, 5, 20, com.genshincraft.character.StatType.HP_FLAT);
+            extra.substats.put(com.genshincraft.character.StatType.CRIT_RATE, 0.12);
+            extra.substats.put(com.genshincraft.character.StatType.CRIT_DMG, 0.24);
+            extra.substats.put(com.genshincraft.character.StatType.ATK_PCT, 0.10);
+            extra.substats.put(com.genshincraft.character.StatType.ER_PCT, 0.08);
+            data.artifacts.put(extra.uuid, extra);
+        }
+        net.minecraft.nbt.CompoundTag raw = data.toNbt();
+        byte[] gz = com.genshincraft.network.GenshinNetworking.compressNbt(raw);
+        assertTrue(gz.length < 256_000, "Compressed huge player NBT should fit easily under 256 KB, got " + gz.length);
+        net.minecraft.nbt.CompoundTag decoded = com.genshincraft.network.GenshinNetworking.decompressNbt(gz);
+        PlayerGenshinData restored = PlayerGenshinData.fromNbt(decoded);
+        assertEquals(data.roster.size(), restored.roster.size());
+        assertEquals(data.artifacts.size(), restored.artifacts.size());
     }
 }
