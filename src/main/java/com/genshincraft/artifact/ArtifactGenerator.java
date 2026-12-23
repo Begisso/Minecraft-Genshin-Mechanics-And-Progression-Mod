@@ -41,6 +41,65 @@ public final class ArtifactGenerator {
         return generate(set, slots[rng.nextInt(slots.length)], rarity, rng);
     }
 
+    /** Valid main stats selectable for each Artifact slot (matching authentic Genshin Impact pools). */
+    public static StatType[] validMainStatsFor(ArtifactSlot slot) {
+        return switch (slot) {
+            case FLOWER -> new StatType[]{StatType.HP_FLAT};
+            case PLUME -> new StatType[]{StatType.ATK_FLAT};
+            case SANDS -> new StatType[]{
+                    StatType.ATK_PCT, StatType.HP_PCT, StatType.DEF_PCT, StatType.ER_PCT, StatType.EM
+            };
+            case GOBLET -> new StatType[]{
+                    StatType.PYRO_DMG, StatType.HYDRO_DMG, StatType.CRYO_DMG, StatType.ELECTRO_DMG,
+                    StatType.ANEMO_DMG, StatType.GEO_DMG, StatType.DENDRO_DMG, StatType.PHYSICAL_DMG,
+                    StatType.ATK_PCT, StatType.HP_PCT, StatType.DEF_PCT, StatType.EM
+            };
+            case CIRCLET -> new StatType[]{
+                    StatType.CRIT_RATE, StatType.CRIT_DMG, StatType.HEALING_BONUS,
+                    StatType.ATK_PCT, StatType.HP_PCT, StatType.DEF_PCT, StatType.EM
+            };
+        };
+    }
+
+    /**
+     * Creates a custom Artifact piece with an exact Set, Slot, Main Stat, Rarity, and Target Level
+     * (used by Creative Mode's full Artifact Catalog picker), rolling authentic non-duplicate substats
+     * and +4/+8/+12/+16/+20 substat upgrades.
+     */
+    public static ArtifactInstance createCustomArtifact(ArtifactSet set, ArtifactSlot slot, StatType requestedMain,
+                                                        int rarity, int targetLevel, Random rng) {
+        int clampedRarity = Math.max(1, Math.min(5, rarity));
+        StatType[] valid = validMainStatsFor(slot);
+        StatType chosenMain = valid[0];
+        if (requestedMain != null) {
+            for (StatType s : valid) {
+                if (s == requestedMain) {
+                    chosenMain = s;
+                    break;
+                }
+            }
+        }
+        ArtifactInstance inst = new ArtifactInstance(UUID.randomUUID(), set, slot, clampedRarity, 0, chosenMain);
+        int clampedLevel = Math.max(0, Math.min(inst.maxLevel(), targetLevel));
+        int initialSubs = switch (clampedRarity) {
+            case 1 -> 0;
+            case 2 -> 1;
+            case 3 -> 2;
+            case 4 -> 3;
+            default -> 4;
+        };
+        for (int i = 0; i < initialSubs; i++) {
+            addNewSubstat(inst, rng);
+        }
+        int upgrades = clampedLevel / 4;
+        for (int u = 0; u < upgrades; u++) {
+            rollSubstatUpgrade(inst, rng);
+        }
+        inst.level = clampedLevel;
+        inst.exp = 0;
+        return inst;
+    }
+
     public static StatType rollMainStat(ArtifactSlot slot, Random rng) {
         return switch (slot) {
             case FLOWER -> StatType.HP_FLAT;

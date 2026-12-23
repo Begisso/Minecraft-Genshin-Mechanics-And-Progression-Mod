@@ -12,9 +12,9 @@
 - **Never** shut down the PC.
 - **Never** commit raw `.wav` or custom Genshin `.ogg` audio files — stick strictly to default vanilla Minecraft `SoundEvents` (`sounds/` and `sounds.json` removed per user request).
 - **Never** extract or decrypt proprietary encrypted `.blk` archives from the Genshin Impact game client; only use user-provided open exports (`D:\My Trash\GI-Assets-main`, gameplay captures in `D:\My Trash\Barbara Arts\`, open-source `gcsim` mechanics, or newly authored assets).
-- Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `35/35` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
+- Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `36/36` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
 - Never alter vanilla Minecraft's XP curve; Genshin character EXP from Minecraft XP runs in parallel (`Lv.70` vanilla MC XP == `Lv.1→90` Genshin EXP).
-- **VFX & 3D Model Rule:** Author & render ALL character VFX sprites (`41` total) and custom 3D `SkillObj` models (`68` total) locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + selective `Bloom` for VFX, Cycles `EMIT` + AO bake for 3D SkillObjs) — **NO Java 2D procedural textures, NO Nano Banana.**
+- **VFX & 3D Model Rule:** Author & render ALL character VFX sprites (`44` total) and custom 3D `SkillObj` models (`68` total) locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + selective `Bloom` for VFX, Cycles `EMIT` + AO bake for 3D SkillObjs) — **NO Java 2D procedural textures, NO Nano Banana.**
 
 ---
 
@@ -28,10 +28,10 @@
 | Roster / Gear Data | `character/CharacterRegistry.java` (130 chars), `character/WeaponRegistry.java` (60 weapons), `character/ArtifactSet.java` (55 sets), `data/PlayerGenshinData.java` |
 | 3D Character & Weapon Rendering | `client/render/Genshin3DCharacterLayer.java`, `client/render/Genshin3DModelLoader.java`, `client/render/Genshin3DWeaponRenderer.java` (vanilla Minecraft poses, no custom combat animations) |
 | 3D SkillObj Summons | `model3d/SkillObjRegistry.java` (68 models), `client/render/Genshin3DSkillObjLoader.java`, `client/render/Genshin3DSkillObjRenderer.java` |
-| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `character/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` (41 Blender 5.2 sprites) |
+| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `character/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` (44 Blender 5.2 sprites) |
 | Burst Camera & Mixins | `mixin/client/CameraMixin.java`, `mixin/client/PlayerRendererMixin.java`, `mixin/LiquidBlockMixin.java` |
 | Audio | `sound/GenshinSounds.java` (pure default vanilla Minecraft `SoundEvents`; zero custom `.ogg`/`sounds.json`) |
-| Tests | `src/test/java/com/genshincraft/GenshinSystemsTest.java` (`35` JUnit tests) |
+| Tests | `src/test/java/com/genshincraft/GenshinSystemsTest.java` (`36` JUnit tests) |
 
 ---
 
@@ -89,6 +89,12 @@
   - Removed all `927` custom Genshin `.ogg` files, `sounds.json`, and `GenshinCharacterAnimator.java`; routed `GenshinSounds.java` strictly to default vanilla Minecraft `SoundEvents` and restored clean vanilla `PlayerModel` character/weapon movement in `Genshin3DCharacterLayer.java` & `Genshin3DWeaponRenderer.java`.
   - Sculpted & Cycles-Emit+AO baked **20 new 3D `.gcskill` models** in Blender 5.2 (`68` total in `SkillObjRegistry`): `zhongli_stele`, `zhongli_meteor`, `venti_stormeye`, `raiden_chakra`, `furina_salon`, `mavuika_sunring`, `arlecchino_balemoon`, `neuvillette_droplet`, `kazuha_maple`, `ayaka_frostflake`, `bennett_crest`, `xiao_yaksha_spear`, `navia_cannon`, `chiori_tamoto`, `emilie_lumidouce`, `xianyun_starwicker`, `columbina_seraph_halo`, `ineffa_birgitta`, `zibai_moondrift`, and `skirk_void_rift`.
   - Rendered **20 new roster-wide Blender 5.2 EEVEE+Bloom VFX sprites** (`41` total in `textures/vfx/`): 6 elemental slash waves (`slash_{pyro,electro,cryo,anemo,geo,physical}`), 7 elemental ground field mandalas (`field_{pyro,hydro,cryo,electro,anemo,geo,dendro}`), and 7 universal combat/impact sigils (`vfx_catalyst_orb`, `vfx_spear_thrust`, `vfx_claymore_crack`, `vfx_vortex_spiral`, `vfx_shield_hex`, `vfx_lightning_strike`, `vfx_crimson_moon`), wired into `WorldOverlayRenderer.java` across every weapon type, skill, burst, and Lunar reaction (`35/35` tests).
+- **Combat Polish, Proximity Burgeon/Homing Hyperbloom, Bespoke Blender VFX & Artifact Grid/Creative Catalog (`2026-12-23`):**
+  - Rendered **3 new bespoke Blender 5.2 VFX sprites** (`44` total in `textures/vfx/`): `arlecchino_red_wing.png`, `nahida_dome_canopy.png`, and `hyperbloom_homing_trace.png`.
+  - **Dash & Combat Mechanics:** Grounded/underwater-only Shift Dash at halved distance (`0.44`); **Barbara** Skill tick interval doubled (`36→72`, half frequency); **Beidou / Yun Jin / Candace** full immortality while holding `E` counter stance; **Catalyst** one-burst Charged Attacks on `2.0s` (`40`-tick) cooldown; Charged Attacks consume `0.25` hunger bar (`2.0f` exhaustion, respecting kit overrides like Hu Tao C1, Ningguang, Neuvillette, Wriothesley, Itto, Columbina Dew, Klee, Yanfei & stamina food/passives).
+  - **Proximity Burgeon/Hyperbloom & Homing Trace:** Pyro/Electro attacks, skills, bursts, swirls, and deployables trigger nearby Dendro Cores even without direct mob impact; Hyperbloom converts cores into rising-then-homing green sprawling-shot traces (`HyperbloomMissileManager` + `hyperbloom_homing_trace.png`).
+  - **Nahida Shrine & Arlecchino Wing:** Doubled Nahida Burst radius (`18`-block combat box, `20.4`-block `12`-arch dome with 48 upper stained-glass canopy panels & golden ribs covering the top half); Arlecchino displays her sweeping crimson **left** wing during Hold-Attack special sprint.
+  - **Artifact Bag Grid & Creative Catalog:** Redesigned Artifacts `1. Equip Grid` into a `6×4` rarity-framed icon grid with live hover substat inspection & wheel paging, plus a Creative Mode `4. Creative All` tab browsing all **55 Artifact Sets** with custom Slot, Main Stat, Level, Rarity, and one-click Spawn/Equip/Full-5pc (`36/36` tests).
 
 ---
 

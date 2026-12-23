@@ -1895,7 +1895,7 @@ public class GenshinSystemsTest {
         depData.assignPartySlot(0, "traveler_anemo");
         assertTrue(depData.deployables.isEmpty(), "Removing character from party must purge its 3D SkillObj deployable!");
 
-        // Verify all 41 Blender 5.2 VFX textures (21 Barbara/Nilou/Nahida/Lauma/Bloom + 20 Roster-Wide!)
+        // Verify all 44 Blender 5.2 VFX textures (21 core + 20 roster-wide + 3 special Arlecchino/Nahida/Hyperbloom!)
         java.nio.file.Path vfxDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx");
         for (String name : new String[]{
                 "barbara_star_sigil.png", "barbara_water_splash.png", "barbara_pastel_star.png",
@@ -1903,8 +1903,9 @@ public class GenshinSystemsTest {
                 "barbara_burst_mandala.png", "barbara_music_note.png", "barbara_puddle_ripple.png",
                 "nilou_water_pool.png", "nilou_slash_wave.png", "nilou_lotus_burst.png",
                 "nahida_keycap_rune.png", "nahida_trikarma_lotus.png", "nahida_shrine_arch.png", "nahida_shrine_floor.png",
+                "nahida_dome_canopy.png",
                 "lauma_moon_antler_arch.png", "lauma_sanctuary_ring.png", "lauma_spectral_stag.png", "lauma_lunar_crescent.png",
-                "dendro_bloom_burst.png",
+                "dendro_bloom_burst.png", "hyperbloom_homing_trace.png", "arlecchino_red_wing.png",
                 "slash_pyro.png", "slash_electro.png", "slash_cryo.png", "slash_anemo.png", "slash_geo.png", "slash_physical.png",
                 "field_pyro.png", "field_hydro.png", "field_cryo.png", "field_electro.png", "field_anemo.png", "field_geo.png", "field_dendro.png",
                 "vfx_catalyst_orb.png", "vfx_spear_thrust.png", "vfx_claymore_crack.png", "vfx_vortex_spiral.png",
@@ -1945,5 +1946,77 @@ public class GenshinSystemsTest {
         PlayerGenshinData restored = PlayerGenshinData.fromNbt(decoded);
         assertEquals(data.roster.size(), restored.roster.size());
         assertEquals(data.artifacts.size(), restored.artifacts.size());
+    }
+
+    @Test
+    void testCombatMechanicsHyperbloomHomingAndCreativeArtifactPicker() {
+        // 1. Beidou / Yun Jin / Candace Hold-E immortality classification
+        assertTrue(com.genshincraft.character.SkillKitRules.isImmortalCounterHoldSkill("beidou"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isImmortalCounterHoldSkill("yunjin"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isImmortalCounterHoldSkill("candace"));
+        assertFalse(com.genshincraft.character.SkillKitRules.isImmortalCounterHoldSkill("zhongli"));
+        assertFalse(com.genshincraft.character.SkillKitRules.isImmortalCounterHoldSkill("barbara"));
+
+        // 2. One-burst Catalyst Hold-Attack 2s CD classification (excludes continuous morph/beam channels & non-catalysts)
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isOneBurstCatalystCharged(
+                "barbara", com.genshincraft.character.WeaponType.CATALYST));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isOneBurstCatalystCharged(
+                "nahida", com.genshincraft.character.WeaponType.CATALYST));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isOneBurstCatalystCharged(
+                "klee", com.genshincraft.character.WeaponType.CATALYST));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isOneBurstCatalystCharged(
+                "neuvillette", com.genshincraft.character.WeaponType.CATALYST));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isOneBurstCatalystCharged(
+                "lauma", com.genshincraft.character.WeaponType.CATALYST));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isOneBurstCatalystCharged(
+                "arlecchino", com.genshincraft.character.WeaponType.POLEARM));
+
+        // 3. Charged Attack hunger cost (0.25 bar = 2.0f exhaustion standard; kit reductions & zero-cost overrides!)
+        PlayerGenshinData data = new PlayerGenshinData();
+        CharacterInstance barbara = data.roster.get("barbara");
+        assertEquals(2.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, barbara), 0.001f);
+
+        CharacterInstance huTao = data.unlockOrUpgradeCharacter("hu_tao", true);
+        huTao.constellation = 0; huTao.infusionTicks = 100;
+        assertEquals(2.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, huTao), 0.001f);
+        huTao.constellation = 1;
+        assertEquals(0.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, huTao), 0.001f,
+                "Hu Tao C1 during Paramita Papilio must disable Charged Attack hunger cost!");
+
+        CharacterInstance ningguang = data.unlockOrUpgradeCharacter("ningguang", true);
+        assertEquals(0.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, ningguang), 0.001f);
+        CharacterInstance neuv = data.unlockOrUpgradeCharacter("neuvillette", true);
+        assertEquals(0.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, neuv), 0.001f);
+        CharacterInstance klee = data.unlockOrUpgradeCharacter("klee", true);
+        assertEquals(1.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, klee), 0.001f);
+        CharacterInstance columbina = data.unlockOrUpgradeCharacter("columbina", true);
+        data.verdantDewStacks = 1;
+        assertEquals(0.0f, com.genshincraft.character.CharacterSpecialPassives.computeChargedAttackHungerCost(data, columbina), 0.001f);
+
+        // 4. Hyperbloom homing trajectory: rises slightly upward first, then curves sharply toward closest target!
+        net.minecraft.world.phys.Vec3 pos = new net.minecraft.world.phys.Vec3(0.0, 64.0, 0.0);
+        net.minecraft.world.phys.Vec3 vel = new net.minecraft.world.phys.Vec3(0.05, 0.34, 0.0);
+        net.minecraft.world.phys.Vec3 target = new net.minecraft.world.phys.Vec3(8.0, 64.5, 0.0);
+        net.minecraft.world.phys.Vec3 liftVel = com.genshincraft.world.HyperbloomMissileManager.computeNextVelocity(pos, vel, target, 1);
+        assertTrue(liftVel.y > 0.15, "Early Hyperbloom ticks must fly slightly upward before homing, got y=" + liftVel.y);
+        net.minecraft.world.phys.Vec3 homeVel = com.genshincraft.world.HyperbloomMissileManager.computeNextVelocity(
+                new net.minecraft.world.phys.Vec3(0.5, 66.2, 0.0), liftVel, target, 8);
+        assertTrue(homeVel.x > 0.50, "Homing phase must accelerate cleanly toward target +X, got x=" + homeVel.x);
+        assertTrue(homeVel.y < 0.0, "Homing phase must curve downward from apex toward target, got y=" + homeVel.y);
+
+        // 5. Creative Mode custom Artifact Catalog creation (all 55 sets, valid main stats per slot, exact Lv.20 + 4 non-dup subs)
+        assertEquals(55, ArtifactSet.values().length);
+        assertEquals(1, ArtifactGenerator.validMainStatsFor(ArtifactSlot.FLOWER).length);
+        assertEquals(12, ArtifactGenerator.validMainStatsFor(ArtifactSlot.GOBLET).length);
+        ArtifactInstance customGoblet = ArtifactGenerator.createCustomArtifact(
+                ArtifactSet.FRAGMENT_OF_HARMONIC_WHIMSY, ArtifactSlot.GOBLET,
+                com.genshincraft.character.StatType.PYRO_DMG, 5, 20, new Random(77L));
+        assertEquals(ArtifactSet.FRAGMENT_OF_HARMONIC_WHIMSY, customGoblet.set);
+        assertEquals(ArtifactSlot.GOBLET, customGoblet.slot);
+        assertEquals(com.genshincraft.character.StatType.PYRO_DMG, customGoblet.mainStat);
+        assertEquals(5, customGoblet.rarity);
+        assertEquals(20, customGoblet.level);
+        assertEquals(4, customGoblet.substats.size());
+        assertFalse(customGoblet.substats.containsKey(com.genshincraft.character.StatType.PYRO_DMG));
     }
 }

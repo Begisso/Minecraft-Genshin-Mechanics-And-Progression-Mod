@@ -143,6 +143,7 @@ public final class PartyManager {
         data.swapCooldownTicks = force ? 0 : 16;
         data.activeChannelTicks = 0;
         data.activeSprintTicks = 0;
+        data.counterHoldImmortalTicks = 0;
         data.plungingActive = false;
 
         applyActiveCharacterStatsToPlayer(player, data, target);

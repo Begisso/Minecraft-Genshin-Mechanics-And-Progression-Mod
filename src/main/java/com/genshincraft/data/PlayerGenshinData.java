@@ -183,6 +183,8 @@ public class PlayerGenshinData {
     public int normalComboStep = 0;
     public int comboResetTicks = 0;
     public int normalAttackCooldownTicks = 0;
+    public int catalystChargedCdTicks = 0;
+    public int counterHoldImmortalTicks = 0;
     public int dashIframeCooldownTicks = 0;
     public int activeChannelTicks = 0;
     public int activeSprintTicks = 0;
@@ -1057,6 +1059,8 @@ public class PlayerGenshinData {
         if (barbaraC6CooldownTicks > 0) barbaraC6CooldownTicks--;
         if (burstAnimTicks > 0) burstAnimTicks--;
         if (normalAttackCooldownTicks > 0) normalAttackCooldownTicks--;
+        if (catalystChargedCdTicks > 0) catalystChargedCdTicks--;
+        if (counterHoldImmortalTicks > 0) counterHoldImmortalTicks--;
         if (dashIframeCooldownTicks > 0) dashIframeCooldownTicks--;
         if (activeChannelTicks > 0) activeChannelTicks--;
         if (activeSprintTicks > 0) activeSprintTicks--;

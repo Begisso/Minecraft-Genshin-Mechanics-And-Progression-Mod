@@ -90,6 +90,11 @@ public final class HoldAttackAndSprintRules {
                 || st == HoldAttackStyle.CLAYMORE_SPIN;
     }
 
+    /** True for Catalysts that fire a single heavy Charged Attack burst (2.0s / 40-tick cooldown). */
+    public static boolean isOneBurstCatalystCharged(String charId, WeaponType weaponType) {
+        return weaponType == WeaponType.CATALYST && !isContinuousHoldAttack(charId);
+    }
+
     public static AlternateSprintStyle alternateSprintStyle(String charId) {
         if (charId == null) return AlternateSprintStyle.STANDARD_DASH;
         return switch (charId) {

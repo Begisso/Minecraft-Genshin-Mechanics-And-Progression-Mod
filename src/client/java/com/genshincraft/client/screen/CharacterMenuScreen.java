@@ -1,5 +1,6 @@
 package com.genshincraft.client.screen;
 
+import com.genshincraft.artifact.ArtifactGenerator;
 import com.genshincraft.artifact.ArtifactInstance;
 import com.genshincraft.artifact.ArtifactSet;
 import com.genshincraft.artifact.ArtifactSlot;
@@ -27,9 +28,12 @@ import com.genshincraft.weapon.WeaponInstance;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -48,7 +52,14 @@ import java.util.UUID;
  */
 public class CharacterMenuScreen extends Screen {
     private enum Tab { OVERVIEW, WEAPONS, ARTIFACTS, TALENTS, CONSTELLATIONS, TEAMS }
-    private enum ArtifactSubTab { EQUIP, ENHANCE, STRONGBOX }
+    private enum ArtifactSubTab { EQUIP, ENHANCE, STRONGBOX, CREATIVE }
+
+    private static final int BAG_GRID_COLS = 6;
+    private static final int BAG_GRID_ROWS = 4;
+    private static final int BAG_GRID_PER_PAGE = BAG_GRID_COLS * BAG_GRID_ROWS;
+    private static final int CREATIVE_GRID_COLS = 8;
+    private static final int CREATIVE_GRID_ROWS = 3;
+    private static final int CREATIVE_GRID_PER_PAGE = CREATIVE_GRID_COLS * CREATIVE_GRID_ROWS;
 
     private String selectedCharId;
     private Tab activeTab = Tab.OVERVIEW;
@@ -60,10 +71,23 @@ public class CharacterMenuScreen extends Screen {
     private EditBox searchBox;
     private EditBox presetNameBox;
     private int listScroll = 0;
+    private int artifactGridPage = 0;
     private int strongboxSetIdx = 0;
     private int selectedEnhanceSlot = 0;
     private boolean filterBagBySlot = true;
+    private int creativeSetPage = 0;
+    private int creativeSetIdx = 0;
+    private int creativeSlotIdx = 0;
+    private int creativeMainStatIdx = 0;
+    private boolean creativeMaxLevel = true;
+    private int creativeRarity = 5;
+    private final List<ArtifactGridTile> activeBagGridTiles = new ArrayList<>();
+    private final List<CreativeSetTile> activeCreativeSetTiles = new ArrayList<>();
     private boolean playedOpenSound = false;
+
+    private boolean isCreativePlayer() {
+        return this.minecraft != null && this.minecraft.player != null && this.minecraft.player.isCreative();
+    }
 
     public CharacterMenuScreen() {
         super(Component.literal("GenshinCraft — Characters & Party"));
@@ -139,6 +163,8 @@ public class CharacterMenuScreen extends Screen {
     }
 
     private void populateWidgets() {
+        activeBagGridTiles.clear();
+        activeCreativeSetTiles.clear();
         PlayerGenshinData data = ClientGenshinState.playerData;
         if (data == null) return;
         if (!data.roster.containsKey(selectedCharId)) {
@@ -377,18 +403,27 @@ public class CharacterMenuScreen extends Screen {
                 }
             }
             case ARTIFACTS -> {
-                // Clean 3-mode sub-tab bar so Equip, Level Up, and Strongbox never collide or confuse!
-                ArtifactSubTab[] subTabs = ArtifactSubTab.values();
-                String[] subNames = {"1. Equip Slots", "2. Level Up", "3. Strongbox (3->1)"};
+                boolean creative = isCreativePlayer();
+                if (artifactSubTab == ArtifactSubTab.CREATIVE && !creative) {
+                    artifactSubTab = ArtifactSubTab.EQUIP;
+                }
+                ArtifactSubTab[] subTabs = creative
+                        ? new ArtifactSubTab[]{ArtifactSubTab.EQUIP, ArtifactSubTab.ENHANCE, ArtifactSubTab.STRONGBOX, ArtifactSubTab.CREATIVE}
+                        : new ArtifactSubTab[]{ArtifactSubTab.EQUIP, ArtifactSubTab.ENHANCE, ArtifactSubTab.STRONGBOX};
+                String[] subNames = creative
+                        ? new String[]{"1. Equip Grid", "2. Level Up", "3. Strongbox", "4. Creative All"}
+                        : new String[]{"1. Equip Grid", "2. Level Up", "3. Strongbox (3->1)"};
                 int subGap = 3;
-                int subW = (contentW - subGap * 2) / 3;
-                for (int i = 0; i < 3; i++) {
+                int subCount = subTabs.length;
+                int subW = (contentW - subGap * (subCount - 1)) / subCount;
+                for (int i = 0; i < subCount; i++) {
                     ArtifactSubTab st = subTabs[i];
                     int sx = contentX + i * (subW + subGap);
-                    int bw = (i == 2) ? (contentX + contentW - sx) : subW;
+                    int bw = (i == subCount - 1) ? (contentX + contentW - sx) : subW;
                     Button sb = Button.builder(Component.literal(fit(subNames[i], bw - 6)), b -> {
                         artifactSubTab = st;
                         listScroll = 0;
+                        artifactGridPage = 0;
                         refreshAfterSync();
                     }).bounds(sx, bodyY, bw, 16).build();
                     if (st == artifactSubTab) sb.active = false;
@@ -398,11 +433,11 @@ public class CharacterMenuScreen extends Screen {
                 int subBodyY = bodyY + 21;
                 switch (artifactSubTab) {
                     case EQUIP -> {
-                        int leftColW = (contentW - 8) * 46 / 100;
-                        int rightColX = contentX + leftColW + 8;
-                        int rightColW = contentW - leftColW - 8;
+                        int leftColW = 114;
+                        int rightColX = contentX + leftColW + 6;
+                        int rightColW = contentW - leftColW - 6;
 
-                        // Left: 5 clickable Artifact Slot cards (selecting a slot filters the Bag!)
+                        // Left: 5 clickable Artifact Slot cards (selecting a slot filters the Grid!)
                         for (int s = 0; s < 5; s++) {
                             int slotIdx = s;
                             ArtifactSlot slot = ArtifactSlot.byIndex(s);
@@ -410,62 +445,66 @@ public class CharacterMenuScreen extends Screen {
                             ArtifactInstance eqArt = eqId == null ? null : data.artifacts.get(eqId);
                             String btnLbl;
                             if (eqArt != null) {
-                                btnLbl = fit(slotShort(slot) + " +" + eqArt.level + " " + eqArt.mainStat.label(), leftColW - 26);
+                                btnLbl = fit(slotShort(slot) + " +" + eqArt.level + " " + shortStat(eqArt.mainStat), leftColW - 24);
                             } else {
-                                btnLbl = fit(slot.name() + ": Empty", leftColW - 26);
+                                btnLbl = fit(slotDisplay(slot) + ": Empty", leftColW - 24);
                             }
                             Button slotBtn = Button.builder(Component.literal(btnLbl), b -> {
                                 selectedEnhanceSlot = slotIdx;
-                                listScroll = 0;
+                                artifactGridPage = 0;
                                 refreshAfterSync();
                             }).bounds(contentX + 20, subBodyY + 12 + s * 22, leftColW - 20, 19).build();
                             if (selectedEnhanceSlot == slotIdx) slotBtn.active = false;
                             addRenderableWidget(slotBtn);
                         }
 
-                        // Right header filter toggle ([Slot] vs [All])
-                        int togW = 54;
-                        addRenderableWidget(Button.builder(Component.literal(filterBagBySlot ? "Slot Only" : "All Slots"), b -> {
-                            filterBagBySlot = !filterBagBySlot;
-                            listScroll = 0;
-                            refreshAfterSync();
-                        }).bounds(contentX + contentW - togW, subBodyY - 1, togW, 12).build());
-
-                        // Right: Bag artifacts (filtered to selected slot by default — shows WHO equips each piece!)
+                        // Right: Bag Artifacts in a 6x4 Rarity-Framed Icon Grid!
                         ArtifactSlot activeSlot = ArtifactSlot.byIndex(Math.max(0, Math.min(4, selectedEnhanceSlot)));
                         List<ArtifactInstance> bagArts = filteredBagArtifacts(data, ci, activeSlot, filterBagBySlot);
-                        boolean hasScroll = bagArts.size() > 5;
-                        int start = Math.max(0, Math.min(listScroll, Math.max(0, bagArts.size() - 5)));
-                        int bagBtnX = rightColX + 38; // 19px artifact icon + 17px owner portrait badge!
-                        int bagBtnW = Math.max(40, rightColW - 38 - (hasScroll ? 18 : 0));
-                        int maxShow = Math.min(5, bagArts.size());
-                        for (int i = 0; i < maxShow; i++) {
-                            ArtifactInstance art = bagArts.get(start + i);
+                        int bagTotalPages = Math.max(1, (bagArts.size() + BAG_GRID_PER_PAGE - 1) / BAG_GRID_PER_PAGE);
+                        artifactGridPage = Math.max(0, Math.min(artifactGridPage, bagTotalPages - 1));
+
+                        int navRight = contentX + contentW;
+                        addRenderableWidget(Button.builder(Component.literal(filterBagBySlot ? "Slot" : "All"), b -> {
+                            filterBagBySlot = !filterBagBySlot;
+                            artifactGridPage = 0;
+                            refreshAfterSync();
+                        }).bounds(navRight - 84, subBodyY - 1, 34, 12).build());
+
+                        Button prevBtn = Button.builder(Component.literal("<"), b -> {
+                            artifactGridPage = (artifactGridPage - 1 + bagTotalPages) % bagTotalPages;
+                            refreshAfterSync();
+                        }).bounds(navRight - 48, subBodyY - 1, 14, 12).build();
+                        prevBtn.active = bagTotalPages > 1;
+                        addRenderableWidget(prevBtn);
+
+                        Button nextBtn = Button.builder(Component.literal(">"), b -> {
+                            artifactGridPage = (artifactGridPage + 1) % bagTotalPages;
+                            refreshAfterSync();
+                        }).bounds(navRight - 14, subBodyY - 1, 14, 12).build();
+                        nextBtn.active = bagTotalPages > 1;
+                        addRenderableWidget(nextBtn);
+
+                        int cellGap = 2;
+                        int cellW = Math.max(24, (rightColW - cellGap * (BAG_GRID_COLS - 1)) / BAG_GRID_COLS);
+                        int cellH = 26;
+                        int gridY = subBodyY + 13;
+                        int startIdxBag = artifactGridPage * BAG_GRID_PER_PAGE;
+                        int showCount = Math.min(BAG_GRID_PER_PAGE, Math.max(0, bagArts.size() - startIdxBag));
+
+                        for (int i = 0; i < showCount; i++) {
+                            ArtifactInstance art = bagArts.get(startIdxBag + i);
+                            int col = i % BAG_GRID_COLS;
+                            int row = i / BAG_GRID_COLS;
+                            int cx = rightColX + col * (cellW + cellGap);
+                            int cy = gridY + row * (cellH + cellGap);
                             String ownerId = ownerIdOfArtifact(data, art.uuid);
                             boolean wornHere = ci.characterId.equals(ownerId);
-                            String ownerTag = ownerId.isEmpty() ? ""
-                                    : (wornHere ? "[EQ] " : "[" + shortCharName(CharacterRegistry.get(ownerId).displayName()) + "] ");
-                            String prefix = ownerTag + art.rarity + "★ +" + art.level + " ";
-                            String body = filterBagBySlot
-                                    ? (art.mainStat.label() + " · " + art.set.displayName())
-                                    : (slotShort(art.slot) + " " + art.mainStat.label());
-                            String label = fit(prefix + body, bagBtnW - 6);
-                            Button eqBtn = Button.builder(Component.literal(label), b ->
+                            ArtifactGridTile tile = new ArtifactGridTile(cx, cy, cellW, cellH, art, ownerId, wornHere, () ->
                                     sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0)
-                            ).bounds(bagBtnX, subBodyY + 12 + i * 22, bagBtnW, 19).build();
-                            if (wornHere) eqBtn.active = false;
-                            addRenderableWidget(eqBtn);
-                        }
-                        if (hasScroll) {
-                            int sx = contentX + contentW - 16;
-                            addRenderableWidget(Button.builder(Component.literal("^"), b -> {
-                                listScroll = Math.max(0, listScroll - 3);
-                                refreshAfterSync();
-                            }).bounds(sx, subBodyY + 12, 16, 19).build());
-                            addRenderableWidget(Button.builder(Component.literal("v"), b -> {
-                                listScroll = Math.min(bagArts.size() - 1, listScroll + 3);
-                                refreshAfterSync();
-                            }).bounds(sx, subBodyY + 12 + 4 * 22, 16, 19).build());
+                            );
+                            addRenderableWidget(tile);
+                            activeBagGridTiles.add(tile);
                         }
                     }
                     case ENHANCE -> {
@@ -548,6 +587,94 @@ public class CharacterMenuScreen extends Screen {
                         if (eligible < 3) forgeBtn.active = false;
                         addRenderableWidget(forgeBtn);
                     }
+                    case CREATIVE -> {
+                        ArtifactSet[] allSets = ArtifactSet.values();
+                        int totalSetPages = Math.max(1, (allSets.length + CREATIVE_GRID_PER_PAGE - 1) / CREATIVE_GRID_PER_PAGE);
+                        creativeSetPage = Math.max(0, Math.min(creativeSetPage, totalSetPages - 1));
+                        creativeSetIdx = Math.max(0, Math.min(creativeSetIdx, allSets.length - 1));
+
+                        int navRight = contentX + contentW;
+                        addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+                            creativeSetPage = (creativeSetPage - 1 + totalSetPages) % totalSetPages;
+                            refreshAfterSync();
+                        }).bounds(navRight - 50, subBodyY - 1, 15, 13).build());
+                        addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+                            creativeSetPage = (creativeSetPage + 1) % totalSetPages;
+                            refreshAfterSync();
+                        }).bounds(navRight - 15, subBodyY - 1, 15, 13).build());
+
+                        ArtifactSlot chosenSlot = ArtifactSlot.byIndex(creativeSlotIdx);
+                        int cellGap = 2;
+                        int cellW = Math.max(26, (contentW - cellGap * (CREATIVE_GRID_COLS - 1)) / CREATIVE_GRID_COLS);
+                        int cellH = 26;
+                        int gridY = subBodyY + 14;
+                        int startSet = creativeSetPage * CREATIVE_GRID_PER_PAGE;
+                        int showSets = Math.min(CREATIVE_GRID_PER_PAGE, Math.max(0, allSets.length - startSet));
+                        for (int i = 0; i < showSets; i++) {
+                            int idx = startSet + i;
+                            ArtifactSet sDef = allSets[idx];
+                            int col = i % CREATIVE_GRID_COLS;
+                            int row = i / CREATIVE_GRID_COLS;
+                            int cx = contentX + col * (cellW + cellGap);
+                            int cy = gridY + row * (cellH + cellGap);
+                            CreativeSetTile tile = new CreativeSetTile(cx, cy, cellW, cellH, sDef, chosenSlot,
+                                    creativeRarity, idx == creativeSetIdx, () -> {
+                                creativeSetIdx = idx;
+                                GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
+                                refreshAfterSync();
+                            });
+                            addRenderableWidget(tile);
+                            activeCreativeSetTiles.add(tile);
+                        }
+
+                        // Row 1: Slot, Main Stat, Level, Rarity customizer
+                        ArtifactSet chosenSet = allSets[creativeSetIdx];
+                        StatType[] validMains = ArtifactGenerator.validMainStatsFor(chosenSlot);
+                        creativeMainStatIdx = ((creativeMainStatIdx % validMains.length) + validMains.length) % validMains.length;
+                        StatType chosenMain = validMains[creativeMainStatIdx];
+                        int maxLvForRar = creativeRarity == 5 ? 20 : 16;
+                        int targetLv = creativeMaxLevel ? maxLvForRar : 0;
+
+                        int ctrlY = subBodyY + 136;
+                        int wSlot = 84;
+                        int wLv = 48;
+                        int wRar = 36;
+                        int wMain = contentW - wSlot - wLv - wRar - 9;
+                        addRenderableWidget(Button.builder(Component.literal(fit("Slot: " + slotDisplay(chosenSlot), wSlot - 4)), b -> {
+                            creativeSlotIdx = (creativeSlotIdx + 1) % 5;
+                            creativeMainStatIdx = 0;
+                            refreshAfterSync();
+                        }).bounds(contentX, ctrlY, wSlot, 17).build());
+                        addRenderableWidget(Button.builder(Component.literal(fit("Main: " + chosenMain.label(), wMain - 4)), b -> {
+                            creativeMainStatIdx = (creativeMainStatIdx + 1) % validMains.length;
+                            refreshAfterSync();
+                        }).bounds(contentX + wSlot + 3, ctrlY, wMain, 17).build());
+                        addRenderableWidget(Button.builder(Component.literal(creativeMaxLevel ? ("Lv.+" + maxLvForRar) : "Lv.+0"), b -> {
+                            creativeMaxLevel = !creativeMaxLevel;
+                            refreshAfterSync();
+                        }).bounds(contentX + wSlot + 3 + wMain + 3, ctrlY, wLv, 17).build());
+                        addRenderableWidget(Button.builder(Component.literal(creativeRarity + "★"), b -> {
+                            creativeRarity = (creativeRarity == 5) ? 4 : 5;
+                            refreshAfterSync();
+                        }).bounds(contentX + contentW - wRar, ctrlY, wRar, 17).build());
+
+                        // Row 2: Spawn & Equip | + Add to Bag | ★ Full 5pc Set
+                        int actY = subBodyY + 156;
+                        int aw1 = contentW * 48 / 100;
+                        int aw2 = contentW * 24 / 100;
+                        int aw3 = contentW - aw1 - aw2 - 6;
+                        String equipSpec = chosenSet.id() + "|" + chosenSlot.index() + "|" + chosenMain.name() + "|" + creativeRarity + "|1";
+                        String bagSpec = chosenSet.id() + "|" + chosenSlot.index() + "|" + chosenMain.name() + "|" + creativeRarity + "|0";
+                        addRenderableWidget(Button.builder(Component.literal(fit("★ Spawn & Equip on " + shortCharName(def.displayName()), aw1 - 4)),
+                                        b -> sendAction("CREATIVE_SPAWN_ARTIFACT", selectedCharId, equipSpec, targetLv))
+                                .bounds(contentX, actY, aw1, 18).build());
+                        addRenderableWidget(Button.builder(Component.literal(fit("+ Add to Bag", aw2 - 4)),
+                                        b -> sendAction("CREATIVE_SPAWN_ARTIFACT", selectedCharId, bagSpec, targetLv))
+                                .bounds(contentX + aw1 + 3, actY, aw2, 18).build());
+                        addRenderableWidget(Button.builder(Component.literal(fit("★ Full 5pc", aw3 - 4)),
+                                        b -> sendAction("CREATIVE_SPAWN_FULL_SET", selectedCharId, chosenSet.id(), targetLv))
+                                .bounds(contentX + aw1 + 3 + aw2 + 3, actY, aw3, 18).build());
+                    }
                 }
             }
             case TALENTS -> {
@@ -601,7 +728,7 @@ public class CharacterMenuScreen extends Screen {
     private void sendAction(String action, String targetId, String extraId, int value) {
         net.minecraft.sounds.SoundEvent uiSound = switch (action) {
             case "EQUIP_WEAPON" -> GenshinSounds.UI_WEAPON_EQUIP;
-            case "EQUIP_ARTIFACT", "UNEQUIP_ARTIFACT" -> GenshinSounds.UI_ARTIFACT_EQUIP;
+            case "EQUIP_ARTIFACT", "UNEQUIP_ARTIFACT", "CREATIVE_SPAWN_ARTIFACT", "CREATIVE_SPAWN_FULL_SET" -> GenshinSounds.UI_ARTIFACT_EQUIP;
             case "LEVEL_UP", "LEVEL_WEAPON", "LEVEL_WEAPON_AMETHYST",
                  "ENHANCE_ARTIFACT", "ENHANCE_ARTIFACT_REDSTONE", "ENHANCE_ARTIFACT_AMETHYST", "FEED_ARTIFACT_FODDER" ->
                     GenshinSounds.UI_LEVEL_UP;
@@ -674,7 +801,7 @@ public class CharacterMenuScreen extends Screen {
         switch (activeTab) {
             case OVERVIEW -> renderOverview(g, contentX, bodyY, contentW, data, ci, def, stats);
             case WEAPONS -> renderWeapons(g, contentX, bodyY, contentW, assignY, data, ci, def);
-            case ARTIFACTS -> renderArtifacts(g, contentX, bodyY, contentW, data, ci, stats);
+            case ARTIFACTS -> renderArtifacts(g, contentX, bodyY, contentW, assignY, data, ci, stats);
             case TALENTS -> renderTalents(g, contentX, bodyY, contentW, assignY, data, ci, def);
             case CONSTELLATIONS -> renderConstellations(g, contentX, bodyY, contentW, assignY, ci, def);
             case TEAMS -> renderTeamPresets(g, contentX, bodyY, contentW, data);
@@ -885,14 +1012,15 @@ public class CharacterMenuScreen extends Screen {
         }
     }
 
-    private void renderArtifacts(GuiGraphicsExtractor g, int x, int y, int w,
+    private void renderArtifacts(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
                                  PlayerGenshinData data, CharacterInstance ci, ComputedStats stats) {
-        // Underline active artifact sub-tab
+        boolean creative = isCreativePlayer();
+        int subCount = creative ? 4 : 3;
         int subGap = 3;
-        int subW = (w - subGap * 2) / 3;
-        int activeSubIdx = artifactSubTab.ordinal();
+        int subW = (w - subGap * (subCount - 1)) / subCount;
+        int activeSubIdx = Math.min(artifactSubTab.ordinal(), subCount - 1);
         int subX = x + activeSubIdx * (subW + subGap);
-        int activeSubW = (activeSubIdx == 2) ? (x + w - subX) : subW;
+        int activeSubW = (activeSubIdx == subCount - 1) ? (x + w - subX) : subW;
         g.fill(subX, y + 16, subX + activeSubW, y + 18, 0xFFFFD740);
 
         int sy = y + 21;
@@ -900,18 +1028,22 @@ public class CharacterMenuScreen extends Screen {
 
         switch (artifactSubTab) {
             case EQUIP -> {
-                int leftColW = (w - 8) * 46 / 100;
-                int rightColX = x + leftColW + 8;
-                int rightColW = w - leftColW - 8;
+                int leftColW = 114;
+                int rightColX = x + leftColW + 6;
+                int rightColW = w - leftColW - 6;
 
-                g.text(font, fit("Equipped Slots (Click to Filter):", leftColW), x, sy + 1, 0xFFFFD966, true);
+                g.text(font, fit("Equipped Slots:", leftColW), x, sy + 1, 0xFFFFD966, true);
                 List<ArtifactInstance> bagArts = filteredBagArtifacts(data, ci, selSlot, filterBagBySlot);
+                int totalPages = Math.max(1, (bagArts.size() + BAG_GRID_PER_PAGE - 1) / BAG_GRID_PER_PAGE);
+                int curPage = Math.max(0, Math.min(artifactGridPage, totalPages - 1));
                 String bagTitle = filterBagBySlot
-                        ? (slotDisplay(selSlot) + "s in Bag (" + bagArts.size() + "):")
-                        : ("All Artifacts (" + bagArts.size() + "):");
-                g.text(font, fit(bagTitle, rightColW - 58), rightColX, sy + 1, 0xFF99EEFF, true);
+                        ? (slotDisplay(selSlot) + "s (" + bagArts.size() + "):")
+                        : ("All Bag (" + bagArts.size() + "):");
+                g.text(font, fit(bagTitle, Math.max(40, rightColW - 88)), rightColX, sy + 1, 0xFF99EEFF, true);
+                String pageTxt = (curPage + 1) + "/" + totalPages;
+                g.text(font, pageTxt, x + w - 24 - font.width(pageTxt) / 2, sy + 1, 0xFFCCCCCC, false);
 
-                // Left: 5 Equipped Slot icons (each piece uses its real Flower/Plume/Sands/Goblet/Circlet icon + rarity gradient!)
+                // Left: 5 Equipped Slot icons (real Flower/Plume/Sands/Goblet/Circlet icons + rarity gradient!)
                 String[] emptyGlyphs = {"F", "P", "S", "G", "C"};
                 for (int s = 0; s < 5; s++) {
                     UUID id = ci.equippedArtifactUuids[s];
@@ -928,41 +1060,70 @@ public class CharacterMenuScreen extends Screen {
                     }
                 }
 
-                // Right: Bag Artifact icons (slot-specific icon + authentic 1★–5★ rarity gradient background!)
-                int start = Math.max(0, Math.min(listScroll, Math.max(0, bagArts.size() - 5)));
-                int maxShow = Math.min(5, bagArts.size());
-                if (maxShow == 0) {
-                    drawWrapped(g, "No " + slotDisplay(selSlot) + "s in bag yet! Kill mobs or farm Night Artifact Trees.",
-                            rightColX + 2, sy + 20, rightColW - 4, 4, 0xFF99AABB);
-                }
-                for (int i = 0; i < maxShow; i++) {
-                    ArtifactInstance art = bagArts.get(start + i);
-                    int ry = sy + 12 + i * 22;
-                    String ownerId = ownerIdOfArtifact(data, art.uuid);
-                    boolean wornHere = ci.characterId.equals(ownerId);
-                    drawRarityIconFrame(g, rightColX, ry, 19, art.rarity,
-                            CharacterSkinManager.getArtifactIcon(art.set, art.slot),
-                            wornHere ? 0xFF88FF99 : rarityBorderColor(art.rarity));
-                    // Crisp mini Character Portrait badge showing EXACTLY who equips this artifact!
-                    drawEquipOwnerBadge(g, rightColX + 20, ry + 1, ownerId, wornHere);
+                // Right Grid container frame + empty-bag guidance
+                int gridY = sy + 13;
+                int gridH = BAG_GRID_ROWS * 26 + (BAG_GRID_ROWS - 1) * 2;
+                g.fill(rightColX - 1, gridY - 1, rightColX + rightColW + 1, gridY + gridH + 1, 0x66101522);
+                g.outline(rightColX - 1, gridY - 1, rightColW + 2, gridH + 2, 0x5556688A);
+                if (bagArts.isEmpty()) {
+                    String emptyMsg = creative
+                            ? "No " + slotDisplay(selSlot) + "s in bag yet! Open [4. Creative All] above to spawn any of the 55 sets."
+                            : "No " + slotDisplay(selSlot) + "s in bag yet! Defeat mobs or farm Night Artifact Trees.";
+                    drawWrapped(g, emptyMsg, rightColX + 5, gridY + 12, rightColW - 10, 4, 0xFF99AABB);
                 }
 
-                // Bottom Summary Box: Selected Slot's Full Substats + Active Set Names!
-                int infoY = sy + 125;
-                g.fill(x, infoY, x + w, infoY + 34, 0xBB161D2E);
-                g.outline(x, infoY, w, 34, 0x666878AA);
-                UUID selId = ci.equippedArtifactUuids[selSlot.index()];
-                ArtifactInstance selArt = selId == null ? null : data.artifacts.get(selId);
-                if (selArt != null) {
-                    String hdr = selSlot.name() + ": " + selArt.set.displayName() + " (" + selArt.rarity + "★ +" + selArt.level + ") · "
-                            + selArt.mainStat.label() + " " + selArt.mainStat.formatValue(selArt.mainStatValue());
-                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, rarityBorderColor(selArt.rarity), true);
-                    g.text(font, fit("Substats: " + formatSubstatsLine(selArt), w - 8), x + 4, infoY + 13, 0xFFD0DEEE, false);
-                } else {
-                    g.text(font, fit("Selected " + slotDisplay(selSlot) + ": Empty — click an artifact on the right to equip!", w - 8),
-                            x + 4, infoY + 7, 0xFFAAAAAA, false);
+                // Live Hover Inspection: inspect whichever Bag Grid tile is hovered, else selected Equipped Slot!
+                ArtifactInstance hoveredArt = null;
+                String hoveredOwner = "";
+                for (ArtifactGridTile tile : activeBagGridTiles) {
+                    if (tile.isHovered()) {
+                        hoveredArt = tile.artifact;
+                        hoveredOwner = tile.ownerId;
+                        break;
+                    }
                 }
-                g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8), x + 4, infoY + 23, 0xFFFFE066, false);
+
+                int infoY = sy + 125;
+                int infoH = Math.max(36, Math.min(48, assignY - infoY - 3));
+                g.fill(x, infoY, x + w, infoY + infoH, 0xCC161D2E);
+                g.outline(x, infoY, w, infoH, hoveredArt != null ? rarityBorderColor(hoveredArt.rarity) : 0x666878AA);
+
+                if (hoveredArt != null) {
+                    String ownerStr = hoveredOwner.isEmpty() ? "Bag"
+                            : (ci.characterId.equals(hoveredOwner) ? "Equipped"
+                            : ("On " + shortCharName(CharacterRegistry.get(hoveredOwner).displayName())));
+                    String hdr = "[" + ownerStr + "] " + hoveredArt.set.displayName() + " " + slotShort(hoveredArt.slot)
+                            + " (" + hoveredArt.rarity + "★ +" + hoveredArt.level + ") · "
+                            + hoveredArt.mainStat.label() + " +" + hoveredArt.mainStat.formatValue(hoveredArt.mainStatValue());
+                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, rarityBorderColor(hoveredArt.rarity), true);
+                    g.text(font, fit("Substats: " + formatSubstatsLine(hoveredArt), w - 8), x + 4, infoY + 14, 0xFFD0DEEE, false);
+                    if (infoH >= 42) {
+                        g.text(font, fit(hoveredArt.set.twoPieceDesc() + " · " + hoveredArt.set.fourPieceDesc(), w - 8),
+                                x + 4, infoY + 25, 0xFFAAD8FF, false);
+                        g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8),
+                                x + 4, infoY + 36, 0xFFFFE066, false);
+                    } else {
+                        g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8),
+                                x + 4, infoY + 25, 0xFFFFE066, false);
+                    }
+                } else {
+                    UUID selId = ci.equippedArtifactUuids[selSlot.index()];
+                    ArtifactInstance selArt = selId == null ? null : data.artifacts.get(selId);
+                    if (selArt != null) {
+                        String hdr = selSlot.name() + ": " + selArt.set.displayName() + " (" + selArt.rarity + "★ +" + selArt.level + ") · "
+                                + selArt.mainStat.label() + " +" + selArt.mainStat.formatValue(selArt.mainStatValue());
+                        g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, rarityBorderColor(selArt.rarity), true);
+                        g.text(font, fit("Substats: " + formatSubstatsLine(selArt), w - 8), x + 4, infoY + 14, 0xFFD0DEEE, false);
+                    } else {
+                        g.text(font, fit("Selected " + slotDisplay(selSlot) + ": Empty — hover & click any grid tile to equip!", w - 8),
+                                x + 4, infoY + 8, 0xFFAAAAAA, false);
+                    }
+                    g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8), x + 4, infoY + 25, 0xFFFFE066, false);
+                    if (infoH >= 42) {
+                        g.text(font, fit("Tip: Hover tiles for substats · Click to equip · Mouse wheel flips pages", w - 8),
+                                x + 4, infoY + 36, 0xFF8899B4, false);
+                    }
+                }
             }
             case ENHANCE -> {
                 String slotHeader = "Enhancing: " + slotDisplay(selSlot) + " (" + (selSlot.index() + 1) + "/5)";
@@ -1016,7 +1177,7 @@ public class CharacterMenuScreen extends Screen {
                     }
                 } else {
                     g.outline(x, cardY, w, 44, 0x66667788);
-                    drawWrapped(g, "No artifact equipped in " + slotDisplay(selSlot) + "! Switch to [1. Equip Slots] to equip one first.",
+                    drawWrapped(g, "No artifact equipped in " + slotDisplay(selSlot) + "! Switch to [1. Equip Grid] to equip one first.",
                             x + 8, cardY + 12, w - 16, 2, 0xFFAAAAAA);
                 }
             }
@@ -1050,6 +1211,47 @@ public class CharacterMenuScreen extends Screen {
                 drawWrapped(g, sbSet.twoPieceDesc(), tx, cardY + 19, tw, 2, 0xFFCCEEFF);
                 drawWrapped(g, sbSet.fourPieceDesc(), tx, cardY + 37, tw, 2, 0xFFFFE088);
             }
+            case CREATIVE -> {
+                ArtifactSet[] allSets = ArtifactSet.values();
+                int totalSetPages = Math.max(1, (allSets.length + CREATIVE_GRID_PER_PAGE - 1) / CREATIVE_GRID_PER_PAGE);
+                int curPage = Math.max(0, Math.min(creativeSetPage, totalSetPages - 1));
+                g.text(font, fit("Creative Artifact Catalog (" + allSets.length + " Sets) — Click Any Set:", w - 58),
+                        x, sy + 1, 0xFFFFD966, true);
+                String pageTxt = (curPage + 1) + "/" + totalSetPages;
+                g.text(font, pageTxt, x + w - 25 - font.width(pageTxt) / 2, sy + 1, 0xFFCCCCCC, false);
+
+                // Backdrop behind the 8x3 Set Grid
+                int gridY = sy + 14;
+                int gridH = CREATIVE_GRID_ROWS * 26 + (CREATIVE_GRID_ROWS - 1) * 2;
+                g.fill(x - 1, gridY - 1, x + w + 1, gridY + gridH + 1, 0x66101522);
+                g.outline(x - 1, gridY - 1, w + 2, gridH + 2, 0x66B89640);
+
+                // Preview hovered set (or selected set if not hovering a tile)
+                ArtifactSet previewSet = allSets[Math.max(0, Math.min(creativeSetIdx, allSets.length - 1))];
+                boolean isHoverPreview = false;
+                for (CreativeSetTile tile : activeCreativeSetTiles) {
+                    if (tile.isHovered()) {
+                        previewSet = tile.set;
+                        isHoverPreview = true;
+                        break;
+                    }
+                }
+                int cardY = sy + 99;
+                int cardH = 34;
+                int setCol = previewSet.color() | 0xFF000000;
+                g.fill(x, cardY, x + w, cardY + cardH, 0xCC182032);
+                g.outline(x, cardY, w, cardH, isHoverPreview ? 0xFFFFFFFF : 0xFFFFD740);
+                drawRarityIconFrame(g, x + 3, cardY + 3, 28, creativeRarity,
+                        CharacterSkinManager.getArtifactIcon(previewSet, ArtifactSlot.byIndex(creativeSlotIdx)),
+                        rarityBorderColor(creativeRarity));
+
+                int tx = x + 35;
+                int tw = w - 39;
+                String tag = isHoverPreview ? "[Preview] " : "[Selected] ";
+                g.text(font, fit(tag + previewSet.displayName(), tw), tx, cardY + 3, setCol, true);
+                g.text(font, fit(previewSet.twoPieceDesc(), tw), tx, cardY + 13, 0xFFCCEEFF, false);
+                g.text(font, fit(previewSet.fourPieceDesc(), tw), tx, cardY + 23, 0xFFFFE088, false);
+            }
         }
     }
 
@@ -1064,12 +1266,8 @@ public class CharacterMenuScreen extends Screen {
         };
     }
 
-    /**
-     * Renders an authentic Genshin Impact vertical rarity gradient card background (1★–5★)
-     * with the official transparent artifact/weapon icon overlaid cleanly on top!
-     */
-    private static void drawRarityIconFrame(GuiGraphicsExtractor g, int x, int y, int size, int rarity,
-                                            Identifier icon, int borderColor) {
+    /** Fills an authentic Genshin Impact 1★–5★ vertical rarity gradient rectangle + bottom highlight strip. */
+    private static void drawRarityRectBg(GuiGraphicsExtractor g, int x, int y, int width, int height, int rarity) {
         int topCol;
         int midCol;
         int botCol;
@@ -1082,15 +1280,25 @@ public class CharacterMenuScreen extends Screen {
         }
         int ix = x + 1;
         int iy = y + 1;
+        int iw = Math.max(2, width - 2);
+        int ih = Math.max(2, height - 2);
+        int band1 = ih / 3;
+        int band2 = (ih * 2) / 3;
+        g.fill(ix, iy, ix + iw, iy + band1, topCol);
+        g.fill(ix, iy + band1, ix + iw, iy + band2, midCol);
+        g.fill(ix, iy + band2, ix + iw, iy + ih, botCol);
+        g.fill(ix, iy + ih - 1, ix + iw, iy + ih, rarityBorderColor(rarity));
+    }
+
+    /**
+     * Renders an authentic Genshin Impact vertical rarity gradient card background (1★–5★)
+     * with the official transparent artifact/weapon icon overlaid cleanly on top!
+     */
+    private static void drawRarityIconFrame(GuiGraphicsExtractor g, int x, int y, int size, int rarity,
+                                            Identifier icon, int borderColor) {
+        drawRarityRectBg(g, x, y, size, size, rarity);
         int inner = Math.max(2, size - 2);
-        int band1 = inner / 3;
-        int band2 = (inner * 2) / 3;
-        g.fill(ix, iy, ix + inner, iy + band1, topCol);
-        g.fill(ix, iy + band1, ix + inner, iy + band2, midCol);
-        g.fill(ix, iy + band2, ix + inner, iy + inner, botCol);
-        // Subtle bright rarity glow bar at bottom edge (classic Genshin card polish!)
-        g.fill(ix, iy + inner - 1, ix + inner, iy + inner, rarityBorderColor(rarity));
-        g.blit(GuiPipeline.TEXTURED, icon, ix, iy, 0f, 0f, inner, inner, inner, inner);
+        g.blit(GuiPipeline.TEXTURED, icon, x + 1, y + 1, 0f, 0f, inner, inner, inner, inner);
         g.outline(x, y, size, size, borderColor);
     }
 
@@ -1529,6 +1737,43 @@ public class CharacterMenuScreen extends Screen {
     }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (scrollY != 0.0) {
+            int dir = scrollY > 0 ? -1 : 1;
+            PlayerGenshinData data = ClientGenshinState.playerData;
+            if (activeTab == Tab.ARTIFACTS && data != null) {
+                if (artifactSubTab == ArtifactSubTab.EQUIP) {
+                    CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
+                    ArtifactSlot selSlot = ArtifactSlot.byIndex(Math.max(0, Math.min(4, selectedEnhanceSlot)));
+                    int count = filteredBagArtifacts(data, ci, selSlot, filterBagBySlot).size();
+                    int pages = Math.max(1, (count + BAG_GRID_PER_PAGE - 1) / BAG_GRID_PER_PAGE);
+                    if (pages > 1) {
+                        artifactGridPage = Math.max(0, Math.min(pages - 1, artifactGridPage + dir));
+                        refreshAfterSync();
+                        return true;
+                    }
+                } else if (artifactSubTab == ArtifactSubTab.CREATIVE) {
+                    int pages = Math.max(1, (ArtifactSet.values().length + CREATIVE_GRID_PER_PAGE - 1) / CREATIVE_GRID_PER_PAGE);
+                    if (pages > 1) {
+                        creativeSetPage = Math.max(0, Math.min(pages - 1, creativeSetPage + dir));
+                        refreshAfterSync();
+                        return true;
+                    }
+                }
+            } else if (activeTab == Tab.WEAPONS && data != null) {
+                CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
+                int count = sortedCompatibleWeapons(data, ci).size();
+                if (count > 3) {
+                    listScroll = Math.max(0, Math.min(count - 1, listScroll + dir));
+                    refreshAfterSync();
+                    return true;
+                }
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
         if (searchBox != null && searchBox.isFocused()) {
             if (event.key() == 256) { // ESC unfocuses search box
@@ -1550,5 +1795,148 @@ public class CharacterMenuScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    private static String setShortCode(ArtifactSet set) {
+        String[] words = set.displayName().replace("'", "").split("[\\s-]+");
+        StringBuilder code = new StringBuilder();
+        for (String w : words) {
+            if (w.isEmpty()) continue;
+            String low = w.toLowerCase(java.util.Locale.ROOT);
+            if (code.length() > 0 && (low.equals("of") || low.equals("the") || low.equals("in") || low.equals("and") || low.equals("from") || low.equals("a"))) {
+                continue;
+            }
+            code.append(Character.toUpperCase(w.charAt(0)));
+            if (code.length() >= 3) break;
+        }
+        if (code.length() < 2 && words.length > 0 && words[0].length() >= 2) {
+            return words[0].substring(0, Math.min(3, words[0].length())).toUpperCase(java.util.Locale.ROOT);
+        }
+        return code.toString();
+    }
+
+    /** Genshin-style rarity-framed Bag Grid tile for a single owned ArtifactInstance. */
+    private final class ArtifactGridTile extends AbstractButton {
+        final ArtifactInstance artifact;
+        final String ownerId;
+        final boolean wornHere;
+        private final Runnable onClickAction;
+
+        ArtifactGridTile(int x, int y, int width, int height, ArtifactInstance artifact,
+                         String ownerId, boolean wornHere, Runnable onClickAction) {
+            super(x, y, width, height, Component.empty());
+            this.artifact = artifact;
+            this.ownerId = ownerId;
+            this.wornHere = wornHere;
+            this.onClickAction = onClickAction;
+        }
+
+        @Override
+        public void onPress(InputWithModifiers input) {
+            if (!wornHere) {
+                onClickAction.run();
+            }
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g) {
+            int x = getX();
+            int y = getY();
+            int w = getWidth();
+            int h = getHeight();
+            drawRarityRectBg(g, x, y, w, h, artifact.rarity);
+
+            int iconSize = Math.min(20, Math.min(w - 4, h - 4));
+            Identifier icon = CharacterSkinManager.getArtifactIcon(artifact.set, artifact.slot);
+            g.blit(GuiPipeline.TEXTURED, icon, x + 2, y + (h - iconSize) / 2, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
+
+            // Mini owner portrait in top-right corner when equipped
+            if (ownerId != null && !ownerId.isEmpty()) {
+                int pSize = 10;
+                int px = x + w - pSize - 2;
+                int py = y + 2;
+                g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getPortraitForCharacter(ownerId),
+                        px, py, 0f, 0f, pSize, pSize, pSize, pSize);
+                g.outline(px - 1, py - 1, pSize + 2, pSize + 2, wornHere ? 0xFF66FF99 : 0xFF55DDFF);
+            }
+
+            // Crisp +Lv pill in bottom-right corner
+            String lvTxt = "+" + artifact.level;
+            int lw = font.width(lvTxt);
+            int lx = x + w - lw - 2;
+            int ly = y + h - 9;
+            g.fill(lx - 1, ly - 1, x + w - 1, y + h - 1, 0xCC0D121D);
+            g.text(font, lvTxt, lx, ly, artifact.level >= artifact.maxLevel() ? 0xFFFFE066 : 0xFFEEEEEE, false);
+
+            if (isHovered()) {
+                g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x2AFFFFFF);
+            }
+            int border = isHovered() ? 0xFFFFFFFF
+                    : (wornHere ? 0xFF66FF99 : (ownerId != null && !ownerId.isEmpty() ? 0xFF55DDFF : rarityBorderColor(artifact.rarity)));
+            g.outline(x, y, w, h, border);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
+    }
+
+    /** Creative Mode full-catalog Artifact Set icon tile (displays all 55 Genshin sets in a clean grid). */
+    private final class CreativeSetTile extends AbstractButton {
+        final ArtifactSet set;
+        private final ArtifactSlot previewSlot;
+        private final int rarity;
+        private final boolean selected;
+        private final Runnable onSelect;
+
+        CreativeSetTile(int x, int y, int width, int height, ArtifactSet set, ArtifactSlot previewSlot,
+                        int rarity, boolean selected, Runnable onSelect) {
+            super(x, y, width, height, Component.empty());
+            this.set = set;
+            this.previewSlot = previewSlot;
+            this.rarity = rarity;
+            this.selected = selected;
+            this.onSelect = onSelect;
+        }
+
+        @Override
+        public void onPress(InputWithModifiers input) {
+            onSelect.run();
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g) {
+            int x = getX();
+            int y = getY();
+            int w = getWidth();
+            int h = getHeight();
+            drawRarityRectBg(g, x, y, w, h, rarity);
+
+            int iconSize = Math.min(20, h - 4);
+            Identifier icon = CharacterSkinManager.getArtifactIcon(set, previewSlot);
+            g.blit(GuiPipeline.TEXTURED, icon, x + 2, y + (h - iconSize) / 2, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
+
+            String tag = setShortCode(set);
+            int tx = x + 2 + iconSize + 1;
+            int availW = Math.max(0, x + w - tx - 2);
+            if (availW >= 8) {
+                g.text(font, fit(tag, availW), tx, y + (h - 8) / 2, selected ? 0xFFFFFFFF : 0xFFFFF0C8, true);
+            }
+
+            if (isHovered() || selected) {
+                g.fill(x + 1, y + 1, x + w - 1, y + h - 1, selected ? 0x33FFE888 : 0x26FFFFFF);
+            }
+            int border = selected ? 0xFFFFFFFF : (isHovered() ? 0xFFFFF088 : rarityBorderColor(rarity));
+            g.outline(x, y, w, h, border);
+            if (selected) {
+                g.outline(x + 1, y + 1, w - 2, h - 2, 0xFFFFD740);
+            }
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
     }
 }

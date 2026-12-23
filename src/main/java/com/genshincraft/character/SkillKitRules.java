@@ -31,6 +31,11 @@ public final class SkillKitRules {
         return "nahida".equals(charId) || "charlotte".equals(charId);
     }
 
+    /** True for counter-stance characters (Beidou, Yun Jin, Candace) who become immortal while holding E! */
+    public static boolean isImmortalCounterHoldSkill(String charId) {
+        return "beidou".equals(charId) || "yunjin".equals(charId) || "candace".equals(charId);
+    }
+
     public static int viewfinderMaxTargets(String charId) {
         if ("nahida".equals(charId)) return 8;
         if ("charlotte".equals(charId)) return 5;

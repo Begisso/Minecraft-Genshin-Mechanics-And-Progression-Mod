@@ -179,6 +179,7 @@ public class GenshinCraftMod implements ModInitializer {
             DomainChallengeManager.tick(server);
             NightEventManager.tick(server);
             BloomFlashManager.tick(server);
+            com.genshincraft.world.HyperbloomMissileManager.tick(server);
             OculusWorldManager.tick(server);
 
             Set<LivingEntity> tickedMobs = new HashSet<>();

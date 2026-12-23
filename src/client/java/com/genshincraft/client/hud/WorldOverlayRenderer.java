@@ -76,6 +76,9 @@ public final class WorldOverlayRenderer {
     private static final Identifier VFX_SHIELD_HEX_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_shield_hex.png");
     private static final Identifier VFX_LIGHTNING_STRIKE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_lightning_strike.png");
     private static final Identifier VFX_CRIMSON_MOON_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_crimson_moon.png");
+    private static final Identifier ARLECCHINO_RED_WING_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/arlecchino_red_wing.png");
+    private static final Identifier NAHIDA_DOME_CANOPY_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nahida_dome_canopy.png");
+    private static final Identifier HYPERBLOOM_HOMING_TRACE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/hyperbloom_homing_trace.png");
     // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
             {255, 130, 210},
@@ -175,12 +178,12 @@ public final class WorldOverlayRenderer {
             double py = client.player.getY();
             double pz = client.player.getZ();
 
-            // 1. Nahida Shrine of Maya — persistent glowing arched emerald Sumeru palace dome!
+            // 1. Nahida Shrine of Maya — DOUBLED radius (20.4 blocks!) detailed covered Sumeru cathedral dome!
             if (pData.nahidaShrineTicks > 0) {
                 float fade = Math.min(1.0f, pData.nahidaShrineTicks / 25.0f);
-                renderNahidaShrineDome(poseStack, collector, camPos,
+                renderNahidaShrineDome(poseStack, collector, camera, camPos,
                         pData.nahidaShrineX, pData.nahidaShrineY, pData.nahidaShrineZ,
-                        10.2f, 8.2f, timeSec, fade);
+                        20.4f, 15.0f, timeSec, fade);
             }
             // 2. Nilou Tranquility Aura — persistent wide rippling aqua lotus water pool!
             if (pData.nilouWaterRingTicks > 0) {
@@ -204,11 +207,16 @@ public final class WorldOverlayRenderer {
                 float fade = Math.min(1.0f, pData.laumaSanctuaryTicks / 20.0f);
                 renderLaumaSanctuaryRing(poseStack, collector, camPos, px, py + 0.08, pz, 4.8f, timeSec, fade);
             }
-            // 5. Lauma Spirit Envoy Morph — luminous translucent glowing white-cyan Stag silhouette, Moon-Antlers & flanking deer spirits!
+            // 5. Lauma Spirit Envoy Morph & Arlecchino Crimson Red Left Wing during Hold-Attack Special Sprint!
             var activeCi = pData.getActiveCharacter();
             if (activeCi != null && "lauma".equals(activeCi.characterId)
                     && (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.activeAlternateSprint)) {
                 renderLaumaStagMorph(poseStack, collector, camera, camPos,
+                        px, py, pz, (float) Math.toRadians(-client.player.getYRot()), timeSec);
+            }
+            if (activeCi != null && "arlecchino".equals(activeCi.characterId)
+                    && (ClientGenshinState.activeHoldAttackChannel || (ClientGenshinState.activeAlternateSprint && ClientGenshinState.sprintHoldTicks > 0))) {
+                renderArlecchinoRedWing(poseStack, collector, camera, camPos,
                         px, py, pz, (float) Math.toRadians(-client.player.getYRot()), timeSec);
             }
             // 6. Lunar-Crystallize: 3 glowing Geo Moondrift Statues (Moondrift Harmony triangle!)
@@ -476,6 +484,13 @@ public final class WorldOverlayRenderer {
                 renderVerticalLightningPillar(poseStack, collector, camPos, vfx.x, vfx.y - vfx.radius, vfx.z, 1.45f, Math.max(3.5f, vfx.radius), 215, 175, 255, alpha);
                 renderTexturedGroundDisc(poseStack, collector, camPos, VFX_CLAYMORE_CRACK_TEX,
                         vfx.x, vfx.y - vfx.radius + 0.08, vfx.z, 1.65f * fade, 0f, 195, 145, 255, alpha);
+            }
+            case SkillVfxPayload.HYPERBLOOM_TRACE -> {
+                // Vivid glowing green Blender 5.2 Hyperbloom homing Sprawling Shot tracer streak!
+                renderOrientedTexturedBeam(poseStack, collector, camPos, HYPERBLOOM_HOMING_TRACE_TEX,
+                        vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.pitchRad, vfx.radius, 0.34f * (0.65f + 0.35f * fade), 245, 255, 235, alpha);
+                renderBillboardSprite(poseStack, collector, camera, camPos, NAHIDA_TRIKARMA_LOTUS_TEX,
+                        vfx.x, vfx.y, vfx.z, 0.24f * fade, 165, 255, 115, (int) (alpha * 0.85f));
             }
             case SkillVfxPayload.SKILL_OBJ_3D -> {
                 var def = com.genshincraft.model3d.SkillObjRegistry.byIndex(vfx.variant);
@@ -755,28 +770,38 @@ public final class WorldOverlayRenderer {
     // PERSISTENT & SIGNATURE GENSHIN 3D VFX RENDERERS
     // =========================================================================
 
-    /** Persistent Nahida Shrine of Maya: 8 towering Blender 5.2 Sumeru stained-glass cathedral archways + palace floor mandala & arched dome ribs! */
-    private static void renderNahidaShrineDome(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+    /**
+     * Persistent Nahida Shrine of Maya (DOUBLED 20.4-block radius!):
+     * - 12 towering Blender 5.2 Sumeru stained-glass cathedral archways around the perimeter
+     * - Fully enclosed COVERED TOP-HALF hemispherical Sumeru dome (4 latitude tiers × 12 bays = 48 curved stained-glass panels using nahida_dome_canopy.png!)
+     * - 12 arched golden structural meridian ribs, 2 horizontal golden cornice galleries, sealed lotus oculus crown, and drifting Dendro leaf motes!
+     */
+    private static void renderNahidaShrineDome(PoseStack poseStack, SubmitNodeCollector collector,
+                                               CameraRenderState camera, Vec3 camPos,
                                                double cx, double cy, double cz, float radius, float height,
                                                float timeSec, float fade) {
-        int aWall = Math.max(0, Math.min(255, (int) (fade * 195)));
-        int aTrim = Math.max(0, Math.min(255, (int) (fade * 165)));
+        int aWall = Math.max(0, Math.min(255, (int) (fade * 200)));
+        int aCanopy = Math.max(0, Math.min(255, (int) (fade * 178)));
+        int aTrim = Math.max(0, Math.min(255, (int) (fade * 190)));
         if (aWall <= 4) return;
-        // Ornate Blender 5.2 golden-emerald Sumeru palace floor mandala beneath Shrine of Maya!
+
+        // Ornate Blender 5.2 golden-emerald Sumeru palace floor mandala spanning the full doubled radius!
         renderTexturedGroundDisc(poseStack, collector, camPos, NAHIDA_SHRINE_FLOOR_TEX,
-                cx, cy + 0.06, cz, radius * 1.02f, -timeSec * 0.05f, 245, 255, 235, Math.min(255, (int) (fade * 228)));
+                cx, cy + 0.06, cz, radius * 1.02f, -timeSec * 0.03f, 245, 255, 235, Math.min(255, (int) (fade * 225)));
 
-        int bays = 8;
-        float archH = height * 0.72f;
-        float apexH = height * 1.12f;
+        final int bays = 12;
+        final float archH = height * 0.48f;     // ~7.2 blocks tall cathedral archway walls
+        final float domeSpanY = height * 0.54f; // ~8.1 blocks dome vault rising smoothly to ~15.3 blocks apex
+        final float rotBase = timeSec * 0.025f;
 
-        // 1. Mount 8 towering translucent Blender 5.2 Sumeru Cathedral Archway panels seamlessly around the dome perimeter!
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
+
+        // 1. 12 towering translucent Blender 5.2 Sumeru Cathedral Archways around the lower wall
         collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(NAHIDA_SHRINE_ARCH_TEX), (pose, vc) -> {
             for (int i = 0; i < bays; i++) {
-                double a0 = (Math.PI * 2.0 * i) / bays + timeSec * 0.04;
-                double a1 = (Math.PI * 2.0 * (i + 1)) / bays + timeSec * 0.04;
+                double a0 = (Math.PI * 2.0 * i) / bays + rotBase;
+                double a1 = (Math.PI * 2.0 * (i + 1)) / bays + rotBase;
                 float x0 = (float) Math.cos(a0) * radius, z0 = (float) Math.sin(a0) * radius;
                 float x1 = (float) Math.cos(a1) * radius, z1 = (float) Math.sin(a1) * radius;
                 float nx = (float) Math.cos((a0 + a1) * 0.5), nz = (float) Math.sin((a0 + a1) * 0.5);
@@ -785,32 +810,154 @@ public final class WorldOverlayRenderer {
                 vc.addVertex(pose, x1, 0.04f, z1).setColor(240, 255, 235, aWall).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
                 vc.addVertex(pose, x1, archH, z1).setColor(240, 255, 235, aWall).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
                 vc.addVertex(pose, x0, archH, z0).setColor(240, 255, 235, aWall).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, nx, 0f, nz);
-                // Inner face (double-sided so it looks breathtaking from INSIDE the Shrine!)
+                // Inner face
                 vc.addVertex(pose, x0, archH, z0).setColor(240, 255, 235, aWall).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
                 vc.addVertex(pose, x1, archH, z1).setColor(240, 255, 235, aWall).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
                 vc.addVertex(pose, x1, 0.04f, z1).setColor(240, 255, 235, aWall).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
                 vc.addVertex(pose, x0, 0.04f, z0).setColor(240, 255, 235, aWall).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -nx, 0f, -nz);
             }
         });
-        // 2. Arched golden-emerald palace dome ribs converging from the arch crowns to the lotus apex!
+
+        // 2. COVERED TOP-HALF HEMISPHERICAL STAINED-GLASS CATHEDRAL DOME (4 curved latitude tiers × 12 bays!)
+        final int latTiers = 4;
+        final float[] latRad = new float[latTiers + 1];
+        final float[] latY = new float[latTiers + 1];
+        for (int t = 0; t <= latTiers; t++) {
+            // Smooth Sumeru pointed dome profile from rim (t=0) up to apex oculus (t=latTiers)
+            double phi = (t / (double) latTiers) * (Math.PI * 0.485);
+            latRad[t] = (float) (radius * Math.cos(phi));
+            latY[t] = archH + (float) (domeSpanY * Math.pow(Math.sin(phi), 0.86));
+        }
+
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(NAHIDA_DOME_CANOPY_TEX), (pose, vc) -> {
+            for (int t = 0; t < latTiers; t++) {
+                float rBot = latRad[t], yBot = latY[t];
+                float rTop = latRad[t + 1], yTop = latY[t + 1];
+                int tierAlpha = Math.max(20, (int) (aCanopy * (0.96f - t * 0.05f)));
+                for (int i = 0; i < bays; i++) {
+                    double a0 = (Math.PI * 2.0 * i) / bays + rotBase;
+                    double a1 = (Math.PI * 2.0 * (i + 1)) / bays + rotBase;
+                    float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
+                    float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+                    float x0b = c0 * rBot, z0b = s0 * rBot;
+                    float x1b = c1 * rBot, z1b = s1 * rBot;
+                    float x1t = c1 * rTop, z1t = s1 * rTop;
+                    float x0t = c0 * rTop, z0t = s0 * rTop;
+                    // Outer dome face
+                    vc.addVertex(pose, x0b, yBot, z0b).setColor(235, 255, 232, tierAlpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c0, 0.5f, s0);
+                    vc.addVertex(pose, x1b, yBot, z1b).setColor(235, 255, 232, tierAlpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c1, 0.5f, s1);
+                    vc.addVertex(pose, x1t, yTop, z1t).setColor(245, 255, 240, tierAlpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c1, 0.8f, s1);
+                    vc.addVertex(pose, x0t, yTop, z0t).setColor(245, 255, 240, tierAlpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c0, 0.8f, s0);
+                    // Inner dome ceiling face (visible looking up inside the Shrine!)
+                    vc.addVertex(pose, x0t, yTop, z0t).setColor(245, 255, 240, tierAlpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -c0, -0.8f, -s0);
+                    vc.addVertex(pose, x1t, yTop, z1t).setColor(245, 255, 240, tierAlpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -c1, -0.8f, -s1);
+                    vc.addVertex(pose, x1b, yBot, z1b).setColor(235, 255, 232, tierAlpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -c1, -0.5f, -s1);
+                    vc.addVertex(pose, x0b, yBot, z0b).setColor(235, 255, 232, tierAlpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -c0, -0.5f, -s0);
+                }
+            }
+        });
+
+        // 3. 12 sculpted golden meridian structural ribs converging cleanly to the crown spire!
         collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
             for (int i = 0; i < bays; i++) {
-                double ang = (Math.PI * 2.0 * i) / bays + timeSec * 0.04;
+                double ang = (Math.PI * 2.0 * i) / bays + rotBase;
                 float c = (float) Math.cos(ang), s = (float) Math.sin(ang);
-                float tx = -s * 0.24f, tz = c * 0.24f;
-                float px = c * radius, pz = s * radius;
-                float midR = radius * 0.56f;
-                float midY = height * 0.96f;
-                float mx = c * midR, mz = s * midR;
-                emitDoubleSidedQuad(vc, pose,
-                        px - tx, archH * 0.92f, pz - tz, px + tx, archH * 0.92f, pz + tz,
-                        mx + tx * 0.65f, midY, mz + tz * 0.65f, mx - tx * 0.65f, midY, mz - tz * 0.65f,
-                        185, 255, 145, aTrim);
-                emitDoubleSidedQuad(vc, pose,
-                        mx - tx * 0.65f, midY, mz - tz * 0.65f, mx + tx * 0.65f, midY, mz + tz * 0.65f,
-                        tx * 0.20f, apexH, tz * 0.20f, -tx * 0.20f, apexH, -tz * 0.20f,
-                        235, 255, 175, aTrim);
+                for (int t = 0; t < latTiers; t++) {
+                    float w0 = 0.28f * (1.0f - t * 0.16f);
+                    float w1 = 0.28f * (1.0f - (t + 1) * 0.16f);
+                    float tx0 = -s * w0, tz0 = c * w0;
+                    float tx1 = -s * w1, tz1 = c * w1;
+                    float x0 = c * latRad[t], z0 = s * latRad[t], y0 = latY[t];
+                    float x1 = c * latRad[t + 1], z1 = s * latRad[t + 1], y1 = latY[t + 1];
+                    emitDoubleSidedQuad(vc, pose,
+                            x0 - tx0, y0, z0 - tz0, x0 + tx0, y0, z0 + tz0,
+                            x1 + tx1, y1, z1 + tz1, x1 - tx1, y1, z1 - tz1,
+                            235, 255, 165, aTrim);
+                }
             }
+        });
+        poseStack.popPose();
+
+        // 4. Ornate golden horizontal cornice gallery rings + sealed stained-glass crown mandala cap & zenith lotus!
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + archH, cz, radius * 1.01f, 0.45f, 36, rotBase, 245, 255, 165, aTrim);
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + latY[2], cz, latRad[2] * 1.01f, 0.35f, 32, -rotBase * 1.5f, 225, 255, 155, aTrim);
+        renderTexturedGroundDisc(poseStack, collector, camPos, NAHIDA_SHRINE_FLOOR_TEX,
+                cx, cy + latY[latTiers] + 0.05, cz, Math.max(2.6f, latRad[latTiers - 1] * 0.55f), timeSec * 0.25f, 245, 255, 225, aWall);
+        renderBillboardSprite(poseStack, collector, camera, camPos, NAHIDA_TRIKARMA_LOTUS_TEX,
+                cx, cy + latY[latTiers] + 0.65, cz, 2.4f, 235, 255, 195, aWall);
+
+        // 5. Gently rising glowing emerald-gold sanctuary leaf motes inside the grand temple!
+        for (int m = 0; m < 10; m++) {
+            double ang = m * (Math.PI * 2.0 / 10.0) + timeSec * 0.22;
+            double rad = radius * (0.35 + (m % 3) * 0.22);
+            double my = cy + 1.2 + ((timeSec * 0.9 + m * 1.35) % (archH + 2.5));
+            renderBillboardSprite(poseStack, collector, camera, camPos, NAHIDA_TRIKARMA_LOTUS_TEX,
+                    cx + Math.cos(ang) * rad, my, cz + Math.sin(ang) * rad, 0.34f, 195, 255, 155, (int) (aTrim * 0.78f));
+        }
+    }
+
+    /**
+     * Arlecchino Crimson Moon Single LEFT Wing during Hold-Attack Special Sprint!
+     * Anchored directly at Arlecchino's left shoulder/back (+lx = player's true LEFT direction!),
+     * sweeping 3.6 blocks outward-left, slightly backward, and soaring upward with gentle flutter!
+     */
+    private static void renderArlecchinoRedWing(PoseStack poseStack, SubmitNodeCollector collector,
+                                                CameraRenderState camera, Vec3 camPos,
+                                                double cx, double cy, double cz, float yawRad, float timeSec) {
+        double fx = Math.sin(yawRad), fz = Math.cos(yawRad);
+        // UP × FWD = (0,1,0) × (fx,0,fz) = (fz, 0, -fx) = (+cos(yaw), 0, -sin(yaw)) == player's TRUE LEFT!
+        double lx = Math.cos(yawRad), lz = -Math.sin(yawRad);
+
+        float flutter = (float) Math.sin(timeSec * 5.8f) * 0.14f;
+        float wingSpan = 3.55f;
+        float wingHalfH = 1.18f;
+
+        // Subtle blazing scarlet back-shoulder aura behind Arlecchino
+        double rootX = cx + lx * 0.16 - fx * 0.22;
+        double rootY = cy + 1.22;
+        double rootZ = cz + lz * 0.16 - fz * 0.22;
+        renderBillboardGlow(poseStack, collector, camera, camPos,
+                cx - fx * 0.28, cy + 1.15, cz - fz * 0.28, 0.92f, 255, 38, 46, 175);
+
+        // Two-segment hinged curved 3D wing geometry (inner arch + sweeping outer tip!)
+        // In arlecchino_red_wing.png: u=1 is shoulder root, u=0 is razor outer wingtip!
+        poseStack.pushPose();
+        poseStack.translate(rootX - camPos.x, rootY - camPos.y, rootZ - camPos.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(ARLECCHINO_RED_WING_TEX), (pose, vc) -> {
+            // Segment 1 (Root u=1.0 -> Mid-Wing u=0.48)
+            float mx = (float) (lx * (wingSpan * 0.50) - fx * 0.42);
+            float my = 0.28f + flutter * 0.5f;
+            float mz = (float) (lz * (wingSpan * 0.50) - fz * 0.42);
+            // Segment 2 (Mid-Wing u=0.48 -> Wingtip u=0.0, swept further back & soaring upward!)
+            float tx = (float) (lx * wingSpan - fx * (1.18 + flutter * 0.35));
+            float ty = 0.72f + flutter;
+            float tz = (float) (lz * wingSpan - fz * (1.18 + flutter * 0.35));
+
+            float hRoot = wingHalfH * 0.78f;
+            float hMid = wingHalfH * 1.05f;
+            float hTip = wingHalfH * 1.18f;
+
+            // Inner wing panel (double-sided)
+            vc.addVertex(pose, 0f, -hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+            vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+            vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+            vc.addVertex(pose, 0f,  hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+
+            vc.addVertex(pose, 0f,  hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
+            vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
+            vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
+            vc.addVertex(pose, 0f, -hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
+
+            // Outer wing panel (double-sided)
+            vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+            vc.addVertex(pose, tx, ty - hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+            vc.addVertex(pose, tx, ty + hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+            vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
+
+            vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
+            vc.addVertex(pose, tx, ty + hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
+            vc.addVertex(pose, tx, ty - hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
+            vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
         });
         poseStack.popPose();
     }

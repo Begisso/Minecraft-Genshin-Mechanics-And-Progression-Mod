@@ -276,6 +276,11 @@ public class GenshinCraftClient implements ClientModInitializer {
                     if (KEY_SKILL.isDown()) {
                         ClientGenshinState.skillHoldActive = true;
                         ClientGenshinState.skillHoldTicks++;
+                        if (SkillKitRules.isImmortalCounterHoldSkill(activeId)
+                                && (ClientGenshinState.skillHoldTicks == 1 || ClientGenshinState.skillHoldTicks % 2 == 0)) {
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                                    GenshinNetworking.CastAbilityPayload.SKILL_HOLD_GUARD));
+                        }
                         if (SkillKitRules.isViewfinderHoldSkill(activeId)
                                 && ClientGenshinState.skillHoldTicks >= SkillKitRules.HOLD_THRESHOLD_TICKS) {
                             ClientGenshinState.viewfinderActive = true;
@@ -345,6 +350,9 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ? ClientGenshinState.playerData.getActiveCharacter() : null;
             String curCharId = curChar != null ? curChar.characterId : "";
             boolean continuousHoldAttack = HoldAttackAndSprintRules.isContinuousHoldAttack(curCharId);
+            boolean oneBurstCatalyst = curChar != null
+                    && HoldAttackAndSprintRules.isOneBurstCatalystCharged(curCharId, curChar.def().weaponType());
+            int chargedRepeatTicks = oneBurstCatalyst ? 40 : 12;
 
             if (attackHeld) {
                 attackHoldTicks++;
@@ -387,7 +395,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                             ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_HOLD_TICK));
                         }
                     }
-                } else if (!plungedThisPress && (attackHoldTicks == 5 || (attackHoldTicks > 5 && (attackHoldTicks - 5) % 12 == 0))) {
+                } else if (!plungedThisPress && (attackHoldTicks == 5 || (attackHoldTicks > 5 && (attackHoldTicks - 5) % chargedRepeatTicks == 0))) {
                     ClientGenshinState.triggerAttackAnim(true);
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED));
@@ -406,7 +414,9 @@ public class GenshinCraftClient implements ClientModInitializer {
                     && client.options.keySprint.isDown()
                     && !client.player.isSpectator()
                     && !client.player.isPassenger();
-            if (shiftDashDown && !wasShiftDashDown && !ClientGenshinState.isLocalPlayerBurstLocked()
+            if (shiftDashDown && !wasShiftDashDown
+                    && (client.player.onGround() || client.player.isInWater())
+                    && !ClientGenshinState.isLocalPlayerBurstLocked()
                     && !ClientGenshinState.isEntityFrozen(client.player.getId())
                     && !ClientGenshinState.isEntityStunned(client.player.getId())) {
                 // Authentic Genshin Dash: launches in active WASD movement direction (or forward if standing still!)

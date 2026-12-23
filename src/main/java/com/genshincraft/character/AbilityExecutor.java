@@ -78,6 +78,10 @@ public final class AbilityExecutor {
         ServerLevel world = player.level();
 
         if (charged) {
+            if (HoldAttackAndSprintRules.isOneBurstCatalystCharged(ci.characterId, def.weaponType())) {
+                if (data.catalystChargedCdTicks > 0) return;
+                data.catalystChargedCdTicks = 40; // 2.0s cooldown for single-burst Catalyst hold attacks
+            }
             float hungerCost = CharacterSpecialPassives.computeChargedAttackHungerCost(data, ci);
             if (hungerCost > 0f) {
                 player.causeFoodExhaustion(hungerCost);
@@ -271,6 +275,13 @@ public final class AbilityExecutor {
         float naGauge = attackElement == Element.PHYSICAL ? 0f
                 : ((charged && (def.weaponType() == WeaponType.BOW || attackElement == Element.GEO))
                 || (attackElement == Element.GEO && def.weaponType() == WeaponType.CLAYMORE) ? 2.0f : 1.0f);
+
+        // Pyro or Electro attacks trigger Burgeon / Hyperbloom on nearby Dendro Cores even without directly hitting a mob!
+        if (attackElement == Element.PYRO || attackElement == Element.ELECTRO) {
+            triggerCoresForPyroElectroAction(world, player, ci, stats, attackElement,
+                    player.position().add(player.getLookAngle().scale(Math.min(reach * 0.55, 4.5))),
+                    charged ? 5.2 : 4.2, ranged ? reach : 0.0);
+        }
 
         // Geo attacks instantly shatter ores along the attack path (1U = Stone Pickaxe tier, 2U = Iron Pickaxe tier, NO Silk Touch!)
         if (attackElement == Element.GEO) {
@@ -567,7 +578,7 @@ public final class AbilityExecutor {
                 replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
                         heals ? "heal_ring_" + ci.characterId : "ring_" + ci.characterId,
                         ci.characterId, el, pos.x, pos.y, pos.z,
-                        true, 300, 36, scaling, (heals ? 0.85 : 1.45) * talentFactor));
+                        true, 300, "barbara".equals(ci.characterId) ? 72 : 36, scaling, (heals ? 0.85 : 1.45) * talentFactor));
                 if (heals) {
                     float initHeal = (float) (2.2 + stats.maxHp() * 0.09) * (float) (1.0 + stats.healingBonus());
                     PartyManager.healCharacter(player, ci, initHeal, false);
@@ -1076,6 +1087,12 @@ public final class AbilityExecutor {
         boolean firstTick = data.activeChannelTicks <= 0;
         data.activeChannelTicks = 12;
 
+        // Continuous channeled Hold Attacks also drain hunger smoothly (respecting kit 0-cost passives like Neuvillette!)
+        float chanHunger = CharacterSpecialPassives.computeChargedAttackHungerCost(data, ci);
+        if (chanHunger > 0f) {
+            player.causeFoodExhaustion(chanHunger * 0.25f);
+        }
+
         double scaling = def.extractScalingValue(stats, ci.level);
         int effectiveNa = ci.normalTalent + CharacterSpecialPassives.bonusPartyNormalTalent(data);
         double tf = CharacterDef.talentLevelFactor(effectiveNa);
@@ -1141,12 +1158,13 @@ public final class AbilityExecutor {
             case WINGED_DASH -> {
                 player.addEffect(new MobEffectInstance(MobEffects.SPEED, 16, 2, true, false));
                 applyWaterSkimBuoyancy(world, player, true);
-                Vec3 right = new Vec3(-look.z, 0, look.x);
-                if (right.lengthSqr() > 0.001) right = right.normalize();
-                DustParticleOptions crimson = new DustParticleOptions(0xFF2848, 1.55f);
-                for (double side : new double[]{-1.15, 1.15}) {
-                    Vec3 wing = pos.add(0, 1.25, 0).add(right.scale(side)).add(look.scale(-0.5));
-                    world.sendParticles(crimson, wing.x, wing.y, wing.z, 4, 0.18, 0.22, 0.18, 0.01);
+                // Left-side crimson feather embers matching Arlecchino's single asymmetrical red LEFT wing!
+                Vec3 leftDir = new Vec3(look.z, 0, -look.x);
+                if (leftDir.lengthSqr() > 0.001) leftDir = leftDir.normalize();
+                DustParticleOptions crimson = new DustParticleOptions(0xFF2238, 1.55f);
+                for (double dist : new double[]{0.85, 1.85, 2.75}) {
+                    Vec3 wing = pos.add(0, 1.35 + dist * 0.22, 0).add(leftDir.scale(dist)).add(look.scale(-0.45 - dist * 0.18));
+                    world.sendParticles(crimson, wing.x, wing.y, wing.z, 3, 0.16, 0.20, 0.16, 0.01);
                 }
                 if (firstTick) {
                     AbilityVfxEngine.playShockwave(world, pos.x, pos.y + 0.2, pos.z, Element.PYRO, 3.6f, 0.35f);
@@ -2016,6 +2034,7 @@ public final class AbilityExecutor {
                 return true;
             }
             case "beidou", "yunjin", "candace" -> {
+                data.counterHoldImmortalTicks = 0;
                 consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 160 : 120));
                 float shieldHp = (float) ((held ? 9.5 : 5.5) + stats.maxHp() * (held ? 0.28 : 0.16));
                 GenshinAttachments.getAura(player).grantShield(el, shieldHp, held ? 140 : 80, ci.characterId);
@@ -2288,6 +2307,11 @@ public final class AbilityExecutor {
                         1.0f, Math.min(4.5f, skillObj.defaultDurationSec()), el.rgbColor(), skillObj.index());
             }
         }
+        // Pyro or Electro Elemental Skills trigger Burgeon / Hyperbloom on nearby Dendro Cores!
+        if (el == Element.PYRO || el == Element.ELECTRO) {
+            triggerCoresForPyroElectroAction(world, player, activeCi, pData.computeStats(activeCi), el,
+                    pos.add(player.getLookAngle().scale(2.2)), isHeld ? 7.2 : 5.8, 0.0);
+        }
         PartyManager.grantElementalParticles(player, el, particles);
         ElementalCombatEngine.spawnElementParticles(world, pos.x, pos.y + 1.0, pos.z, el, 18);
         GenshinSounds.playCharacterSkill(world, pos, cid, el, isHeld);
@@ -2340,7 +2364,9 @@ public final class AbilityExecutor {
         }
         com.genshincraft.gcsim.GcsimCombatBridge.onBurstCast(world, player, data, ci, stats);
 
-        AABB burstBox = player.getBoundingBox().inflate(9.0, 4.5, 9.0);
+        boolean nahidaBurst = "nahida".equals(ci.characterId);
+        double burstR = nahidaBurst ? 18.0 : 9.0;
+        AABB burstBox = player.getBoundingBox().inflate(burstR, nahidaBurst ? 9.0 : 4.5, burstR);
         List<LivingEntity> targets = world.getEntitiesOfClass(LivingEntity.class, burstBox,
                 e -> e.isAlive() && !(e instanceof ServerPlayer));
 
@@ -2381,6 +2407,8 @@ public final class AbilityExecutor {
         // Geo Elemental Bursts (2U) shatter all Iron-pickaxe-tier ores in the blast zone!
         if (el == Element.GEO) {
             ElementalOreBreaker.breakOresInSphere(world, player, pos.add(0, 0.8, 0), 6.2, 2.0f);
+        } else if (el == Element.PYRO || el == Element.ELECTRO) {
+            triggerCoresForPyroElectroAction(world, player, ci, stats, el, pos, 9.5, 0.0);
         }
 
         switch (def.burstStyle()) {
@@ -2664,6 +2692,12 @@ public final class AbilityExecutor {
             if (owner == null) continue;
             ComputedStats ownerStats = data.computeStats(owner);
 
+            // Off-field Pyro/Electro deployables (Kuki ring, Raiden, Xiangling, Thoma, Fischl Oz, Yae Sakura, Ineffa Birgitta, Mavuika) trigger nearby Dendro Cores!
+            if (dep.element == Element.PYRO || dep.element == Element.ELECTRO) {
+                triggerCoresForPyroElectroAction(world, player, owner, ownerStats, dep.element,
+                        new Vec3(dep.x, dep.y, dep.z), 5.6, 0.0);
+            }
+
             if ("birgitta_ineffa".equals(dep.kind)) {
                 // Authentic gcsim Ineffa Birgitta periodic AoE Electro discharge (every 2.0s) + A1 extra 65% ATK Direct Lunar-Charged!
                 AABB bBox = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 20.0, 8.0, 20.0);
@@ -2812,6 +2846,23 @@ public final class AbilityExecutor {
         }
     }
 
+    private static void triggerCoresForPyroElectroAction(ServerLevel world, ServerPlayer player,
+                                                         CharacterInstance ci, ComputedStats stats,
+                                                         Element el, Vec3 center, double radius, double rayReach) {
+        if (el != Element.PYRO && el != Element.ELECTRO) return;
+        double bonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60
+                : (stats.hasFourPiece(ArtifactSet.CRIMSON_WITCH) && el == Element.PYRO ? 0.40
+                : (stats.hasFourPiece(ArtifactSet.THUNDERING_FURY) && el == Element.ELECTRO ? 0.40 : 0.0));
+        ElementalCombatEngine.triggerNearbyDendroCores(world, player, center, el, radius, ci.level, stats.em(), bonus);
+        if (rayReach > 4.5) {
+            Vec3 eye = player.getEyePosition();
+            Vec3 look = player.getLookAngle();
+            for (double d = 4.5; d <= Math.min(rayReach, 14.0); d += 3.5) {
+                ElementalCombatEngine.triggerNearbyDendroCores(world, player, eye.add(look.scale(d)), el, 3.2, ci.level, stats.em(), bonus);
+            }
+        }
+    }
+
     private static void replaceDeployable(PlayerGenshinData data, PlayerGenshinData.ActiveDeployable fresh) {
         data.deployables.removeIf(d -> d.kind.equals(fresh.kind) && d.ownerCharId.equals(fresh.ownerCharId));
         data.deployables.add(fresh);
@@ -2845,8 +2896,28 @@ public final class AbilityExecutor {
         handleGenshinDash(player, 0.0f, 0.0f);
     }
 
+    /**
+     * Beidou / Yun Jin / Candace Hold-E counter stance: grants full damage immunity while holding [R]
+     * whenever their Elemental Skill is available (off cooldown or has charges).
+     */
+    public static void handleCounterHoldGuardTick(ServerPlayer player) {
+        if (isPlayerIncapacitated(player) || player.isSpectator()) return;
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance ci = data.getActiveCharacter();
+        if (ci.ko || !SkillKitRules.isImmortalCounterHoldSkill(ci.characterId)) return;
+        if (ci.skillCooldownTicks > 0 && ci.skillCharges <= 0) return;
+
+        boolean fresh = data.counterHoldImmortalTicks <= 0;
+        data.counterHoldImmortalTicks = 6;
+        if (fresh) {
+            AbilityVfxEngine.playShieldDome(player.level(), player, ci.def().element(), 1.9f);
+        }
+    }
+
     public static void handleGenshinDash(ServerPlayer player, float moveDirX, float moveDirZ) {
         if (isPlayerIncapacitated(player) || player.isSpectator() || player.isPassenger()) return;
+        // Dash is strictly disabled while airborne (allowed on ground, water-walking surface, or underwater!)
+        if (!player.onGround() && !player.isInWater()) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || data.dashInternalCdTicks > 0 || data.dashCharges <= 0) return;
@@ -2872,8 +2943,9 @@ public final class AbilityExecutor {
             else horiz = horiz.normalize();
         }
 
-        double dashSpeed = 0.88;
-        double vy = player.onGround() ? 0.09 : Math.max(player.getDeltaMovement().y, 0.02);
+        // Halved dash distance (0.44 instead of 0.88)
+        double dashSpeed = 0.44;
+        double vy = player.onGround() ? 0.05 : Math.max(player.getDeltaMovement().y, 0.01);
         launchPlayer(player, horiz.x * dashSpeed, vy, horiz.z * dashSpeed);
 
         Element el = ci.def().element();

@@ -1,6 +1,6 @@
 # GenshinCraft — Genshin Impact Mechanics & Progression for Minecraft 26.4.1 (Fabric)
 
-A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 68 3D SkillObj models, 41 Blender 5.2 3D VFX sprites, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
+A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 68 3D SkillObj models, 44 Blender 5.2 3D VFX sprites, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
 
 ## Core Highlights
 - **Permanent 4-Slot Party Hotbar (`1–4`), 3D Character & Weapon Models & Lv.100 Outfits:**
@@ -27,7 +27,7 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
   - **Geo & Overload Ore Breaking:** 1U breaks Stone-Pickaxe-tier ores, 2U breaks Iron-Pickaxe-tier ores (no Silk Touch).
 
 - **Blender 5.2 3D Combat VFX & Clean Default Minecraft Audio:**
-  - **41 Blender 5.2 EEVEE + Selective Bloom straight-alpha VFX textures** covering all 8 elemental slash waves, all 7 elemental ground field/burst mandalas, hexagonal energy shields, piercing spear/arrow beams, shattered-earth claymore fissures, cyclones, vertical lightning strikes, crimson/solar eclipse crests, plus bespoke Barbara, Nilou, Nahida, Lauma, and Dendro Bloom visuals.
+  - **44 Blender 5.2 EEVEE + Selective Bloom straight-alpha VFX textures** covering all 8 elemental slash waves, all 7 elemental ground field/burst mandalas, hexagonal energy shields, piercing spear/arrow beams, shattered-earth claymore fissures, cyclones, vertical lightning strikes, crimson/solar eclipse crests, sweeping crimson Arlecchino left wing, covered stained-glass Nahida Shrine dome canopy, green homing Hyperbloom sprawling-shot traces, plus bespoke Barbara, Nilou, Nahida, Lauma, and Dendro Bloom visuals.
   - Uses crisp **default vanilla Minecraft `SoundEvents`** across all combat, UI, wish, reaction, and world actions (zero custom Genshin audio bloat) and clean vanilla Minecraft character movement poses.
 
 - **Statues of the Seven & World Oculi Progression:**
@@ -40,7 +40,7 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
   - **Individual Character & Weapon Banners:** Craft **Intertwined Fates** (5 Diamonds in a `+` cross). Find individual 5★ Character & Weapon Banners (each with randomized 4★ rate-ups; craftable Prototypes excluded from weapon gacha!) with authentic Genshin pity & C6 refunds (5★ C6 dupes grant Nether Stars).
   - **Vanilla-Friendly Progression:**
     - **Gold = Mora** (`1 Gold Nugget = 10,000 Mora`), **Nether Quartz = Hero's Wit** (`20,000` Character EXP), plus **Minecraft XP** levels characters independently (calibrated so vanilla Lv.70 total XP equals Lv.1→90 Genshin EXP without modifying vanilla XP).
-    - **Monumental Night Petrified Artifact Trees** (30 glowing guardians with 128-block aggro, opened with **Copper Nuggets**), **all 55 `gcsim` Artifact Sets** (including Nod-Krai & Hexerei sets with full event-driven 2pc/4pc combat hooks and rarity-framed piece icons), **60 Weapons** with authentic event-driven `gcsim` R1–R5 passives (TTDS, Widsith, Favonius, Sacrificial, Prototype Amber, Mistsplitter, Staff of Homa, Engulfing Lightning, Redhorn, Freedom-Sworn, etc.), 4-tier Elemental Ascension Gems (Grains/Shards/Stones/Gems + Dust of Azoth conversion), and **Boss Prototype Billets** from the Wither & Ender Dragon.
+    - **Monumental Night Petrified Artifact Trees** (30 glowing guardians with 128-block aggro, opened with **Copper Nuggets**), **all 55 `gcsim` Artifact Sets** (including Nod-Krai & Hexerei sets with full event-driven 2pc/4pc combat hooks, a scrollable rarity-framed **Artifact Bag Grid** with hover substat inspection, and a **Creative Mode Full 55-Set Artifact Picker**), **60 Weapons** with authentic event-driven `gcsim` R1–R5 passives (TTDS, Widsith, Favonius, Sacrificial, Prototype Amber, Mistsplitter, Staff of Homa, Engulfing Lightning, Redhorn, Freedom-Sworn, etc.), 4-tier Elemental Ascension Gems (Grains/Shards/Stones/Gems + Dust of Azoth conversion), and **Boss Prototype Billets** from the Wither & Ender Dragon.
 
 ## Controls
 | Input | Action |

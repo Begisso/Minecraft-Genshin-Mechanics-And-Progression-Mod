@@ -130,18 +130,22 @@ public final class CharacterSpecialPassives {
     }
 
     /**
-     * Computes the hunger exhaustion cost of a Genshin Charged Attack, respecting character-specific
-     * stamina-free or reduced Charged Attack passives & constellations (Hu Tao C1, Ningguang A1,
-     * Wriothesley A1, Neuvillette, Klee A1, Yanfei, Keqing, Ayaka, Ganyu, Arlecchino).
+     * Computes the hunger exhaustion cost of a Genshin Charged Attack:
+     * - Standard cost = 2.0f exhaustion (= 0.5 food points = 0.25 full hunger bar per Charged Attack!).
+     * - Respects character kits that reduce or disable Charged Attack stamina/hunger consumption:
+     *   0.0f (free): Hu Tao C1 (infused), Ningguang, Wriothesley, Neuvillette, Itto (Kesagiri), Columbina (with Verdant Dew).
+     *   1.0f (0.125 bar): Klee (A1), Yanfei (Scarlet Seals).
+     *   1.4f (0.175 bar): Keqing, Ayaka, Ganyu, Arlecchino.
      */
     public static float computeChargedAttackHungerCost(PlayerGenshinData data, CharacterInstance active) {
-        if (active == null) return 0.18f;
+        if (active == null) return 2.0f;
         String id = active.characterId;
         if ("hu_tao".equals(id) && active.constellation >= 1 && active.infusionTicks > 0) return 0.0f;
-        if ("ningguang".equals(id) || "wriothesley".equals(id) || "neuvillette".equals(id)) return 0.0f;
-        if ("klee".equals(id) || "yanfei".equals(id)) return 0.09f;
-        if ("keqing".equals(id) || "ayaka".equals(id) || "ganyu".equals(id) || "arlecchino".equals(id)) return 0.13f;
-        return 0.18f;
+        if ("ningguang".equals(id) || "wriothesley".equals(id) || "neuvillette".equals(id) || "itto".equals(id)) return 0.0f;
+        if ("columbina".equals(id) && data != null && data.verdantDewStacks > 0) return 0.0f;
+        if ("klee".equals(id) || "yanfei".equals(id)) return 1.0f;
+        if ("keqing".equals(id) || "ayaka".equals(id) || "ganyu".equals(id) || "arlecchino".equals(id)) return 1.4f;
+        return 2.0f;
     }
 
     /** Restores Minecraft Hunger & Saturation directly from a Genshin Stamina-restoring passive (e.g., Ayaka A4). */

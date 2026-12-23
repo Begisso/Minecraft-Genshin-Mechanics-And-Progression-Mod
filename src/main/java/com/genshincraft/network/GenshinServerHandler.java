@@ -1,10 +1,13 @@
 package com.genshincraft.network;
 
+import com.genshincraft.artifact.ArtifactGenerator;
 import com.genshincraft.artifact.ArtifactInstance;
 import com.genshincraft.artifact.ArtifactSet;
+import com.genshincraft.artifact.ArtifactSlot;
 import com.genshincraft.character.AbilityExecutor;
 import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.CharacterRegistry;
+import com.genshincraft.character.StatType;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
@@ -63,6 +66,7 @@ public final class GenshinServerHandler {
                     case GenshinNetworking.CastAbilityPayload.DOUBLE_JUMP -> AbilityExecutor.handleDoubleJump(player);
                     case GenshinNetworking.CastAbilityPayload.DASH -> AbilityExecutor.handleGenshinDash(player, payload.dirX(), payload.dirZ());
                     case GenshinNetworking.CastAbilityPayload.PLUNGE -> AbilityExecutor.performPlungeAttack(player);
+                    case GenshinNetworking.CastAbilityPayload.SKILL_HOLD_GUARD -> AbilityExecutor.handleCounterHoldGuardTick(player);
                     default -> {}
                 }
             });
@@ -768,6 +772,75 @@ public final class GenshinServerHandler {
                 } else {
                     player.sendOverlayMessage(Component.literal("Strongbox needs 3 unequipped +0 5★ Artifacts!").withStyle(s -> s.withColor(0xFF7766)));
                 }
+            }
+            case "CREATIVE_SPAWN_ARTIFACT" -> {
+                if (!player.isCreative()) return;
+                String[] parts = payload.extraId().split("\\|");
+                if (parts.length < 3) return;
+                ArtifactSet set = ArtifactSet.fromId(parts[0]);
+                int slotIdx = 0;
+                try { slotIdx = Math.max(0, Math.min(4, Integer.parseInt(parts[1]))); } catch (NumberFormatException ignored) {}
+                ArtifactSlot slot = ArtifactSlot.byIndex(slotIdx);
+                StatType mainStat = null;
+                try { mainStat = StatType.valueOf(parts[2]); } catch (IllegalArgumentException ignored) {}
+                int rarity = 5;
+                if (parts.length >= 4) {
+                    try { rarity = Math.max(1, Math.min(5, Integer.parseInt(parts[3]))); } catch (NumberFormatException ignored) {}
+                }
+                boolean autoEquip = parts.length >= 5 && "1".equals(parts[4]);
+                int targetLv = Math.max(0, Math.min(20, payload.value()));
+
+                ArtifactInstance created = ArtifactGenerator.createCustomArtifact(set, slot, mainStat, rarity, targetLv, RNG);
+                data.artifacts.put(created.uuid, created);
+                boolean equipped = false;
+                if (autoEquip && ci != null) {
+                    equipped = data.equipArtifact(ci.characterId, created.uuid);
+                    if (equipped && ci == data.getActiveCharacter()) {
+                        PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
+                    }
+                }
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        equipped ? GenshinSounds.UI_ARTIFACT_EQUIP : GenshinSounds.UI_FORGE, SoundSource.PLAYERS, 0.9f, 1.05f);
+                String verb = equipped && ci != null ? ("Equipped on " + ci.def().displayName()) : "Added to Bag";
+                player.sendOverlayMessage(Component.literal("★ Creative: " + created.rarity + "★ +" + created.level + " "
+                        + set.displayName() + " " + slot.name() + " (" + created.mainStat.label() + ") — " + verb + "!")
+                        .withStyle(s -> s.withColor(0xFFD740)));
+            }
+            case "CREATIVE_SPAWN_FULL_SET" -> {
+                if (!player.isCreative() || ci == null) return;
+                ArtifactSet set = ArtifactSet.fromId(payload.extraId());
+                int targetLv = Math.max(0, Math.min(20, payload.value()));
+                StatType sandsMain = switch (ci.def().scalingStat()) {
+                    case HP -> StatType.HP_PCT;
+                    case DEF -> StatType.DEF_PCT;
+                    case EM -> StatType.EM;
+                    default -> StatType.ATK_PCT;
+                };
+                StatType gobletMain = switch (ci.def().element()) {
+                    case PYRO -> StatType.PYRO_DMG;
+                    case HYDRO -> StatType.HYDRO_DMG;
+                    case CRYO -> StatType.CRYO_DMG;
+                    case ELECTRO -> StatType.ELECTRO_DMG;
+                    case ANEMO -> StatType.ANEMO_DMG;
+                    case GEO -> StatType.GEO_DMG;
+                    case DENDRO -> StatType.DENDRO_DMG;
+                    default -> StatType.PHYSICAL_DMG;
+                };
+                StatType[] mains = { StatType.HP_FLAT, StatType.ATK_FLAT, sandsMain, gobletMain, StatType.CRIT_RATE };
+                for (int s = 0; s < 5; s++) {
+                    ArtifactInstance created = ArtifactGenerator.createCustomArtifact(
+                            set, ArtifactSlot.byIndex(s), mains[s], 5, targetLv, RNG);
+                    data.artifacts.put(created.uuid, created);
+                    data.equipArtifact(ci.characterId, created.uuid);
+                }
+                if (ci == data.getActiveCharacter()) {
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
+                }
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.UI_ASCEND, SoundSource.PLAYERS, 0.92f, 1.05f);
+                player.sendOverlayMessage(Component.literal("★ Creative: Equipped full 5★ +" + targetLv + " "
+                        + set.displayName() + " set on " + ci.def().displayName() + "!")
+                        .withStyle(s -> s.withColor(0xFFD740)));
             }
             case "BUY_FATE_STARGLITTER" -> {
                 if (data.pity.starglitter >= 5) {

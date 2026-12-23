@@ -341,6 +341,9 @@ public class DendroCoreEntity extends Entity {
         }
         sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.4, getZ(), 4, 0.8, 0.5, 0.8, 0.05);
         sw.sendParticles(ParticleTypes.FLAME, getX(), getY() + 0.4, getZ(), 24, 1.8, 0.8, 1.8, 0.12);
+        GenshinNetworking.broadcastSkillVfx(sw, GenshinNetworking.SkillVfxPayload.BLOOM_STAR_BURST,
+                getX(), getY() + 0.45, getZ(), 0f, 0f, bloomCrit ? 4.8f : 4.0f, 0.48f, 0xFF7A28, bloomCrit ? 1 : 0);
+        BloomFlashManager.triggerBloomFlash(sw, getX(), getY() + 0.45, getZ(), 0xFF6B24, 4.2f);
         GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BURGEON, SoundSource.PLAYERS, 0.92f, 1.0f);
         GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.9, getZ(),
                 bloomCrit ? "★ BURGEON CRIT! ★" : "BURGEON!", ReactionType.BURGEON.argbColor(), bloomCrit, true);
@@ -357,34 +360,12 @@ public class DendroCoreEntity extends Entity {
         boolean bloomCrit = (lunarCritRate > 0.0 && RNG.nextDouble() < lunarCritRate);
         if (bloomCrit) dmg *= (1.0 + lunarCritDmg);
 
-        AABB search = getBoundingBox().inflate(14.0);
-        List<LivingEntity> candidates = sw.getEntitiesOfClass(LivingEntity.class, search,
-                e -> e.isAlive() && !(e instanceof ServerPlayer) && (e instanceof Monster || e.getLastHurtByMob() != null || e.getMaxHealth() > 4f));
-        LivingEntity nearest = null;
-        double bestDist = Double.MAX_VALUE;
-        for (LivingEntity c : candidates) {
-            double d = c.distanceToSqr(this);
-            if (d < bestDist) {
-                bestDist = d;
-                nearest = c;
-            }
-        }
-        if (nearest != null) {
-            for (int step = 0; step <= 10; step++) {
-                double t = step / 10.0;
-                double px = getX() + (nearest.getX() - getX()) * t;
-                double py = getY() + 0.4 + (nearest.getY() + nearest.getBbHeight() * 0.5 - (getY() + 0.4)) * t + Math.sin(t * Math.PI) * 1.1;
-                double pz = getZ() + (nearest.getZ() - getZ()) * t;
-                sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, px, py, pz, 2, 0.05, 0.05, 0.05, 0.01);
-                sw.sendParticles(ParticleTypes.ELECTRIC_SPARK, px, py, pz, 1, 0.05, 0.05, 0.05, 0.01);
-            }
-            ElementalCombatEngine.dealRawReactionDamage(sw, triggerPlayer, nearest, dmg, Element.DENDRO, ReactionType.HYPERBLOOM);
-            if (bloomCrit) {
-                GenshinNetworking.broadcastPopup(sw, nearest.getX(), nearest.getY() + nearest.getBbHeight() + 0.6, nearest.getZ(),
-                        "★ HYPERBLOOM CRIT! ★", 0xFFCCFF66, true, true);
-            }
-        }
-        GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_HYPERBLOOM, SoundSource.PLAYERS, 0.92f, 1.05f);
+        // Turn the Dendro Core into an upward-arcing glowing GREEN homing Sprawling Shot trace!
+        com.genshincraft.world.HyperbloomMissileManager.spawnHomingMissile(
+                sw, triggerPlayer, new net.minecraft.world.phys.Vec3(getX(), getY() + 0.45, getZ()), dmg, bloomCrit);
+        GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(),
+                "HYPERBLOOM!", ReactionType.HYPERBLOOM.argbColor(), false, true);
+        GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_HYPERBLOOM, SoundSource.PLAYERS, 0.86f, 1.05f);
         discard();
     }
 

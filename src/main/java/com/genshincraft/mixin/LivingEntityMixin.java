@@ -90,10 +90,21 @@ public abstract class LivingEntityMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         if (self instanceof ServerPlayer sp
                 && !source.is(DamageTypes.FELL_OUT_OF_WORLD)
-                && !source.is(DamageTypes.GENERIC_KILL)
-                && GenshinAttachments.getPlayerData(sp).burstAnimTicks > 0) {
-            // Authentic Genshin Elemental Burst animation i-frames: completely invulnerable (no damage, knockback, or shield drain)!
-            cir.setReturnValue(false);
+                && !source.is(DamageTypes.GENERIC_KILL)) {
+            var pData = GenshinAttachments.getPlayerData(sp);
+            if (pData.burstAnimTicks > 0) {
+                // Authentic Genshin Elemental Burst animation i-frames: completely invulnerable (no damage, knockback, or shield drain)!
+                cir.setReturnValue(false);
+                return;
+            }
+            if (pData.counterHoldImmortalTicks > 0) {
+                // Beidou / Yun Jin / Candace Hold-E counter stance: completely immortal while holding E!
+                GenshinSounds.play(level, sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                        GenshinSounds.COMBAT_SHIELD_BLOCK, SoundSource.PLAYERS, 0.85f, 1.20f);
+                com.genshincraft.network.GenshinNetworking.broadcastPopup(level, sp.getX(), sp.getY() + 2.1, sp.getZ(),
+                        "✦ COUNTER GUARD!", pData.getActiveCharacter().def().element().argbColor(), true, true);
+                cir.setReturnValue(false);
+            }
         }
     }
 

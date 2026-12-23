@@ -341,9 +341,21 @@ public final class ElementalCombatEngine {
 
     public static void triggerNearbyDendroCores(ServerLevel world, ServerPlayer attacker, Vec3 center,
                                                 Element triggerElement, int level, double em, double reactionBonus) {
-        AABB box = AABB.ofSize(center, 7.0, 4.0, 7.0);
+        triggerNearbyDendroCores(world, attacker, center, triggerElement, 4.8, level, em, reactionBonus);
+    }
+
+    /** Triggers Burgeon (Pyro) or Hyperbloom (Electro) on any eligible Dendro Core within {@code radius} blocks of {@code center}! */
+    public static void triggerNearbyDendroCores(ServerLevel world, ServerPlayer attacker, Vec3 center,
+                                                Element triggerElement, double radius, int level, double em, double reactionBonus) {
+        if (world == null || center == null || (triggerElement != Element.PYRO && triggerElement != Element.ELECTRO)) return;
+        double r = Math.max(1.5, radius);
+        AABB box = AABB.ofSize(center, r * 2.0, 5.0, r * 2.0);
         List<DendroCoreEntity> cores = world.getEntitiesOfClass(DendroCoreEntity.class, box, DendroCoreEntity::isAlive);
+        double rSq = r * r;
         for (DendroCoreEntity core : cores) {
+            double dx = core.getX() - center.x;
+            double dz = core.getZ() - center.z;
+            if (dx * dx + dz * dz > rSq) continue;
             if (triggerElement == Element.PYRO) {
                 core.triggerBurgeon(world, attacker, level, em, reactionBonus);
             } else if (triggerElement == Element.ELECTRO) {
@@ -428,6 +440,11 @@ public final class ElementalCombatEngine {
                         ReactionCalculator.applyElement(otherAura, swirled, 1.0f, charInst.level, stats.em(), 0.0, false, mob instanceof Player);
                         syncEntityAura(world, mob, otherAura);
                     }
+                }
+                if (swirled == Element.PYRO || swirled == Element.ELECTRO) {
+                    double swBonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60
+                            : (stats.hasFourPiece(ArtifactSet.CRIMSON_WITCH) ? 0.40 : 0.0);
+                    triggerNearbyDendroCores(world, attacker, target.position(), swirled, 5.2, charInst.level, stats.em(), swBonus);
                 }
                 spawnElementParticles(world, target.getX(), target.getY() + 0.8, target.getZ(), swirled, 14);
             }
