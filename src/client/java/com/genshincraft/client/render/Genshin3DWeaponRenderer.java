@@ -111,34 +111,50 @@ public final class Genshin3DWeaponRenderer {
         Matrix4f weaponMat = new Matrix4f();
 
         if (cat == Genshin3DWeaponData.CAT_CATALYST) {
-            // Catalysts ALWAYS float gracefully behind/beside the right shoulder, flaring forward & spinning when casting!
+            // Authentic Genshin Catalyst behavior (seen in Barbara Gameplay.mp4):
+            // Materializes gracefully beside back-left shoulder during attacks/skills/bursts,
+            // hovers calmly with gentle bob (zero manic spinning!), and fades out smoothly ~3s after stopping!
+            long idleMs = now - ClientGenshinState.lastWeaponDrawnMs;
+            boolean channeling = ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive;
+            boolean inBurst = ClientGenshinState.isBurstCinematicActive();
+            if (inBurst) return; // Hidden cleanly during Genshin Burst close-up cinematics!
+            float visScale = 1.0f;
+            if (!channeling) {
+                if (idleMs > 3250L || !inCombatSlot) return;
+                if (idleMs > 2800L) {
+                    visScale = Math.max(0.0f, 1.0f - (idleMs - 2800L) / 450.0f);
+                } else if (idleMs < 140L) {
+                    visScale = Math.max(0.25f, idleMs / 140.0f);
+                }
+            }
+            if (visScale <= 0.02f) return;
+
             float activeFlare = 0.0f;
             if (swingT >= 0.0f) activeFlare = Math.max(activeFlare, (float) Math.sin(swingT * Math.PI));
             if (skillT >= 0.0f) activeFlare = Math.max(activeFlare, (float) Math.sin(skillT * Math.PI));
-            if (burstT >= 0.0f) activeFlare = Math.max(activeFlare, (float) Math.sin(burstT * Math.PI));
-            if (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive) {
-                activeFlare = 1.0f;
-            }
-            float bob = (float) Math.sin(timeSec * 2.2f) * 0.030f;
-            float orbitX = anchor.backX() - (0.35f + 0.08f * activeFlare);
-            float orbitY = anchor.backY() - 0.08f + bob - 0.04f * activeFlare;
-            float orbitZ = anchor.backZ() + 0.07f - 0.38f * activeFlare;
+            if (channeling) activeFlare = 1.0f;
 
-            // Smooth dt-integrated rotation: calm ~30 deg/s idle, graceful ~100 deg/s cast flourish (zero RPM explosion!)
+            float bob = (float) Math.sin(timeSec * 2.1f) * 0.026f;
+            // Floats beside back-left shoulder (+X in model space = character's left, matching Barbara Gameplay.mp4!)
+            float orbitX = anchor.backX() + (0.36f + 0.06f * activeFlare);
+            float orbitY = anchor.backY() - 0.10f + bob - 0.03f * activeFlare;
+            float orbitZ = anchor.backZ() + 0.06f - 0.16f * activeFlare;
+
+            // Calm gentle sway/float (never spinning wildly!)
             long nowNs = System.nanoTime();
             float dt = tpLastFrameNs == 0L ? 0.016f : Math.max(0.0f, Math.min(0.05f, (nowNs - tpLastFrameNs) * 1.0e-9f));
             tpLastFrameNs = nowNs;
-            tpCatalystSpin = (tpCatalystSpin + dt * (0.55f + 1.25f * activeFlare)) % TWO_PI;
+            tpCatalystSpin = (tpCatalystSpin + dt * (0.32f + 0.42f * activeFlare)) % TWO_PI;
 
-            float tiltX = (14.0f + 8.0f * activeFlare) * DEG2RAD;
-            float tiltZ = (float) Math.sin(timeSec * 1.6f) * 0.08f;
+            float tiltX = (12.0f + 10.0f * activeFlare) * DEG2RAD;
+            float tiltZ = (float) Math.sin(timeSec * 1.5f) * 0.07f;
 
             weaponMat.set(boneMats[Genshin3DModelData.LIMB_BODY])
                     .translate(orbitX, orbitY, orbitZ)
                     .rotateY(tpCatalystSpin)
                     .rotateX(tiltX)
                     .rotateZ(tiltZ)
-                    .scale(hScale);
+                    .scale(hScale * visScale);
         } else if (!drawn) {
             // Authentic Genshin Impact back-sheath float behind upper back (diagonal, gentle hover bob!)
             float bob = (float) Math.sin(timeSec * 2.1f) * 0.022f;

@@ -151,14 +151,33 @@ public final class ClientGenshinState {
 
     public static void triggerAttackAnim(boolean charged) {
         long now = System.currentTimeMillis();
-        if (now - lastGenshinAttackMs > 1200L) {
+        // Match server attack cooldown (~340ms) so fast clicks never desync client combo step ahead of server audio/VFX!
+        if (!charged && now - lastGenshinAttackMs < 320L) {
+            return;
+        }
+        if (charged) {
+            lastGenshinAttackMs = now;
+            lastAttackWasCharged = true;
+            lastWeaponDrawnMs = now;
+            return;
+        }
+        // Match server comboResetTicks (35 ticks = 1750ms)!
+        if (now - lastGenshinAttackMs > 1750L || lastAttackWasCharged) {
             genshinComboStep = 0;
         } else {
             genshinComboStep = (genshinComboStep + 1) & 3;
         }
         lastGenshinAttackMs = now;
-        lastAttackWasCharged = charged;
+        lastAttackWasCharged = false;
         lastWeaponDrawnMs = now;
+    }
+
+    /** Authoritatively locks client combo step to server hitStep so pose, VFX & audio stay 100% synchronized! */
+    public static void syncComboStepFromServer(int hitStep) {
+        genshinComboStep = Math.floorMod(hitStep, 4);
+        lastAttackWasCharged = false;
+        lastGenshinAttackMs = System.currentTimeMillis();
+        lastWeaponDrawnMs = lastGenshinAttackMs;
     }
 
     public static void triggerSkillAnim() {

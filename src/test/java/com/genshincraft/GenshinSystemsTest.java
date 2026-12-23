@@ -1948,5 +1948,15 @@ public class GenshinSystemsTest {
         assertEquals(10.5, synced.deployables.get(0).x, 0.001);
         depData.assignPartySlot(0, "traveler_anemo");
         assertTrue(depData.deployables.isEmpty(), "Removing character from party must purge its 3D SkillObj deployable!");
+
+        // Verify Barbara custom VFX textures (N4 5-point Star Sigil, Pastel Star, Bubble, Music Note, Burst Mandala)
+        java.nio.file.Path vfxDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx");
+        for (String name : new String[]{
+                "barbara_star_sigil.png", "barbara_pastel_star.png", "barbara_bubble.png",
+                "barbara_music_note.png", "barbara_burst_mandala.png"}) {
+            java.nio.file.Path p = vfxDir.resolve(name);
+            assertTrue(java.nio.file.Files.exists(p), "Missing Barbara VFX texture: " + p);
+            assertTrue(java.nio.file.Files.size(p) > 500, "Barbara VFX texture too small: " + p);
+        }
     }
 }

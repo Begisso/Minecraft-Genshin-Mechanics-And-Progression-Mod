@@ -142,8 +142,22 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         float burstElapsed = (now - ClientGenshinState.lastGenshinBurstMs) / 560.0f;
         float burstT = (inCombatSlot && burstElapsed >= 0.0f && burstElapsed < 1.0f) ? burstElapsed : -1.0f;
 
+        // Evaluate character-specific signature animations (e.g. Barbara N1-N4, CA, E spin, Q Peace-Sign/Heart/Finale!)
+        String activeCharId = (ClientGenshinState.playerData != null && ClientGenshinState.playerData.getActiveCharacter() != null)
+                ? ClientGenshinState.playerData.getActiveCharacter().characterId : "";
+        GenshinCharacterAnimator.PoseDelta customPose = new GenshinCharacterAnimator.PoseDelta();
+        float headPitch = Math.max(-0.85f, Math.min(0.85f, parent.head.xRot));
+        float headYaw = Math.max(-0.65f, Math.min(0.65f, parent.head.yRot - bodyY));
+        boolean hasCustomPose = !state.isVisuallySwimming && !state.isFallFlying
+                && GenshinCharacterAnimator.evaluate(activeCharId, inCombatSlot, state.walkAnimationSpeed > 0.1f,
+                now, headPitch, headYaw, customPose);
+
         // Add subtle natural upper-body torso twist during Genshin weapon slashes!
-        if (swingT >= 0.0f && (activeWpnType == WeaponType.SWORD || activeWpnType == WeaponType.CLAYMORE || activeWpnType == WeaponType.POLEARM)) {
+        if (hasCustomPose) {
+            bodyX += customPose.bodyX;
+            bodyY += customPose.bodyY;
+            bodyZ += customPose.bodyZ;
+        } else if (swingT >= 0.0f && (activeWpnType == WeaponType.SWORD || activeWpnType == WeaponType.CLAYMORE || activeWpnType == WeaponType.POLEARM)) {
             float s = (float) Math.sin(swingT * Math.PI);
             float dir = (ClientGenshinState.genshinComboStep % 2 == 0) ? 1.0f : -1.0f;
             float twistScale = (activeWpnType == WeaponType.CLAYMORE) ? 0.34f : 0.22f;
@@ -151,22 +165,24 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         }
 
         // 1. BODY (pelvis root)
+        float bodyShiftY = crouchY + (hasCustomPose ? customPose.bodyOffsetY : 0.0f);
         buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_BODY],
                 mesh.pivotX[Genshin3DModelData.LIMB_BODY],
                 mesh.pivotY[Genshin3DModelData.LIMB_BODY],
                 mesh.pivotZ[Genshin3DModelData.LIMB_BODY],
-                0.0f, crouchY, 0.0f,
+                0.0f, bodyShiftY, 0.0f,
                 bodyX, bodyY, bodyZ);
 
         // 2. HEAD (inherits BODY position so neck stays 100% welded during crouch/swim, while tracking player aim!)
+        float finalHeadX = (hasCustomPose && customPose.overrideHead) ? customPose.headX : (parent.head.xRot - bodyX * 0.85f);
+        float finalHeadY = (hasCustomPose && customPose.overrideHead) ? customPose.headY : (parent.head.yRot - bodyY);
+        float finalHeadZ = (hasCustomPose && customPose.overrideHead) ? customPose.headZ : (parent.head.zRot - bodyZ);
         buildPivotMatrix(tmp,
                 mesh.pivotX[Genshin3DModelData.LIMB_HEAD],
                 mesh.pivotY[Genshin3DModelData.LIMB_HEAD],
                 mesh.pivotZ[Genshin3DModelData.LIMB_HEAD],
                 0.0f, 0.0f, 0.0f,
-                parent.head.xRot - bodyX * 0.85f,
-                parent.head.yRot - bodyY,
-                parent.head.zRot - bodyZ);
+                finalHeadX, finalHeadY, finalHeadZ);
         outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_HEAD]);
 
         // 3. RIGHT ARM & LEFT ARM — Responsive vanilla holding/using/blocking/eating + Genshin weapon poses!
@@ -205,10 +221,20 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         boolean genshinControllingR = false;
         boolean genshinControllingL = false;
 
-        if (inCombatSlot && !state.isVisuallySwimming && !state.isFallFlying) {
-            float headPitch = Math.max(-0.85f, Math.min(0.85f, parent.head.xRot));
-            float headYaw = Math.max(-0.65f, Math.min(0.65f, parent.head.yRot - bodyY));
-
+        if (hasCustomPose) {
+            if (customPose.overrideRArm) {
+                rArmX = customPose.rArmX;
+                rArmY = customPose.rArmY;
+                rArmZ = customPose.rArmZ;
+                genshinControllingR = true;
+            }
+            if (customPose.overrideLArm) {
+                lArmX = customPose.lArmX;
+                lArmY = customPose.lArmY;
+                lArmZ = customPose.lArmZ;
+                genshinControllingL = true;
+            }
+        } else if (inCombatSlot && !state.isVisuallySwimming && !state.isFallFlying) {
             if (activeWpnType == WeaponType.BOW && weaponDrawn) {
                 // Authentic Genshin Archer Stance: Left arm aims bow straight ahead, Right arm draws bowstring to cheek!
                 float drawPull = (swingT >= 0.0f) ? (float) Math.sin(swingT * Math.PI) : 0.0f;
@@ -336,20 +362,54 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
                 lArmX, lArmY, lArmZ);
         outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_LEFT_ARM]);
 
-        // 4. RIGHT LEG & LEFT LEG (smooth hip pivot with 0.76x stride damping to minimize skirt poke-through)
-        buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_RIGHT_LEG],
-                mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_LEG],
-                mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_LEG],
-                mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_LEG],
-                0.0f, 0.0f, crouchLegZ,
-                parent.rightLeg.xRot * 0.76f, parent.rightLeg.yRot * 0.76f, parent.rightLeg.zRot * 0.76f);
+        // 4. RIGHT LEG & LEFT LEG (inherits body hop/spin during custom idol moves; smooth 0.76x stride damping otherwise)
+        float rLegX = parent.rightLeg.xRot * 0.76f;
+        float rLegY = parent.rightLeg.yRot * 0.76f;
+        float rLegZ = parent.rightLeg.zRot * 0.76f;
+        float lLegX = parent.leftLeg.xRot * 0.76f;
+        float lLegY = parent.leftLeg.yRot * 0.76f;
+        float lLegZ = parent.leftLeg.zRot * 0.76f;
+        float legShiftY = hasCustomPose ? customPose.bodyOffsetY : 0.0f;
+        if (hasCustomPose && customPose.legBlend > 0.001f) {
+            rLegX = lerp(rLegX, customPose.rLegX, customPose.legBlend);
+            rLegY = lerp(rLegY, customPose.rLegY, customPose.legBlend);
+            rLegZ = lerp(rLegZ, customPose.rLegZ, customPose.legBlend);
+            lLegX = lerp(lLegX, customPose.lLegX, customPose.legBlend);
+            lLegY = lerp(lLegY, customPose.lLegY, customPose.legBlend);
+            lLegZ = lerp(lLegZ, customPose.lLegZ, customPose.legBlend);
+        }
+        if (hasCustomPose && Math.abs(customPose.bodyY) > 0.02f) {
+            // Rotate legs cleanly with torso during Barbara's 360° idol spins & twirls!
+            buildPivotMatrix(tmp,
+                    mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_LEG],
+                    mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_LEG],
+                    mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_LEG],
+                    0.0f, 0.0f, crouchLegZ,
+                    rLegX, rLegY, rLegZ);
+            outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_RIGHT_LEG]);
 
-        buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_LEFT_LEG],
-                mesh.pivotX[Genshin3DModelData.LIMB_LEFT_LEG],
-                mesh.pivotY[Genshin3DModelData.LIMB_LEFT_LEG],
-                mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_LEG],
-                0.0f, 0.0f, crouchLegZ,
-                parent.leftLeg.xRot * 0.76f, parent.leftLeg.yRot * 0.76f, parent.leftLeg.zRot * 0.76f);
+            buildPivotMatrix(tmp,
+                    mesh.pivotX[Genshin3DModelData.LIMB_LEFT_LEG],
+                    mesh.pivotY[Genshin3DModelData.LIMB_LEFT_LEG],
+                    mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_LEG],
+                    0.0f, 0.0f, crouchLegZ,
+                    lLegX, lLegY, lLegZ);
+            outBoneMats[Genshin3DModelData.LIMB_BODY].mul(tmp, outBoneMats[Genshin3DModelData.LIMB_LEFT_LEG]);
+        } else {
+            buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_RIGHT_LEG],
+                    mesh.pivotX[Genshin3DModelData.LIMB_RIGHT_LEG],
+                    mesh.pivotY[Genshin3DModelData.LIMB_RIGHT_LEG],
+                    mesh.pivotZ[Genshin3DModelData.LIMB_RIGHT_LEG],
+                    0.0f, legShiftY, crouchLegZ,
+                    rLegX, rLegY, rLegZ);
+
+            buildPivotMatrix(outBoneMats[Genshin3DModelData.LIMB_LEFT_LEG],
+                    mesh.pivotX[Genshin3DModelData.LIMB_LEFT_LEG],
+                    mesh.pivotY[Genshin3DModelData.LIMB_LEFT_LEG],
+                    mesh.pivotZ[Genshin3DModelData.LIMB_LEFT_LEG],
+                    0.0f, legShiftY, crouchLegZ,
+                    lLegX, lLegY, lLegZ);
+        }
     }
 
     /**

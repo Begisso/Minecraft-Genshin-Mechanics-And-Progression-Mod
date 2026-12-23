@@ -60,14 +60,38 @@ public abstract class CameraMixin {
 
         // Dramatic Genshin front-face close-up with gentle sweeping orbit & slight heroic upward tilt
         float baseYaw = ClientGenshinState.burstCinematicYaw;
-        float orbitYaw = -18.0f + p * 32.0f;
+        float orbitYaw;
+        float targetPitch;
+        float desiredDist;
+        float sideShift;
+        if ("barbara".equals(ClientGenshinState.burstCinematicCharId)) {
+            // Authentic Barbara Shining Miracle ♪ 3-beat camera (matched to Barbara Gameplay.mp4 0:13.0 -> 0:13.5 -> 0:14.0!):
+            // 0.00-0.44: Snappy front-right face close-up framing Peace-Sign & smiling face!
+            // 0.44-0.70: Gentle orbit across to left framing Heart-Clasp Twirl!
+            // 0.70-1.00: Sweeping pull-back revealing Spotlight Beams & ornate Water Mandala stage!
+            if (p < 0.44f) {
+                float u = p / 0.44f;
+                orbitYaw = Mth.lerp(u, 18.0f, 8.0f);
+                targetPitch = Mth.lerp(u, -4.5f, -6.5f);
+                desiredDist = Mth.lerp(blend, 4.0f, 1.42f);
+                sideShift = blend * 0.10f;
+            } else {
+                float u = Math.min(1.0f, (p - 0.44f) / 0.56f);
+                orbitYaw = Mth.lerp(u, 8.0f, -16.0f);
+                targetPitch = Mth.lerp(u, -6.5f, 3.0f);
+                desiredDist = Mth.lerp(blend, 4.2f, Mth.lerp(u, 1.42f, 2.35f));
+                sideShift = blend * Mth.lerp(u, 0.10f, -0.06f);
+            }
+        } else {
+            orbitYaw = -18.0f + p * 32.0f;
+            targetPitch = -9.5f + p * 5.0f;
+            desiredDist = Mth.lerp(blend, 4.0f, 1.85f - p * 0.30f);
+            sideShift = blend * 0.18f;
+        }
         float targetYaw = baseYaw + 180.0f + orbitYaw;
-        float targetPitch = -9.5f + p * 5.0f;
 
         float curYaw = Mth.rotLerp(blend, this.yRot, targetYaw);
         float curPitch = Mth.lerp(blend, this.xRot, targetPitch);
-        float desiredDist = Mth.lerp(blend, 4.0f, 1.85f - p * 0.30f);
-        float sideShift = blend * 0.18f;
 
         this.setRotation(curYaw, curPitch);
         this.setPosition(ex, ey, ez);

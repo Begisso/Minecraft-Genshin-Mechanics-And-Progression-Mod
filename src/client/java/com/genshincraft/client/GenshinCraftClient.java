@@ -190,10 +190,15 @@ public class GenshinCraftClient implements ClientModInitializer {
         });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SkillVfxPayload.TYPE, (payload, ctx) -> {
-            ctx.client().execute(() -> ClientGenshinState.addSkillVfx(
-                    payload.kind(), payload.x(), payload.y(), payload.z(),
-                    payload.yawRad(), payload.pitchRad(), payload.radius(),
-                    payload.durationSec(), payload.rgbColor(), payload.variant()));
+            ctx.client().execute(() -> {
+                if (payload.kind() == GenshinNetworking.SkillVfxPayload.BARBARA_NA_SPLASH) {
+                    ClientGenshinState.syncComboStepFromServer(payload.variant());
+                }
+                ClientGenshinState.addSkillVfx(
+                        payload.kind(), payload.x(), payload.y(), payload.z(),
+                        payload.yawRad(), payload.pitchRad(), payload.radius(),
+                        payload.durationSec(), payload.rgbColor(), payload.variant());
+            });
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

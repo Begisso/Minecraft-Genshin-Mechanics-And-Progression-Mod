@@ -217,11 +217,13 @@ public final class AbilityExecutor {
             return;
         }
 
-        // Rich 3D + elemental particle weapon VFX for EVERY weapon class & character!
-        AbilityVfxEngine.playWeaponAttackVfx(world, player,
-                clorindePistol ? WeaponType.BOW : def.weaponType(),
-                attackElement, data.normalComboStep, charged,
-                targets.isEmpty() ? null : targets.get(0));
+        // Rich 3D + elemental particle weapon VFX for EVERY weapon class & character (always pass hitStep so VFX & SFX never drift by +1!)
+        if (!"barbara".equals(ci.characterId)) {
+            AbilityVfxEngine.playWeaponAttackVfx(world, player,
+                    clorindePistol ? WeaponType.BOW : def.weaponType(),
+                    attackElement, hitStep, charged,
+                    targets.isEmpty() ? null : targets.get(0));
+        }
         // Signature character-accurate attack visuals matching official Genshin gameplay!
         if ("nahida".equals(ci.characterId) && !charged) {
             Vec3 kPos = targets.isEmpty()
@@ -229,20 +231,31 @@ public final class AbilityExecutor {
                     : targets.get(0).position().add(0, 0.12, 0);
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NAHIDA_KEYCAP,
                     kPos.x, player.getY() + 0.12, kPos.z,
-                    (float) Math.toRadians(-player.getYRot()), 0f, 1.35f, 0.55f, 0x8CFF52, data.normalComboStep);
-        } else if ("barbara".equals(ci.characterId) && charged) {
-            Vec3 fPos = targets.isEmpty()
-                    ? player.getEyePosition().add(player.getLookAngle().scale(5.5))
-                    : targets.get(0).position();
-            GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_FOUNTAIN,
-                    fPos.x, player.getY() + 0.08, fPos.z, 0f, 0f, 2.8f, 0.72f, 0x62D8FF, 1);
+                    (float) Math.toRadians(-player.getYRot()), 0f, 1.35f, 0.55f, 0x8CFF52, hitStep);
+        } else if ("barbara".equals(ci.characterId)) {
+            if (charged) {
+                Vec3 fPos = targets.isEmpty()
+                        ? player.getEyePosition().add(player.getLookAngle().scale(4.6))
+                        : targets.get(0).position();
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_FOUNTAIN,
+                        fPos.x, player.getY() + 0.06, fPos.z,
+                        (float) Math.toRadians(-player.getYRot()), 0f, 3.1f, 1.25f, 0x62D8FF, 1);
+            } else {
+                Vec3 sPos = targets.isEmpty()
+                        ? player.getEyePosition().add(player.getLookAngle().scale(hitStep == 3 ? 2.4 : 2.0)).add(0, -0.25, 0)
+                        : targets.get(0).position().add(0, targets.get(0).getBbHeight() * 0.55, 0);
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_NA_SPLASH,
+                        sPos.x, sPos.y, sPos.z,
+                        (float) Math.toRadians(-player.getYRot()), (float) Math.toRadians(player.getXRot()),
+                        hitStep == 3 ? 1.85f : 1.25f, hitStep == 3 ? 0.78f : 0.44f, 0x68E4FF, hitStep);
+            }
         } else if ("nilou".equals(ci.characterId)) {
             Vec3 wavePos = player.getEyePosition().add(player.getLookAngle().scale(nilouSwordWave ? 3.8 : 2.3)).add(0, -0.25, 0);
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.NILOU_CRESCENT,
                     wavePos.x, wavePos.y, wavePos.z,
                     (float) Math.toRadians(-player.getYRot()), (float) Math.toRadians(player.getXRot()),
                     nilouSwordWave ? 4.4f : 2.7f, nilouSwordWave ? 0.44f : 0.30f,
-                    nilouSwordWave ? 0x4CE2FF : 0xFFE680, data.normalComboStep);
+                    nilouSwordWave ? 0x4CE2FF : 0xFFE680, hitStep);
         }
 
         GenshinSounds.playCharacterAttack(world, player.position(), ci.characterId, def.weaponType(), charged, hitStep);
@@ -531,8 +544,11 @@ public final class AbilityExecutor {
                 if ("barbara".equals(ci.characterId)) {
                     data.barbaraLoopTicks = 300;
                     data.barbaraHasA4 = ci.hasA4Passive();
-                    // Authentic Barbara E self-Hydro application!
+                    // Authentic Barbara E self-Hydro application + glossy bubble/star/note fanfare burst!
                     ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_barbara");
+                    GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_SKILL_BURST,
+                            pos.x, pos.y + 0.95, pos.z, (float) Math.toRadians(-player.getYRot()), 0f,
+                            2.4f, 1.25f, 0x72E4FF, 0);
                 } else if ("xingqiu".equals(ci.characterId)) {
                     // Authentic Xingqiu E brief self-Hydro application!
                     ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_xingqiu");
@@ -2291,11 +2307,12 @@ public final class AbilityExecutor {
 
         ci.currentEnergy = 0f;
         ci.burstCooldownTicks = def.burstCooldownTicks();
-        // Authentic Genshin Elemental Burst Animation Lock + 100% Invulnerability i-frames (~1.4s) + 3rd-person close-up camera!
-        data.burstAnimTicks = PlayerGenshinData.BURST_ANIM_TICKS;
+        // Authentic Genshin Elemental Burst Animation Lock + 100% Invulnerability i-frames (~1.4s; 1.8s for Barbara's 3-beat Peace-Sign -> Heart -> Spotlight Finale!)
+        int burstTicks = "barbara".equals(ci.characterId) ? 36 : PlayerGenshinData.BURST_ANIM_TICKS;
+        data.burstAnimTicks = burstTicks;
         data.activeChannelTicks = 0;
         data.activeSprintTicks = 0;
-        player.setInvulnerableTime(PlayerGenshinData.BURST_ANIM_TICKS);
+        player.setInvulnerableTime(burstTicks);
         launchPlayer(player, 0.0, Math.min(0.0, player.getDeltaMovement().y), 0.0);
 
         ComputedStats stats = data.computeStats(ci);
@@ -2325,9 +2342,8 @@ public final class AbilityExecutor {
                     pos.x, pos.y, pos.z, (float) Math.toRadians(-player.getYRot()), 0f, 8.5f, 1.85f, 0x62FFBE, 0);
             AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.DENDRO, 9.2f, 1.4f);
         } else if ("barbara".equals(ci.characterId)) {
-            AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.HYDRO, 8.5f, 1.6f);
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_FOUNTAIN,
-                    pos.x, pos.y + 0.1, pos.z, 0f, 0f, 5.5f, 1.25f, 0x72E4FF, 2);
+                    pos.x, pos.y + 0.06, pos.z, (float) Math.toRadians(-player.getYRot()), 0f, 6.2f, 2.45f, 0x72E4FF, 2);
         } else {
             AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, el, 8.8f, meteorBurst);
         }
