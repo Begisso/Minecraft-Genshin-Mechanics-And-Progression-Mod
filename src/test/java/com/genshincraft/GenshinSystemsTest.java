@@ -2084,5 +2084,11 @@ public class GenshinSystemsTest {
         assertEquals("bennett", decoded.bennettFieldOwnerCharId);
         assertEquals(100.0, decoded.bennettFieldX, 0.001);
         assertEquals(500, decoded.raidenEyeTicks);
+
+        // 3. Lunar-Charged damage reduced by 3x (1/3), while Lunar-Bloom & Lunar-Crystallize remain unchanged!
+        assertEquals(1.0 / 3.0, com.genshincraft.element.ElementalCombatEngine.LUNAR_CHARGED_DAMAGE_MULTIPLIER, 1e-6);
+        assertEquals(30.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.ELECTRO, 90.0), 1e-6);
+        assertEquals(90.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.DENDRO, 90.0), 1e-6);
+        assertEquals(90.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.GEO, 90.0), 1e-6);
     }
 }

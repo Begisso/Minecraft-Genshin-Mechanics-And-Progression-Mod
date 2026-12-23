@@ -100,6 +100,7 @@
   - **Escoffier Cooking Mek:** Sculpted Blender 5.2 `escoffier_mek.gcskill` (`69` total SkillObjs) hovering right beside the player's shoulder (`FOLLOW_SHOULDER`) and launching homing icy-cyan Frosty Parfait Cryo traces (`cryo_homing_trace.png`) that pop into small Cryo AoE snowflake bursts (`cryo_small_burst.png`) on impact.
   - **Raiden Chakra & Bennett Field:** Raiden's `raiden_chakra` now hovers cleanly directly **behind the player's back** (`BEHIND_PLAYER`, synced via `raidenEyeTicks`); Bennett's Fantastic Voyage Burst now renders a **doubled-radius (`12.0`-block)** crimson floor circle with the glowing **Thumbs-Up integrated directly into the red circle texture** (`bennett_burst_field.png`, `47` Blender VFX total).
   - **Character Selector Portrait Icons:** Added `18×18` rarity-framed official Character Portrait icons (with Element outlines) next to every character button in the left Roster Sidebar + Element filter icon & sidebar scroll-wheel paging (`37/37` tests).
+  - **Lunar-Charged Balance:** Reduced all Lunar-Charged reaction & Direct Lunar-Charged damage by `3×` (`LUNAR_CHARGED_DAMAGE_MULTIPLIER = 1.0 / 3.0` in `ElementalCombatEngine`).
 
 ---
 

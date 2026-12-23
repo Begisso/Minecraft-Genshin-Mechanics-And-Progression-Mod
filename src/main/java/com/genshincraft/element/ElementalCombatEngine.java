@@ -587,6 +587,13 @@ public final class ElementalCombatEngine {
             {-1.65, -0.95}
     };
 
+    /** Rebalance factor for all Lunar-Charged reaction & Direct Lunar-Charged hits (3x reduction). */
+    public static final double LUNAR_CHARGED_DAMAGE_MULTIPLIER = 1.0 / 3.0;
+
+    public static double scaleLunarBaseDamage(Element element, double baseScaledValue) {
+        return element == Element.ELECTRO ? (baseScaledValue * LUNAR_CHARGED_DAMAGE_MULTIPLIER) : baseScaledValue;
+    }
+
     /**
      * Authentic gcsim Lunar Reaction / Direct Lunar Damage roll:
      * - Ignores 100% enemy DEF
@@ -598,6 +605,7 @@ public final class ElementalCombatEngine {
                                          Element element, double baseScaledValue, double extraReactBonus,
                                          int popupColorArgb) {
         if (target == null || !target.isAlive() || baseScaledValue <= 0.02) return 0.0;
+        double effectiveBase = scaleLunarBaseDamage(element, baseScaledValue);
         if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
@@ -656,7 +664,7 @@ public final class ElementalCombatEngine {
         double netRes = 0.10 - aura.getTotalResShred(element);
         double resMult = netRes < 0 ? (1.0 - netRes / 2.0) : (1.0 - Math.min(0.75, netRes));
 
-        double finalDmg = Math.max(0.35, baseScaledValue * (1.0 + lunarBaseBonus) * emMult * critMult * resMult);
+        double finalDmg = Math.max(0.15, effectiveBase * (1.0 + lunarBaseBonus) * emMult * critMult * resMult);
         target.setInvulnerableTime(0);
         DamageSource source = attacker != null
                 ? world.damageSources().playerAttack(attacker)
