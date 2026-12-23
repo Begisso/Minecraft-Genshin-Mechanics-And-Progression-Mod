@@ -105,8 +105,6 @@ public final class Genshin3DWeaponRenderer {
             // Catalyst materializes calmly beside back-left shoulder during combat and fades out cleanly ~3s after
             long idleMs = now - ClientGenshinState.lastWeaponDrawnMs;
             boolean channeling = ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.skillHoldActive;
-            boolean inBurst = ClientGenshinState.isBurstCinematicActive();
-            if (inBurst) return;
             float visScale = 1.0f;
             if (!channeling) {
                 if (idleMs > 3250L || !inCombatSlot) return;

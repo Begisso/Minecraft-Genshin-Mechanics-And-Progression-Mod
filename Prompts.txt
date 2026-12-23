@@ -1,8 +1,3 @@
-Gems should have tiers like in genshin. grains->shards->stones->gems, and next tier can be crafted
-Powder is used to convert gems in-between elements
-Artifacts & Weapons - you forgot to show who equips what, I got confused
-Aggro should work through walls, some units refuse to aggro when behind tree
-Barbara - for some reason she does not heal others through basic attacks during skill like in-game. Looks like you need deeper kit analysis and also check other resources too
-Halve characters hp.
-Character models - adaptation is completely wrong. Redo from zero.
-You forgot about weapon ascension too.
+Tamed dogs are not affected by genshin attacks
+Remove dash sound
+Remove ultimate animation and camera, invulnerability too

@@ -97,29 +97,15 @@ public class GenshinCraftClient implements ClientModInitializer {
         };
         HoldAttackAndSprintRules.clientFrozenEntityPredicate = ClientGenshinState::isEntityFrozen;
         HoldAttackAndSprintRules.clientStunnedEntityPredicate = ClientGenshinState::isEntityStunned;
-        HoldAttackAndSprintRules.clientBurstLockedPredicate = id -> {
-            Minecraft mc = Minecraft.getInstance();
-            return mc != null && mc.player != null && mc.player.getId() == id && ClientGenshinState.isLocalPlayerBurstLocked();
-        };
+        HoldAttackAndSprintRules.clientBurstLockedPredicate = id -> false;
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGenshinState.reset());
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncPlayerDataPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> {
                 int prevActive = ClientGenshinState.playerData != null ? ClientGenshinState.playerData.activePartyIndex : -1;
-                int prevBurstAnim = ClientGenshinState.playerData != null ? ClientGenshinState.playerData.burstAnimTicks : 0;
                 ClientGenshinState.updatePlayer(payload.data(), payload.activeSlot(),
                         payload.shieldHp(), payload.shieldMaxHp(), payload.shieldEl());
-                if (ctx.client().player != null && ClientGenshinState.playerData != null
-                        && ClientGenshinState.playerData.burstAnimTicks > prevBurstAnim
-                        && ClientGenshinState.playerData.burstAnimTicks >= 20) {
-                    CharacterInstance act = ClientGenshinState.playerData.getActiveCharacter();
-                    ClientGenshinState.triggerBurstCinematic(
-                            ctx.client().player.getYRot(),
-                            act != null ? act.characterId : "",
-                            act != null ? act.def().element().rgbColor() : 0xFFFFFF,
-                            ClientGenshinState.playerData.burstAnimTicks);
-                }
                 if (ctx.client().player != null && payload.activeSlot() != prevActive
                         && payload.activeSlot() >= 0 && payload.activeSlot() < 4) {
                     int curSel = ctx.client().player.getInventory().getSelectedSlot();
@@ -249,8 +235,7 @@ public class GenshinCraftClient implements ClientModInitializer {
             }
 
             if (client.gui.screen() == null) {
-                boolean playerIncapacitated = ClientGenshinState.isLocalPlayerBurstLocked()
-                        || ClientGenshinState.isEntityFrozen(client.player.getId())
+                boolean playerIncapacitated = ClientGenshinState.isEntityFrozen(client.player.getId())
                         || ClientGenshinState.isEntityStunned(client.player.getId());
                 if (playerIncapacitated) {
                     while (KEY_SKILL.consumeClick()) {}
@@ -295,7 +280,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                                 Vec3 look = client.player.getLookAngle();
                                 for (LivingEntity mob : client.level.getEntitiesOfClass(LivingEntity.class,
                                         client.player.getBoundingBox().inflate(range),
-                                        e -> e.isAlive() && e != client.player && !e.isSpectator())) {
+                                        e -> e.isAlive() && e != client.player && !e.isSpectator()
+                                                && !com.genshincraft.element.ElementalCombatEngine.isProtectedTamedDog(e))) {
                                     if (ClientGenshinState.viewfinderLockedIds.size() >= maxLock) break;
                                     if (ClientGenshinState.viewfinderLockedIds.contains(mob.getId())) continue;
                                     Vec3 toMob = mob.position().add(0, mob.getBbHeight() * 0.55, 0).subtract(eye);
@@ -419,7 +405,6 @@ public class GenshinCraftClient implements ClientModInitializer {
                     && !client.player.isPassenger();
             if (shiftDashDown && !wasShiftDashDown
                     && (client.player.onGround() || client.player.isInWater())
-                    && !ClientGenshinState.isLocalPlayerBurstLocked()
                     && !ClientGenshinState.isEntityFrozen(client.player.getId())
                     && !ClientGenshinState.isEntityStunned(client.player.getId())) {
                 // Authentic Genshin Dash: launches in active WASD movement direction (or forward if standing still!)

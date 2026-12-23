@@ -60,8 +60,6 @@ public final class AbilityExecutor {
     }
 
     private static boolean isPlayerIncapacitated(ServerPlayer player) {
-        PlayerGenshinData pData = GenshinAttachments.getPlayerData(player);
-        if (pData != null && pData.burstAnimTicks > 0) return true;
         var aura = GenshinAttachments.getAuraIfPresent(player);
         return aura != null && (aura.isFrozen() || aura.isElectroStunned());
     }
@@ -108,7 +106,7 @@ public final class AbilityExecutor {
             }
             AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, plungeEl, 6.8f, 0.48f);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    player.getBoundingBox().inflate(7.0, 4.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    player.getBoundingBox().inflate(7.0, 4.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, plungeEl,
                         sc, def.skillMultiplier() * 1.40, tf, 2.0f, ci.characterId + "_plunge", true, false, false, true);
             }
@@ -130,7 +128,7 @@ public final class AbilityExecutor {
             AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, 6.5f, 0.55f);
             AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.ANEMO, 7.0f, 0.45f);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                         sc, def.skillMultiplier() * 1.45, tf, 2.0f, "xianyun_driftcloud", true, false, false, true);
             }
@@ -496,7 +494,7 @@ public final class AbilityExecutor {
 
         List<LivingEntity> aoeTargets = world.getEntitiesOfClass(LivingEntity.class,
                 player.getBoundingBox().inflate(held ? 8.5 : 6.5, 3.5, held ? 8.5 : 6.5),
-                e -> e.isAlive() && !(e instanceof ServerPlayer));
+                e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
 
         switch (def.skillStyle()) {
             case VORTEX_PULL -> {
@@ -505,7 +503,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playVortex(world, center.x, center.y, center.z, el, (float) radius, held ? 0.80f : 0.55f);
                 List<LivingEntity> pulled = world.getEntitiesOfClass(LivingEntity.class,
                         AABB.ofSize(center, radius * 2, 6.0, radius * 2),
-                        e -> e.isAlive() && !(e instanceof ServerPlayer));
+                        e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
                 for (LivingEntity mob : pulled) {
                     Vec3 toCenter = center.subtract(mob.position()).scale(held ? 0.55 : 0.42);
                     mob.push(toCenter.x, held ? 0.38 : 0.28, toCenter.z);
@@ -526,7 +524,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playShockwave(world, mid.x, pos.y + 0.1, mid.z, el, held ? 6.5f : 4.5f, 0.42f);
                 AABB path = player.getBoundingBox().inflate(held ? 9.5 : 7.5, 3.5, held ? 9.5 : 7.5);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, path,
-                        e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     if ("xilonen".equals(ci.characterId)) {
                         AuraState mobAura = GenshinAttachments.getAura(mob);
                         for (Element pech : new Element[]{Element.PYRO, Element.HYDRO, Element.CRYO, Element.ELECTRO, Element.GEO}) {
@@ -635,7 +633,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, el, (float) rad, 0.75f);
                 AABB wide = player.getBoundingBox().inflate(rad, 4.0, rad);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, wide,
-                        e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     if ("nahida".equals(ci.characterId)) {
                         GenshinAttachments.getAura(mob).applySeedOfSkandha(500);
                         AbilityVfxEngine.playCameraLockMark(world, mob, Element.DENDRO);
@@ -754,6 +752,7 @@ public final class AbilityExecutor {
                 if (targets.size() >= maxTargets) break;
                 Entity e = world.getEntity(eid);
                 if (e instanceof LivingEntity mob && mob.isAlive() && mob != player && !(mob instanceof ServerPlayer)
+                        && !ElementalCombatEngine.isProtectedTamedDog(mob)
                         && mob.distanceToSqr(player) <= maxRange * maxRange) {
                     targets.add(mob);
                 }
@@ -858,7 +857,7 @@ public final class AbilityExecutor {
         AbilityVfxEngine.playShockwave(world, data.keqingStilettoX, data.keqingStilettoY, data.keqingStilettoZ, Element.ELECTRO, 5.5f, 0.45f);
         AABB detBox = AABB.ofSize(new Vec3(data.keqingStilettoX, data.keqingStilettoY, data.keqingStilettoZ), 11.0, 5.0, 11.0);
         double skillTf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent() + CharacterSpecialPassives.bonusPartySkillTalent(data));
-        for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, detBox, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+        for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, detBox, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
             ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                     scaling, def.skillMultiplier() * 1.45, skillTf,
                     2.0f, "keqing_thunderclap", true, false, false, false);
@@ -894,7 +893,7 @@ public final class AbilityExecutor {
                             scaling, mv * 0.95, talentFactor, 1.0f, "ganyu_arrow", true, true, false, false);
                 }
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 13.0, 5.5, 13.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        AABB.ofSize(impact, 13.0, 5.5, 13.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.CRYO,
                             scaling, mv * 1.55, talentFactor, 1.5f, "ganyu_bloom", true, true, false, false);
                 }
@@ -910,7 +909,7 @@ public final class AbilityExecutor {
                             scaling, mv, talentFactor, 1.0f, "tighnari_wreath", true, true, false, false);
                 }
                 List<LivingEntity> nearby = world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 20.0, 8.0, 20.0), e -> e.isAlive() && !(e instanceof ServerPlayer));
+                        AABB.ofSize(impact, 20.0, 8.0, 20.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
                 if (!nearby.isEmpty()) {
                     for (int k = 0; k < 4; k++) {
                         LivingEntity homed = nearby.get(k % nearby.size());
@@ -933,7 +932,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.PYRO, 3, true, primary);
                 AbilityVfxEngine.playShockwave(world, impact.x, impact.y, impact.z, Element.PYRO, 5.5f, 0.48f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 10.0, 4.5, 10.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        AABB.ofSize(impact, 10.0, 4.5, 10.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                             scaling, mv * 1.35, talentFactor, 1.5f, "lyney_prop", true, true, false, false);
                 }
@@ -949,7 +948,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.ANEMO, 3, true, primary);
                 AbilityVfxEngine.playVortex(world, impact.x, impact.y, impact.z, Element.ANEMO, 6.5f, 0.65f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 13.0, 5.0, 13.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        AABB.ofSize(impact, 13.0, 5.0, 13.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     Vec3 pull = impact.subtract(mob.position()).scale(0.45);
                     mob.push(pull.x, 0.25, pull.z);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
@@ -1063,7 +1062,7 @@ public final class AbilityExecutor {
                 }
                 GenshinSounds.playCharacterAttack(world, impact, ci.characterId, WeaponType.CATALYST, true, 3);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 10.5, 4.5, 10.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        AABB.ofSize(impact, 10.5, 4.5, 10.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     if ("nahida".equals(ci.characterId)) AbilityVfxEngine.playCameraLockMark(world, mob, Element.DENDRO);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, mv * 1.25, talentFactor, 1.5f, ci.characterId + "_ca", true, true, false,
@@ -1132,7 +1131,7 @@ public final class AbilityExecutor {
                             pos.x, pos.y + 0.15, pos.z, 0f, 0f, 2.5f, 0.28f, 0x52FFCC, 0);
                 }
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(3.4, 2.0, 3.4), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(3.4, 2.0, 3.4), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, def.chargedMultiplier() * 0.58, tf, 1.0f, "lauma_morph", false, true, false, false);
                 }
@@ -1192,7 +1191,7 @@ public final class AbilityExecutor {
                         pos.x, pos.y + 0.2, pos.z, 0f, 0f, 4.4f, 0.25f, rgb, 0);
                 GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.CLAYMORE, true, (int) (world.getGameTime() % 4));
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(4.6, 2.2, 4.6), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(4.6, 2.2, 4.6), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, spinEl,
                             scaling, def.chargedMultiplier() * 0.78, tf, spinEl == Element.PHYSICAL ? 0f : 1.0f,
                             ci.characterId + "_spin", false, true, false, true);
@@ -1229,7 +1228,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.DENDRO, 7.6f, 0.55f);
                 GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.DENDRO, true);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, def.chargedMultiplier() * 1.65, tf, 2.0f, "lauma_morph_burst", true, true, false, false);
                 }
@@ -1255,7 +1254,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.CLAYMORE, el, 3, true, null);
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, el, 5.8f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.8, 2.8, 5.8), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(5.8, 2.8, 5.8), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.chargedMultiplier() * 1.50, tf, el == Element.PHYSICAL ? 0f : 1.5f,
                             ci.characterId + "_spin_end", true, true, false, true);
@@ -1288,12 +1287,10 @@ public final class AbilityExecutor {
         // Alternate sprint / Genshin dash maps Stamina consumption directly into Hunger exhaustion (reduced by sprint/food passives)!
         player.causeFoodExhaustion(0.05f);
 
-        // Authentic Genshin Dash Dodge I-Frames on initial dash tap (0.35s i-frames on 1.5s CD)!
+        // Authentic Genshin Dash Dodge I-Frames on initial dash tap (0.35s i-frames on 1.5s CD — silent!)
         if (startOfSprint && data.dashIframeCooldownTicks <= 0) {
             player.setInvulnerableTime(7);
             data.dashIframeCooldownTicks = 30;
-            GenshinSounds.play(world, player.getX(), player.getY() + 0.8, player.getZ(),
-                    GenshinSounds.COMBAT_DASH, SoundSource.PLAYERS, 0.72f, 1.0f);
             ElementalCombatEngine.spawnElementParticles(world, player.getX(), player.getY() + 0.8, player.getZ(), el, 8);
         }
 
@@ -1424,7 +1421,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, 5.5f, 0.45f);
                 GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.HYDRO, false);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                             scaling, 0.70, 1.0, 1.5f, "mona_torrent_exit", true, false, false, false);
                 }
@@ -1432,7 +1429,7 @@ public final class AbilityExecutor {
             case SPIRIT_ENVOY_STRIDE -> {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.DENDRO, 5.5f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, 0.85, 1.0, 1.5f, "lauma_stride_exit", true, false, false, false);
                 }
@@ -1440,7 +1437,7 @@ public final class AbilityExecutor {
             case SHARKY_SURF -> {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, 5.0f, 0.42f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.0, 2.5, 5.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(5.0, 2.5, 5.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                             scaling, 0.90, 1.0, 1.5f, "mualani_surf_exit", true, false, false, false);
                 }
@@ -1555,7 +1552,7 @@ public final class AbilityExecutor {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
                     pos.x + look.x * 2.0, pos.y + 1.0, pos.z + look.z * 2.0, yaw, pitch, 3.2f, 0.34f, Element.HYDRO.rgbColor(), 0);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                         scaling, def.skillMultiplier() * 0.70, tf, 1.0f, "nilou_step1", true, false, false, false);
             }
@@ -1573,7 +1570,7 @@ public final class AbilityExecutor {
                         slashCenter.x, slashCenter.y, slashCenter.z, yaw, pitch, 3.8f, 0.36f, Element.HYDRO.rgbColor(), 1);
             }
             List<LivingEntity> hits = usedSkillKey
-                    ? world.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(6.0, 3.0, 6.0), e -> e.isAlive() && !(e instanceof ServerPlayer))
+                    ? world.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(6.0, 3.0, 6.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))
                     : findTargetsInFront(world, player, 7.5, true);
             for (LivingEntity mob : hits) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
@@ -1600,7 +1597,7 @@ public final class AbilityExecutor {
                         "ring_nilou", "nilou", Element.HYDRO, pos.x, pos.y, pos.z,
                         true, 240, 26, scaling, 0.95 * tf));
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                             scaling, def.skillMultiplier() * 1.15, tf, 2.0f, "nilou_water_wheel", true, false, false, false);
                 }
@@ -1681,7 +1678,7 @@ public final class AbilityExecutor {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
                     tx, ty + 1.0, tz, (float) Math.toRadians(-player.getYRot()), 0f, 3.8f, 0.36f, Element.ELECTRO.rgbColor(), 4);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    AABB.ofSize(new Vec3(tx, ty, tz), 11.0, 5.0, 11.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    AABB.ofSize(new Vec3(tx, ty, tz), 11.0, 5.0, 11.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                         scaling, def.skillMultiplier() * 1.30, tf, 2.0f, "keqing_blink", true, false, false, false);
             }
@@ -1710,7 +1707,7 @@ public final class AbilityExecutor {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.CATALYST_ORB,
                     dest.x, dest.y, dest.z, 0f, 0f, 1.6f, 1.4f, Element.ELECTRO.rgbColor(), 1);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    AABB.ofSize(dest, 7.0, 4.0, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                    AABB.ofSize(dest, 7.0, 4.0, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                         scaling, def.skillMultiplier() * 0.65, tf, 1.0f, "keqing_stiletto", true, false, false, false);
             }
@@ -1729,7 +1726,7 @@ public final class AbilityExecutor {
         player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 65, 0, false, false));
         AbilityVfxEngine.playVortex(world, player.getX(), player.getY(), player.getZ(), Element.ANEMO, 4.0f, 0.45f);
         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
             ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                     scaling, def.skillMultiplier() * 0.70, tf, 1.0f, "xianyun_leap_" + step, true, false, false, false);
         }
@@ -1765,7 +1762,7 @@ public final class AbilityExecutor {
                 "zone_dehya", "dehya", Element.PYRO, center.x, pos.y, center.z,
                 false, 240, 36, scaling, 1.15 * tf));
         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                AABB.ofSize(center, 11.0, 4.0, 11.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                AABB.ofSize(center, 11.0, 4.0, 11.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
             ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                     scaling, def.skillMultiplier() * (recast ? 1.35 : 0.95), tf, 2.0f, "dehya_e", true, false, false, true);
         }
@@ -1841,7 +1838,7 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.GEO, 7.5f, 0.85f);
                     AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.GEO, 8.5f, 0.55f);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(9.0, 4.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            player.getBoundingBox().inflate(9.0, 4.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         AuraState ma = GenshinAttachments.getAura(mob);
                         for (Element allEl : Element.values()) ma.applyNamedResShred("zhongli", allEl, 0.20, 360);
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.GEO,
@@ -1855,7 +1852,7 @@ public final class AbilityExecutor {
                             "turret_zhongli", "zhongli", Element.GEO, stelePos.x, pos.y + 1.0, stelePos.z,
                             false, 320, 40, scaling, 0.95 * tf));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            AABB.ofSize(stelePos, 9.0, 4.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            AABB.ofSize(stelePos, 9.0, 4.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.GEO,
                                 scaling, def.skillMultiplier() * 0.85, tf, 1.5f, "zhongli_stele", true, false, false, true);
                     }
@@ -1873,7 +1870,7 @@ public final class AbilityExecutor {
                 player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, held ? 110 : 75, 0, false, false));
                 ci.infusionTicks = Math.max(ci.infusionTicks, 80);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(rad, 4.5, rad), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(rad, 4.5, rad), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     Vec3 pull = pos.subtract(mob.position()).scale(held ? 0.58 : 0.44);
                     mob.push(pull.x, held ? 0.42 : 0.28, pull.z);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
@@ -1890,7 +1887,7 @@ public final class AbilityExecutor {
                     launchPlayer(player, 0.0, 1.28, 0.0);
                     player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 160, 0, false, false));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(8.5, 5.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            player.getBoundingBox().inflate(8.5, 5.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         mob.push(0, 0.65, 0);
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                                 scaling, def.skillMultiplier() * 1.45, tf, 2.0f, "venti_updraft", true, false, false, false);
@@ -1900,7 +1897,7 @@ public final class AbilityExecutor {
                     Vec3 center = pos.add(look.scale(6.0));
                     AbilityVfxEngine.playVortex(world, center.x, center.y, center.z, Element.ANEMO, 5.5f, 0.55f);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            AABB.ofSize(center, 9.0, 5.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            AABB.ofSize(center, 9.0, 5.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         mob.push(0, 0.45, 0);
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                                 scaling, def.skillMultiplier(), tf, 2.0f, "venti_tap", true, false, false, false);
@@ -1963,7 +1960,7 @@ public final class AbilityExecutor {
                             "turret_furina", "furina", Element.HYDRO, turPos.x, turPos.y, turPos.z,
                             true, 360, 24, scaling, 1.35 * tf));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                                 scaling, def.skillMultiplier() * 0.9, tf, 1.0f, "furina_salon", true, false, false, false);
                     }
@@ -1980,7 +1977,7 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.CLAYMORE, Element.PYRO, 3, true, null);
                     AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.PYRO, 6.2f, 0.50f);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                                 scaling, def.skillMultiplier() * 1.25, tf, 2.0f, "mavuika_flamestrider", true, false, false, true);
                     }
@@ -1992,7 +1989,7 @@ public final class AbilityExecutor {
                             "ring_mavuika", "mavuika", Element.PYRO, pos.x, pos.y, pos.z,
                             true, 260, 34, scaling, 1.45 * tf));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                                 scaling, def.skillMultiplier() * 0.90, tf, 1.0f, "mavuika_ring", true, false, false, false);
                     }
@@ -2005,7 +2002,7 @@ public final class AbilityExecutor {
                 if (held) {
                     AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, Element.ELECTRO, 9.5f, false);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(10.0, 5.0, 10.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            player.getBoundingBox().inflate(10.0, 5.0, 10.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                                 scaling, def.skillMultiplier() * 2.25, tf, 2.0f, "lisa_e_hold", true, false, false, false);
                     }
@@ -2028,7 +2025,7 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, Element.ELECTRO, 6.0f, false);
                     ci.addEnergy(15.0f, stats.er());
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(8.0, 4.0, 8.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                            player.getBoundingBox().inflate(8.0, 4.0, 8.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                                 scaling, def.skillMultiplier() * 1.60, tf, 2.0f, "razor_e_hold", true, false, false, true);
                     }
@@ -2054,7 +2051,7 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.0, pos.y, pos.z + look.z * 2.0, el, 7.2f, 0.50f);
                 }
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(held ? 7.5 : 5.5, 3.5, held ? 7.5 : 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(held ? 7.5 : 5.5, 3.5, held ? 7.5 : 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * (held ? 1.75 : 0.95), tf, 2.0f, ci.characterId + "_counter", true, false, false, true);
                 }
@@ -2069,7 +2066,7 @@ public final class AbilityExecutor {
                 }
                 AbilityVfxEngine.playShockwave(world, front.x, pos.y, front.z, Element.ANEMO, held ? 6.5f : 4.8f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(front, held ? 12.0 : 8.5, 5.0, held ? 12.0 : 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        AABB.ofSize(front, held ? 12.0 : 8.5, 5.0, held ? 12.0 : 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     mob.push(look.x * (held ? 1.25 : 0.85), held ? 0.45 : 0.25, look.z * (held ? 1.25 : 0.85));
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                             scaling, def.skillMultiplier() * (held ? 1.55 : 1.0), tf, 2.0f, ci.characterId + "_e", true, false, false, false);
@@ -2083,7 +2080,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.POLEARM, Element.ANEMO, 3, true, null);
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 3.0, pos.y + 0.5, pos.z + look.z * 3.0, Element.ANEMO, 5.2f, 0.42f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                             scaling, def.skillMultiplier(), tf, 1.5f, "xiao_e", true, false, false, false);
                 }
@@ -2097,7 +2094,7 @@ public final class AbilityExecutor {
                 ci.infusionTicks = 100;
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.PYRO, 5.2f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(6.0, 3.5, 6.0), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(6.0, 3.5, 6.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                             scaling, def.skillMultiplier() * 0.85, tf, 1.5f, "gaming_leap", true, false, false, true);
                 }
@@ -2111,7 +2108,7 @@ public final class AbilityExecutor {
                 ci.infusionTicks = 160;
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.5, pos.y + 0.5, pos.z + look.z * 2.5, Element.DENDRO, 5.8f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(8.5, 4.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(8.5, 4.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, def.skillMultiplier(), tf, 1.5f, "kinich_grapple", true, false, false, false);
                 }
@@ -2140,7 +2137,7 @@ public final class AbilityExecutor {
                 double mult = held ? (def.skillMultiplier() * (1.25 + consumedDew * 0.95)) : def.skillMultiplier();
                 double hitRad = held ? 9.5 : 7.0;
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(hitRad, 4.0, hitRad), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(hitRad, 4.0, hitRad), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     AuraState ma = GenshinAttachments.getAura(mob);
                     ma.applyNamedResShred("lauma", Element.DENDRO, 0.25, 200);
                     ma.applyNamedResShred("lauma", Element.HYDRO, 0.25, 200);
@@ -2253,7 +2250,7 @@ public final class AbilityExecutor {
                 }
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 3.0, pos.y, pos.z + look.z * 3.0, el, held ? 7.0f : 4.8f, 0.48f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(held ? 9.5 : 6.5, 3.5, held ? 9.5 : 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                        player.getBoundingBox().inflate(held ? 9.5 : 6.5, 3.5, held ? 9.5 : 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * (held ? 1.50 : 1.0), tf, 1.5f, ci.characterId + "_dash", true, false, false, false);
                 }
@@ -2351,13 +2348,9 @@ public final class AbilityExecutor {
 
         ci.currentEnergy = 0f;
         ci.burstCooldownTicks = def.burstCooldownTicks();
-        // Authentic Genshin Elemental Burst Animation Lock + 100% Invulnerability i-frames (~1.4s; 1.8s for Barbara's 3-beat Peace-Sign -> Heart -> Spotlight Finale!)
-        int burstTicks = "barbara".equals(ci.characterId) ? 36 : PlayerGenshinData.BURST_ANIM_TICKS;
-        data.burstAnimTicks = burstTicks;
+        data.burstAnimTicks = 0;
         data.activeChannelTicks = 0;
         data.activeSprintTicks = 0;
-        player.setInvulnerableTime(burstTicks);
-        launchPlayer(player, 0.0, Math.min(0.0, player.getDeltaMovement().y), 0.0);
 
         ComputedStats stats = data.computeStats(ci);
         ServerLevel world = player.level();
@@ -2379,7 +2372,7 @@ public final class AbilityExecutor {
         double burstR = nahidaBurst ? 18.0 : 9.0;
         AABB burstBox = player.getBoundingBox().inflate(burstR, nahidaBurst ? 9.0 : 4.5, burstR);
         List<LivingEntity> targets = world.getEntitiesOfClass(LivingEntity.class, burstBox,
-                e -> e.isAlive() && !(e instanceof ServerPlayer));
+                e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
 
         boolean meteorBurst = "zhongli".equals(ci.characterId) || "mavuika".equals(ci.characterId)
                 || "diluc".equals(ci.characterId) || "klee".equals(ci.characterId) || "eula".equals(ci.characterId);
@@ -2625,7 +2618,7 @@ public final class AbilityExecutor {
                 List<LivingEntity> fieldTargets = "bennett".equals(ci.characterId)
                         ? world.getEntitiesOfClass(LivingEntity.class,
                                 player.getBoundingBox().inflate(PlayerGenshinData.BENNETT_FIELD_RADIUS, 5.0, PlayerGenshinData.BENNETT_FIELD_RADIUS),
-                                e -> e.isAlive() && !(e instanceof ServerPlayer))
+                                e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))
                         : targets;
                 for (LivingEntity mob : fieldTargets) {
                     if ("nahida".equals(ci.characterId)) {
@@ -2776,7 +2769,7 @@ public final class AbilityExecutor {
                         (float) (1.5 + ownerStats.maxHp() * 0.12) * (float) (1.0 + ownerStats.healingBonus()), false);
                 world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 3, 0.4, 0.3, 0.4, 0.02);
                 AABB bBox = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 16.0, 8.0, 16.0);
-                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, bBox, e -> e.isAlive() && !(e instanceof ServerPlayer));
+                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, bBox, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
                 if (!mobs.isEmpty()) {
                     LivingEntity target = mobs.get(0);
                     ElementalCombatEngine.dealElementalHit(world, player, target, owner, ownerStats,
@@ -2806,7 +2799,7 @@ public final class AbilityExecutor {
                     GenshinSounds.play(world, dep.x, dep.y + 0.9, dep.z, GenshinSounds.COMBAT_AURA_PULSE_HYDRO, SoundSource.PLAYERS, 0.36f, 1.15f);
                 }
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 7.5, 4.0, 7.5);
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
                             dep.element, dep.powerStat, dep.multiplier, 1.0, 1.0f,
                             dep.kind, true, false, false, false);
@@ -2829,7 +2822,7 @@ public final class AbilityExecutor {
                 }
             } else if (dep.kind.startsWith("turret_") || dep.kind.startsWith("sakura_")) {
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 24.0, 10.0, 24.0);
-                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer));
+                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
                 LivingEntity nearest = null;
                 double best = Double.MAX_VALUE;
                 for (LivingEntity m : mobs) {
@@ -2876,7 +2869,7 @@ public final class AbilityExecutor {
                     GenshinSounds.play(world, dep.x, dep.y + 0.7, dep.z, GenshinSounds.COMBAT_AURA_PULSE_DENDRO, SoundSource.PLAYERS, 0.36f, 1.04f);
                 }
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 9.5, 4.5, 9.5);
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
                     if ("ring_lauma".equals(dep.kind)) {
                         AuraState ma = GenshinAttachments.getAura(mob);
                         ma.applyNamedResShred("lauma", Element.DENDRO, 0.25, 200);
@@ -2997,7 +2990,6 @@ public final class AbilityExecutor {
         GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
                 pos.x, pos.y + 0.15, pos.z, 0f, 0f, 1.9f, 0.28f, el.rgbColor(), 0);
         ElementalCombatEngine.spawnElementParticles(world, pos.x, pos.y + 0.7, pos.z, el, 10);
-        GenshinSounds.play(world, pos.x, pos.y + 0.8, pos.z, GenshinSounds.COMBAT_DASH, SoundSource.PLAYERS, 0.80f, 1.04f);
     }
 
     /**

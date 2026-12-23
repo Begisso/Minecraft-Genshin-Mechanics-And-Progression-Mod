@@ -194,29 +194,19 @@ public final class ClientGenshinState {
     }
 
     public static void triggerBurstCinematic(float playerYaw, String charId, int elementRgb, int durationTicks) {
-        long now = System.currentTimeMillis();
-        long durMs = Math.max(900L, durationTicks * 50L);
-        burstCinematicStartMs = now;
-        burstCinematicEndMs = now + durMs;
-        burstCinematicYaw = playerYaw;
-        burstCinematicCharId = charId == null ? "" : charId;
-        burstCinematicColor = elementRgb & 0xFFFFFF;
-        lastGenshinBurstMs = now;
-        lastWeaponDrawnMs = now;
+        // Ultimate animation, burst close-up camera, and invulnerability removed.
     }
 
     public static boolean isBurstCinematicActive() {
-        return System.currentTimeMillis() < burstCinematicEndMs;
+        return false;
     }
 
     public static float getBurstCinematicProgress() {
-        long dur = Math.max(1L, burstCinematicEndMs - burstCinematicStartMs);
-        long elapsed = System.currentTimeMillis() - burstCinematicStartMs;
-        return Math.max(0.0f, Math.min(1.0f, elapsed / (float) dur));
+        return 1.0f;
     }
 
     public static boolean isLocalPlayerBurstLocked() {
-        return isBurstCinematicActive() || (playerData != null && playerData.burstAnimTicks > 0);
+        return false;
     }
 
     public static boolean isWeaponDrawn(boolean inCombatSlot) {

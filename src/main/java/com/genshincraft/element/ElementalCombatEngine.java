@@ -59,10 +59,16 @@ public final class ElementalCombatEngine {
                 || mob.getMaxHealth() >= 150.0f;
     }
 
-    /** True if {@code attacker} is allowed to hit {@code target} (respects PvP rules for other players; never self-hits). */
+    /** True if {@code target} is a tamed dog (Wolf) that must never be affected by Genshin attacks or reactions. */
+    public static boolean isProtectedTamedDog(LivingEntity target) {
+        return target instanceof net.minecraft.world.entity.animal.wolf.Wolf wolf && wolf.isTame();
+    }
+
+    /** True if {@code attacker} is allowed to hit {@code target} (protects tamed dogs; respects PvP rules; never self-hits). */
     public static boolean canAffectEntity(ServerPlayer attacker, LivingEntity target) {
         if (target == null || !target.isAlive()) return false;
         if (target == attacker) return false;
+        if (isProtectedTamedDog(target)) return false;
         if (target instanceof ServerPlayer other) {
             return attacker != null && attacker.canHarmPlayer(other);
         }
@@ -71,10 +77,10 @@ public final class ElementalCombatEngine {
 
     /**
      * Applies Minecraft Knockback 1 (strength 0.5) from an Overload blast to {@code victim},
-     * strictly exempting {@code causer} (the entity that triggered Overload).
+     * strictly exempting {@code causer} (the entity that triggered Overload) and tamed dogs.
      */
     public static void applyOverloadKnockback(ServerLevel world, LivingEntity victim, LivingEntity causer, Vec3 blastCenter) {
-        if (victim == null || !victim.isAlive() || victim == causer) return;
+        if (victim == null || !victim.isAlive() || victim == causer || isProtectedTamedDog(victim)) return;
         double dx = blastCenter.x - victim.getX();
         double dz = blastCenter.z - victim.getZ();
         if (dx * dx + dz * dz < 1.0e-4 && causer != null) {
@@ -95,7 +101,7 @@ public final class ElementalCombatEngine {
      * Applies a 0.25-second (5-tick) Electro-Charged microstun to any target (mob or player).
      */
     public static void applyElectroChargedMicrostun(ServerLevel world, LivingEntity target) {
-        if (target == null || !target.isAlive()) return;
+        if (target == null || !target.isAlive() || isProtectedTamedDog(target)) return;
         AuraState aura = GenshinAttachments.getAura(target);
         aura.applyElectroStun(AuraState.ELECTRO_CHARGED_MICROSTUN_TICKS);
         if (!(target instanceof EnderDragon)) {
@@ -131,7 +137,7 @@ public final class ElementalCombatEngine {
             boolean isBurst,
             boolean isBlunt
     ) {
-        if (target == null || !target.isAlive()) return 0.0;
+        if (target == null || !target.isAlive() || isProtectedTamedDog(target)) return 0.0;
         if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
@@ -297,7 +303,7 @@ public final class ElementalCombatEngine {
                 // Seed of Skandha links ALL marked enemies within 16 blocks to receive simultaneous Tri-Karma Purification + glowing green tethers!
                 AABB linkBox = target.getBoundingBox().inflate(16.0, 6.0, 16.0);
                 List<LivingEntity> linkedMobs = world.getEntitiesOfClass(LivingEntity.class, linkBox,
-                        e -> e.isAlive() && !(e instanceof ServerPlayer) && GenshinAttachments.getAura(e).hasSeedOfSkandha());
+                        e -> e.isAlive() && !(e instanceof ServerPlayer) && !isProtectedTamedDog(e) && GenshinAttachments.getAura(e).hasSeedOfSkandha());
                 for (LivingEntity linked : linkedMobs) {
                     dealRawReactionDamage(world, attacker, linked, triKarma, Element.DENDRO, ReactionType.SPREAD);
                     spawnElementParticles(world, linked.getX(), linked.getY() + 1.0, linked.getZ(), Element.DENDRO, 10);
@@ -559,7 +565,7 @@ public final class ElementalCombatEngine {
 
     public static void dealRawReactionDamage(ServerLevel world, ServerPlayer attacker, LivingEntity target,
                                              double rawDamage, Element element, ReactionType reactionType) {
-        if (!target.isAlive() || rawDamage <= 0.05) return;
+        if (target == null || !target.isAlive() || isProtectedTamedDog(target) || rawDamage <= 0.05) return;
         if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
@@ -604,7 +610,7 @@ public final class ElementalCombatEngine {
                                          CharacterInstance actor, ComputedStats stats, LivingEntity target,
                                          Element element, double baseScaledValue, double extraReactBonus,
                                          int popupColorArgb) {
-        if (target == null || !target.isAlive() || baseScaledValue <= 0.02) return 0.0;
+        if (target == null || !target.isAlive() || isProtectedTamedDog(target) || baseScaledValue <= 0.02) return 0.0;
         double effectiveBase = scaleLunarBaseDamage(element, baseScaledValue);
         if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
@@ -880,7 +886,7 @@ public final class ElementalCombatEngine {
             } else if (r.type() == ReactionType.OVERLOADED) {
                 // Player caused this self-Overload -> nearby enemies get Knockback 1, player does NOT!
                 AABB aoe = player.getBoundingBox().inflate(3.5);
-                for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && e != player)) {
+                for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && e != player && !isProtectedTamedDog(e))) {
                     applyOverloadKnockback(world, near, player, player.position());
                 }
                 world.sendParticles(ParticleTypes.EXPLOSION, player.getX(), player.getY() + 0.6, player.getZ(), 2, 0.35, 0.25, 0.35, 0.02);
@@ -911,7 +917,7 @@ public final class ElementalCombatEngine {
         switch (r.type()) {
             case OVERLOADED -> {
                 AABB aoe = target.getBoundingBox().inflate(3.5);
-                for (LivingEntity affected : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && e != causer)) {
+                for (LivingEntity affected : world.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.isAlive() && e != causer && !isProtectedTamedDog(e))) {
                     double d = (affected instanceof Player) ? Math.min(4.0, Math.max(0.5, r.transformativeDamage() * 0.55)) : r.transformativeDamage();
                     dealRawReactionDamage(world, spCauser, affected, d, Element.PYRO, ReactionType.OVERLOADED);
                     applyOverloadKnockback(world, affected, causer, target.position());

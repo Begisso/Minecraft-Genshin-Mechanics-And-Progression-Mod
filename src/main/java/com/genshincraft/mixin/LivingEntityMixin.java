@@ -86,17 +86,12 @@ public abstract class LivingEntityMixin {
     }
 
     @Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)
-    private void genshincraft$burstInvulnerability(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    private void genshincraft$counterGuardImmortal(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (self instanceof ServerPlayer sp
                 && !source.is(DamageTypes.FELL_OUT_OF_WORLD)
                 && !source.is(DamageTypes.GENERIC_KILL)) {
             var pData = GenshinAttachments.getPlayerData(sp);
-            if (pData.burstAnimTicks > 0) {
-                // Authentic Genshin Elemental Burst animation i-frames: completely invulnerable (no damage, knockback, or shield drain)!
-                cir.setReturnValue(false);
-                return;
-            }
             if (pData.counterHoldImmortalTicks > 0) {
                 // Beidou / Yun Jin / Candace Hold-E counter stance: completely immortal while holding E!
                 GenshinSounds.play(level, sp.getX(), sp.getY() + 1.0, sp.getZ(),
@@ -237,18 +232,6 @@ public abstract class LivingEntityMixin {
         return aura != null && aura.isElectroStunned();
     }
 
-    @Unique
-    private boolean genshincraft$isBurstAnimationLocked(LivingEntity self) {
-        if (!(self instanceof Player) || self.isDeadOrDying() || self.isSpectator()) return false;
-        if (self.level().isClientSide()) {
-            return HoldAttackAndSprintRules.clientBurstLockedPredicate.test(self.getId());
-        }
-        if (self instanceof ServerPlayer sp) {
-            return GenshinAttachments.getPlayerData(sp).burstAnimTicks > 0;
-        }
-        return false;
-    }
-
     @Inject(method = "canStandOnFluid", at = @At("HEAD"), cancellable = true)
     private void genshincraft$allowWaterWalking(FluidState fluidState, CallbackInfoReturnable<Boolean> cir) {
         if ((Object) this instanceof Player player
@@ -262,12 +245,10 @@ public abstract class LivingEntityMixin {
     private void genshincraft$freezeAndWaterFloat(CallbackInfo ci) {
         LivingEntity self = (LivingEntity) (Object) this;
         boolean frozen = genshincraft$isFrozenStatue(self);
-        boolean burstLocked = !frozen && genshincraft$isBurstAnimationLocked(self);
-        boolean stunned = !frozen && !burstLocked && genshincraft$isElectroStunned(self);
+        boolean stunned = !frozen && genshincraft$isElectroStunned(self);
 
-        if (frozen || burstLocked) {
-            Vec3 cur = self.getDeltaMovement();
-            self.setDeltaMovement(frozen ? Vec3.ZERO : new Vec3(0.0, Math.min(0.0, cur.y), 0.0));
+        if (frozen) {
+            self.setDeltaMovement(Vec3.ZERO);
             self.xxa = 0f;
             self.yya = 0f;
             self.zza = 0f;
@@ -323,7 +304,7 @@ public abstract class LivingEntityMixin {
             ci.cancel();
             return;
         }
-        if (genshincraft$isBurstAnimationLocked(self) || genshincraft$isElectroStunned(self)) {
+        if (genshincraft$isElectroStunned(self)) {
             Vec3 cur = self.getDeltaMovement();
             self.setDeltaMovement(0.0, Math.min(0.0, cur.y), 0.0);
             ci.cancel();

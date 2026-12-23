@@ -207,7 +207,7 @@ public class DendroCoreEntity extends Entity {
         }
 
         AABB area = getBoundingBox().inflate(variant.explosionRadius);
-        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
             ElementalCombatEngine.dealRawReactionDamage(sw, owner, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
         }
 
@@ -312,7 +312,7 @@ public class DendroCoreEntity extends Entity {
         if (crit) dmg *= (1.0 + Math.max(1.0, lunarCritDmg));
 
         AABB area = getBoundingBox().inflate(5.5);
-        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
             ElementalCombatEngine.dealRawReactionDamage(sw, neferPlayer, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
         }
         spawnGreenExplosionParticles(sw, getX(), getY() + 0.45, getZ(), 0xC8FF55, 0x38D868, 1.9, 32);
@@ -336,7 +336,7 @@ public class DendroCoreEntity extends Entity {
         if (bloomCrit) dmg *= (1.0 + lunarCritDmg);
 
         AABB area = getBoundingBox().inflate(5.5);
-        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
             ElementalCombatEngine.dealRawReactionDamage(sw, triggerPlayer, mob, dmg, Element.DENDRO, ReactionType.BURGEON);
         }
         sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.4, getZ(), 4, 0.8, 0.5, 0.8, 0.05);

@@ -101,6 +101,7 @@
   - **Raiden Chakra & Bennett Field:** Raiden's `raiden_chakra` now hovers cleanly directly **behind the player's back** (`BEHIND_PLAYER`, synced via `raidenEyeTicks`); Bennett's Fantastic Voyage Burst now renders a **doubled-radius (`12.0`-block)** crimson floor circle with the glowing **Thumbs-Up integrated directly into the red circle texture** (`bennett_burst_field.png`, `47` Blender VFX total).
   - **Character Selector Portrait Icons:** Added `18×18` rarity-framed official Character Portrait icons (with Element outlines) next to every character button in the left Roster Sidebar + Element filter icon & sidebar scroll-wheel paging (`37/37` tests).
   - **Lunar-Charged Balance:** Reduced all Lunar-Charged reaction & Direct Lunar-Charged damage by `3×` (`LUNAR_CHARGED_DAMAGE_MULTIPLIER = 1.0 / 3.0` in `ElementalCombatEngine`).
+  - **Tamed Dogs Protection, Silent Dash & Burst Camera/Anim/Invulnerability Removal:** Tamed Wolves (`Wolf.isTame()`) are now completely immune to all Genshin attacks, reactions, pulls, marks, and deployables; removed dash sound effects; removed Elemental Burst animation lock, close-up camera (`CameraMixin`), HUD letterbox, and burst invulnerability.
 
 ---
 

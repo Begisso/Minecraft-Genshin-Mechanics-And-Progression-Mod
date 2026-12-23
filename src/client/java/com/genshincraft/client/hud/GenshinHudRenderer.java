@@ -497,20 +497,5 @@ public final class GenshinHudRenderer {
 
         // === 7. RICH INLINE-ICON NOTIFICATION TOAST FEED ===
         com.genshincraft.client.ui.InlineIconTextRenderer.renderSystemToasts(g, font);
-
-        // === 8. THIRD-PERSON GENSHIN ELEMENTAL BURST CINEMATIC LETTERBOX ===
-        if (ClientGenshinState.isBurstCinematicActive() && !client.options.getCameraType().isFirstPerson()) {
-            float p = ClientGenshinState.getBurstCinematicProgress();
-            float env = p < 0.16f ? (p / 0.16f) : (p > 0.78f ? Math.max(0f, (1.0f - p) / 0.22f) : 1.0f);
-            int barH = Math.max(2, (int) (h * 0.075f * env));
-            int alpha = Math.max(0, Math.min(210, (int) (env * 195)));
-            int barCol = (alpha << 24);
-            g.fill(0, 0, w, barH, barCol);
-            g.fill(0, h - barH, w, h, barCol);
-            int rimAlpha = Math.max(0, Math.min(180, (int) (env * 165)));
-            int rimCol = (rimAlpha << 24) | (ClientGenshinState.burstCinematicColor & 0xFFFFFF);
-            g.fill(0, barH, w, barH + 1, rimCol);
-            g.fill(0, h - barH - 1, w, h - barH, rimCol);
-        }
     }
 }
