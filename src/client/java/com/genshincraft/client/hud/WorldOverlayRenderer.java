@@ -33,18 +33,27 @@ import java.util.Map;
  */
 public final class WorldOverlayRenderer {
     private static final Identifier BLOOM_GLOW_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/entity/bloom_glow.png");
+    // Nano Banana hand-painted Genshin VFX textures (straight-alpha PNGs)
     private static final Identifier BARBARA_STAR_SIGIL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_star_sigil.png");
+    private static final Identifier BARBARA_WATER_SPLASH_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_water_splash.png");
     private static final Identifier BARBARA_PASTEL_STAR_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_pastel_star.png");
     private static final Identifier BARBARA_BUBBLE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_bubble.png");
+    private static final Identifier BARBARA_MELODY_STAFF_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_melody_staff.png");
+    private static final Identifier BARBARA_WATER_CRESCENT_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_water_crescent.png");
     private static final Identifier BARBARA_MUSIC_NOTE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_music_note.png");
     private static final Identifier BARBARA_BURST_MANDALA_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_burst_mandala.png");
-    // Authentic Barbara pastel star palette (pink, sunny yellow, mint green, sky cyan, soft lavender)
+    private static final Identifier BARBARA_PUDDLE_RIPPLE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/barbara_puddle_ripple.png");
+    private static final Identifier NILOU_WATER_POOL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nilou_water_pool.png");
+    private static final Identifier NILOU_LOTUS_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nilou_lotus_burst.png");
+    private static final Identifier NAHIDA_SHRINE_FLOOR_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nahida_shrine_floor.png");
+    private static final Identifier DENDRO_BLOOM_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/dendro_bloom_burst.png");
+    // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
-            {255, 165, 228},
-            {255, 240, 140},
-            {145, 255, 215},
-            {120, 238, 255},
-            {205, 180, 255}
+            {255, 130, 210},
+            {255, 232, 110},
+            {120, 255, 190},
+            {105, 235, 255},
+            {195, 165, 255}
     };
 
     private WorldOverlayRenderer() {}
@@ -149,10 +158,17 @@ public final class WorldOverlayRenderer {
                 float fade = Math.min(1.0f, pData.nilouWaterRingTicks / 20.0f);
                 renderNilouWaterPool(poseStack, collector, camPos, px, py + 0.06, pz, 4.6f, timeSec, fade);
             }
-            // 3. Barbara Melody Loop — continuous glowing aqua-lavender musical-staff ribbons & floating bubbles!
+            // 3. Barbara Melody Loop — blooms smoothly into 4-wave royal-blue 5-line 𝄞 2/4 staff + raindrops & floor ripples after E intro!
             if (pData.barbaraLoopTicks > 0) {
-                float fade = Math.min(1.0f, pData.barbaraLoopTicks / 20.0f);
-                renderBarbaraMelodyRibbon(poseStack, collector, camera, camPos, px, py + 0.95, pz, 1.48f, timeSec, fade);
+                float endFade = Math.min(1.0f, pData.barbaraLoopTicks / 20.0f);
+                long introElapsedMs = now - ClientGenshinState.barbaraSkillCastStartMs;
+                float introFade = (ClientGenshinState.barbaraSkillCastStartMs > 0L && introElapsedMs < 1650L)
+                        ? Math.max(0.0f, Math.min(1.0f, (introElapsedMs - 1180.0f) / 380.0f))
+                        : 1.0f;
+                float fade = endFade * introFade;
+                if (fade > 0.02f) {
+                    renderBarbaraMelodyRibbon(poseStack, collector, camera, camPos, px, py + 0.95, pz, 1.48f, timeSec, fade);
+                }
             }
             // 4. Lauma Frostgrove Sanctuary — persistent glowing emerald-mint lunar ground ring!
             if (pData.laumaSanctuaryTicks > 0) {
@@ -332,11 +348,13 @@ public final class WorldOverlayRenderer {
                         vfx.radius * (1.15f - 0.25f * easeOut), vfx.rgbColor, alpha);
             }
             case SkillVfxPayload.BLOOM_STAR_BURST -> {
-                // Dramatic 8-point neon lime-yellow radial star-flare blast matching real Genshin Bountiful/Bloom explosions!
-                float rad = vfx.radius * (0.35f + easeOut * 0.85f);
-                renderBloomStarBurst(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, rad, r, g, b, alpha);
-                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.08, vfx.z, rad, 0.55f * fade + 0.14f, 20, t * 2.0f, r, g, b, alpha);
-                renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y + 0.25, vfx.z, rad * 0.52f, 235, 255, 130, (int) (alpha * 0.85f));
+                // Nano Banana dazzling golden-lime & emerald Dendro Bloom / Bountiful Core starburst explosion!
+                float rad = vfx.radius * (0.42f + easeOut * 0.82f);
+                renderBillboardSprite(poseStack, collector, camera, camPos, DENDRO_BLOOM_BURST_TEX,
+                        vfx.x, vfx.y + 0.55, vfx.z, rad * 0.72f, 255, 255, 245, alpha);
+                renderTexturedGroundDisc(poseStack, collector, camPos, DENDRO_BLOOM_BURST_TEX,
+                        vfx.x, vfx.y + 0.06, vfx.z, rad * 0.95f, t * 1.3f, r, g, b, (int) (alpha * 0.92f));
+                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.10, vfx.z, rad, 0.45f * fade + 0.10f, 22, t * 2.2f, r, g, b, (int) (alpha * 0.85f));
             }
             case SkillVfxPayload.MOON_ANTLER_BURST -> {
                 // Towering luminous emerald-cyan Moon-Antler / Sacred Tree arch behind Lauma!
@@ -358,6 +376,9 @@ public final class WorldOverlayRenderer {
             }
             case SkillVfxPayload.BARBARA_SKILL_BURST -> {
                 renderBarbaraSkillBurst(poseStack, collector, camera, camPos, vfx, t, easeOut, fade, alpha);
+            }
+            case SkillVfxPayload.NILOU_LOTUS_BURST -> {
+                renderNilouLotusBurst(poseStack, collector, camera, camPos, vfx, t, easeOut, fade, alpha);
             }
             case SkillVfxPayload.NAHIDA_KEYCAP -> {
                 // Iconic luminous lime square keycap rune stamped on the ground!
@@ -685,9 +706,10 @@ public final class WorldOverlayRenderer {
         int aWall = Math.max(0, Math.min(255, (int) (fade * 125)));
         int aTrim = Math.max(0, Math.min(255, (int) (fade * 190)));
         if (aWall <= 4) return;
-        // Glowing emerald floor circles
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.08, cz, radius, 0.45f, 32, timeSec * 0.25f, 110, 248, 120, aTrim);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.10, cz, radius * 0.55f, 0.26f, 24, -timeSec * 0.35f, 175, 255, 165, (int) (aTrim * 0.8f));
+        // Ornate Nano Banana golden-emerald Sumeru palace floor mandala beneath Shrine of Maya!
+        renderTexturedGroundDisc(poseStack, collector, camPos, NAHIDA_SHRINE_FLOOR_TEX,
+                cx, cy + 0.06, cz, radius * 1.02f, -timeSec * 0.06f, 245, 255, 235, Math.min(255, (int) (fade * 220)));
+        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.09, cz, radius, 0.36f, 32, timeSec * 0.22f, 135, 252, 145, (int) (aTrim * 0.78f));
 
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
@@ -763,137 +785,217 @@ public final class WorldOverlayRenderer {
         poseStack.popPose();
     }
 
-    /** Persistent Barbara Melody Loop (0:08.0-0:24.0): crisp 5-line wavy blue-violet musical staff, glowing ♫ notes, glossy water bubbles & pastel stars! */
+    /**
+     * Persistent Barbara Melody Loop (Barbara Dark.mp4 0:14.0-0:20.3):
+     * - Nano Banana 5-line glowing royal-blue musical staff ribbon with Treble Clef (𝄞), 2/4, bar lines & notes!
+     * - 4-crest smooth sinusoidal wave with travelling iridescent pink-cyan sheen & ZERO opaque backing sheet!
+     * - Dripping aqua raindrops spawning expanding concentric Nano Banana floor puddle ripples (○) beneath Barbara!
+     */
     private static void renderBarbaraMelodyRibbon(PoseStack poseStack, SubmitNodeCollector collector,
                                                   CameraRenderState camera, Vec3 camPos,
                                                   double cx, double cy, double cz, float radius,
                                                   float timeSec, float fade) {
-        int alpha = Math.max(0, Math.min(255, (int) (fade * 210)));
+        int alpha = Math.max(0, Math.min(255, (int) (fade * 242)));
         if (alpha <= 5) return;
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
-            int segs = 36;
-            // Translucent cyan-violet backing sheet behind the 5 staff lines
-            for (int i = 0; i < segs; i++) {
-                double a0 = timeSec * 1.45 + (Math.PI * 2.0 * i) / segs;
-                double a1 = timeSec * 1.45 + (Math.PI * 2.0 * (i + 1)) / segs;
-                float w0 = (float) Math.sin(a0 * 2.0 + timeSec * 2.2) * 0.16f;
-                float w1 = (float) Math.sin(a1 * 2.0 + timeSec * 2.2) * 0.16f;
-                float x0 = (float) Math.cos(a0) * radius, z0 = (float) Math.sin(a0) * radius;
-                float x1 = (float) Math.cos(a1) * radius, z1 = (float) Math.sin(a1) * radius;
-                emitDoubleSidedQuad(vc, pose,
-                        x0, w0 - 0.24f, z0, x1, w1 - 0.24f, z1,
-                        x1, w1 + 0.24f, z1, x0, w0 + 0.24f, z0,
-                        85, 190, 255, (int) (alpha * 0.26f));
-            }
-            // Authentic 5 crisp luminous musical-staff lines (aqua-blue & lavender-violet shimmer!)
-            for (int line = 0; line < 5; line++) {
-                float yOff = (line - 2) * 0.088f;
-                int cr = (line == 1 || line == 3) ? 185 : 105;
-                int cg = (line == 1 || line == 3) ? 170 : 230;
-                int cb = 255;
-                float bandH = 0.017f;
-                for (int i = 0; i < segs; i++) {
-                    double a0 = timeSec * 1.45 + (Math.PI * 2.0 * i) / segs;
-                    double a1 = timeSec * 1.45 + (Math.PI * 2.0 * (i + 1)) / segs;
-                    float w0 = yOff + (float) Math.sin(a0 * 2.0 + timeSec * 2.2) * 0.16f;
-                    float w1 = yOff + (float) Math.sin(a1 * 2.0 + timeSec * 2.2) * 0.16f;
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BARBARA_MELODY_STAFF_TEX), (pose, vc) -> {
+            int repeats = 3;
+            int subSegs = 16; // 48 segments total; strictly [0..1] UVs per repeat (immune to CLAMP_TO_EDGE!)
+            int totalSegs = repeats * subSegs;
+            float halfH = 0.34f;
+            double rotOffset = timeSec * 1.15;
+            for (int rep = 0; rep < repeats; rep++) {
+                for (int sub = 0; sub < subSegs; sub++) {
+                    int idx0 = rep * subSegs + sub;
+                    int idx1 = idx0 + 1;
+                    double a0 = rotOffset + (Math.PI * 2.0 * idx0) / totalSegs;
+                    double a1 = rotOffset + (Math.PI * 2.0 * idx1) / totalSegs;
+                    // Authentic 4-crest undulating wave seen in Barbara Dark.mp4 side & top-down views!
+                    float w0 = (float) Math.sin(a0 * 4.0 - timeSec * 2.8) * 0.14f;
+                    float w1 = (float) Math.sin(a1 * 4.0 - timeSec * 2.8) * 0.14f;
                     float x0 = (float) Math.cos(a0) * radius, z0 = (float) Math.sin(a0) * radius;
                     float x1 = (float) Math.cos(a1) * radius, z1 = (float) Math.sin(a1) * radius;
-                    emitDoubleSidedQuad(vc, pose,
-                            x0, w0 - bandH, z0, x1, w1 - bandH, z1,
-                            x1, w1 + bandH, z1, x0, w0 + bandH, z0,
-                            cr, cg, cb, alpha);
+                    float u0 = sub / (float) subSegs;
+                    float u1 = (sub + 1) / (float) subSegs;
+                    // Subtle travelling iridescent pink-lavender -> electric cyan sheen along the wave crests!
+                    double midA = (a0 + a1) * 0.5;
+                    float sheen = (float) (0.5 + 0.5 * Math.sin(midA * 2.0 - timeSec * 3.4));
+                    int cr = (int) (185 + sheen * 70);  // 185..255 (electric sky -> soft pink glint)
+                    int cg = (int) (242 - sheen * 42);  // 242..200
+                    int cb = 255;
+
+                    // Outer face
+                    vc.addVertex(pose, x0, w0 - halfH, z0).setColor(cr, cg, cb, alpha).setUv(u0, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, x0, 0f, z0);
+                    vc.addVertex(pose, x1, w1 - halfH, z1).setColor(cr, cg, cb, alpha).setUv(u1, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, x1, 0f, z1);
+                    vc.addVertex(pose, x1, w1 + halfH, z1).setColor(cr, cg, cb, alpha).setUv(u1, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, x1, 0f, z1);
+                    vc.addVertex(pose, x0, w0 + halfH, z0).setColor(cr, cg, cb, alpha).setUv(u0, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, x0, 0f, z0);
+                    // Inner face (double-sided)
+                    vc.addVertex(pose, x0, w0 + halfH, z0).setColor(cr, cg, cb, alpha).setUv(u0, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -x0, 0f, -z0);
+                    vc.addVertex(pose, x1, w1 + halfH, z1).setColor(cr, cg, cb, alpha).setUv(u1, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -x1, 0f, -z1);
+                    vc.addVertex(pose, x1, w1 - halfH, z1).setColor(cr, cg, cb, alpha).setUv(u1, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -x1, 0f, -z1);
+                    vc.addVertex(pose, x0, w0 - halfH, z0).setColor(cr, cg, cb, alpha).setUv(u0, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, -x0, 0f, -z0);
                 }
             }
         });
         poseStack.popPose();
 
-        // 4 glowing beamed musical notes (♫) gliding along the wavy staff!
-        for (int n = 0; n < 4; n++) {
-            double ang = timeSec * 1.75 + n * (Math.PI * 0.5);
-            double nx = cx + Math.cos(ang) * (radius + 0.06);
-            double ny = cy + Math.sin(ang * 2.0 + timeSec * 2.2) * 0.18 + Math.sin(timeSec * 3.0 + n) * 0.08;
-            double nz = cz + Math.sin(ang) * (radius + 0.06);
-            int[] pc = BARBARA_PASTELS[n % BARBARA_PASTELS.length];
-            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_MUSIC_NOTE_TEX,
-                    nx, ny, nz, 0.20f, pc[0], pc[1], pc[2], Math.min(255, (int) (alpha * 1.15f)));
+        // Dripping aqua raindrops + expanding concentric floor puddle ripples (○) beneath Barbara (Barbara Dark.mp4 0:14.5-0:20.3)!
+        double groundY = cy - 0.91;
+        for (int d = 0; d < 6; d++) {
+            float cycle = (timeSec * 0.82f + d * 0.167f) % 1.0f;
+            double dropAng = d * (Math.PI * 2.0 / 6.0) + Math.floor(timeSec * 0.82f + d * 0.167f) * 1.15;
+            double dr = radius * (0.76 + (d % 3) * 0.12);
+            double dx = cx + Math.cos(dropAng) * dr;
+            double dz = cz + Math.sin(dropAng) * dr;
+            if (cycle < 0.42f) {
+                // Falling glowing aqua raindrop teardrop from staff down to floor
+                float fallT = cycle / 0.42f;
+                double dy = (cy - 0.14) - fallT * 0.76;
+                renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
+                        dx, dy, dz, 0.065f, 165, 240, 255, (int) (alpha * (0.65f + 0.35f * fallT)));
+            } else {
+                // Concentric glowing water puddle ripple expanding smoothly on the floor!
+                float ripT = (cycle - 0.42f) / 0.58f;
+                float ripRad = 0.08f + ripT * 0.34f;
+                int ripA = Math.max(0, Math.min(255, (int) (alpha * (1.0f - ripT) * 0.92f)));
+                renderTexturedGroundDisc(poseStack, collector, camPos, BARBARA_PUDDLE_RIPPLE_TEX,
+                        dx, groundY, dz, ripRad, ripT * 0.6f, 175, 244, 255, ripA);
+            }
         }
-        // 3 glossy orbiting Hydro water bubbles + shimmering pastel stars!
-        for (int b = 0; b < 3; b++) {
-            double ang = -timeSec * 2.1 + b * (Math.PI * 2.0 / 3.0);
-            double bx = cx + Math.cos(ang) * (radius + 0.18);
-            double by = cy + Math.sin(timeSec * 2.8 + b * 2.1) * 0.24;
-            double bz = cz + Math.sin(ang) * (radius + 0.18);
-            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
-                    bx, by, bz, 0.22f, 200, 245, 255, alpha);
-        }
+
+        // Delicate chubby 5-pt pastel stars & glossy water bubbles floating gently off the musical staff
         for (int s = 0; s < 4; s++) {
-            double ang = timeSec * 1.2 + s * (Math.PI * 0.5) + 0.4;
-            double sx = cx + Math.cos(ang) * (radius - 0.12);
-            double sy = cy + 0.25 + ((timeSec * 0.65 + s * 0.25) % 0.65);
-            double sz = cz + Math.sin(ang) * (radius - 0.12);
+            double ang = timeSec * 1.15 + s * (Math.PI * 0.5) + 0.4;
+            double sx = cx + Math.cos(ang) * (radius + 0.08);
+            double sy = cy + 0.18 + ((timeSec * 0.55 + s * 0.25) % 0.62);
+            double sz = cz + Math.sin(ang) * (radius + 0.08);
             int[] pc = BARBARA_PASTELS[(s + 1) % BARBARA_PASTELS.length];
             renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_PASTEL_STAR_TEX,
-                    sx, sy, sz, 0.13f, pc[0], pc[1], pc[2], (int) (alpha * 0.90f));
+                    sx, sy, sz, 0.11f, pc[0], pc[1], pc[2], (int) (alpha * 0.85f));
         }
     }
 
-    /** Barbara Normal Attacks N1-N4 (0:00.5-0:07.0 & 0:24.0-0:29.0): pastel stars, bubbles, N3 swirls, and iconic N4 5-pointed Star Pentagram! */
+    /**
+     * Barbara Normal Attacks N1-N4 (Barbara Dark.mp4 0:00.6-0:04.8):
+     * - Translucent water ripple orb + mini 5-pt pastel stars at Barbara's hand
+     * - N1-N3: Spiky Nano Banana cobalt-aqua water-crown impact + chubby 5-pt pastel stars & bubbles
+     * - N4: TWIN flying convex-rounded iridescent Nano Banana pentagrams -> huge water-crown detonation + 26 pastel 5-pt stars!
+     */
     private static void renderBarbaraNaSplash(PoseStack poseStack, SubmitNodeCollector collector,
                                               CameraRenderState camera, Vec3 camPos,
                                               ClientGenshinState.ActiveSkillVfx vfx,
                                               float t, float easeOut, float fade, int alpha) {
         int step = vfx.variant & 3;
-        int starCount = (step == 3) ? 14 : (step == 2 ? 10 : 7);
-        float spread = vfx.radius * (0.35f + easeOut * 0.85f);
+        double fx = Math.sin(vfx.yawRad), fz = Math.cos(vfx.yawRad);
+        double hx = vfx.x - fx * (step == 3 ? 1.80 : 1.30);
+        double hz = vfx.z - fz * (step == 3 ? 1.80 : 1.30);
 
-        // Luminous aqua water splash core
-        renderBillboardGlow(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z,
-                vfx.radius * (step == 3 ? 0.82f : 0.55f) * (0.65f + easeOut * 0.45f), 115, 232, 255, (int) (alpha * 0.90f));
-
-        if (step == 2) {
-            // N3: Twin swirling cyan-aqua spiral rings!
-            renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, spread * 0.82f, 0.18f, 18, t * 5.2f, 110, 238, 255, alpha);
-            renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.28, vfx.z, spread * 0.58f, 0.14f, 16, -t * 6.0f, 195, 250, 255, (int) (alpha * 0.90f));
-        } else if (step == 3) {
-            // N4 (0:02.0, 0:06.5, 0:25.5): ICONIC GLOWING 5-POINTED AQUA STAR PENTAGRAM SIGIL!
-            float sigilPop = Math.min(1.0f, t / 0.18f);
-            float sigilHalf = vfx.radius * (0.45f + 0.42f * (1.0f - (1.0f - sigilPop) * (1.0f - sigilPop))) * (1.0f + t * 0.18f);
-            int sigilAlpha = Math.max(0, Math.min(255, (int) (fade * 255.0f)));
-            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_STAR_SIGIL_TEX,
-                    vfx.x, vfx.y + 0.12, vfx.z, sigilHalf, 165, 248, 255, sigilAlpha);
-            // Secondary expanding water burst ring behind the star
-            renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y - 0.15, vfx.z, spread * 1.05f, 0.28f * fade + 0.08f, 20, t * 2.8f, 125, 236, 255, (int) (alpha * 0.85f));
-        } else {
-            // N1 / N2: Crisp sweeping aqua droplet ring
-            renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, spread * 0.65f, 0.16f, 14, (step == 0 ? 1 : -1) * t * 3.8f, 110, 235, 255, (int) (alpha * 0.85f));
-        }
-
-        // Multicolored pastel 4-point stars (pink, yellow, mint, cyan, lavender) bursting cleanly outward!
-        for (int i = 0; i < starCount; i++) {
-            double ang = (Math.PI * 2.0 * i) / starCount + step * 0.9 + t * 0.7;
-            double elev = ((i % 3) - 1) * 0.45 + Math.sin(i * 2.3) * 0.25;
-            double dist = spread * (0.45 + (i % 4) * 0.20);
-            double sx = vfx.x + Math.cos(ang) * dist;
-            double sy = vfx.y + elev * dist + t * 0.35;
-            double sz = vfx.z + Math.sin(ang) * dist;
-            int[] pc = BARBARA_PASTELS[(i + step) % BARBARA_PASTELS.length];
-            float szStar = (step == 3 ? 0.22f : 0.16f) * (1.0f - t * 0.35f);
-            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_PASTEL_STAR_TEX,
-                    sx, sy, sz, szStar, pc[0], pc[1], pc[2], alpha);
-        }
-        // Glossy translucent water bubbles floating off the splash!
-        int bubCount = (step == 3) ? 6 : 3;
-        for (int b = 0; b < bubCount; b++) {
-            double ang = (Math.PI * 2.0 * b) / bubCount + 0.55 + step * 1.3;
-            double dist = spread * (0.40 + (b % 2) * 0.35);
-            double bx = vfx.x + Math.cos(ang) * dist;
-            double by = vfx.y - 0.10 + t * 0.65 + (b % 3) * 0.16;
-            double bz = vfx.z + Math.sin(ang) * dist;
+        // 1. Hand-origin translucent water orb & mini 5-pt pastel star puff (Barbara Dark.mp4 0:01.000, 0:02.833)
+        if (t < 0.56f) {
+            float handEnv = 1.0f - (t / 0.56f);
+            int ha = Math.max(0, Math.min(255, (int) (handEnv * 225)));
             renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
-                    bx, by, bz, (step == 3 ? 0.21f : 0.15f) * (0.8f + t * 0.35f), 215, 248, 255, alpha);
+                    hx, vfx.y + 0.08, hz, 0.28f + (1.0f - handEnv) * 0.14f, 185, 245, 255, ha);
+            for (int hs = 0; hs < 3; hs++) {
+                double ang = hs * 2.09 + step * 1.1 + t * 2.4;
+                int[] pc = BARBARA_PASTELS[(hs + step) % BARBARA_PASTELS.length];
+                renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_PASTEL_STAR_TEX,
+                        hx + Math.cos(ang) * (0.22 + (1.0 - handEnv) * 0.28),
+                        vfx.y + 0.05 + (hs - 1) * 0.14 + t * 0.25,
+                        hz + Math.sin(ang) * (0.22 + (1.0 - handEnv) * 0.28),
+                        0.11f * handEnv + 0.03f, pc[0], pc[1], pc[2], ha);
+            }
+        }
+
+        if (step == 3) {
+            // === N4: TWIN FLYING IRIDESCENT CURVED PENTAGRAMS -> WATER-CROWN & 26-STAR CONFETTI DETONATION! ===
+            if (t < 0.52f) {
+                float flyT = Math.min(1.0f, t / 0.44f);
+                float flyEase = 1.0f - (1.0f - flyT) * (1.0f - flyT);
+                int sigA = Math.max(0, Math.min(255, (int) ((t < 0.42f ? 1.0f : (0.52f - t) / 0.10f) * 255)));
+                // Iridescent shift during flight: mint-aqua -> ice-cyan -> periwinkle-violet (0:01.833 -> 0:04.167!)
+                int sr = (int) (165 + flyT * 65);
+                int sg = (int) (255 - flyT * 45);
+                int sb = 255;
+
+                // Smaller pentagram hovering right at Barbara's hands
+                renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_STAR_SIGIL_TEX,
+                        hx + fx * 0.35, vfx.y + 0.06, hz + fz * 0.35,
+                        0.48f + flyEase * 0.16f, 170, 252, 255, (int) (sigA * 0.85f));
+                // Main larger pentagram flying forward to target!
+                double px = hx + (vfx.x - hx) * (0.22 + flyEase * 0.78);
+                double pz = hz + (vfx.z - hz) * (0.22 + flyEase * 0.78);
+                renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_STAR_SIGIL_TEX,
+                        px, vfx.y + 0.12, pz,
+                        0.68f + flyEase * 0.52f, sr, sg, sb, sigA);
+            }
+
+            // Impact Detonation (t = 0.40 -> 1.00): huge spiky Nano Banana water-crown + 26 chubby 5-pt pastel stars!
+            if (t >= 0.38f) {
+                float bt = (t - 0.38f) / 0.62f;
+                float bEase = 1.0f - (1.0f - bt) * (1.0f - bt);
+                int ba = Math.max(0, Math.min(255, (int) ((1.0f - bt) * 255)));
+                if (bt < 0.55f) {
+                    float spA = 1.0f - (bt / 0.55f);
+                    renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_WATER_SPLASH_TEX,
+                            vfx.x, vfx.y + 0.10, vfx.z, vfx.radius * (0.55f + (bt / 0.55f) * 0.55f),
+                            235, 250, 255, (int) (spA * 255));
+                }
+                float spread = vfx.radius * (0.32f + bEase * 1.08f);
+                for (int i = 0; i < 24; i++) {
+                    double ang = (Math.PI * 2.0 * i) / 24.0 + (i % 3) * 0.35 + bt * 0.55;
+                    double elev = ((i % 5) - 2) * 0.28 + Math.sin(i * 1.7) * 0.18;
+                    double dist = spread * (0.35 + (i % 4) * 0.22);
+                    int[] pc = BARBARA_PASTELS[i % BARBARA_PASTELS.length];
+                    float szStar = (0.14f + (i % 3) * 0.045f) * (1.0f - bt * 0.38f);
+                    renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_PASTEL_STAR_TEX,
+                            vfx.x + Math.cos(ang) * dist, vfx.y + elev * dist + bt * 0.42, vfx.z + Math.sin(ang) * dist,
+                            szStar, pc[0], pc[1], pc[2], ba);
+                }
+                for (int b = 0; b < 7; b++) {
+                    double ang = (Math.PI * 2.0 * b) / 7.0 + 0.4;
+                    double dist = spread * (0.38 + (b % 2) * 0.34);
+                    renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
+                            vfx.x + Math.cos(ang) * dist, vfx.y + bt * 0.62 + (b % 3) * 0.18, vfx.z + Math.sin(ang) * dist,
+                            0.18f + (b % 2) * 0.06f, 230, 250, 255, ba);
+                }
+            }
+            return;
+        }
+
+        // === N1 / N2 / N3: SPIKY NANO BANANA WATER-CROWN BURST + CHUBBY 5-PT PASTEL STARS & BUBBLES ===
+        float spread = vfx.radius * (0.32f + easeOut * 0.90f);
+        if (t < 0.56f) {
+            float spT = t / 0.56f;
+            int spA = Math.max(0, Math.min(255, (int) ((1.0f - spT * spT) * 255)));
+            float spSize = vfx.radius * (step == 2 ? 0.85f : 0.68f) * (0.58f + spT * 0.52f);
+            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_WATER_SPLASH_TEX,
+                    vfx.x, vfx.y + 0.06, vfx.z, spSize, 240, 252, 255, spA);
+        }
+        if (step == 2) {
+            // N3: Twin swirling crossed water-streak rings (Barbara Dark.mp4 0:01.000)
+            renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z, spread * 0.84f, 0.16f, 18, t * 5.2f, 115, 238, 255, alpha);
+            renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.24, vfx.z, spread * 0.60f, 0.13f, 16, -t * 6.0f, 210, 250, 255, (int) (alpha * 0.90f));
+        }
+
+        int starCount = (step == 2) ? 14 : 10;
+        for (int i = 0; i < starCount; i++) {
+            double ang = (Math.PI * 2.0 * i) / starCount + step * 0.9 + t * 0.65;
+            double elev = ((i % 3) - 1) * 0.42 + Math.sin(i * 2.3) * 0.22;
+            double dist = spread * (0.40 + (i % 4) * 0.20);
+            int[] pc = BARBARA_PASTELS[(i + step) % BARBARA_PASTELS.length];
+            float szStar = (0.14f + (i % 2) * 0.04f) * (1.0f - t * 0.35f);
+            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_PASTEL_STAR_TEX,
+                    vfx.x + Math.cos(ang) * dist, vfx.y + elev * dist + t * 0.34, vfx.z + Math.sin(ang) * dist,
+                    szStar, pc[0], pc[1], pc[2], alpha);
+        }
+        for (int b = 0; b < 4; b++) {
+            double ang = (Math.PI * 2.0 * b) / 4.0 + 0.55 + step * 1.3;
+            double dist = spread * (0.42 + (b % 2) * 0.32);
+            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
+                    vfx.x + Math.cos(ang) * dist, vfx.y - 0.08 + t * 0.58 + (b % 2) * 0.18, vfx.z + Math.sin(ang) * dist,
+                    0.15f * (0.85f + t * 0.30f), 225, 250, 255, alpha);
         }
     }
 
@@ -974,38 +1076,123 @@ public final class WorldOverlayRenderer {
         }
     }
 
-    /** Barbara Skill E Cast Burst (0:07.2-0:08.5): Explosive glossy bubbles + pastel stars + glowing ♫ musical notes! */
+    /**
+     * Barbara Skill E Cast Intro (Barbara Dark.mp4 0:12.3-0:14.0):
+     * - Phase 1 (t = 0.00..0.72): 3 sleek Nano Banana orbiting liquid Hydro crescents + popping glossy bubbles & mini ripples!
+     * - Phase 2 (t = 0.65..1.00): Crescents fuse into a swirling continuous turquoise-white liquid ring before Melody Loop blooms!
+     */
     private static void renderBarbaraSkillBurst(PoseStack poseStack, SubmitNodeCollector collector,
                                                 CameraRenderState camera, Vec3 camPos,
                                                 ClientGenshinState.ActiveSkillVfx vfx,
                                                 float t, float easeOut, float fade, int alpha) {
-        float spread = vfx.radius * (0.35f + easeOut * 0.95f);
-        renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y - 0.82, vfx.z, spread * 1.15f, 0.32f * fade + 0.08f, 24, t * 3.2f, 125, 236, 255, alpha);
+        float orbR = vfx.radius * (0.72f + Math.min(1.0f, t / 0.25f) * 0.28f);
 
-        // 14 big glossy iridescent Hydro bubbles bursting around Barbara!
-        for (int i = 0; i < 14; i++) {
-            double ang = (Math.PI * 2.0 * i) / 14.0 + t * 1.3;
-            double dist = spread * (0.55 + (i % 3) * 0.22);
-            double by = vfx.y + ((i % 4) - 1.5) * 0.32 + easeOut * 0.65;
-            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
-                    vfx.x + Math.cos(ang) * dist, by, vfx.z + Math.sin(ang) * dist,
-                    (0.24f + (i % 3) * 0.09f) * (0.7f + 0.35f * fade), 210, 248, 255, alpha);
+        // PHASE 1 (t = 0.00..0.74): 3 glossy Nano Banana liquid water crescents whipping 120° apart around Barbara!
+        if (t < 0.76f) {
+            float p1Fade = t > 0.62f ? Math.max(0.0f, (0.76f - t) / 0.14f) : Math.min(1.0f, t / 0.08f);
+            int cA = Math.max(0, Math.min(255, (int) (p1Fade * 245)));
+            if (cA > 5) {
+                double baseSpin = t * 11.2;
+                poseStack.pushPose();
+                poseStack.translate(vfx.x - camPos.x, vfx.y - camPos.y, vfx.z - camPos.z);
+                collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BARBARA_WATER_CRESCENT_TEX), (pose, vc) -> {
+                    for (int i = 0; i < 3; i++) {
+                        double ang = baseSpin + i * (Math.PI * 2.0 / 3.0);
+                        // Tangential arc ribbon quad (2:1 aspect, tilted slightly outward for crisp side + top readability!)
+                        double aTail = ang - 0.56;
+                        double aHead = ang + 0.56;
+                        float rIn = orbR - 0.24f, rOut = orbR + 0.24f;
+                        float yLow = -0.14f + (float) Math.sin(ang * 2.0) * 0.08f;
+                        float yHigh = 0.22f + (float) Math.sin(ang * 2.0) * 0.08f;
+                        float xT0 = (float) Math.cos(aTail) * rIn, zT0 = (float) Math.sin(aTail) * rIn;
+                        float xH0 = (float) Math.cos(aHead) * rIn, zH0 = (float) Math.sin(aHead) * rIn;
+                        float xH1 = (float) Math.cos(aHead) * rOut, zH1 = (float) Math.sin(aHead) * rOut;
+                        float xT1 = (float) Math.cos(aTail) * rOut, zT1 = (float) Math.sin(aTail) * rOut;
+                        // Top face (u=0 tail -> u=1 plump leading head)
+                        vc.addVertex(pose, xT0, yLow,  zT0).setColor(235, 250, 255, cA).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                        vc.addVertex(pose, xH0, yLow,  zH0).setColor(235, 250, 255, cA).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                        vc.addVertex(pose, xH1, yHigh, zH1).setColor(235, 250, 255, cA).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                        vc.addVertex(pose, xT1, yHigh, zT1).setColor(235, 250, 255, cA).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                        // Underside (double-sided)
+                        vc.addVertex(pose, xT1, yHigh, zT1).setColor(235, 250, 255, cA).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+                        vc.addVertex(pose, xH1, yHigh, zH1).setColor(235, 250, 255, cA).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+                        vc.addVertex(pose, xH0, yLow,  zH0).setColor(235, 250, 255, cA).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+                        vc.addVertex(pose, xT0, yLow,  zT0).setColor(235, 250, 255, cA).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
+                    }
+                });
+                poseStack.popPose();
+            }
+
+            // Popping glossy bubbles + mini water-ring pops around the 3 arcs (Barbara Dark.mp4 0:12.500-0:12.667)
+            if (t >= 0.08f && t <= 0.45f) {
+                float popT = (t - 0.08f) / 0.37f;
+                int popA = Math.max(0, Math.min(255, (int) ((1.0f - popT) * 235)));
+                for (int b = 0; b < 6; b++) {
+                    double ang = b * (Math.PI / 3.0) + t * 5.2;
+                    double bx = vfx.x + Math.cos(ang) * (orbR * (0.92 + popT * 0.28));
+                    double bz = vfx.z + Math.sin(ang) * (orbR * (0.92 + popT * 0.28));
+                    double by = vfx.y + ((b % 3) - 1) * 0.25 + popT * 0.30;
+                    renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
+                            bx, by, bz, 0.26f * (0.75f + 0.35f * (1.0f - popT)), 230, 250, 255, popA);
+                    if (b % 2 == 0) {
+                        renderTexturedGroundDisc(poseStack, collector, camPos, BARBARA_PUDDLE_RIPPLE_TEX,
+                                bx, by - 0.15, bz, 0.22f + popT * 0.38f, popT * 1.5f, 175, 245, 255, (int) (popA * 0.80f));
+                    }
+                }
+            }
         }
-        // 12 multicolored pastel stars + 6 glowing musical notes!
-        for (int s = 0; s < 12; s++) {
-            double ang = (Math.PI * 2.0 * s) / 12.0 - t * 1.1;
-            double dist = spread * (0.45 + (s % 3) * 0.25);
+
+        // PHASE 2 (t = 0.62..1.00): 3 crescents fuse into a continuous turbulent liquid water ring around her waist (0:13.667-0:13.833)!
+        if (t >= 0.60f) {
+            float p2 = (t - 0.60f) / 0.40f;
+            float ringEnv = p2 < 0.35f ? (p2 / 0.35f) : Math.max(0.0f, (1.0f - p2) / 0.65f);
+            int rA = Math.max(0, Math.min(255, (int) (ringEnv * 245)));
+            if (rA > 5) {
+                renderTexturedGroundDisc(poseStack, collector, camPos, BARBARA_PUDDLE_RIPPLE_TEX,
+                        vfx.x, vfx.y + 0.04, vfx.z, orbR * (0.96f + p2 * 0.12f), t * 5.5f, 195, 248, 255, rA);
+                renderHorizontalRing(poseStack, collector, camPos, vfx.x, vfx.y + 0.06, vfx.z,
+                        orbR * 0.98f, 0.24f, 28, t * 7.5f, 130, 238, 255, (int) (rA * 0.85f));
+                for (int b = 0; b < 8; b++) {
+                    double ang = b * (Math.PI * 0.25) - t * 4.2;
+                    renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
+                            vfx.x + Math.cos(ang) * orbR, vfx.y + 0.08 + Math.sin(b * 2.1) * 0.22, vfx.z + Math.sin(ang) * orbR,
+                            0.18f, 230, 250, 255, rA);
+                }
+            }
+        }
+
+        // Vibrant chubby 5-pt pastel confetti stars trailing throughout the spin!
+        for (int s = 0; s < 14; s++) {
+            double ang = (Math.PI * 2.0 * s) / 14.0 + t * 4.8;
+            double dist = orbR * (0.85 + (s % 3) * 0.18);
             int[] pc = BARBARA_PASTELS[s % BARBARA_PASTELS.length];
             renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_PASTEL_STAR_TEX,
-                    vfx.x + Math.cos(ang) * dist, vfx.y + Math.sin(s * 1.9) * 0.55 + easeOut * 0.45, vfx.z + Math.sin(ang) * dist,
-                    0.22f, pc[0], pc[1], pc[2], alpha);
+                    vfx.x + Math.cos(ang) * dist, vfx.y + Math.sin(s * 1.9 + t * 5.0) * 0.42 + easeOut * 0.25, vfx.z + Math.sin(ang) * dist,
+                    0.15f + (s % 2) * 0.04f, pc[0], pc[1], pc[2], alpha);
         }
-        for (int n = 0; n < 6; n++) {
-            double ang = (Math.PI * 2.0 * n) / 6.0 + t * 2.0;
-            int[] pc = BARBARA_PASTELS[(n + 2) % BARBARA_PASTELS.length];
-            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_MUSIC_NOTE_TEX,
-                    vfx.x + Math.cos(ang) * (spread * 0.85), vfx.y + 0.2 + easeOut * 0.9, vfx.z + Math.sin(ang) * (spread * 0.85),
-                    0.26f, pc[0], pc[1], pc[2], alpha);
+    }
+
+    /** Nilou Burst — Dance of Abzendegi (Recorded With Enemy.mp4 0:24): Colossal Nano Banana blooming Hydro Lotus explosion! */
+    private static void renderNilouLotusBurst(PoseStack poseStack, SubmitNodeCollector collector,
+                                              CameraRenderState camera, Vec3 camPos,
+                                              ClientGenshinState.ActiveSkillVfx vfx,
+                                              float t, float easeOut, float fade, int alpha) {
+        float rad = vfx.radius * (0.36f + easeOut * 0.72f);
+        // 1. Massive blooming Nano Banana water lotus expanding across the floor!
+        renderTexturedGroundDisc(poseStack, collector, camPos, NILOU_LOTUS_BURST_TEX,
+                vfx.x, vfx.y + 0.05, vfx.z, rad, t * 0.75f, 240, 252, 255, alpha);
+        // 2. Radiant upright blooming lotus centerpiece bursting outward!
+        renderBillboardSprite(poseStack, collector, camera, camPos, NILOU_LOTUS_BURST_TEX,
+                vfx.x, vfx.y + 1.35 + easeOut * 0.85, vfx.z, rad * 0.56f, 245, 253, 255, (int) (alpha * 0.92f));
+        // 3. Expanding concentric water shockwave ripple + glossy Hydro droplets!
+        renderTexturedGroundDisc(poseStack, collector, camPos, BARBARA_PUDDLE_RIPPLE_TEX,
+                vfx.x, vfx.y + 0.09, vfx.z, rad * (0.85f + t * 0.35f), -t * 1.4f, 155, 242, 255, (int) (alpha * 0.88f));
+        for (int b = 0; b < 10; b++) {
+            double ang = (Math.PI * 2.0 * b) / 10.0 + t * 1.1;
+            double dist = rad * (0.45 + (b % 3) * 0.20);
+            renderBillboardSprite(poseStack, collector, camera, camPos, BARBARA_BUBBLE_TEX,
+                    vfx.x + Math.cos(ang) * dist, vfx.y + 0.5 + easeOut * (1.8 + (b % 3) * 0.55), vfx.z + Math.sin(ang) * dist,
+                    0.24f, 215, 250, 255, alpha);
         }
     }
 
@@ -1146,20 +1333,20 @@ public final class WorldOverlayRenderer {
         poseStack.popPose();
     }
 
-    /** Persistent Nilou Tranquility Aura: wide rippling aqua lotus water pool on the ground! */
+    /** Persistent Nilou Tranquility Aura: ornate Nano Banana cerulean-gold lotus water pool + expanding ripples! */
     private static void renderNilouWaterPool(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
                                              double cx, double cy, double cz, float radius, float timeSec, float fade) {
-        int aPool = Math.max(0, Math.min(255, (int) (fade * 115)));
-        int aRing = Math.max(0, Math.min(255, (int) (fade * 205)));
-        if (aRing <= 5) return;
-        renderGroundGlowPool(poseStack, collector, camPos, cx, cy, cz, radius * 0.98f, 70, 215, 255, aPool);
-        renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.03, cz, radius, 0.38f, 28, timeSec * 0.85f, 95, 235, 255, aRing);
-        // 2 animated outward-expanding water ripple rings
+        int aPool = Math.max(0, Math.min(255, (int) (fade * 228)));
+        if (aPool <= 5) return;
+        renderTexturedGroundDisc(poseStack, collector, camPos, NILOU_WATER_POOL_TEX,
+                cx, cy + 0.02, cz, radius * 1.08f, timeSec * 0.24f, 245, 253, 255, aPool);
+        // 2 animated outward-expanding Nano Banana concentric water ripple rings
         for (int rIdx = 0; rIdx < 2; rIdx++) {
-            float cyc = (timeSec * 0.65f + rIdx * 0.5f) % 1.0f;
-            float rRad = radius * (0.25f + cyc * 0.72f);
-            int rAlpha = (int) (aRing * (1.0f - cyc) * 0.9f);
-            renderHorizontalRing(poseStack, collector, camPos, cx, cy + 0.05, cz, rRad, 0.22f, 22, -timeSec * 0.6f, 175, 248, 255, rAlpha);
+            float cyc = (timeSec * 0.58f + rIdx * 0.5f) % 1.0f;
+            float rRad = radius * (0.28f + cyc * 0.68f);
+            int rAlpha = (int) (aPool * (1.0f - cyc) * 0.72f);
+            renderTexturedGroundDisc(poseStack, collector, camPos, BARBARA_PUDDLE_RIPPLE_TEX,
+                    cx, cy + 0.05, cz, rRad, -timeSec * 0.45f, 185, 248, 255, rAlpha);
         }
     }
 

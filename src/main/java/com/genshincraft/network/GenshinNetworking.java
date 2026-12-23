@@ -158,6 +158,7 @@ public final class GenshinNetworking {
         public static final int SKILL_OBJ_3D = 21;
         public static final int BARBARA_NA_SPLASH = 22;
         public static final int BARBARA_SKILL_BURST = 23;
+        public static final int NILOU_LOTUS_BURST = 24;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(

@@ -103,6 +103,7 @@ public final class ClientGenshinState {
     public static int sprintHoldTicks = 0;
 
     // Live 3D Weapon & Genshin Combat Animation timers (client-visual only)
+    public static long barbaraSkillCastStartMs = 0L;
     public static long lastGenshinAttackMs = 0L;
     public static int genshinComboStep = 0;
     public static boolean lastAttackWasCharged = false;
@@ -286,6 +287,9 @@ public final class ClientGenshinState {
                                    float radius, float durationSec, int rgbColor, int variant) {
         if (ACTIVE_VFX.size() > 96) ACTIVE_VFX.remove(0);
         ACTIVE_VFX.add(new ActiveSkillVfx(kind, x, y, z, yawRad, pitchRad, radius, durationSec, rgbColor, variant));
+        if (kind == com.genshincraft.network.GenshinNetworking.SkillVfxPayload.BARBARA_SKILL_BURST) {
+            barbaraSkillCastStartMs = System.currentTimeMillis();
+        }
     }
 
     public static void pruneExpired() {
@@ -313,6 +317,7 @@ public final class ClientGenshinState {
         genshinComboStep = 0;
         lastAttackWasCharged = false;
         lastGenshinSkillMs = 0L;
+        barbaraSkillCastStartMs = 0L;
         lastGenshinBurstMs = 0L;
         lastWeaponDrawnMs = 0L;
         burstCinematicStartMs = 0L;
