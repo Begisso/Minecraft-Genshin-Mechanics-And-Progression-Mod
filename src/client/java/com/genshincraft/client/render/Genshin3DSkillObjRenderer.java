@@ -1,5 +1,7 @@
 package com.genshincraft.client.render;
 
+import com.genshincraft.GenshinCraftMod;
+import com.genshincraft.element.Element;
 import com.genshincraft.model3d.Genshin3DWeaponData;
 import com.genshincraft.model3d.SkillObjRegistry;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -8,6 +10,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -197,6 +200,71 @@ public final class Genshin3DSkillObjRenderer {
         if (alpha <= 6) return;
 
         renderMeshAt(poseStack, collector, camPos, loaded, def, rx, ry, rz, rotY, 0.0f, scale, alpha);
+    }
+
+    private static final Identifier TORNADO_ANEMO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado.png");
+    private static final Identifier TORNADO_CRYO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_cryo.png");
+    private static final Identifier TORNADO_PYRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_pyro.png");
+    private static final Identifier TORNADO_HYDRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_hydro.png");
+    private static final Identifier TORNADO_ELECTRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_electro.png");
+
+    /**
+     * Renders Anemo Traveler's towering 3D Blender-sculpted Gust Surge Tornado funnel
+     * using the exact elemental baked texture (Base Anemo, Cryo, Pyro, Hydro, or Electro)!
+     */
+    public static void renderAnemoTornado(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                          double x, double y, double z,
+                                          Element absorbedEl, int remainingTicks, int maxTicks, float timeSec) {
+        if (remainingTicks <= 0) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get("anemo_mc_tornado");
+        if (loaded == null) return;
+
+        float elapsed = Math.max(0.0f, maxTicks - remainingTicks);
+        float growIn = Math.min(1.0f, elapsed / 7.0f);
+        float easeIn = 1.0f - (1.0f - growIn) * (1.0f - growIn);
+        float fadeOut = Math.min(1.0f, remainingTicks / 16.0f);
+        float env = easeIn * fadeOut;
+        if (env <= 0.02f) return;
+
+        Identifier tex = switch (absorbedEl == null ? Element.ANEMO : absorbedEl) {
+            case CRYO -> TORNADO_CRYO_TEX;
+            case PYRO -> TORNADO_PYRO_TEX;
+            case HYDRO -> TORNADO_HYDRO_TEX;
+            case ELECTRO -> TORNADO_ELECTRO_TEX;
+            default -> TORNADO_ANEMO_TEX;
+        };
+
+        float scaleXZ = (0.35f + 0.65f * easeIn) * (0.68f + 0.32f * fadeOut);
+        float scaleY = (0.45f + 0.55f * easeIn) * (0.80f + 0.20f * fadeOut);
+        float rotY = timeSec * 5.8f;
+        int alpha = clampByte(env * 218.0f);
+
+        Genshin3DWeaponData mesh = loaded.mesh();
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        Matrix4f rotMat = new Matrix4f().rotateY(rotY);
+        poseStack.mulPose(rotMat);
+        poseStack.scale(scaleXZ, scaleY, scaleXZ);
+
+        RenderType rt = RenderTypes.entityTranslucentEmissive(tex);
+        final float[] posArr = mesh.pos;
+        final float[] normArr = mesh.norm;
+        final float[] uvArr = mesh.uv;
+        final int[] idxArr = mesh.indices;
+        final int triCount = mesh.triCount;
+        final int fullBright = 0x00F000F0;
+        final int overlay = OverlayTexture.NO_OVERLAY;
+
+        collector.submitCustomGeometry(poseStack, rt, (pose, consumer) -> {
+            for (int t = 0; t < triCount; t++) {
+                int tb = t * 3;
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb], 1f, 1f, 1f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 1], 1f, 1f, 1f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 2], 1f, 1f, 1f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 2], 1f, 1f, 1f, alpha, overlay, fullBright);
+            }
+        });
+        poseStack.popPose();
     }
 
     private static void renderMeshAt(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,

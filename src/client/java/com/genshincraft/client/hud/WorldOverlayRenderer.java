@@ -82,6 +82,7 @@ public final class WorldOverlayRenderer {
     private static final Identifier BENNETT_BURST_FIELD_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/bennett_burst_field.png");
     private static final Identifier CRYO_HOMING_TRACE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/cryo_homing_trace.png");
     private static final Identifier CRYO_SMALL_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/cryo_small_burst.png");
+    private static final Identifier TORNADO_WIND_BLADE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/tornado_wind_blade.png");
     // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
             {255, 130, 210},
@@ -282,6 +283,33 @@ public final class WorldOverlayRenderer {
                     com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAttachedToPlayer(
                             poseStack, collector, camPos, raidenObj, px, py, pz, playerYawRad, pData.raidenEyeTicks, timeSec);
                 }
+            }
+            // 12B. Anemo Traveler Gust Surge — Towering moving 3D Tornado + Cryo/Pyro/Hydro/Electro Infused Variants!
+            if (pData.anemoTornadoTicks > 0) {
+                Element tornEl = pData.anemoTornadoElement != null ? pData.anemoTornadoElement : Element.ANEMO;
+                int maxT = com.genshincraft.data.PlayerGenshinData.ANEMO_TORNADO_DURATION_TICKS;
+                float fade = Math.min(1.0f, pData.anemoTornadoTicks / 16.0f);
+                com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAnemoTornado(
+                        poseStack, collector, camPos,
+                        pData.anemoTornadoX, pData.anemoTornadoY, pData.anemoTornadoZ,
+                        tornEl, pData.anemoTornadoTicks, maxT, timeSec);
+                int tr = (tornEl.rgbColor() >> 16) & 0xFF;
+                int tg = (tornEl.rgbColor() >> 8) & 0xFF;
+                int tb = tornEl.rgbColor() & 0xFF;
+                // 4 counter-spinning translucent Blender crescent wind-blade rings climbing up the funnel!
+                for (int layer = 0; layer < 4; layer++) {
+                    float ly = 0.85f + layer * 1.25f + (float) Math.sin(timeSec * 4.0f + layer * 1.3f) * 0.14f;
+                    float lr = 1.85f + layer * 0.58f;
+                    float spin = timeSec * (4.8f + layer * 1.1f) * (layer % 2 == 0 ? 1.0f : -1.0f);
+                    renderTexturedGroundDisc(poseStack, collector, camPos, TORNADO_WIND_BLADE_TEX,
+                            pData.anemoTornadoX, pData.anemoTornadoY + ly, pData.anemoTornadoZ,
+                            lr, spin, Math.min(255, tr + 55), Math.min(255, tg + 55), Math.min(255, tb + 55),
+                            (int) (fade * (205 - layer * 18)));
+                }
+                // Swirling ground vortex glow disc at the tornado base
+                renderTexturedGroundDisc(poseStack, collector, camPos, fieldTextureFor(tornEl),
+                        pData.anemoTornadoX, pData.anemoTornadoY + 0.08, pData.anemoTornadoZ,
+                        3.35f, timeSec * 3.8f, tr, tg, tb, (int) (fade * 190.0f));
             }
             // 13. Persistent World 3D SkillObj Deployables (Escoffier Cooking Mek beside player, Guoba, Oz, Yae Sakura, Kokomi Jellyfish, etc.)!
             for (var dep : pData.deployables) {

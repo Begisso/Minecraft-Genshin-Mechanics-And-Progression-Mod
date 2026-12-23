@@ -106,6 +106,27 @@ public class PlayerGenshinData {
     public boolean furinaHasC1 = false;
     public int furinaFanfareStacks = 0;
     public int xilonenSampleTicks = 0;
+    public static final int ANEMO_TORNADO_DURATION_TICKS = 120; // Authentic 6.0s Gust Surge Tornado!
+    public static final double ANEMO_TORNADO_SPEED = 0.16;      // Blocks/tick (~3.2 blocks/sec forward surge)
+    public int anemoTornadoTicks = 0;
+    public double anemoTornadoX = 0.0;
+    public double anemoTornadoY = 0.0;
+    public double anemoTornadoZ = 0.0;
+    public double anemoTornadoDirX = 0.0;
+    public double anemoTornadoDirZ = 1.0;
+    public Element anemoTornadoElement = Element.ANEMO;
+    public int anemoTornadoHitCd = 0;
+
+    /** Authentic Genshin / gcsim Anemo Traveler Gust Surge absorption priority: Cryo > Pyro > Hydro > Electro! */
+    public static Element resolveTornadoAbsorptionPriority(boolean hasCryo, boolean hasPyro,
+                                                           boolean hasHydro, boolean hasElectro) {
+        if (hasCryo) return Element.CRYO;
+        if (hasPyro) return Element.PYRO;
+        if (hasHydro) return Element.HYDRO;
+        if (hasElectro) return Element.ELECTRO;
+        return null;
+    }
+
     public int nahidaShrineTicks = 0;
     public double nahidaEmShare = 0.0;
     public double nahidaShrineX = 0.0;
@@ -745,6 +766,11 @@ public class PlayerGenshinData {
             raidenEyeTicks = 0;
             cleared++;
         }
+        if (anemoTornadoTicks > 0 && !inParty.contains("traveler_anemo")) {
+            anemoTornadoTicks = 0;
+            anemoTornadoElement = Element.ANEMO;
+            cleared++;
+        }
         if (travelerEmBuffTicks > 0) {
             boolean hasTraveler = false;
             for (String id : inParty) {
@@ -1282,6 +1308,15 @@ public class PlayerGenshinData {
         nbt.putDouble("benY", bennettFieldY);
         nbt.putDouble("benZ", bennettFieldZ);
         nbt.putInt("raidenEye", raidenEyeTicks);
+        nbt.putInt("anemoTornT", anemoTornadoTicks);
+        if (anemoTornadoTicks > 0) {
+            nbt.putDouble("aTX", anemoTornadoX);
+            nbt.putDouble("aTY", anemoTornadoY);
+            nbt.putDouble("aTZ", anemoTornadoZ);
+            nbt.putDouble("aTDX", anemoTornadoDirX);
+            nbt.putDouble("aTDZ", anemoTornadoDirZ);
+            nbt.putString("aTEl", anemoTornadoElement == null ? "ANEMO" : anemoTornadoElement.name());
+        }
         // Sync Nod-Krai Lunar HUD & 3D World Construct state (Zibai / Columbina / Ineffa / Moondrift / Thundercloud)
         nbt.putInt("zibaiPhase", zibaiPhaseTicks);
         nbt.putFloat("zibaiRad", zibaiRadiance);
@@ -1438,6 +1473,21 @@ public class PlayerGenshinData {
         data.bennettFieldY = nbt.getDoubleOr("benY", 0.0);
         data.bennettFieldZ = nbt.getDoubleOr("benZ", 0.0);
         data.raidenEyeTicks = Math.max(0, nbt.getIntOr("raidenEye", 0));
+        data.anemoTornadoTicks = Math.max(0, nbt.getIntOr("anemoTornT", 0));
+        if (data.anemoTornadoTicks > 0) {
+            data.anemoTornadoX = nbt.getDoubleOr("aTX", 0.0);
+            data.anemoTornadoY = nbt.getDoubleOr("aTY", 0.0);
+            data.anemoTornadoZ = nbt.getDoubleOr("aTZ", 0.0);
+            data.anemoTornadoDirX = nbt.getDoubleOr("aTDX", 0.0);
+            data.anemoTornadoDirZ = nbt.getDoubleOr("aTDZ", 1.0);
+            try {
+                data.anemoTornadoElement = Element.valueOf(nbt.getStringOr("aTEl", "ANEMO"));
+            } catch (IllegalArgumentException ignored) {
+                data.anemoTornadoElement = Element.ANEMO;
+            }
+        } else {
+            data.anemoTornadoElement = Element.ANEMO;
+        }
         data.zibaiPhaseTicks = Math.max(0, nbt.getIntOr("zibaiPhase", 0));
         data.zibaiRadiance = Math.max(0f, Math.min(100f, nbt.getFloatOr("zibaiRad", 0f)));
         data.zibaiStridesUsed = Math.max(0, nbt.getIntOr("zibaiStrides", 0));

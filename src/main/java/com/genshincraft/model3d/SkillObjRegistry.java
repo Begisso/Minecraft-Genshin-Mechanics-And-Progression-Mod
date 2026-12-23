@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Registry of all 69 3D Genshin Impact SkillObj models (48 baked from GI-Assets + 21 Blender 5.2 sculpted
- * character summons/constructs including Escoffier's Cooking Mek) ({@code models3d/skillobjs/<id>.gcskill} + {@code textures/models3d/skillobjs/<id>.png}).
+ * Registry of all 70 3D Genshin Impact SkillObj models (48 baked from GI-Assets + 22 Blender 5.2 sculpted
+ * character summons/constructs including Escoffier's Cooking Mek & Anemo Traveler's Gust Surge Tornado) ({@code models3d/skillobjs/<id>.gcskill} + {@code textures/models3d/skillobjs/<id>.png}).
  * Pure JVM (zero client dependencies) so both server-side VFX broadcasts and JUnit tests can reference it.
  */
 public final class SkillObjRegistry {
@@ -105,7 +105,8 @@ public final class SkillObjRegistry {
             new SkillObjDef(65, "ineffa_birgitta",      "ineffa",          MotionStyle.FLOAT_BOB,       false, 0xFFFFFF, 14.0f, 1.45f, 1.00f),
             new SkillObjDef(66, "zibai_moondrift",      "zibai",           MotionStyle.GROUNDED_STATIC, false, 0xFFF7E0, 12.0f, 0.02f, 1.05f),
             new SkillObjDef(67, "skirk_void_rift",      "skirk",           MotionStyle.FLOAT_SPIN,      false, 0xF4E8FF,  3.2f, 1.45f, 1.15f),
-            new SkillObjDef(68, "escoffier_mek",        "escoffier",       MotionStyle.FOLLOW_SHOULDER, false, 0xFFFFFF, 20.0f, 1.52f, 0.92f)
+            new SkillObjDef(68, "escoffier_mek",        "escoffier",       MotionStyle.FOLLOW_SHOULDER, false, 0xFFFFFF, 20.0f, 1.52f, 0.92f),
+            new SkillObjDef(69, "anemo_mc_tornado",     "traveler_anemo",  MotionStyle.GROUNDED_SPIN,   true,  0xFFFFFF,  6.0f, 0.00f, 1.00f)
     );
 
     private static final Map<String, SkillObjDef> BY_ID = new HashMap<>();

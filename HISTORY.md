@@ -14,7 +14,7 @@
 - **Never** extract or decrypt proprietary encrypted `.blk` archives from the Genshin Impact game client; only use user-provided open exports (`D:\My Trash\GI-Assets-main`, gameplay captures in `D:\My Trash\Barbara Arts\`, open-source `gcsim` mechanics, or newly authored assets).
 - Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `37/37` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
 - Never alter vanilla Minecraft's XP curve; Genshin character EXP from Minecraft XP runs in parallel (`Lv.70` vanilla MC XP == `Lv.1→90` Genshin EXP).
-- **VFX & 3D Model Rule:** Author & render ALL character VFX sprites (`47` total) and custom 3D `SkillObj` models (`69` total + `training_dummy`) locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + selective `Bloom` for VFX, Cycles `EMIT` + AO bake for 3D SkillObjs) — **NO Java 2D procedural textures, NO Nano Banana.**
+- **VFX & 3D Model Rule:** Author & render ALL character VFX sprites (`48` total) and custom 3D `SkillObj` models (`70` total + `training_dummy`) locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + selective `Bloom` for VFX, Cycles `EMIT` + AO bake for 3D SkillObjs) — **NO Java 2D procedural textures, NO Nano Banana.**
 
 ---
 
@@ -27,8 +27,8 @@
 | Combat & Abilities | `character/AbilityExecutor.java`, `combat/ElementalCombatEngine.java`, `combat/StatCalculator.java`, `combat/GcsimBuffEngine.java`, `combat/GcsimArtifactHooks.java`, `combat/CharacterSpecialPassives.java` |
 | Roster / Gear Data | `character/CharacterRegistry.java` (130 chars), `character/WeaponRegistry.java` (60 weapons), `character/ArtifactSet.java` (55 sets), `data/PlayerGenshinData.java` |
 | 3D Character & Weapon Rendering | `client/render/Genshin3DCharacterLayer.java`, `client/render/Genshin3DModelLoader.java`, `client/render/Genshin3DWeaponRenderer.java` (vanilla Minecraft poses, no custom combat animations) |
-| 3D SkillObj Summons | `model3d/SkillObjRegistry.java` (69 models), `client/render/Genshin3DSkillObjLoader.java`, `client/render/Genshin3DSkillObjRenderer.java` |
-| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `character/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` (47 Blender 5.2 sprites) |
+| 3D SkillObj Summons | `model3d/SkillObjRegistry.java` (70 models), `client/render/Genshin3DSkillObjLoader.java`, `client/render/Genshin3DSkillObjRenderer.java` |
+| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `character/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` (48 Blender 5.2 sprites) |
 | Burst Camera & Mixins | `mixin/client/CameraMixin.java`, `mixin/client/PlayerRendererMixin.java`, `mixin/LiquidBlockMixin.java` |
 | Audio | `sound/GenshinSounds.java` (pure default vanilla Minecraft `SoundEvents`; zero custom `.ogg`/`sounds.json`) |
 | Tests | `src/test/java/com/genshincraft/GenshinSystemsTest.java` (`37` JUnit tests) |
@@ -102,6 +102,7 @@
   - **Character Selector Portrait Icons:** Added `18×18` rarity-framed official Character Portrait icons (with Element outlines) next to every character button in the left Roster Sidebar + Element filter icon & sidebar scroll-wheel paging (`37/37` tests).
   - **Lunar-Charged Balance:** Reduced all Lunar-Charged reaction & Direct Lunar-Charged damage by `3×` (`LUNAR_CHARGED_DAMAGE_MULTIPLIER = 1.0 / 3.0` in `ElementalCombatEngine`).
   - **Tamed Dogs Protection, Silent Dash & Burst Camera/Anim/Invulnerability Removal:** Tamed Wolves (`Wolf.isTame()`) are now completely immune to all Genshin attacks, reactions, pulls, marks, and deployables; removed dash sound effects; removed Elemental Burst animation lock, close-up camera (`CameraMixin`), HUD letterbox, and burst invulnerability.
+  - **Anemo Traveler Gust Surge Tornado & Infused Variants:** Sculpted Blender 5.2 3D funnel `anemo_mc_tornado.gcskill` (`70` SkillObjs) with 5 full-saturation elemental textures (`Base Anemo`, `Cryo`, `Pyro`, `Hydro`, `Electro`) + `tornado_wind_blade.png` (`48` Blender VFX). Travels forward for `6s`, climbs steps / traps against walls, pulls & carries non-boss enemies, absorbs **`Cryo > Pyro > Hydro > Electro`** from entity auras or world blocks (ice/snow/fire/lava/water/redstone), and deals dual Anemo + Absorbed Element damage with C6 RES shred (`37/37` tests).
 
 ---
 

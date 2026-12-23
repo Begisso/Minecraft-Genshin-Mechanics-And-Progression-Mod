@@ -1,6 +1,6 @@
 # GenshinCraft — Genshin Impact Mechanics & Progression for Minecraft 26.4.1 (Fabric)
 
-A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 69 3D SkillObj models, 47 Blender 5.2 3D VFX sprites, a craftable Training DPS Dummy, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
+A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 70 3D SkillObj models, 48 Blender 5.2 3D VFX sprites, a craftable Training DPS Dummy, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
 
 ## Core Highlights
 - **Permanent 4-Slot Party Hotbar (`1–4`), 3D Character & Weapon Models & Lv.100 Outfits:**
@@ -27,7 +27,7 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
   - **Geo & Overload Ore Breaking:** 1U breaks Stone-Pickaxe-tier ores, 2U breaks Iron-Pickaxe-tier ores (no Silk Touch).
 
 - **Blender 5.2 3D Combat VFX & Clean Default Minecraft Audio:**
-  - **47 Blender 5.2 EEVEE + Selective Bloom straight-alpha VFX textures** covering all 8 elemental slash waves, all 7 elemental ground field/burst mandalas, Bennett's doubled-radius red Thumbs-Up burst circle, Escoffier's homing Cryo trace & frost snowflake burst, hexagonal energy shields, piercing spear/arrow beams, shattered-earth claymore fissures, cyclones, vertical lightning strikes, crimson/solar eclipse crests, sweeping crimson Arlecchino left wing, covered stained-glass Nahida Shrine dome canopy, green homing Hyperbloom sprawling-shot traces, plus bespoke Barbara, Nilou, Nahida, Lauma, and Dendro Bloom visuals.
+  - **48 Blender 5.2 EEVEE + Selective Bloom straight-alpha VFX textures** covering all 8 elemental slash waves, all 7 elemental ground field/burst mandalas, Anemo Traveler's moving 3D Gust Surge Tornado with all 4 infused variants (Cryo, Pyro, Hydro, Electro) & spinning crescent wind-blades, Bennett's doubled-radius red Thumbs-Up burst circle, Escoffier's homing Cryo trace & frost snowflake burst, hexagonal energy shields, piercing spear/arrow beams, shattered-earth claymore fissures, cyclones, vertical lightning strikes, crimson/solar eclipse crests, sweeping crimson Arlecchino left wing, covered stained-glass Nahida Shrine dome canopy, green homing Hyperbloom sprawling-shot traces, plus bespoke Barbara, Nilou, Nahida, Lauma, and Dendro Bloom visuals.
   - Uses crisp **default vanilla Minecraft `SoundEvents`** across all combat, UI, wish, reaction, and world actions (zero custom Genshin audio bloat) and clean vanilla Minecraft character movement poses.
 
 - **Statues of the Seven & World Oculi Progression:**

@@ -2501,6 +2501,28 @@ public final class AbilityExecutor {
                 }
             }
             case ORBIT_PULSE_ZONE -> {
+                if ("traveler_anemo".equals(ci.characterId)) {
+                    // Authentic Genshin Anemo Traveler Gust Surge: towering traveling Tornado that pulls enemies & absorbs Cryo > Pyro > Hydro > Electro!
+                    Vec3 flatLook = new Vec3(look.x, 0.0, look.z);
+                    Vec3 dir = flatLook.lengthSqr() > 1e-4 ? flatLook.normalize() : new Vec3(0.0, 0.0, 1.0);
+                    data.anemoTornadoTicks = PlayerGenshinData.ANEMO_TORNADO_DURATION_TICKS;
+                    data.anemoTornadoX = pos.x + dir.x * 1.8;
+                    data.anemoTornadoY = pos.y;
+                    data.anemoTornadoZ = pos.z + dir.z * 1.8;
+                    data.anemoTornadoDirX = dir.x;
+                    data.anemoTornadoDirZ = dir.z;
+                    data.anemoTornadoElement = Element.ANEMO;
+                    data.anemoTornadoHitCd = 0;
+
+                    AbilityVfxEngine.playVortex(world, data.anemoTornadoX, data.anemoTornadoY, data.anemoTornadoZ, Element.ANEMO, 5.2f, 0.70f);
+                    GenshinNetworking.broadcastPopup(world, data.anemoTornadoX, data.anemoTornadoY + 3.2, data.anemoTornadoZ,
+                            "✦ GUST SURGE TORNADO!", Element.ANEMO.argbColor(), true, true);
+                    // Immediate absorption check + initial hit so casting into a Pyro/Cryo/Hydro/Electro enemy infuses instantly!
+                    tryAbsorbAnemoTornadoElement(world, player, data);
+                    tickAnemoTornadoDamage(world, player, data, ci, stats);
+                    PartyManager.syncToClient(player);
+                    break;
+                }
                 if ("ineffa".equals(ci.characterId)) {
                     // Authentic gcsim Ineffa Burst: Huge AoE Electro rocket punch + refreshes Birgitta (20s) + A4 party EM buff (+6% ATK for 20s) + C2 shield/nuke!
                     AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, Element.ELECTRO, 7.5f, false);
@@ -3278,6 +3300,187 @@ public final class AbilityExecutor {
                 if (data.columbinaGravity >= 60f) {
                     triggerColumbinaGravityInterference(world, player, data, col, data.computeStats(col), true);
                 }
+            }
+        }
+
+        // 4. Anemo Traveler Gust Surge Moving Tornado (travels forward, pulls mobs, absorbs Cryo > Pyro > Hydro > Electro!)
+        tickAnemoTornado(world, player, data);
+    }
+
+    private static void tickAnemoTornado(ServerLevel world, ServerPlayer player, PlayerGenshinData data) {
+        if (data.anemoTornadoTicks <= 0) return;
+        if (!data.isInParty("traveler_anemo")) {
+            data.anemoTornadoTicks = 0;
+            data.anemoTornadoElement = Element.ANEMO;
+            PartyManager.syncToClient(player);
+            return;
+        }
+        CharacterInstance anemoMc = data.roster.get("traveler_anemo");
+        if (anemoMc == null) {
+            data.anemoTornadoTicks = 0;
+            return;
+        }
+
+        data.anemoTornadoTicks--;
+        double nx = data.anemoTornadoX + data.anemoTornadoDirX * PlayerGenshinData.ANEMO_TORNADO_SPEED;
+        double nz = data.anemoTornadoZ + data.anemoTornadoDirZ * PlayerGenshinData.ANEMO_TORNADO_SPEED;
+        double ny = data.anemoTornadoY;
+
+        // Smooth terrain step-up / slope-down / wall-stop (exact Genshin Gust Surge behavior!)
+        if (Math.abs(data.anemoTornadoDirX) > 1e-4 || Math.abs(data.anemoTornadoDirZ) > 1e-4) {
+            BlockPos footPos = BlockPos.containing(nx, ny + 0.35, nz);
+            BlockPos headPos = footPos.above();
+            boolean footSolid = !world.getBlockState(footPos).getCollisionShape(world, footPos).isEmpty();
+            boolean headSolid = !world.getBlockState(headPos).getCollisionShape(world, headPos).isEmpty();
+            if (!footSolid) {
+                data.anemoTornadoX = nx;
+                data.anemoTornadoZ = nz;
+                BlockPos belowPos = BlockPos.containing(nx, ny - 0.55, nz);
+                if (world.getBlockState(belowPos).getCollisionShape(world, belowPos).isEmpty()) {
+                    BlockPos below2 = belowPos.below();
+                    if (!world.getBlockState(below2).getCollisionShape(world, below2).isEmpty()) {
+                        data.anemoTornadoY = below2.getY() + 1.0;
+                    }
+                }
+            } else if (!headSolid) {
+                // Step up smoothly over 1-block ledges/stairs
+                data.anemoTornadoX = nx;
+                data.anemoTornadoZ = nz;
+                data.anemoTornadoY = footPos.getY() + 1.0;
+            } else {
+                // Tall solid wall: wedge tornado cleanly in place (keeps spinning & dealing full damage!)
+                data.anemoTornadoDirX = 0.0;
+                data.anemoTornadoDirZ = 0.0;
+                PartyManager.syncToClient(player);
+            }
+        }
+
+        // Check Elemental Absorption (Cryo > Pyro > Hydro > Electro) once per tornado!
+        if (data.anemoTornadoElement == Element.ANEMO) {
+            tryAbsorbAnemoTornadoElement(world, player, data);
+        }
+
+        Vec3 tCenter = new Vec3(data.anemoTornadoX, data.anemoTornadoY + 1.25, data.anemoTornadoZ);
+        // Continuous vortex sweep/pull on non-boss enemies (protects tamed dogs, Training Dummy & bosses!)
+        AABB pullBox = AABB.ofSize(tCenter, 8.8, 6.2, 8.8);
+        for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, pullBox,
+                e -> ElementalCombatEngine.canAffectEntity(player, e)
+                        && !(e instanceof com.genshincraft.entity.TrainingDummyEntity)
+                        && !ElementalCombatEngine.isFreezeImmune(e))) {
+            Vec3 toCenter = tCenter.subtract(mob.position());
+            double dist = toCenter.length();
+            if (dist > 0.35) {
+                Vec3 pull = toCenter.normalize().scale(Math.min(0.32, 0.14 + dist * 0.04));
+                mob.setDeltaMovement(
+                        mob.getDeltaMovement().x * 0.55 + pull.x + data.anemoTornadoDirX * PlayerGenshinData.ANEMO_TORNADO_SPEED * 0.65,
+                        Math.min(0.28, mob.getDeltaMovement().y * 0.50 + Math.max(0.06, pull.y * 0.45)),
+                        mob.getDeltaMovement().z * 0.55 + pull.z + data.anemoTornadoDirZ * PlayerGenshinData.ANEMO_TORNADO_SPEED * 0.65
+                );
+                mob.syncVelocity = true;
+            }
+        }
+
+        // Periodic Gust Surge Damage + Infused Element Damage every 10 ticks (0.5s)
+        if (data.anemoTornadoHitCd > 0) data.anemoTornadoHitCd--;
+        if (data.anemoTornadoHitCd <= 0) {
+            data.anemoTornadoHitCd = 10;
+            tickAnemoTornadoDamage(world, player, data, anemoMc, data.computeStats(anemoMc));
+        }
+
+        // Swirling wind, dust & elemental particles around the funnel!
+        if (data.anemoTornadoTicks % 2 == 0) {
+            Element activeEl = data.anemoTornadoElement != null ? data.anemoTornadoElement : Element.ANEMO;
+            ElementalCombatEngine.spawnElementParticles(world, data.anemoTornadoX, data.anemoTornadoY + 1.8, data.anemoTornadoZ, activeEl, 6);
+            world.sendParticles(ParticleTypes.CLOUD, data.anemoTornadoX, data.anemoTornadoY + 0.35, data.anemoTornadoZ, 2, 1.0, 0.18, 1.0, 0.03);
+        }
+
+        // Periodic client position sync (every 8 ticks or on completion)
+        if (data.anemoTornadoTicks == 0 || data.anemoTornadoTicks % 8 == 0) {
+            if (data.anemoTornadoTicks == 0) {
+                data.anemoTornadoElement = Element.ANEMO;
+            }
+            PartyManager.syncToClient(player);
+        }
+    }
+
+    private static void tryAbsorbAnemoTornadoElement(ServerLevel world, ServerPlayer player, PlayerGenshinData data) {
+        if (data.anemoTornadoElement != Element.ANEMO) return;
+        boolean hasCryo = false, hasPyro = false, hasHydro = false, hasElectro = false;
+
+        Vec3 center = new Vec3(data.anemoTornadoX, data.anemoTornadoY + 1.4, data.anemoTornadoZ);
+        AABB scan = AABB.ofSize(center, 9.6, 6.0, 9.6);
+        for (LivingEntity ent : world.getEntitiesOfClass(LivingEntity.class, scan, LivingEntity::isAlive)) {
+            AuraState aura = GenshinAttachments.getAuraIfPresent(ent);
+            if (aura == null) continue;
+            if (aura.hasAura(Element.CRYO) || aura.isFrozen()) hasCryo = true;
+            if (aura.hasAura(Element.PYRO)) hasPyro = true;
+            if (aura.hasAura(Element.HYDRO)) hasHydro = true;
+            if (aura.hasAura(Element.ELECTRO)) hasElectro = true;
+            if (ent.isOnFire()) hasPyro = true;
+        }
+        // Environmental Minecraft blocks inside the tornado footprint also infuse it!
+        BlockPos base = BlockPos.containing(data.anemoTornadoX, data.anemoTornadoY, data.anemoTornadoZ);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockState st = world.getBlockState(base.offset(dx, dy, dz));
+                    if (st.is(Blocks.ICE) || st.is(Blocks.PACKED_ICE) || st.is(Blocks.BLUE_ICE)
+                            || st.is(Blocks.SNOW) || st.is(Blocks.SNOW_BLOCK) || st.is(Blocks.POWDER_SNOW)) {
+                        hasCryo = true;
+                    } else if (st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.CAMPFIRE)
+                            || st.is(Blocks.SOUL_CAMPFIRE) || st.is(Blocks.LAVA) || st.is(Blocks.MAGMA_BLOCK)) {
+                        hasPyro = true;
+                    } else if (st.is(Blocks.WATER) || st.is(Blocks.BUBBLE_COLUMN)) {
+                        hasHydro = true;
+                    } else if (st.getBlock() instanceof net.minecraft.world.level.block.LightningRodBlock
+                            || st.is(Blocks.REDSTONE_BLOCK) || st.is(Blocks.REDSTONE_TORCH)) {
+                        hasElectro = true;
+                    }
+                }
+            }
+        }
+
+        Element absorbed = PlayerGenshinData.resolveTornadoAbsorptionPriority(hasCryo, hasPyro, hasHydro, hasElectro);
+        if (absorbed != null) {
+            data.anemoTornadoElement = absorbed;
+            AbilityVfxEngine.playShockwave(world, data.anemoTornadoX, data.anemoTornadoY + 1.2, data.anemoTornadoZ, absorbed, 5.2f, 0.45f);
+            ElementalCombatEngine.spawnElementParticles(world, data.anemoTornadoX, data.anemoTornadoY + 2.0, data.anemoTornadoZ, absorbed, 22);
+            GenshinNetworking.broadcastPopup(world, data.anemoTornadoX, data.anemoTornadoY + 3.6, data.anemoTornadoZ,
+                    "✦ INFUSED: " + absorbed.displayName().toUpperCase() + " TORNADO!", absorbed.argbColor(), true, true);
+            PartyManager.syncToClient(player);
+        }
+    }
+
+    private static void tickAnemoTornadoDamage(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                               CharacterInstance anemoMc, ComputedStats stats) {
+        Vec3 center = new Vec3(data.anemoTornadoX, data.anemoTornadoY + 1.4, data.anemoTornadoZ);
+        double scaling = anemoMc.def().extractScalingValue(stats, anemoMc.level);
+        double tf = CharacterDef.talentLevelFactor(anemoMc.effectiveBurstTalent());
+        Element absorbed = data.anemoTornadoElement != null && data.anemoTornadoElement != Element.ANEMO
+                ? data.anemoTornadoElement : null;
+
+        if (absorbed == Element.PYRO || absorbed == Element.ELECTRO) {
+            triggerCoresForPyroElectroAction(world, player, anemoMc, stats, absorbed, center, 5.4, 0.0);
+        }
+
+        AABB dmgBox = AABB.ofSize(center, 8.8, 6.2, 8.8);
+        for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, dmgBox,
+                e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+            // Anemo Traveler C6: Intertwined Winds shreds -20% Anemo RES & -20% Absorbed Element RES for 10s!
+            if (anemoMc.constellation >= 6) {
+                AuraState mAura = GenshinAttachments.getAura(mob);
+                mAura.applyNamedResShred("anemo_mc_c6", Element.ANEMO, 0.20, 200);
+                if (absorbed != null) {
+                    mAura.applyNamedResShred("anemo_mc_c6_abs", absorbed, 0.20, 200);
+                }
+            }
+            ElementalCombatEngine.dealElementalHit(world, player, mob, anemoMc, stats,
+                    Element.ANEMO, scaling, 0.72, tf, 1.0f,
+                    "anemo_mc_tornado", false, false, true, false);
+            if (absorbed != null) {
+                ElementalCombatEngine.dealElementalHit(world, player, mob, anemoMc, stats,
+                        absorbed, scaling, 0.34, tf, 1.0f,
+                        "anemo_mc_tornado_abs", false, false, true, false);
             }
         }
     }

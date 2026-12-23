@@ -1830,8 +1830,8 @@ public class GenshinSystemsTest {
     }
 
     @Test
-    void testAll69SkillObjMeshesTexturesAnd47BlenderVfx() throws Exception {
-        assertEquals(69, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 69 3D SkillObj models!");
+    void testAll70SkillObjMeshesTexturesAnd48BlenderVfx() throws Exception {
+        assertEquals(70, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 70 3D SkillObj models!");
         java.nio.file.Path meshDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/skillobjs");
         java.nio.file.Path texDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/skillobjs");
 
@@ -1906,7 +1906,7 @@ public class GenshinSystemsTest {
         depData.assignPartySlot(0, "traveler_anemo");
         assertTrue(depData.deployables.isEmpty(), "Removing character from party must purge its 3D SkillObj deployable!");
 
-        // Verify all 47 Blender 5.2 VFX textures (21 core + 20 roster-wide + 3 special + 3 Bennett/Escoffier!)
+        // Verify all 48 Blender 5.2 VFX textures (21 core + 20 roster-wide + 3 special + 3 Bennett/Escoffier + 1 Tornado wind blade!)
         java.nio.file.Path vfxDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx");
         for (String name : new String[]{
                 "barbara_star_sigil.png", "barbara_water_splash.png", "barbara_pastel_star.png",
@@ -1917,7 +1917,7 @@ public class GenshinSystemsTest {
                 "nahida_dome_canopy.png",
                 "lauma_moon_antler_arch.png", "lauma_sanctuary_ring.png", "lauma_spectral_stag.png", "lauma_lunar_crescent.png",
                 "dendro_bloom_burst.png", "hyperbloom_homing_trace.png", "arlecchino_red_wing.png",
-                "bennett_burst_field.png", "cryo_homing_trace.png", "cryo_small_burst.png",
+                "bennett_burst_field.png", "cryo_homing_trace.png", "cryo_small_burst.png", "tornado_wind_blade.png",
                 "slash_pyro.png", "slash_electro.png", "slash_cryo.png", "slash_anemo.png", "slash_geo.png", "slash_physical.png",
                 "field_pyro.png", "field_hydro.png", "field_cryo.png", "field_electro.png", "field_anemo.png", "field_geo.png", "field_dendro.png",
                 "vfx_catalyst_orb.png", "vfx_spear_thrust.png", "vfx_claymore_crack.png", "vfx_vortex_spiral.png",
@@ -1925,6 +1925,15 @@ public class GenshinSystemsTest {
             java.nio.file.Path p = vfxDir.resolve(name);
             assertTrue(java.nio.file.Files.exists(p), "Missing Blender VFX texture: " + p);
             assertTrue(java.nio.file.Files.size(p) > 500, "Blender VFX texture too small: " + p);
+        }
+
+        // Verify all 4 infused Anemo Traveler Tornado elemental textures (Cryo, Pyro, Hydro, Electro)!
+        for (String variantTex : new String[]{
+                "anemo_mc_tornado_cryo.png", "anemo_mc_tornado_pyro.png",
+                "anemo_mc_tornado_hydro.png", "anemo_mc_tornado_electro.png"}) {
+            java.nio.file.Path vt = texDir.resolve(variantTex);
+            assertTrue(java.nio.file.Files.exists(vt), "Missing infused Tornado texture: " + vt);
+            assertTrue(java.nio.file.Files.size(vt) > 1000, "Infused Tornado texture too small: " + vt);
         }
 
         // Verify Training DPS Dummy 3D mesh, baked texture, item icon, and vertical Pumpkin+2 Obsidian recipes!
@@ -2090,5 +2099,29 @@ public class GenshinSystemsTest {
         assertEquals(30.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.ELECTRO, 90.0), 1e-6);
         assertEquals(90.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.DENDRO, 90.0), 1e-6);
         assertEquals(90.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.GEO, 90.0), 1e-6);
+
+        // 4. Anemo Traveler Gust Surge Tornado absorption priority (Cryo > Pyro > Hydro > Electro) & NBT sync/purge!
+        assertEquals(Element.CRYO, PlayerGenshinData.resolveTornadoAbsorptionPriority(true, true, true, true));
+        assertEquals(Element.PYRO, PlayerGenshinData.resolveTornadoAbsorptionPriority(false, true, true, true));
+        assertEquals(Element.HYDRO, PlayerGenshinData.resolveTornadoAbsorptionPriority(false, false, true, true));
+        assertEquals(Element.ELECTRO, PlayerGenshinData.resolveTornadoAbsorptionPriority(false, false, false, true));
+        assertNull(PlayerGenshinData.resolveTornadoAbsorptionPriority(false, false, false, false));
+
+        PlayerGenshinData tornData = new PlayerGenshinData();
+        tornData.anemoTornadoTicks = PlayerGenshinData.ANEMO_TORNADO_DURATION_TICKS;
+        tornData.anemoTornadoX = 12.5;
+        tornData.anemoTornadoY = 65.0;
+        tornData.anemoTornadoZ = -8.25;
+        tornData.anemoTornadoDirX = 1.0;
+        tornData.anemoTornadoDirZ = 0.0;
+        tornData.anemoTornadoElement = Element.ELECTRO;
+        PlayerGenshinData tornDecoded = PlayerGenshinData.fromNbt(tornData.toNbt());
+        assertEquals(PlayerGenshinData.ANEMO_TORNADO_DURATION_TICKS, tornDecoded.anemoTornadoTicks);
+        assertEquals(Element.ELECTRO, tornDecoded.anemoTornadoElement);
+        assertEquals(12.5, tornDecoded.anemoTornadoX, 0.001);
+        assertEquals(1.0, tornDecoded.anemoTornadoDirX, 0.001);
+        tornData.unlockOrUpgradeCharacter("diluc", true);
+        tornData.assignPartySlot(0, "diluc"); // Removing traveler_anemo from party clears the active tornado!
+        assertEquals(0, tornData.anemoTornadoTicks);
     }
 }

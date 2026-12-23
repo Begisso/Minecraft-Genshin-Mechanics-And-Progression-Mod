@@ -215,6 +215,11 @@ public class GenshinCraftClient implements ClientModInitializer {
                 if (pd.ineffaBirgittaTicks > 0) pd.ineffaBirgittaTicks--;
                 if (pd.moondriftTicks > 0) pd.moondriftTicks--;
                 if (pd.thundercloudTicks > 0) pd.thundercloudTicks--;
+                if (pd.anemoTornadoTicks > 0) {
+                    pd.anemoTornadoTicks--;
+                    pd.anemoTornadoX += pd.anemoTornadoDirX * com.genshincraft.data.PlayerGenshinData.ANEMO_TORNADO_SPEED;
+                    pd.anemoTornadoZ += pd.anemoTornadoDirZ * com.genshincraft.data.PlayerGenshinData.ANEMO_TORNADO_SPEED;
+                }
             }
 
             int sel = client.player.getInventory().getSelectedSlot();
