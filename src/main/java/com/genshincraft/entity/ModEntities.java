@@ -21,6 +21,9 @@ public final class ModEntities {
     public static final ResourceKey<EntityType<?>> OCULUS_KEY = ResourceKey.create(
             Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "oculus"));
 
+    public static final ResourceKey<EntityType<?>> TRAINING_DUMMY_KEY = ResourceKey.create(
+            Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "training_dummy"));
+
     public static final EntityType<DendroCoreEntity> DENDRO_CORE = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,
             DENDRO_CORE_KEY,
@@ -51,5 +54,18 @@ public final class ModEntities {
                     .build(OCULUS_KEY)
     );
 
-    public static void init() {}
+    public static final EntityType<TrainingDummyEntity> TRAINING_DUMMY = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            TRAINING_DUMMY_KEY,
+            EntityType.Builder.of(TrainingDummyEntity::new, MobCategory.MISC)
+                    .sized(0.85f, 2.05f)
+                    .clientTrackingRange(64)
+                    .updateInterval(2)
+                    .build(TRAINING_DUMMY_KEY)
+    );
+
+    public static void init() {
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                TRAINING_DUMMY, TrainingDummyEntity.createAttributes());
+    }
 }

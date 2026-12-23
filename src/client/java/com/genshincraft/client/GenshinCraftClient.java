@@ -9,6 +9,7 @@ import com.genshincraft.client.hud.WorldOverlayRenderer;
 import com.genshincraft.client.render.DendroCoreRenderer;
 import com.genshincraft.client.render.OculusEntityRenderer;
 import com.genshincraft.client.render.SimpleOrbEntityRenderer;
+import com.genshincraft.client.render.TrainingDummyRenderer;
 import com.genshincraft.client.screen.CharacterMenuScreen;
 import com.genshincraft.client.screen.CookingBookScreen;
 import com.genshincraft.client.screen.StatueOfSevenScreen;
@@ -77,6 +78,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                 ctx -> new SimpleOrbEntityRenderer<>(ctx, false));
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.OCULUS,
                 OculusEntityRenderer::new);
+        EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.TRAINING_DUMMY,
+                TrainingDummyRenderer::new);
 
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "genshin_hud"),

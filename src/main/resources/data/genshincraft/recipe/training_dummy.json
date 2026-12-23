@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "P",
+    "O",
+    "O"
+  ],
+  "key": {
+    "P": "minecraft:carved_pumpkin",
+    "O": "minecraft:obsidian"
+  },
+  "result": {
+    "id": "genshincraft:training_dummy",
+    "count": 1
+  }
+}

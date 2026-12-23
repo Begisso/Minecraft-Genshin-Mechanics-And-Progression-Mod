@@ -539,13 +539,23 @@ public final class AbilityExecutor {
                 }
             }
             case OFF_FIELD_TURRET -> {
-                Vec3 turPos = pos.add(look.scale(2.5)).add(0, 1.2, 0);
+                boolean isEscoffier = "escoffier".equals(ci.characterId);
+                boolean follows = "furina".equals(ci.characterId) || isEscoffier;
+                Vec3 turPos;
+                if (isEscoffier) {
+                    float yRad = (float) Math.toRadians(-player.getYRot());
+                    double rightX = -Math.cos(yRad);
+                    double rightZ = Math.sin(yRad);
+                    turPos = pos.add(rightX * 0.92 - Math.sin(yRad) * 0.25, 1.52, rightZ * 0.92 - Math.cos(yRad) * 0.25);
+                } else {
+                    turPos = pos.add(look.scale(2.5)).add(0, 1.2, 0);
+                }
                 AbilityVfxEngine.playFieldCircle(world, turPos.x, pos.y, turPos.z, el, 4.0f, 0.75f);
                 GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.CATALYST_ORB,
                         turPos.x, turPos.y, turPos.z, yaw, pitch, 1.8f, 0.65f, el.rgbColor(), 1);
                 replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
                         "turret_" + ci.characterId, ci.characterId, el, turPos.x, turPos.y, turPos.z,
-                        "furina".equals(ci.characterId), 280, 28, scaling, 1.25 * talentFactor));
+                        follows, isEscoffier ? 400 : 280, isEscoffier ? 20 : 28, scaling, 1.25 * talentFactor));
                 for (LivingEntity mob : aoeTargets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * 0.85, talentFactor, 1.0f,
@@ -2286,8 +2296,9 @@ public final class AbilityExecutor {
         boolean isHeld = popupName != null && popupName.contains("Hold");
         com.genshincraft.gcsim.GcsimCombatBridge.onSkillCast(world, player, pData, activeCi, pData.computeStats(activeCi), isHeld);
         // Broadcast authentic 3D SkillObj model on Skill cast (for characters without an already-active persistent deployable)!
+        // Raiden's Chakra ring is rendered persistently directly behind the active player for the full 25s raidenEyeTicks!
         var skillObj = com.genshincraft.model3d.SkillObjRegistry.forSkill(cid);
-        if (skillObj != null) {
+        if (skillObj != null && !"raiden".equals(cid)) {
             boolean alreadyDeployed = false;
             for (var dep : pData.deployables) {
                 if (cid.equals(dep.ownerCharId) && dep.remainingTicks > 0
@@ -2394,7 +2405,7 @@ public final class AbilityExecutor {
 
         // Broadcast authentic 3D SkillObj model for Elemental Burst (Phoenix, Monoceros Whale, Boo Tao, Wolf, Kitsune, Planetarium, etc.)!
         var burstObj = com.genshincraft.model3d.SkillObjRegistry.forBurst(ci.characterId);
-        if (burstObj != null) {
+        if (burstObj != null && !("raiden".equals(ci.characterId) && data.raidenEyeTicks > 0)) {
             boolean centered = burstObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.ORBIT_PLAYER
                     || burstObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.SKY_RISE;
             double bx = centered ? pos.x : pos.x + look.x * 1.9;
@@ -2539,13 +2550,18 @@ public final class AbilityExecutor {
                 }
             }
             case TEAM_BUFF_FIELD -> {
-                AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, el, 9.5f, 1.6f);
+                if (!"bennett".equals(ci.characterId)) {
+                    AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, el, 9.5f, 1.6f);
+                }
                 if ("bennett".equals(ci.characterId) || "iansan".equals(ci.characterId)) {
                     data.bennettFieldTicks = 240;
                     data.bennettBaseAtkBuff = stats.baseAtk() * (ci.constellation >= 1 ? 0.45 : 0.35);
                     data.bennettFieldOwnerCharId = ci.characterId;
+                    data.bennettFieldX = pos.x;
+                    data.bennettFieldY = pos.y;
+                    data.bennettFieldZ = pos.z;
                     if ("bennett".equals(ci.characterId)) {
-                        // Authentic Bennett Q self-Pyro application!
+                        // Authentic Bennett Q self-Pyro application + doubled 12-block radius red Thumbs-Up field!
                         ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, "self_bennett");
                     }
                 }
@@ -2599,13 +2615,19 @@ public final class AbilityExecutor {
                 float burstHeal = (float) (4.5 + stats.maxHp() * 0.32 * talentFactor) * (float) (1.0 + stats.healingBonus());
                 if (def.role() == CharacterRole.HEALER_SUPPORT || "bennett".equals(ci.characterId) || "xilonen".equals(ci.characterId)) {
                     PartyManager.healEntireParty(player, burstHeal, false);
-                    int pulseInterval = "bennett".equals(ci.characterId) ? 20 : 36; // Authentic 1s Bennett Burst ticks!
+                    boolean isBennett = "bennett".equals(ci.characterId);
+                    int pulseInterval = isBennett ? 20 : 36; // Authentic 1s Bennett Burst ticks!
                     replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
                             "heal_pulse_" + ci.characterId, ci.characterId, el, pos.x, pos.y, pos.z,
-                            true, 240, pulseInterval, stats.maxHp(), "bennett".equals(ci.characterId) ? 0.12 : 0.09));
+                            !isBennett, 240, pulseInterval, stats.maxHp(), isBennett ? 0.12 : 0.09));
                     world.sendParticles(ParticleTypes.HEART, pos.x, pos.y + 1.5, pos.z, 14, 1.4, 0.7, 1.4, 0.04);
                 }
-                for (LivingEntity mob : targets) {
+                List<LivingEntity> fieldTargets = "bennett".equals(ci.characterId)
+                        ? world.getEntitiesOfClass(LivingEntity.class,
+                                player.getBoundingBox().inflate(PlayerGenshinData.BENNETT_FIELD_RADIUS, 5.0, PlayerGenshinData.BENNETT_FIELD_RADIUS),
+                                e -> e.isAlive() && !(e instanceof ServerPlayer))
+                        : targets;
+                for (LivingEntity mob : fieldTargets) {
                     if ("nahida".equals(ci.characterId)) {
                         GenshinAttachments.getAura(mob).applySeedOfSkandha(500);
                         AbilityVfxEngine.playCameraLockMark(world, mob, Element.DENDRO);
@@ -2762,11 +2784,18 @@ public final class AbilityExecutor {
                             "baizhu_spiritvein", true, false, true, false);
                 }
             } else if (dep.kind.startsWith("heal_pulse_")) {
-                PartyManager.healCharacter(player, data.getActiveCharacter(),
-                        (float) (1.4 + dep.powerStat * dep.multiplier) * (float) (1.0 + ownerStats.healingBonus()), false);
-                world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 4, 0.5, 0.3, 0.5, 0.02);
                 if ("heal_pulse_bennett".equals(dep.kind)) {
-                    ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, "self_bennett");
+                    // Only heal/infuse when inside Bennett's doubled 12-block red Thumbs-Up circle!
+                    if (data.isInBennettField(player.getX(), player.getZ())) {
+                        PartyManager.healCharacter(player, data.getActiveCharacter(),
+                                (float) (1.4 + dep.powerStat * dep.multiplier) * (float) (1.0 + ownerStats.healingBonus()), false);
+                        world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 4, 0.5, 0.3, 0.5, 0.02);
+                        ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, "self_bennett");
+                    }
+                } else {
+                    PartyManager.healCharacter(player, data.getActiveCharacter(),
+                            (float) (1.4 + dep.powerStat * dep.multiplier) * (float) (1.0 + ownerStats.healingBonus()), false);
+                    world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 4, 0.5, 0.3, 0.5, 0.02);
                 }
             } else if (dep.kind.startsWith("heal_ring_")) {
                 PartyManager.healCharacter(player, data.getActiveCharacter(),
@@ -2783,6 +2812,21 @@ public final class AbilityExecutor {
                             dep.kind, true, false, false, false);
                 }
                 PartyManager.grantElementalParticles(player, dep.element, 1);
+            } else if ("turret_escoffier".equals(dep.kind)) {
+                // Escoffier's Cooking Mek flies right beside the active player and fires homing Cryo traces that small-burst on hit!
+                float yRad = (float) Math.toRadians(-player.getYRot());
+                double rightX = -Math.cos(yRad);
+                double rightZ = Math.sin(yRad);
+                Vec3 mekOrigin = new Vec3(
+                        player.getX() + rightX * 0.92 - Math.sin(yRad) * 0.25,
+                        player.getY() + 1.56,
+                        player.getZ() + rightZ * 0.92 - Math.cos(yRad) * 0.25);
+                if (com.genshincraft.world.HyperbloomMissileManager.spawnCryoHomingTrace(
+                        world, player, mekOrigin, dep.powerStat, dep.multiplier)) {
+                    if (world.getRandom().nextFloat() < 0.66f) {
+                        PartyManager.grantElementalParticles(player, Element.CRYO, 1);
+                    }
+                }
             } else if (dep.kind.startsWith("turret_") || dep.kind.startsWith("sakura_")) {
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 24.0, 10.0, 24.0);
                 List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer));

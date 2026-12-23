@@ -77,6 +77,20 @@ public final class Genshin3DSkillObjRenderer {
                 ry += easeIn * 0.65 + Math.sin(timeSec * 2.2f) * 0.12;
                 rotY += (float) Math.sin(timeSec * 1.1f) * 0.18f;
             }
+            case BEHIND_PLAYER -> {
+                rx -= Math.sin(yawRad) * 0.68;
+                rz -= Math.cos(yawRad) * 0.68;
+                ry += Math.sin(timeSec * 2.4f) * 0.05;
+                rotY = yawRad;
+            }
+            case FOLLOW_SHOULDER -> {
+                double rightX = -Math.cos(yawRad);
+                double rightZ = Math.sin(yawRad);
+                rx += rightX * 0.92 - Math.sin(yawRad) * 0.25;
+                rz += rightZ * 0.92 - Math.cos(yawRad) * 0.25;
+                ry += Math.sin(timeSec * 3.1f) * 0.14;
+                rotY = yawRad + (float) Math.sin(timeSec * 1.2f) * 0.25f;
+            }
         }
 
         int alpha = def.translucentGlow()
@@ -129,6 +143,52 @@ public final class Genshin3DSkillObjRenderer {
                 ry += Math.sin(timeSec * 2.5f) * 0.12;
                 rotY = timeSec * 0.9f;
             }
+        }
+
+        int alpha = def.translucentGlow()
+                ? clampByte(fade * 210.0f)
+                : clampByte(fade * 255.0f);
+        if (alpha <= 6) return;
+
+        renderMeshAt(poseStack, collector, camPos, loaded, def, rx, ry, rz, rotY, 0.0f, scale, alpha);
+    }
+
+    /**
+     * Renders a player-attached 3D SkillObj using the live player position & facing yaw:
+     * - {@code BEHIND_PLAYER}: stands directly behind the active character's upper back (Raiden's Chakra Desiderata!)
+     * - {@code FOLLOW_SHOULDER}: hovers beside the active character's right shoulder (Escoffier's Cooking Mek!)
+     */
+    public static void renderAttachedToPlayer(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                              SkillObjRegistry.SkillObjDef def,
+                                              double px, double py, double pz,
+                                              float yawRad, int remainingTicks, float timeSec) {
+        if (def == null || remainingTicks <= 0) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get(def.id());
+        if (loaded == null) return;
+
+        float fade = Math.min(1.0f, remainingTicks / 16.0f);
+        float scale = def.scaleMul() * (0.72f + 0.28f * fade);
+        double fwdX = Math.sin(yawRad);
+        double fwdZ = Math.cos(yawRad);
+        double rx = px;
+        double ry = py + def.heightOffset();
+        double rz = pz;
+        float rotY = yawRad;
+
+        if (def.motion() == SkillObjRegistry.MotionStyle.BEHIND_PLAYER) {
+            // Directly behind the player's upper back, aligned flat to their shoulders!
+            rx -= fwdX * 0.68;
+            rz -= fwdZ * 0.68;
+            ry += Math.sin(timeSec * 2.4f) * 0.045;
+            rotY = yawRad;
+        } else {
+            // Hovering gracefully near the player's right/upper shoulder (Escoffier Cooking Mek!)
+            double rightX = -Math.cos(yawRad);
+            double rightZ = Math.sin(yawRad);
+            rx += rightX * 0.92 - fwdX * 0.25;
+            rz += rightZ * 0.92 - fwdZ * 0.25;
+            ry += Math.sin(timeSec * 3.1f) * 0.13;
+            rotY = yawRad + timeSec * 0.65f;
         }
 
         int alpha = def.translucentGlow()

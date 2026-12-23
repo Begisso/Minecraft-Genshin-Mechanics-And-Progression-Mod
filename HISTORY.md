@@ -12,9 +12,9 @@
 - **Never** shut down the PC.
 - **Never** commit raw `.wav` or custom Genshin `.ogg` audio files — stick strictly to default vanilla Minecraft `SoundEvents` (`sounds/` and `sounds.json` removed per user request).
 - **Never** extract or decrypt proprietary encrypted `.blk` archives from the Genshin Impact game client; only use user-provided open exports (`D:\My Trash\GI-Assets-main`, gameplay captures in `D:\My Trash\Barbara Arts\`, open-source `gcsim` mechanics, or newly authored assets).
-- Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `36/36` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
+- Always run `.\run-gradle.cmd --no-daemon build` (which compiles + runs the full JUnit suite, currently `37/37` passing) and copy `build/libs/genshincraft-0.2.0-26.4.1.jar` to `C:\Users\BEGISSOR\AppData\Roaming\.minecraft\mods\genshincraft-0.2.0-26.4.1.jar` after code/asset updates.
 - Never alter vanilla Minecraft's XP curve; Genshin character EXP from Minecraft XP runs in parallel (`Lv.70` vanilla MC XP == `Lv.1→90` Genshin EXP).
-- **VFX & 3D Model Rule:** Author & render ALL character VFX sprites (`44` total) and custom 3D `SkillObj` models (`68` total) locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + selective `Bloom` for VFX, Cycles `EMIT` + AO bake for 3D SkillObjs) — **NO Java 2D procedural textures, NO Nano Banana.**
+- **VFX & 3D Model Rule:** Author & render ALL character VFX sprites (`47` total) and custom 3D `SkillObj` models (`69` total + `training_dummy`) locally in **Blender 5.2 LTS** (`BLENDER_EEVEE` + selective `Bloom` for VFX, Cycles `EMIT` + AO bake for 3D SkillObjs) — **NO Java 2D procedural textures, NO Nano Banana.**
 
 ---
 
@@ -27,11 +27,11 @@
 | Combat & Abilities | `character/AbilityExecutor.java`, `combat/ElementalCombatEngine.java`, `combat/StatCalculator.java`, `combat/GcsimBuffEngine.java`, `combat/GcsimArtifactHooks.java`, `combat/CharacterSpecialPassives.java` |
 | Roster / Gear Data | `character/CharacterRegistry.java` (130 chars), `character/WeaponRegistry.java` (60 weapons), `character/ArtifactSet.java` (55 sets), `data/PlayerGenshinData.java` |
 | 3D Character & Weapon Rendering | `client/render/Genshin3DCharacterLayer.java`, `client/render/Genshin3DModelLoader.java`, `client/render/Genshin3DWeaponRenderer.java` (vanilla Minecraft poses, no custom combat animations) |
-| 3D SkillObj Summons | `model3d/SkillObjRegistry.java` (68 models), `client/render/Genshin3DSkillObjLoader.java`, `client/render/Genshin3DSkillObjRenderer.java` |
-| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `character/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` (44 Blender 5.2 sprites) |
+| 3D SkillObj Summons | `model3d/SkillObjRegistry.java` (69 models), `client/render/Genshin3DSkillObjLoader.java`, `client/render/Genshin3DSkillObjRenderer.java` |
+| World & Combat VFX | `client/hud/WorldOverlayRenderer.java`, `character/AbilityVfxEngine.java`, `src/main/resources/assets/genshincraft/textures/vfx/` (47 Blender 5.2 sprites) |
 | Burst Camera & Mixins | `mixin/client/CameraMixin.java`, `mixin/client/PlayerRendererMixin.java`, `mixin/LiquidBlockMixin.java` |
 | Audio | `sound/GenshinSounds.java` (pure default vanilla Minecraft `SoundEvents`; zero custom `.ogg`/`sounds.json`) |
-| Tests | `src/test/java/com/genshincraft/GenshinSystemsTest.java` (`36` JUnit tests) |
+| Tests | `src/test/java/com/genshincraft/GenshinSystemsTest.java` (`37` JUnit tests) |
 
 ---
 
@@ -95,6 +95,11 @@
   - **Proximity Burgeon/Hyperbloom & Homing Trace:** Pyro/Electro attacks, skills, bursts, swirls, and deployables trigger nearby Dendro Cores even without direct mob impact; Hyperbloom converts cores into rising-then-homing green sprawling-shot traces (`HyperbloomMissileManager` + `hyperbloom_homing_trace.png`).
   - **Nahida Shrine & Arlecchino Wing:** Doubled Nahida Burst radius (`18`-block combat box, `20.4`-block `12`-arch dome with 48 upper stained-glass canopy panels & golden ribs covering the top half); Arlecchino displays her sweeping crimson **left** wing during Hold-Attack special sprint.
   - **Artifact Bag Grid & Creative Catalog:** Redesigned Artifacts `1. Equip Grid` into a `6×4` rarity-framed icon grid with live hover substat inspection & wheel paging, plus a Creative Mode `4. Creative All` tab browsing all **55 Artifact Sets** with custom Slot, Main Stat, Level, Rarity, and one-click Spawn/Equip/Full-5pc (`36/36` tests).
+- **Training DPS Dummy, Escoffier Cooking Mek, Raiden Behind-Player Chakra, Bennett Thumbs-Up Circle & Roster Portrait Icons (`2026-12-23`):**
+  - **Training DPS Dummy:** Craftable vertical `Pumpkin / Obsidian / Obsidian` recipe (works with Carved or regular Pumpkin) spawning an immortal, zero-i-frame 3D Blender-sculpted `TrainingDummyEntity` displaying live rolling **DPS / Total / Last / Max** nameplate stats (Right-Click resets; Sneak+Right-Click picks back up).
+  - **Escoffier Cooking Mek:** Sculpted Blender 5.2 `escoffier_mek.gcskill` (`69` total SkillObjs) hovering right beside the player's shoulder (`FOLLOW_SHOULDER`) and launching homing icy-cyan Frosty Parfait Cryo traces (`cryo_homing_trace.png`) that pop into small Cryo AoE snowflake bursts (`cryo_small_burst.png`) on impact.
+  - **Raiden Chakra & Bennett Field:** Raiden's `raiden_chakra` now hovers cleanly directly **behind the player's back** (`BEHIND_PLAYER`, synced via `raidenEyeTicks`); Bennett's Fantastic Voyage Burst now renders a **doubled-radius (`12.0`-block)** crimson floor circle with the glowing **Thumbs-Up integrated directly into the red circle texture** (`bennett_burst_field.png`, `47` Blender VFX total).
+  - **Character Selector Portrait Icons:** Added `18×18` rarity-framed official Character Portrait icons (with Element outlines) next to every character button in the left Roster Sidebar + Element filter icon & sidebar scroll-wheel paging (`37/37` tests).
 
 ---
 

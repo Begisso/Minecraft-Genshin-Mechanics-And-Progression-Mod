@@ -1830,8 +1830,8 @@ public class GenshinSystemsTest {
     }
 
     @Test
-    void testAll68SkillObjMeshesTexturesAnd41BlenderVfx() throws Exception {
-        assertEquals(68, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 68 3D SkillObj models!");
+    void testAll69SkillObjMeshesTexturesAnd47BlenderVfx() throws Exception {
+        assertEquals(69, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 69 3D SkillObj models!");
         java.nio.file.Path meshDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/skillobjs");
         java.nio.file.Path texDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/skillobjs");
 
@@ -1871,6 +1871,17 @@ public class GenshinSystemsTest {
         assertEquals("zhongli_meteor", com.genshincraft.model3d.SkillObjRegistry.forBurst("zhongli").id());
         assertEquals("venti_stormeye", com.genshincraft.model3d.SkillObjRegistry.forBurst("venti").id());
         assertEquals("raiden_chakra", com.genshincraft.model3d.SkillObjRegistry.forSkill("raiden").id());
+        assertEquals(com.genshincraft.model3d.SkillObjRegistry.MotionStyle.BEHIND_PLAYER,
+                com.genshincraft.model3d.SkillObjRegistry.byId("raiden_chakra").motion(),
+                "Raiden's Chakra ring must float behind the player!");
+        assertEquals("escoffier_mek", com.genshincraft.model3d.SkillObjRegistry.forSkill("escoffier").id());
+        assertEquals("escoffier_mek", com.genshincraft.model3d.SkillObjRegistry.forDeployable("escoffier", "turret_escoffier").id());
+        assertEquals(com.genshincraft.model3d.SkillObjRegistry.MotionStyle.FOLLOW_SHOULDER,
+                com.genshincraft.model3d.SkillObjRegistry.byId("escoffier_mek").motion(),
+                "Escoffier's Cooking Mek must fly near the player!");
+        assertNull(com.genshincraft.model3d.SkillObjRegistry.forBurst("bennett"),
+                "Bennett's Thumbs-Up is integrated into the red circle texture, not a separate floating SkillObj!");
+        assertNull(com.genshincraft.model3d.SkillObjRegistry.forDeployable("bennett", "heal_pulse_bennett"));
         assertEquals("furina_salon", com.genshincraft.model3d.SkillObjRegistry.forSkill("furina").id());
         assertEquals("mavuika_sunring", com.genshincraft.model3d.SkillObjRegistry.forBurst("mavuika").id());
         assertEquals("arlecchino_balemoon", com.genshincraft.model3d.SkillObjRegistry.forBurst("arlecchino").id());
@@ -1895,7 +1906,7 @@ public class GenshinSystemsTest {
         depData.assignPartySlot(0, "traveler_anemo");
         assertTrue(depData.deployables.isEmpty(), "Removing character from party must purge its 3D SkillObj deployable!");
 
-        // Verify all 44 Blender 5.2 VFX textures (21 core + 20 roster-wide + 3 special Arlecchino/Nahida/Hyperbloom!)
+        // Verify all 47 Blender 5.2 VFX textures (21 core + 20 roster-wide + 3 special + 3 Bennett/Escoffier!)
         java.nio.file.Path vfxDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx");
         for (String name : new String[]{
                 "barbara_star_sigil.png", "barbara_water_splash.png", "barbara_pastel_star.png",
@@ -1906,6 +1917,7 @@ public class GenshinSystemsTest {
                 "nahida_dome_canopy.png",
                 "lauma_moon_antler_arch.png", "lauma_sanctuary_ring.png", "lauma_spectral_stag.png", "lauma_lunar_crescent.png",
                 "dendro_bloom_burst.png", "hyperbloom_homing_trace.png", "arlecchino_red_wing.png",
+                "bennett_burst_field.png", "cryo_homing_trace.png", "cryo_small_burst.png",
                 "slash_pyro.png", "slash_electro.png", "slash_cryo.png", "slash_anemo.png", "slash_geo.png", "slash_physical.png",
                 "field_pyro.png", "field_hydro.png", "field_cryo.png", "field_electro.png", "field_anemo.png", "field_geo.png", "field_dendro.png",
                 "vfx_catalyst_orb.png", "vfx_spear_thrust.png", "vfx_claymore_crack.png", "vfx_vortex_spiral.png",
@@ -1914,6 +1926,20 @@ public class GenshinSystemsTest {
             assertTrue(java.nio.file.Files.exists(p), "Missing Blender VFX texture: " + p);
             assertTrue(java.nio.file.Files.size(p) > 500, "Blender VFX texture too small: " + p);
         }
+
+        // Verify Training DPS Dummy 3D mesh, baked texture, item icon, and vertical Pumpkin+2 Obsidian recipes!
+        java.nio.file.Path dummyMesh = meshDir.resolve("training_dummy.gcskill");
+        java.nio.file.Path dummyTex = texDir.resolve("training_dummy.png");
+        java.nio.file.Path dummyIcon = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/training_dummy.png");
+        assertTrue(java.nio.file.Files.exists(dummyMesh), "Missing training_dummy.gcskill");
+        assertTrue(java.nio.file.Files.exists(dummyTex), "Missing training_dummy.png model texture");
+        assertTrue(java.nio.file.Files.exists(dummyIcon), "Missing training_dummy.png item icon");
+        try (var is = java.nio.file.Files.newInputStream(dummyMesh)) {
+            var parsed = com.genshincraft.model3d.Genshin3DWeaponData.parse(is);
+            assertTrue(parsed.vertCount >= 100 && parsed.triCount >= 100);
+        }
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/training_dummy.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/training_dummy_pumpkin.json")));
     }
 
     @Test
@@ -2018,5 +2044,45 @@ public class GenshinSystemsTest {
         assertEquals(20, customGoblet.level);
         assertEquals(4, customGoblet.substats.size());
         assertFalse(customGoblet.substats.containsKey(com.genshincraft.character.StatType.PYRO_DMG));
+    }
+
+    @Test
+    void testTrainingDummyDpsTrackerAndBennettRaidenFieldSync() {
+        // 1. Training DPS Dummy rolling DPS tracker, peak/last/total stats, and 5s idle auto-reset!
+        var tracker = new com.genshincraft.entity.TrainingDummyEntity.DpsTracker();
+        tracker.recordHit(50.0, 100L);
+        tracker.recordHit(150.0, 140L); // 2.0s elapsed -> 200 total / 2.0s = 100.0 DPS!
+        assertEquals(200.0, tracker.totalDamage(), 0.001);
+        assertEquals(150.0, tracker.lastHit(), 0.001);
+        assertEquals(150.0, tracker.maxHit(), 0.001);
+        assertEquals(2, tracker.hitCount());
+        assertEquals(100.0, tracker.computeDps(140L), 0.001);
+        // After >100 ticks (5s) idle, next hit starts a fresh rotation cleanly
+        tracker.recordHit(40.0, 300L);
+        assertEquals(40.0, tracker.totalDamage(), 0.001);
+        assertEquals(40.0, tracker.maxHit(), 0.001);
+        assertEquals(1, tracker.hitCount());
+        tracker.reset();
+        assertEquals(0.0, tracker.totalDamage(), 0.001);
+        assertFalse(tracker.isActive(305L));
+
+        // 2. Bennett doubled-radius red field & Raiden behind-player Chakra NBT client sync!
+        assertEquals(12.0, PlayerGenshinData.BENNETT_FIELD_RADIUS, 0.001);
+        PlayerGenshinData syncData = new PlayerGenshinData();
+        syncData.bennettFieldTicks = 240;
+        syncData.bennettFieldOwnerCharId = "bennett";
+        syncData.bennettFieldX = 100.0;
+        syncData.bennettFieldY = 64.0;
+        syncData.bennettFieldZ = -50.0;
+        syncData.raidenEyeTicks = 500;
+
+        assertTrue(syncData.isInBennettField(111.5, -50.0), "11.5 blocks away must be inside doubled 12-block Bennett field!");
+        assertFalse(syncData.isInBennettField(113.0, -50.0), "13 blocks away must be outside 12-block Bennett field!");
+
+        PlayerGenshinData decoded = PlayerGenshinData.fromNbt(syncData.toNbt());
+        assertEquals(240, decoded.bennettFieldTicks);
+        assertEquals("bennett", decoded.bennettFieldOwnerCharId);
+        assertEquals(100.0, decoded.bennettFieldX, 0.001);
+        assertEquals(500, decoded.raidenEyeTicks);
     }
 }

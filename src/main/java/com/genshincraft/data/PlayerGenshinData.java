@@ -85,9 +85,21 @@ public class PlayerGenshinData {
     public double foodDefPct = 0.0;
     public int foodStaminaBuffTicks = 0;
     public double foodStaminaReduction = 0.0;
+    public static final double BENNETT_FIELD_RADIUS = 12.0; // Doubled Fantastic Voyage red circle radius!
     public int bennettFieldTicks = 0;
     public double bennettBaseAtkBuff = 0.0;
     public String bennettFieldOwnerCharId = "";
+    public double bennettFieldX = 0.0;
+    public double bennettFieldY = 0.0;
+    public double bennettFieldZ = 0.0;
+
+    public boolean isInBennettField(double px, double pz) {
+        if (bennettFieldTicks <= 0) return false;
+        if (bennettFieldX == 0.0 && bennettFieldZ == 0.0) return true;
+        double dx = px - bennettFieldX;
+        double dz = pz - bennettFieldZ;
+        return (dx * dx + dz * dz) <= BENNETT_FIELD_RADIUS * BENNETT_FIELD_RADIUS;
+    }
     public int barbaraLoopTicks = 0;
     public boolean barbaraHasA4 = false;
     public int furinaBurstTicks = 0;
@@ -1264,6 +1276,12 @@ public class PlayerGenshinData {
         nbt.putDouble("nSX", nahidaShrineX);
         nbt.putDouble("nSY", nahidaShrineY);
         nbt.putDouble("nSZ", nahidaShrineZ);
+        nbt.putInt("benFld", bennettFieldTicks);
+        nbt.putString("benOwn", bennettFieldOwnerCharId == null ? "" : bennettFieldOwnerCharId);
+        nbt.putDouble("benX", bennettFieldX);
+        nbt.putDouble("benY", bennettFieldY);
+        nbt.putDouble("benZ", bennettFieldZ);
+        nbt.putInt("raidenEye", raidenEyeTicks);
         // Sync Nod-Krai Lunar HUD & 3D World Construct state (Zibai / Columbina / Ineffa / Moondrift / Thundercloud)
         nbt.putInt("zibaiPhase", zibaiPhaseTicks);
         nbt.putFloat("zibaiRad", zibaiRadiance);
@@ -1414,6 +1432,12 @@ public class PlayerGenshinData {
         data.nahidaShrineX = nbt.getDoubleOr("nSX", 0.0);
         data.nahidaShrineY = nbt.getDoubleOr("nSY", 0.0);
         data.nahidaShrineZ = nbt.getDoubleOr("nSZ", 0.0);
+        data.bennettFieldTicks = Math.max(0, nbt.getIntOr("benFld", 0));
+        data.bennettFieldOwnerCharId = nbt.getStringOr("benOwn", "");
+        data.bennettFieldX = nbt.getDoubleOr("benX", 0.0);
+        data.bennettFieldY = nbt.getDoubleOr("benY", 0.0);
+        data.bennettFieldZ = nbt.getDoubleOr("benZ", 0.0);
+        data.raidenEyeTicks = Math.max(0, nbt.getIntOr("raidenEye", 0));
         data.zibaiPhaseTicks = Math.max(0, nbt.getIntOr("zibaiPhase", 0));
         data.zibaiRadiance = Math.max(0f, Math.min(100f, nbt.getFloatOr("zibaiRad", 0f)));
         data.zibaiStridesUsed = Math.max(0, nbt.getIntOr("zibaiStrides", 0));

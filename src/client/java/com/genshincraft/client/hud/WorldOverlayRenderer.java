@@ -79,6 +79,9 @@ public final class WorldOverlayRenderer {
     private static final Identifier ARLECCHINO_RED_WING_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/arlecchino_red_wing.png");
     private static final Identifier NAHIDA_DOME_CANOPY_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/nahida_dome_canopy.png");
     private static final Identifier HYPERBLOOM_HOMING_TRACE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/hyperbloom_homing_trace.png");
+    private static final Identifier BENNETT_BURST_FIELD_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/bennett_burst_field.png");
+    private static final Identifier CRYO_HOMING_TRACE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/cryo_homing_trace.png");
+    private static final Identifier CRYO_SMALL_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/cryo_small_burst.png");
     // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
             {255, 130, 210},
@@ -259,16 +262,43 @@ public final class WorldOverlayRenderer {
                     renderHorizontalRing(poseStack, collector, camPos, px, py + 0.16, pz, 2.35f, 0.22f, 24, -timeSec * 3.0f, 165, 255, 225, zAlpha);
                 }
             }
-            // 11. Persistent World 3D SkillObj Deployables (Guoba, Oz, Yae Sesshou Sakura, Kokomi Jellyfish, Albedo Flower, Layla Dreamsphere, Ushi, Jade Screen, Yuegui, etc.)!
+            // 11. Bennett Fantastic Voyage — DOUBLED radius (12.0 blocks!) fiery crimson ground circle with Thumbs-Up emblem integrated in texture!
+            if (pData.bennettFieldTicks > 0 && "bennett".equals(pData.bennettFieldOwnerCharId)) {
+                float fade = Math.min(1.0f, pData.bennettFieldTicks / 20.0f);
+                float benR = (float) com.genshincraft.data.PlayerGenshinData.BENNETT_FIELD_RADIUS;
+                int bAlpha = (int) (fade * 238.0f);
+                renderTexturedGroundDisc(poseStack, collector, camPos, BENNETT_BURST_FIELD_TEX,
+                        pData.bennettFieldX, pData.bennettFieldY + 0.08, pData.bennettFieldZ,
+                        benR, 0.0f, 255, 250, 240, bAlpha);
+                renderHorizontalRing(poseStack, collector, camPos,
+                        pData.bennettFieldX, pData.bennettFieldY + 0.14, pData.bennettFieldZ,
+                        benR * 0.98f, 0.36f, 40, timeSec * 0.85f, 255, 95, 45, (int) (fade * 175.0f));
+            }
+            // 12. Raiden Shogun Baleful Omen — 3D Chakra Desiderata ring hovering directly BEHIND the active player's back!
+            float playerYawRad = (float) Math.toRadians(-client.player.getYRot());
+            if (pData.raidenEyeTicks > 0) {
+                var raidenObj = com.genshincraft.model3d.SkillObjRegistry.byId("raiden_chakra");
+                if (raidenObj != null) {
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAttachedToPlayer(
+                            poseStack, collector, camPos, raidenObj, px, py, pz, playerYawRad, pData.raidenEyeTicks, timeSec);
+                }
+            }
+            // 13. Persistent World 3D SkillObj Deployables (Escoffier Cooking Mek beside player, Guoba, Oz, Yae Sakura, Kokomi Jellyfish, etc.)!
             for (var dep : pData.deployables) {
                 if (dep.remainingTicks <= 0) continue;
                 var depObj = com.genshincraft.model3d.SkillObjRegistry.forDeployable(dep.ownerCharId, dep.kind);
                 if (depObj == null) continue;
-                double dx = dep.followsPlayer ? px : dep.x;
-                double dy = dep.followsPlayer ? py : dep.y;
-                double dz = dep.followsPlayer ? pz : dep.z;
-                com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderPersistentDeployable(
-                        poseStack, collector, camPos, depObj, dx, dy, dz, dep.remainingTicks, timeSec);
+                if (depObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.FOLLOW_SHOULDER
+                        || depObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.BEHIND_PLAYER) {
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAttachedToPlayer(
+                            poseStack, collector, camPos, depObj, px, py, pz, playerYawRad, dep.remainingTicks, timeSec);
+                } else {
+                    double dx = dep.followsPlayer ? px : dep.x;
+                    double dy = dep.followsPlayer ? py : dep.y;
+                    double dz = dep.followsPlayer ? pz : dep.z;
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderPersistentDeployable(
+                            poseStack, collector, camPos, depObj, dx, dy, dz, dep.remainingTicks, timeSec);
+                }
             }
         }
 
@@ -491,6 +521,19 @@ public final class WorldOverlayRenderer {
                         vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.pitchRad, vfx.radius, 0.34f * (0.65f + 0.35f * fade), 245, 255, 235, alpha);
                 renderBillboardSprite(poseStack, collector, camera, camPos, NAHIDA_TRIKARMA_LOTUS_TEX,
                         vfx.x, vfx.y, vfx.z, 0.24f * fade, 165, 255, 115, (int) (alpha * 0.85f));
+            }
+            case SkillVfxPayload.CRYO_HOMING_TRACE -> {
+                // Escoffier Frosty Parfait crystalline icy-cyan homing Cryo trace streak!
+                renderOrientedTexturedBeam(poseStack, collector, camPos, CRYO_HOMING_TRACE_TEX,
+                        vfx.x, vfx.y, vfx.z, vfx.yawRad, vfx.pitchRad, vfx.radius, 0.32f * (0.68f + 0.32f * fade), 235, 252, 255, alpha);
+            }
+            case SkillVfxPayload.CRYO_SMALL_BURST -> {
+                // Escoffier Frosty Parfait small Cryo snowflake burst on impact!
+                float burstR = vfx.radius * (0.45f + 0.65f * easeOut);
+                renderBillboardSprite(poseStack, collector, camera, camPos, CRYO_SMALL_BURST_TEX,
+                        vfx.x, vfx.y, vfx.z, burstR * 0.68f, 235, 252, 255, alpha);
+                renderTexturedGroundDisc(poseStack, collector, camPos, CRYO_SMALL_BURST_TEX,
+                        vfx.x, vfx.y - 0.32, vfx.z, burstR * 0.82f, t * 1.4f, 195, 245, 255, (int) (alpha * 0.80f));
             }
             case SkillVfxPayload.SKILL_OBJ_3D -> {
                 var def = com.genshincraft.model3d.SkillObjRegistry.byIndex(vfx.variant);

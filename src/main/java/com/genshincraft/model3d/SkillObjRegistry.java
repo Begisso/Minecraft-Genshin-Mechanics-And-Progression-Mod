@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Registry of all 68 3D Genshin Impact SkillObj models (48 baked from GI-Assets + 20 Blender 5.2 sculpted
- * character summons/constructs) ({@code models3d/skillobjs/<id>.gcskill} + {@code textures/models3d/skillobjs/<id>.png}).
+ * Registry of all 69 3D Genshin Impact SkillObj models (48 baked from GI-Assets + 21 Blender 5.2 sculpted
+ * character summons/constructs including Escoffier's Cooking Mek) ({@code models3d/skillobjs/<id>.gcskill} + {@code textures/models3d/skillobjs/<id>.png}).
  * Pure JVM (zero client dependencies) so both server-side VFX broadcasts and JUnit tests can reference it.
  */
 public final class SkillObjRegistry {
@@ -18,7 +18,9 @@ public final class SkillObjRegistry {
         FLOAT_SPIN,
         FORWARD_LUNGE,
         ORBIT_PLAYER,
-        SKY_RISE
+        SKY_RISE,
+        BEHIND_PLAYER,
+        FOLLOW_SHOULDER
     }
 
     public record SkillObjDef(
@@ -86,7 +88,7 @@ public final class SkillObjRegistry {
             new SkillObjDef(48, "zhongli_stele",        "zhongli",         MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 20.0f, 0.02f, 1.05f),
             new SkillObjDef(49, "zhongli_meteor",       "zhongli",         MotionStyle.SKY_RISE,        false, 0xFFF2CC,  2.8f, 0.85f, 1.25f),
             new SkillObjDef(50, "venti_stormeye",       "venti",           MotionStyle.FLOAT_SPIN,      false, 0xDCFFF5,  8.0f, 1.75f, 1.15f),
-            new SkillObjDef(51, "raiden_chakra",        "raiden",          MotionStyle.ORBIT_PLAYER,    false, 0xF2E0FF, 12.0f, 1.55f, 1.00f),
+            new SkillObjDef(51, "raiden_chakra",        "raiden",          MotionStyle.BEHIND_PLAYER,   false, 0xF2E0FF, 25.0f, 1.32f, 0.96f),
             new SkillObjDef(52, "furina_salon",         "furina",          MotionStyle.FLOAT_BOB,       false, 0xFFFFFF, 14.0f, 1.35f, 1.00f),
             new SkillObjDef(53, "mavuika_sunring",      "mavuika",         MotionStyle.ORBIT_PLAYER,    false, 0xFFF0D4, 12.0f, 1.65f, 1.05f),
             new SkillObjDef(54, "arlecchino_balemoon",  "arlecchino",      MotionStyle.SKY_RISE,        false, 0xFFE2E2,  3.0f, 1.25f, 1.25f),
@@ -102,7 +104,8 @@ public final class SkillObjRegistry {
             new SkillObjDef(64, "columbina_seraph_halo","columbina",       MotionStyle.FLOAT_SPIN,      false, 0xF5FCFF, 12.0f, 1.85f, 1.10f),
             new SkillObjDef(65, "ineffa_birgitta",      "ineffa",          MotionStyle.FLOAT_BOB,       false, 0xFFFFFF, 14.0f, 1.45f, 1.00f),
             new SkillObjDef(66, "zibai_moondrift",      "zibai",           MotionStyle.GROUNDED_STATIC, false, 0xFFF7E0, 12.0f, 0.02f, 1.05f),
-            new SkillObjDef(67, "skirk_void_rift",      "skirk",           MotionStyle.FLOAT_SPIN,      false, 0xF4E8FF,  3.2f, 1.45f, 1.15f)
+            new SkillObjDef(67, "skirk_void_rift",      "skirk",           MotionStyle.FLOAT_SPIN,      false, 0xF4E8FF,  3.2f, 1.45f, 1.15f),
+            new SkillObjDef(68, "escoffier_mek",        "escoffier",       MotionStyle.FOLLOW_SHOULDER, false, 0xFFFFFF, 20.0f, 1.52f, 0.92f)
     );
 
     private static final Map<String, SkillObjDef> BY_ID = new HashMap<>();
@@ -157,6 +160,7 @@ public final class SkillObjRegistry {
         mapSkill("ineffa", "ineffa_birgitta");
         mapSkill("zibai", "zibai_moondrift");
         mapSkill("skirk", "skirk_void_rift");
+        mapSkill("escoffier", "escoffier_mek");
 
         // Burst triggers (Elemental Burst [G])
         mapBurst("albedo", "albedo_blossom");
@@ -204,7 +208,7 @@ public final class SkillObjRegistry {
         mapBurst("neuvillette", "neuvillette_droplet");
         mapBurst("kazuha", "kazuha_maple");
         mapBurst("ayaka", "ayaka_frostflake");
-        mapBurst("bennett", "bennett_crest");
+        // Bennett's Thumbs-Up emblem is integrated directly into his doubled-radius red ground circle texture!
         mapBurst("xiao", "xiao_yaksha_spear");
         mapBurst("navia", "navia_cannon");
         mapBurst("emilie", "emilie_lumidouce");
@@ -245,7 +249,6 @@ public final class SkillObjRegistry {
         mapDep("furina", "furina_salon");
         mapDep("mavuika", "mavuika_sunring");
         mapDep("kazuha", "kazuha_maple");
-        mapDep("bennett", "bennett_crest");
         mapDep("navia", "navia_cannon");
         mapDep("chiori", "chiori_tamoto");
         mapDep("emilie", "emilie_lumidouce");
@@ -253,6 +256,7 @@ public final class SkillObjRegistry {
         mapDep("columbina", "columbina_seraph_halo");
         mapDep("ineffa", "ineffa_birgitta");
         mapDep("zibai", "zibai_moondrift");
+        mapDep("escoffier", "escoffier_mek");
     }
 
     private static void mapSkill(String charId, String objId) { SKILL_BY_CHAR.put(charId, BY_ID.get(objId)); }

@@ -1,6 +1,6 @@
 # GenshinCraft — Genshin Impact Mechanics & Progression for Minecraft 26.4.1 (Fabric)
 
-A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 68 3D SkillObj models, 44 Blender 5.2 3D VFX sprites, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
+A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 69 3D SkillObj models, 47 Blender 5.2 3D VFX sprites, a craftable Training DPS Dummy, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
 
 ## Core Highlights
 - **Permanent 4-Slot Party Hotbar (`1–4`), 3D Character & Weapon Models & Lv.100 Outfits:**
@@ -8,7 +8,8 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
   - Pressing `1–4` live-swaps your active character with **3D Genshin character models, 3D weapon models, 68 3D Skill/Burst/Summon SkillObj models** (Zhongli Stele & Meteor, Venti Stormeye, Raiden Chakra Desiderata, Furina Gentilhomme Usher, Mavuika Sunring, Arlecchino Balemoon, Neuvillette Droplet, Kazuha Maple, Ayaka Frostflake, Bennett Thumbs-Up Crest, Xiao Yaksha Mask & Spears, Navia Cannon, Chiori Tamoto, Emilie Lumidouce, Xianyun Starwicker, Columbina Seraph Halo, Ineffa Birgitta, Zibai Moondrift Obelisk, Skirk Void Rift, Guoba, Oz, Sesshou Sakura, Bake-Kurage Jellyfish, Ushi, Jade Screen, Dawn Phoenix, Monoceros Whale, Boo Tao, Yuegui, Dreamsphere, etc.), **official portraits, and talent icons**.
   - **25 Alternate Skins** unlock permanently when raising a character to **Lv.100** (via Masterless Stella Fortuna / Nether Stars).
   - **Combat Team/Gear Lock & KO Rules:** Changing team composition or gear is locked for `20s` after dealing/taking damage (**bypassed in Creative Mode**). Swapping a unit out of your party clears that character's active buffs/deployables to prevent off-team buff stacking. Dropping to `0 HP` triggers **Barbara C6 off-field auto-revive** (if ready), else KO auto-swaps to the next alive teammate; if all 4 teammates fall, you die. Sleeping in a bed revives fallen characters at 50% HP.
-  - **Character Search & 6 Team Presets** (supports running multiple Elemental Travelers in the same team!).
+  - **Character Search, Portrait-Icon Roster Selector & 6 Team Presets** (supports running multiple Elemental Travelers in the same team!).
+  - **Craftable Training DPS Dummy:** Craft with a Pumpkin above 2 Obsidian in a vertical line (`P / O / O`) to place an immortal, zero-i-frame 3D test dummy displaying live **DPS / Total / Last / Max** damage stats (Right-Click resets; Sneak + Right-Click picks back up).
 
 - **130 Playable Characters Across Every Region (`gcsim`-Faithful Combat Engine):**
   - Covers **all 7 Traveler Elements** plus characters from Mondstadt, Liyue, Inazuma, Sumeru, Fontaine, Natlan, and **Nod-Krai** (including **Lauma, Nefer, Ineffa, Columbina, Zibai, Flins, Varka, Durin, Jahoda, Illuga, Nicole, Linnea**, and more), rebalanced to vanilla Minecraft mob HP with Genshin's authentic Lv.1→90 scaling curve.
@@ -27,7 +28,7 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
   - **Geo & Overload Ore Breaking:** 1U breaks Stone-Pickaxe-tier ores, 2U breaks Iron-Pickaxe-tier ores (no Silk Touch).
 
 - **Blender 5.2 3D Combat VFX & Clean Default Minecraft Audio:**
-  - **44 Blender 5.2 EEVEE + Selective Bloom straight-alpha VFX textures** covering all 8 elemental slash waves, all 7 elemental ground field/burst mandalas, hexagonal energy shields, piercing spear/arrow beams, shattered-earth claymore fissures, cyclones, vertical lightning strikes, crimson/solar eclipse crests, sweeping crimson Arlecchino left wing, covered stained-glass Nahida Shrine dome canopy, green homing Hyperbloom sprawling-shot traces, plus bespoke Barbara, Nilou, Nahida, Lauma, and Dendro Bloom visuals.
+  - **47 Blender 5.2 EEVEE + Selective Bloom straight-alpha VFX textures** covering all 8 elemental slash waves, all 7 elemental ground field/burst mandalas, Bennett's doubled-radius red Thumbs-Up burst circle, Escoffier's homing Cryo trace & frost snowflake burst, hexagonal energy shields, piercing spear/arrow beams, shattered-earth claymore fissures, cyclones, vertical lightning strikes, crimson/solar eclipse crests, sweeping crimson Arlecchino left wing, covered stained-glass Nahida Shrine dome canopy, green homing Hyperbloom sprawling-shot traces, plus bespoke Barbara, Nilou, Nahida, Lauma, and Dendro Bloom visuals.
   - Uses crisp **default vanilla Minecraft `SoundEvents`** across all combat, UI, wish, reaction, and world actions (zero custom Genshin audio bloat) and clean vanilla Minecraft character movement poses.
 
 - **Statues of the Seven & World Oculi Progression:**

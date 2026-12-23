@@ -148,8 +148,12 @@ public class CharacterMenuScreen extends Screen {
         return out;
     }
 
+    private static final int SIDEBAR_CONTENT_W = 108;
+    private static final int SIDEBAR_DIVIDER_X = 118;
+    private static final int CONTENT_START_X = 123;
+
     private int panelWidth() {
-        return Math.max(120, Math.min(460, this.width - 12));
+        return Math.max(120, Math.min(474, this.width - 12));
     }
 
     private int panelHeight() {
@@ -178,8 +182,8 @@ public class CharacterMenuScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        // === LEFT ROSTER SIDEBAR: LIVE CHARACTER SEARCH + ELEMENT FILTER ===
-        searchBox = new EditBox(this.font, left + 6, top + 18, 96, 14, Component.literal("Search"));
+        // === LEFT ROSTER SIDEBAR: LIVE CHARACTER SEARCH + ELEMENT FILTER + PORTRAIT ICON BUTTONS ===
+        searchBox = new EditBox(this.font, left + 6, top + 18, SIDEBAR_CONTENT_W, 14, Component.literal("Search"));
         searchBox.setMaxLength(28);
         searchBox.setHint(Component.literal("Search char..."));
         searchBox.setValue(searchQuery);
@@ -194,12 +198,14 @@ public class CharacterMenuScreen extends Screen {
 
         Element filter = currentElementFilter();
         String filterText = filter == null ? "El: ALL" : "El: " + filter.displayName();
-        addRenderableWidget(Button.builder(Component.literal(fit(filterText, 88)), b -> {
+        int filterBtnX = filter == null ? (left + 6) : (left + 22);
+        int filterBtnW = filter == null ? SIDEBAR_CONTENT_W : (SIDEBAR_CONTENT_W - 16);
+        addRenderableWidget(Button.builder(Component.literal(fit(filterText, filterBtnW - 6)), b -> {
             elementFilterIdx = (elementFilterIdx + 1) % 8;
             rosterPage = 0;
             GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             refreshAfterSync();
-        }).bounds(left + 6, top + 34, 96, 15).build());
+        }).bounds(filterBtnX, top + 34, filterBtnW, 15).build());
 
         List<String> owned = filteredRoster(data);
         int perPage = rosterPerPage(top, panelH);
@@ -208,18 +214,20 @@ public class CharacterMenuScreen extends Screen {
         int startIdx = rosterPage * perPage;
 
         int listY = top + 53;
+        int charBtnX = left + 26; // Leaves 20px on the left for crisp 18x18 rarity-framed character portrait icon!
+        int charBtnW = SIDEBAR_CONTENT_W - 20;
         for (int i = 0; i < perPage && (startIdx + i) < owned.size(); i++) {
             String cid = owned.get(startIdx + i);
             CharacterDef itemDef = CharacterRegistry.get(cid);
             int partyIdx = findPartyIndex(data, cid);
             String prefix = partyIdx >= 0 ? "[" + (partyIdx + 1) + "] " : "";
-            String label = fit(prefix + itemDef.displayName(), 86);
+            String label = fit(prefix + itemDef.displayName(), charBtnW - 6);
             Button btn = Button.builder(Component.literal(label), b -> {
                 selectedCharId = cid;
                 listScroll = 0;
                 GenshinClientSounds.playUi(GenshinSounds.UI_CHAR_SELECT);
                 refreshAfterSync();
-            }).bounds(left + 6, listY + i * 20, 96, 18).build();
+            }).bounds(charBtnX, listY + i * 20, charBtnW, 18).build();
             if (cid.equals(selectedCharId)) {
                 btn.active = false;
             }
@@ -234,11 +242,11 @@ public class CharacterMenuScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(">"), b -> {
             rosterPage = (rosterPage + 1) % totalPages;
             refreshAfterSync();
-        }).bounds(left + 78, pageY, 24, 16).build());
+        }).bounds(left + 6 + SIDEBAR_CONTENT_W - 24, pageY, 24, 16).build());
 
         // === RIGHT CONTENT AREA ===
-        int contentX = left + 110;
-        int contentW = panelW - 116;
+        int contentX = left + CONTENT_START_X;
+        int contentW = panelW - CONTENT_START_X - 6;
 
         // Top Tabs (evenly fitted across contentW — now including Teams Presets!)
         Tab[] tabs = Tab.values();
@@ -771,7 +779,7 @@ public class CharacterMenuScreen extends Screen {
 
         g.fill(left, top, left + panelW, top + panelH, 0xF2141824);
         g.outline(left, top, panelW, panelH, def.element().argbColor());
-        g.fill(left + 105, top, left + 106, top + panelH, 0x55FFFFFF);
+        g.fill(left + SIDEBAR_DIVIDER_X, top, left + SIDEBAR_DIVIDER_X + 1, top + panelH, 0x55FFFFFF);
 
         if (data.combatSwapLockTicks > 0 && (this.minecraft == null || this.minecraft.player == null || !this.minecraft.player.isCreative())) {
             String lockBanner = "⚔ In combat — team & gear changes locked for "
@@ -784,17 +792,38 @@ public class CharacterMenuScreen extends Screen {
             g.text(font, lockBanner, bx + 5, by + 2, 0xFFFF9977, true);
         }
 
-        String rosterHdr = fit("Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ")", 96);
+        String rosterHdr = fit("Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ")", SIDEBAR_CONTENT_W);
         g.text(font, rosterHdr, left + 7, top + 7, 0xFFFFD966, true);
 
+        // Element filter icon beside filter button when filtering by a specific Element
+        Element activeElFilter = currentElementFilter();
+        if (activeElFilter != null) {
+            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getElementIcon(activeElFilter),
+                    left + 7, top + 35, 0f, 0f, 13, 13, 13, 13);
+        }
+
+        // Character portrait icons next to every Character Selector button in the left roster sidebar!
         List<String> owned = filteredRoster(data);
         int perPage = rosterPerPage(top, panelH);
         int totalPages = Math.max(1, (owned.size() + perPage - 1) / perPage);
-        String pageStr = (rosterPage + 1) + "/" + totalPages;
-        g.text(font, pageStr, left + 54 - font.width(pageStr) / 2, top + panelH - 18, 0xFFCCCCCC, false);
+        int curRosterPage = Math.max(0, Math.min(rosterPage, totalPages - 1));
+        int rosterStart = curRosterPage * perPage;
+        int rosterListY = top + 53;
+        for (int i = 0; i < perPage && (rosterStart + i) < owned.size(); i++) {
+            String cid = owned.get(rosterStart + i);
+            CharacterDef itemDef = CharacterRegistry.get(cid);
+            int ry = rosterListY + i * 20;
+            boolean isSel = cid.equals(selectedCharId);
+            int border = isSel ? 0xFFFFFFFF : itemDef.element().argbColor();
+            drawRarityIconFrame(g, left + 6, ry, 18, itemDef.rarity(),
+                    CharacterSkinManager.getPortraitForCharacter(cid), border);
+        }
 
-        int contentX = left + 110;
-        int contentW = panelW - 116;
+        String pageStr = (curRosterPage + 1) + "/" + totalPages;
+        g.text(font, pageStr, left + 6 + SIDEBAR_CONTENT_W / 2 - font.width(pageStr) / 2, top + panelH - 18, 0xFFCCCCCC, false);
+
+        int contentX = left + CONTENT_START_X;
+        int contentW = panelW - CONTENT_START_X - 6;
         int bodyY = top + 28;
         int assignY = top + panelH - 23;
 
@@ -1741,6 +1770,20 @@ public class CharacterMenuScreen extends Screen {
         if (scrollY != 0.0) {
             int dir = scrollY > 0 ? -1 : 1;
             PlayerGenshinData data = ClientGenshinState.playerData;
+            int panelW = panelWidth();
+            int panelH = panelHeight();
+            int left = (this.width - panelW) / 2;
+            int top = (this.height - panelH) / 2;
+            // Scrolling over the left Character Selector sidebar flips roster pages!
+            if (data != null && mouseX >= left && mouseX <= left + SIDEBAR_DIVIDER_X && mouseY >= top && mouseY <= top + panelH) {
+                int perPage = rosterPerPage(top, panelH);
+                int pages = Math.max(1, (filteredRoster(data).size() + perPage - 1) / perPage);
+                if (pages > 1) {
+                    rosterPage = Math.max(0, Math.min(pages - 1, rosterPage + dir));
+                    refreshAfterSync();
+                    return true;
+                }
+            }
             if (activeTab == Tab.ARTIFACTS && data != null) {
                 if (artifactSubTab == ArtifactSubTab.EQUIP) {
                     CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
