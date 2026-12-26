@@ -24,9 +24,41 @@ public final class ModLootTables {
         RollCharacterBannerLootFunction.init();
         RollWeaponBannerLootFunction.init();
         RollRecipeScrollLootFunction.init();
+        RollOculusLootFunction.init();
 
         LootTableEvents.MODIFY.register((key, tableBuilder, source, registries) -> {
             if (!source.isBuiltin()) return;
+
+            // Elemental Oculi inside chests across EVERY structure (villages, caves/mineshafts, underwater, temples, nether, end)!
+            if (matches(key, BuiltInLootTables.VILLAGE_PLAINS_HOUSE, BuiltInLootTables.VILLAGE_TAIGA_HOUSE,
+                    BuiltInLootTables.VILLAGE_SAVANNA_HOUSE, BuiltInLootTables.VILLAGE_DESERT_HOUSE,
+                    BuiltInLootTables.VILLAGE_SNOWY_HOUSE, BuiltInLootTables.VILLAGE_BUTCHER,
+                    BuiltInLootTables.SIMPLE_DUNGEON, BuiltInLootTables.PILLAGER_OUTPOST, BuiltInLootTables.RUINED_PORTAL)) {
+                addOculusPool(tableBuilder, "anemo", 0.24f);
+            }
+            if (matches(key, BuiltInLootTables.ABANDONED_MINESHAFT, BuiltInLootTables.STRONGHOLD_CORRIDOR,
+                    BuiltInLootTables.STRONGHOLD_LIBRARY)) {
+                addOculusPool(tableBuilder, "geo", 0.28f);
+            }
+            if (matches(key, BuiltInLootTables.SHIPWRECK_TREASURE, BuiltInLootTables.UNDERWATER_RUIN_BIG,
+                    BuiltInLootTables.BURIED_TREASURE, BuiltInLootTables.TRIAL_CHAMBERS_REWARD_RARE)) {
+                addOculusPool(tableBuilder, "hydro", 0.30f);
+            }
+            if (matches(key, BuiltInLootTables.JUNGLE_TEMPLE, BuiltInLootTables.DESERT_PYRAMID,
+                    BuiltInLootTables.WOODLAND_MANSION)) {
+                addOculusPool(tableBuilder, "dendro", 0.30f);
+            }
+            if (matches(key, BuiltInLootTables.NETHER_BRIDGE, BuiltInLootTables.BASTION_TREASURE,
+                    BuiltInLootTables.BASTION_OTHER)) {
+                addOculusPool(tableBuilder, "pyro", 0.30f);
+            }
+            if (matches(key, BuiltInLootTables.IGLOO_CHEST, BuiltInLootTables.ANCIENT_CITY_ICE_BOX,
+                    BuiltInLootTables.ANCIENT_CITY)) {
+                addOculusPool(tableBuilder, "cryo", 0.30f);
+            }
+            if (matches(key, BuiltInLootTables.END_CITY_TREASURE)) {
+                addOculusPool(tableBuilder, "electro", 0.34f);
+            }
 
             // Cook / Village Kitchen & House Chests: Genshin Cooking Recipe Scrolls!
             if (matches(key, BuiltInLootTables.VILLAGE_BUTCHER, BuiltInLootTables.VILLAGE_PLAINS_HOUSE,
@@ -172,6 +204,15 @@ public final class ModLootTables {
                 .when(LootItemRandomChanceCondition.randomChance(chance))
                 .add(LootItem.lootTableItem(ModItems.RECIPE_SCROLL)
                         .apply(() -> new RollRecipeScrollLootFunction(minRarity, maxRarity)));
+        builder.withPool(pool);
+    }
+
+    private static void addOculusPool(LootTable.Builder builder, String preferredElement, float chance) {
+        LootPool.Builder pool = LootPool.lootPool()
+                .setRolls(Holder.direct(new ConstantValue(1)))
+                .when(LootItemRandomChanceCondition.randomChance(chance))
+                .add(LootItem.lootTableItem(ModItems.ELEMENTAL_OCULUS)
+                        .apply(() -> new RollOculusLootFunction(preferredElement)));
         builder.withPool(pool);
     }
 

@@ -47,6 +47,10 @@ public class CrystallizeShardEntity extends Entity {
         return Element.fromId(this.entityData.get(SHARD_ELEMENT));
     }
 
+    public float getShieldHp() {
+        return this.shieldHp;
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(SHARD_ELEMENT, Element.PYRO.id());

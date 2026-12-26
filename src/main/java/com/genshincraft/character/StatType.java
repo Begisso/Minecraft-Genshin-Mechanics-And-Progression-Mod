@@ -55,7 +55,7 @@ public enum StatType {
             case ANEMO -> ANEMO_DMG;
             case GEO -> GEO_DMG;
             case DENDRO -> DENDRO_DMG;
-            case PHYSICAL -> PHYSICAL_DMG;
+            case PHOTO, ABYSS, PHYSICAL -> PHYSICAL_DMG;
         };
     }
 }

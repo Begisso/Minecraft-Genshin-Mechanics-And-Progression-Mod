@@ -253,12 +253,10 @@ public class WishScreen extends Screen {
             }
 
             addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×1", b3W - 6)), b -> {
-                GenshinClientSounds.playUi(GenshinSounds.UI_CONFIRM);
                 ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 1));
             }).bounds(cx + b1W + gap + b2W + gap, btnY, b3W, 19).build());
 
             addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×10", b4W - 6)), b -> {
-                GenshinClientSounds.playUi(GenshinSounds.UI_CONFIRM);
                 ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 10));
             }).bounds(cx + b1W + gap + b2W + gap + b3W + gap, btnY, b4W, 19).build());
         }

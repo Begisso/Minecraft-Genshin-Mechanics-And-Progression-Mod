@@ -17,10 +17,39 @@ public final class ClientGenshinState {
     public static float shieldHp = 0f;
     public static float shieldMaxHp = 0f;
     public static Element shieldElement = Element.GEO;
+    public static String shieldOwnerCharId = "";
 
-    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, long updatedMs) {}
+    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags, long updatedMs) {
+        public boolean rooted() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_ROOTED) != 0; }
+        public boolean ultraviolet() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_ULTRAVIOLET) != 0; }
+        public boolean luminescent() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_LUMINESCENT) != 0; }
+        public boolean disrupted() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_DISRUPTED) != 0; }
+        public boolean withering() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_WITHERING) != 0; }
+        public boolean purified() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_PURIFIED) != 0; }
+        public boolean infrared() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_INFRARED) != 0; }
+        public boolean photosynthesis() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_PHOTOSYNTHESIS) != 0; }
+        public int lisaStacks() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_LISA_STACK_MASK) >>> com.genshincraft.network.GenshinNetworking.AURA_FLAG_LISA_STACK_SHIFT; }
+        public boolean riptide() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_RIPTIDE) != 0; }
+        public boolean huTaoBloom() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_HU_TAO_BLOOM) != 0; }
+        public boolean yoimiyaBlaze() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_YOIMIYA_BLAZE) != 0; }
+        public boolean yelanMarked() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_YELAN_MARKED) != 0; }
+    }
 
     public static final Map<Integer, EntityAuraSnapshot> ENTITY_AURAS = new HashMap<>();
+    public static volatile List<com.genshincraft.network.GenshinNetworking.WorldZoneSnapshot> WORLD_ZONES = List.of();
+    public static volatile List<com.genshincraft.network.GenshinNetworking.ArtifactTreeSnapshot> ARTIFACT_TREES = List.of();
+    /** Suppresses vanilla LocalPlayer.hurtTo() damage camera shake & red flash during character/team swaps! */
+    public static volatile long suppressHealthShakeUntilMs = 0L;
+    public static volatile String lastSyncedActiveCharId = "";
+    public static volatile float lastSyncedMaxHp = -1f;
+
+    public static void suppressHealthShake(long durationMs) {
+        suppressHealthShakeUntilMs = Math.max(suppressHealthShakeUntilMs, System.currentTimeMillis() + durationMs);
+    }
+
+    public static boolean shouldSuppressHealthShake() {
+        return System.currentTimeMillis() < suppressHealthShakeUntilMs;
+    }
 
     public static final class FloatingPopup {
         public final double x, y, z;
@@ -93,14 +122,26 @@ public final class ClientGenshinState {
     // Live Hold-Skill & Nahida/Charlotte Camera Viewfinder state
     public static boolean skillHoldActive = false;
     public static int skillHoldTicks = 0;
+    public static boolean burstHoldActive = false;
+    public static int burstHoldTicks = 0;
     public static boolean viewfinderActive = false;
     public static String viewfinderCharId = "";
     public static final Set<Integer> viewfinderLockedIds = new LinkedHashSet<>();
 
-    // Live Hold-Attack Morph/Beam & Hold-Run Alternate Sprint state
+        // Live Hold-Attack Morph/Beam, Bow Aimed-Shot Charge & Hold-Run Alternate Sprint state
     public static boolean activeHoldAttackChannel = false;
     public static boolean activeAlternateSprint = false;
     public static int sprintHoldTicks = 0;
+    public static boolean bowChargeActive = false;
+    public static int bowChargeTicks = 0;
+    public static int bowChargeRequiredTicks = com.genshincraft.character.HoldAttackAndSprintRules.BASE_BOW_CHARGE_TICKS;
+    public static String bowChargeSpeedupLabel = "";
+    public static boolean bowChargeReadySoundPlayed = false;
+
+    public static float getBowChargeProgress() {
+        if (!bowChargeActive) return 0.0f;
+        return Math.min(1.0f, bowChargeTicks / (float) Math.max(1, bowChargeRequiredTicks));
+    }
 
     // Live 3D Weapon & Genshin Combat Animation timers (client-visual only)
     public static long barbaraSkillCastStartMs = 0L;
@@ -212,7 +253,7 @@ public final class ClientGenshinState {
     public static boolean isWeaponDrawn(boolean inCombatSlot) {
         if (!inCombatSlot) return false;
         long now = System.currentTimeMillis();
-        if (activeHoldAttackChannel || skillHoldActive) return true;
+        if (activeHoldAttackChannel || skillHoldActive || bowChargeActive) return true;
         if (now - lastWeaponDrawnMs < 5500L) return true;
         return playerData != null && playerData.combatSwapLockTicks > 0;
     }
@@ -229,24 +270,44 @@ public final class ClientGenshinState {
         activeHoldAttackChannel = false;
         activeAlternateSprint = false;
         sprintHoldTicks = 0;
+        bowChargeActive = false;
+        bowChargeTicks = 0;
+        bowChargeRequiredTicks = com.genshincraft.character.HoldAttackAndSprintRules.BASE_BOW_CHARGE_TICKS;
+        bowChargeSpeedupLabel = "";
+        bowChargeReadySoundPlayed = false;
     }
 
-    public static void updatePlayer(CompoundTag dataTag, int activeSlot, float sHp, float sMax, String sEl) {
+    public static void updatePlayer(CompoundTag dataTag, int activeSlot, float sHp, float sMax, String sEl, String sOwner) {
         playerData = PlayerGenshinData.fromNbt(dataTag);
         playerData.activePartyIndex = Math.max(0, Math.min(3, activeSlot));
         shieldHp = sHp;
         shieldMaxHp = sMax;
         shieldElement = Element.fromId(sEl);
+        shieldOwnerCharId = sOwner == null ? "" : sOwner;
     }
 
-    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked) {
+    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags) {
         List<Element> list = new ArrayList<>(auraIds.size());
         for (String id : auraIds) list.add(Element.fromId(id));
-        if (list.isEmpty() && !frozen && !quickened && !burning && !stunned && !seedMarked) {
+        if (list.isEmpty() && !frozen && !quickened && !burning && !stunned && !seedMarked && statusFlags == 0) {
             ENTITY_AURAS.remove(entityId);
         } else {
-            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, stunned, seedMarked, System.currentTimeMillis()));
+            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, stunned, seedMarked, statusFlags, System.currentTimeMillis()));
         }
+    }
+
+    public static boolean isEntityRooted(int entityId) {
+        EntityAuraSnapshot snap = ENTITY_AURAS.get(entityId);
+        return snap != null && snap.rooted();
+    }
+
+    public static int getEntityStatusFlags(int entityId) {
+        EntityAuraSnapshot snap = ENTITY_AURAS.get(entityId);
+        return snap != null ? snap.statusFlags() : 0;
+    }
+
+    public static void updateWorldZones(List<com.genshincraft.network.GenshinNetworking.WorldZoneSnapshot> zones) {
+        WORLD_ZONES = zones == null ? List.of() : List.copyOf(zones);
     }
 
     public static EntityAuraSnapshot getEntityAura(int entityId) {
@@ -297,7 +358,9 @@ public final class ClientGenshinState {
         playerData = new PlayerGenshinData();
         shieldHp = 0f;
         shieldMaxHp = 0f;
+        shieldOwnerCharId = "";
         ENTITY_AURAS.clear();
+        WORLD_ZONES = List.of();
         POPUPS.clear();
         BLOOM_FLASHES.clear();
         ACTIVE_VFX.clear();

@@ -4,18 +4,32 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "AbstractClientPlayerEntityMixin",
+    "AbstractContainerScreenMixin",
     "AbstractFurnaceScreenMixin",
+    "AbstractRecipeBookScreenMixin",
     "AvatarRendererMixin",
+    "CameraMixin",
+    "ChatBackgroundGraphicsAccessMixin",
+    "ChatFocusedGraphicsAccessMixin",
     "ChatListenerMixin",
+    "ClientLevelMixin",
+    "CreativeModeInventoryScreenMixin",
     "DrawContextMixin",
+    "EffectsInInventoryMixin",
     "FirstPersonHandsAndItemsRendererMixin",
     "HudMixin",
+    "InventoryScreenMixin",
     "ItemInHandLayerMixin",
     "KeyMappingMixin",
     "LivingEntityRendererMixin",
     "LivingEntityRenderStateMixin",
+    "LocalPlayerMixin",
     "MinecraftClientMixin",
-    "OptionsMixin"
+    "OptionsMixin",
+    "SlimeOuterLayerMixin",
+    "SlimeRendererMixin",
+    "SlotWidgetMixin",
+    "SlotWrapperMixin"
   ],
   "injectors": {
     "defaultRequire": 1

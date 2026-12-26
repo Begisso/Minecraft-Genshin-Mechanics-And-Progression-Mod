@@ -163,6 +163,17 @@ public final class StatCalculator {
         }
 
         // Permanent A4 Passives, Character Special Passives & Constellations stat contributions
+        // All 7 Travelers' Nod-Krai ("Song of the Welkin Moon: Act VIII — True Moon") & Snezhnaya permanent multi-element resonance passives!
+        if (SpecialQuestBuffs.isTraveler(def.id()) && dataContext != null) {
+            SpecialQuestBuffs.TravelerResonanceBonuses tRes = SpecialQuestBuffs.computeTravelerResonance(dataContext);
+            addStat(sums, StatType.CRIT_RATE, tRes.critRate());
+            addStat(sums, StatType.DEF_PCT, tRes.defPct());
+            addStat(sums, StatType.ER_PCT, tRes.erPct());
+            addStat(sums, StatType.EM, tRes.em());
+            addStat(sums, StatType.HP_PCT, tRes.hpPct());
+            addStat(sums, StatType.ATK_PCT, tRes.atkPct());
+            addStat(sums, StatType.CRIT_DMG, tRes.critDmg());
+        }
         if ("arlecchino".equals(def.id())) {
             addStat(sums, StatType.PYRO_DMG, 0.40); // Balemoon Alone May Know!
         }
@@ -189,8 +200,37 @@ public final class StatCalculator {
                     if (inst.infusionTicks > 0) addStat(sums, StatType.PYRO_DMG, 0.25);
                 }
                 case "raiden" -> {
-                    double erAbove = Math.max(0.0, sums.getOrDefault(StatType.ER_PCT, 0.0));
-                    addStat(sums, StatType.ELECTRO_DMG, erAbove * 0.40);
+                    // Applied below after final total ER (including weapons/artifacts/buffs) is computed!
+                }
+                case "yelan" -> {
+                    // Authentic Yelan A1 (Turn Control): +6/12/18/30% Max HP for 1/2/3/4 unique party elements!
+                    if (partyElements != null) {
+                        EnumSet<Element> uniq = EnumSet.noneOf(Element.class);
+                        for (Element pe : partyElements) {
+                            if (pe != null && pe != Element.PHYSICAL) uniq.add(pe);
+                        }
+                        double hpBonus = switch (uniq.size()) {
+                            case 1 -> 0.06;
+                            case 2 -> 0.12;
+                            case 3 -> 0.18;
+                            default -> uniq.size() >= 4 ? 0.30 : 0.0;
+                        };
+                        addStat(sums, StatType.HP_PCT, hpBonus);
+                    }
+                }
+                case "charlotte" -> {
+                    // Authentic Charlotte A4 (Diversified Investigation): +5% Heal per Fontaine ally, +5% Cryo DMG per non-Fontaine ally!
+                    if (dataContext != null) {
+                        int fontaine = 0, nonFontaine = 0;
+                        for (int pi = 0; pi < 4; pi++) {
+                            CharacterInstance ally = dataContext.getPartyCharacter(pi);
+                            if (ally == null || "charlotte".equals(ally.characterId)) continue;
+                            if ("Fontaine".equalsIgnoreCase(ally.def().region())) fontaine++;
+                            else nonFontaine++;
+                        }
+                        addStat(sums, StatType.HEALING_BONUS, Math.min(0.15, fontaine * 0.05));
+                        addStat(sums, StatType.CRYO_DMG, Math.min(0.15, nonFontaine * 0.05));
+                    }
                 }
                 case "xilonen" -> addStat(sums, StatType.DEF_PCT, 0.20);
                 case "zibai" -> {
@@ -300,6 +340,42 @@ public final class StatCalculator {
         if ("noelle".equals(def.id()) && inst.infusionTicks > 0) {
             double conv = inst.constellation >= 6 ? 1.25 : 0.75;
             totalAtk += totalDef * conv;
+        }
+
+        // Authentic Hu Tao E (Paramita Papilio): huge Max HP -> Flat ATK conversion (capped at 400% Base ATK)!
+        if ("hu_tao".equals(def.id()) && inst.infusionTicks > 0) {
+            double hpToAtk = Math.min(baseAtk * 4.0, (maxHp * 2.0) * 0.0626 * 2.8);
+            totalAtk += hpToAtk;
+        }
+
+        // Authentic Raiden Shogun A4 (Enlightened One): every 1% ER above 100% grants +0.4% Electro DMG!
+        if ("raiden".equals(def.id()) && inst.hasA4Passive()) {
+            double excessEr = Math.max(0.0, er - 1.0);
+            if (excessEr > 0.0) {
+                addStat(sums, StatType.ELECTRO_DMG, excessEr * 0.40);
+            }
+        }
+
+        // Authentic Neuvillette A4 (Discipline of the Supreme Arbitration): +0.6% Hydro DMG per 1% HP above 30% (up to +30%)!
+        if ("neuvillette".equals(def.id()) && inst.hasA4Passive()) {
+            double hpFrac = (inst.currentHp <= 0.1f) ? 1.0 : Math.min(1.0, inst.currentHp / Math.max(1.0, maxHp));
+            double above30 = Math.max(0.0, hpFrac - 0.30);
+            addStat(sums, StatType.HYDRO_DMG, Math.min(0.30, above30 * 0.60));
+        }
+
+        // Authentic Kokomi A4 (Song of Pearls): 15% of Healing Bonus empowers Ceremonial Garment Hydro NAs!
+        if ("kokomi".equals(def.id()) && inst.hasA4Passive() && inst.infusionTicks > 0) {
+            normalDmgBonus += Math.max(0.0, healingBonus) * 0.65;
+        }
+
+        // Authentic Furina C2 excess Fanfare (>300 stacks) -> up to +140% Max HP! (Party All DMG% & Healing scaling live in PlayerGenshinData.getActiveTeamBuffs!)
+        if (dataContext != null && dataContext.furinaBurstTicks > 0 && dataContext.furinaFanfareStacks > 300
+                && "furina".equals(def.id())) {
+            CharacterInstance fInst = dataContext.roster.get("furina");
+            if (fInst != null && fInst.constellation >= 2) {
+                double excess = Math.min(400, dataContext.furinaFanfareStacks - 300);
+                maxHp *= (1.0 + excess * 0.0035);
+            }
         }
 
         // Furina A4 HP -> Skill/Hydro DMG scaling (recalibrated for halved HP so buff stays intact!)

@@ -218,11 +218,17 @@ public final class Genshin3DWeaponRenderer {
                     .rotateZ(180.0f * DEG2RAD));
             poseStack.scale(0.85f, 0.85f, 0.85f);
         } else if (cat == Genshin3DWeaponData.CAT_BOW) {
-            poseStack.translate(side * 0.46f, -0.28f + breathY + equipDrop, -0.78f);
+            float bowDraw = (ClientGenshinState.bowChargeActive && ClientGenshinState.bowChargeTicks >= 3)
+                    ? ClientGenshinState.getBowChargeProgress() : 0.0f;
+            float tremor = (bowDraw >= 0.99f) ? (float) Math.sin(timeSec * 42.0f) * 0.005f : 0.0f;
+            poseStack.translate(
+                    side * (0.46f - 0.14f * bowDraw) + tremor,
+                    -0.28f + breathY + equipDrop + 0.07f * bowDraw,
+                    -0.78f + 0.12f * bowDraw);
             poseStack.rotate(new Quaternionf()
-                    .rotateY(side * -14.0f * DEG2RAD)
-                    .rotateZ(side * 16.0f * DEG2RAD)
-                    .rotateX(-6.0f * DEG2RAD)
+                    .rotateY(side * (-14.0f + 10.0f * bowDraw) * DEG2RAD)
+                    .rotateZ(side * (16.0f - 10.0f * bowDraw) * DEG2RAD)
+                    .rotateX((-6.0f + 8.0f * bowDraw) * DEG2RAD)
                     .rotateZ(180.0f * DEG2RAD));
             poseStack.scale(0.62f, 0.62f, 0.62f);
         } else {

@@ -10,7 +10,9 @@ import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.character.CharacterSpecialPassives;
 import com.genshincraft.character.ComputedStats;
 import com.genshincraft.character.HoldAttackAndSprintRules;
+import com.genshincraft.character.SpecialQuestBuffs;
 import com.genshincraft.character.StatType;
+import com.genshincraft.character.WorldSenseRules;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.GenshinCraftClient;
 import com.genshincraft.client.skin.CharacterSkinManager;
@@ -71,6 +73,8 @@ public class CharacterMenuScreen extends Screen {
     private EditBox searchBox;
     private EditBox presetNameBox;
     private int listScroll = 0;
+    private int talentScrollPx = 0;
+    private int talentMaxScrollPx = 0;
     private int artifactGridPage = 0;
     private int strongboxSetIdx = 0;
     private int selectedEnhanceSlot = 0;
@@ -225,6 +229,7 @@ public class CharacterMenuScreen extends Screen {
             Button btn = Button.builder(Component.literal(label), b -> {
                 selectedCharId = cid;
                 listScroll = 0;
+                talentScrollPx = 0;
                 GenshinClientSounds.playUi(GenshinSounds.UI_CHAR_SELECT);
                 refreshAfterSync();
             }).bounds(charBtnX, listY + i * 20, charBtnW, 18).build();
@@ -260,6 +265,7 @@ public class CharacterMenuScreen extends Screen {
             Button tabBtn = Button.builder(Component.literal(fit(tabNames[i], bw - 4)), b -> {
                 activeTab = t;
                 listScroll = 0;
+                talentScrollPx = 0;
                 GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
                 refreshAfterSync();
             }).bounds(bx, top + 6, bw, 18).build();
@@ -269,18 +275,23 @@ public class CharacterMenuScreen extends Screen {
             addRenderableWidget(tabBtn);
         }
 
-        // Bottom Party Assign + Statues Teleport + Wish Bar
+        // Bottom Party Assign + Guide + Statues Teleport + Wish Bar
         int assignY = top + panelH - 23;
-        int wishW = 46;
-        int statueW = 54;
+        int wishW = 40;
+        int statueW = 48;
+        int guideW = 40;
         int slotGap = 2;
-        int slotW = Math.min(48, (contentW - wishW - statueW - 8 - slotGap * 3) / 4);
+        int slotW = Math.min(44, (contentW - wishW - statueW - guideW - 10 - slotGap * 3) / 4);
         for (int s = 0; s < 4; s++) {
             int slot = s;
             addRenderableWidget(Button.builder(Component.literal(fit("Set [" + (slot + 1) + "]", slotW - 4)), b ->
                     sendAction("ASSIGN_PARTY", selectedCharId, "", slot)
             ).bounds(contentX + s * (slotW + slotGap), assignY, slotW, 18).build());
         }
+        addRenderableWidget(Button.builder(Component.literal("Guide"), b -> {
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
+            if (this.minecraft != null) this.minecraft.gui.setScreen(new InstructionsScreen(this));
+        }).bounds(contentX + contentW - wishW - statueW - guideW - 6, assignY, guideW, 18).build());
         addRenderableWidget(Button.builder(Component.literal("Statues"), b ->
                 sendAction("STATUE_REQUEST_SYNC", "", "", 1)
         ).bounds(contentX + contentW - wishW - statueW - 3, assignY, statueW, 18).build());
@@ -293,18 +304,17 @@ public class CharacterMenuScreen extends Screen {
             case OVERVIEW -> {
                 int btnColW = 132;
                 int btnX = contentX + contentW - btnColW;
-                addRenderableWidget(Button.builder(Component.literal("+1 Quartz"), b -> sendAction("LEVEL_UP", selectedCharId, "", 1))
-                        .bounds(btnX, bodyY, 64, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("+5 Quartz"), b -> sendAction("LEVEL_UP", selectedCharId, "", 5))
-                        .bounds(btnX + 67, bodyY, 65, 18).build());
+                addRenderableWidget(new IconActionButton(btnX, bodyY, 64, 18, "+1 Quartz", Items.QUARTZ, null,
+                        () -> sendAction("LEVEL_UP", selectedCharId, "", 1)));
+                addRenderableWidget(new IconActionButton(btnX + 67, bodyY, 65, 18, "+5 Quartz", Items.QUARTZ, null,
+                        () -> sendAction("LEVEL_UP", selectedCharId, "", 5)));
 
                 if (ci.canLevelBreak()) {
                     int nextCap = ci.level == 90 ? 95 : 100;
                     int starCost = ci.netherStarsForLevelBreak();
-                    String brkLbl = fit("★ Lv." + nextCap + " (" + starCost + " Star)", btnColW - 8);
-                    addRenderableWidget(Button.builder(Component.literal(brkLbl),
-                                    b -> sendAction("LEVEL_BREAK", selectedCharId, "", 0))
-                            .bounds(btnX, bodyY + 20, btnColW, 18).build());
+                    String brkLbl = "★ Lv." + nextCap + " (" + starCost + ")";
+                    addRenderableWidget(new IconActionButton(btnX, bodyY + 20, btnColW, 18, brkLbl, Items.NETHER_STAR, null,
+                            () -> sendAction("LEVEL_BREAK", selectedCharId, "", 0)));
                 } else if (ci.hasUnlockedAlternateSkin()) {
                     String outfitTxt = ci.useAlternateSkin
                             ? "★ Outfit: " + com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId)
@@ -314,24 +324,28 @@ public class CharacterMenuScreen extends Screen {
                             .bounds(btnX, bodyY + 20, btnColW, 18).build());
                 } else {
                     int lapisReq = MinecraftProgressionMaterials.ascensionLapisBlockCost(ci.ascension);
+                    int gemTier = MinecraftProgressionMaterials.ascensionGemTier(ci.ascension);
                     String ascLbl = ci.canAscend()
-                            ? (lapisReq > 0 ? "★ Ascend (" + lapisReq + " Lapis)" : "★ Ascend!")
+                            ? (lapisReq > 0 ? "★ Ascend (" + lapisReq + ")" : "★ Ascend!")
                             : "Ascension " + ci.ascension + "/6";
-                    addRenderableWidget(Button.builder(Component.literal(fit(ascLbl, btnColW - 8)),
-                                    b -> sendAction("ASCEND", selectedCharId, "", 0))
-                            .bounds(btnX, bodyY + 20, btnColW, 18).build());
+                    Item ascItem = lapisReq > 0 ? Items.LAPIS_BLOCK : null;
+                    Identifier ascTex = lapisReq > 0 ? null : CharacterSkinManager.getElementGemIcon(ci.def().element(), gemTier);
+                    addRenderableWidget(new IconActionButton(btnX, bodyY + 20, btnColW, 18, ascLbl, ascItem, ascTex,
+                            () -> sendAction("ASCEND", selectedCharId, "", 0)));
                 }
 
                 // 4-Tier Gem Crafting (3->1) + Dust of Azoth Powder Element Conversion!
                 int craftW = 68;
                 int convW = 82;
                 int gx = contentX + contentW - craftW - convW - 3;
-                addRenderableWidget(Button.builder(Component.literal(fit("Craft 3->1", craftW - 4)),
-                                b -> sendAction("CRAFT_GEM_TIER", selectedCharId, "", -1))
-                        .bounds(gx, bodyY + 141, craftW, 15).build());
-                addRenderableWidget(Button.builder(Component.literal(fit("Powder Conv", convW - 4)),
-                                b -> sendAction("CONVERT_GEM_POWDER", selectedCharId, "", -1))
-                        .bounds(gx + craftW + 3, bodyY + 141, convW, 15).build());
+                int gemCraftTier = Math.min(MinecraftProgressionMaterials.TIER_GEM,
+                        MinecraftProgressionMaterials.ascensionGemTier(ci.ascension));
+                addRenderableWidget(new IconActionButton(gx, bodyY + 141, craftW, 15, "3->1", null,
+                        CharacterSkinManager.getElementGemIcon(ci.def().element(), gemCraftTier),
+                        () -> sendAction("CRAFT_GEM_TIER", selectedCharId, "", -1)));
+                addRenderableWidget(new IconActionButton(gx + craftW + 3, bodyY + 141, convW, 15, "Convert", null,
+                        CharacterSkinManager.DUST_OF_AZOTH_ICON,
+                        () -> sendAction("CONVERT_GEM_POWDER", selectedCharId, "", -1)));
             }
             case WEAPONS -> {
                 WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
@@ -344,30 +358,30 @@ public class CharacterMenuScreen extends Screen {
                     int w3 = innerW * 27 / 100;
                     int w4 = innerW - w1 - w2 - w3 - gap * 3;
 
-                    Button lvGlow = Button.builder(Component.literal(fit("+5 (Glow)", w1 - 4)),
-                                    b -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5))
-                            .bounds(contentX + 3, btnRowY, w1, 17).build();
+                    IconActionButton lvGlow = new IconActionButton(contentX + 3, btnRowY, w1, 17,
+                            "+5 Glow", Items.GLOWSTONE_DUST, null,
+                            () -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5));
                     if (eq.level >= 90 || eq.canAscend()) lvGlow.active = false;
                     addRenderableWidget(lvGlow);
 
-                    Button lvAmeth = Button.builder(Component.literal(fit("+6 (Ameth)", w2 - 4)),
-                                    b -> sendAction("LEVEL_WEAPON_AMETHYST", selectedCharId, eq.uuid.toString(), 6))
-                            .bounds(contentX + 3 + w1 + gap, btnRowY, w2, 17).build();
+                    IconActionButton lvAmeth = new IconActionButton(contentX + 3 + w1 + gap, btnRowY, w2, 17,
+                            "+6 Ameth", Items.AMETHYST_SHARD, null,
+                            () -> sendAction("LEVEL_WEAPON_AMETHYST", selectedCharId, eq.uuid.toString(), 6));
                     if (eq.level >= 90 || eq.canAscend()) lvAmeth.active = false;
                     addRenderableWidget(lvAmeth);
 
                     String ascLbl = eq.canAscend() ? "★ Ascend!" : ("Asc " + eq.ascension + "/6");
-                    Button ascBtn = Button.builder(Component.literal(fit(ascLbl, w3 - 4)),
-                                    b -> sendAction("ASCEND_WEAPON", selectedCharId, eq.uuid.toString(), 0))
-                            .bounds(contentX + 3 + w1 + gap + w2 + gap, btnRowY, w3, 17).build();
+                    IconActionButton ascBtn = new IconActionButton(contentX + 3 + w1 + gap + w2 + gap, btnRowY, w3, 17,
+                            ascLbl, MinecraftProgressionMaterials.weaponAscensionMetal(eq.ascension), null,
+                            () -> sendAction("ASCEND_WEAPON", selectedCharId, eq.uuid.toString(), 0));
                     if (!eq.canAscend()) ascBtn.active = false;
                     addRenderableWidget(ascBtn);
 
                     int dupes = countUnequippedWeaponDupes(data, eq);
                     String refLbl = eq.refinement >= 5 ? "Max R5" : ("R" + eq.refinement + "->" + (eq.refinement + 1) + " (" + dupes + ")");
-                    Button refBtn = Button.builder(Component.literal(fit(refLbl, w4 - 4)),
-                                    b -> sendAction("REFINE_WEAPON", selectedCharId, eq.uuid.toString(), 1))
-                            .bounds(contentX + 3 + w1 + gap + w2 + gap + w3 + gap, btnRowY, w4, 17).build();
+                    IconActionButton refBtn = new IconActionButton(contentX + 3 + w1 + gap + w2 + gap + w3 + gap, btnRowY, w4, 17,
+                            refLbl, null, CharacterSkinManager.getWeaponIcon(eq.weaponId),
+                            () -> sendAction("REFINE_WEAPON", selectedCharId, eq.uuid.toString(), 1));
                     if (eq.refinement >= 5) refBtn.active = false;
                     addRenderableWidget(refBtn);
                 }
@@ -534,18 +548,21 @@ public class CharacterMenuScreen extends Screen {
                             int actY = subBodyY + 66;
                             int gap = 4;
                             int bw = (contentW - gap * 3) / 4;
-                            addRenderableWidget(Button.builder(Component.literal(fit("Feed 1-3★", bw - 4)),
-                                            b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, target.uuid.toString(), 3))
-                                    .bounds(contentX, actY, bw, 17).build());
-                            addRenderableWidget(Button.builder(Component.literal(fit("Feed 4★", bw - 4)),
-                                            b -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, target.uuid.toString(), 4))
-                                    .bounds(contentX + (bw + gap), actY, bw, 17).build());
-                            addRenderableWidget(Button.builder(Component.literal(fit("+Redstone", bw - 4)),
-                                            b -> sendAction("FEED_REDSTONE_ARTIFACT", selectedCharId, target.uuid.toString(), 16))
-                                    .bounds(contentX + (bw + gap) * 2, actY, bw, 17).build());
-                            addRenderableWidget(Button.builder(Component.literal(fit("+Ameth 10×", bw - 4)),
-                                            b -> sendAction("FEED_AMETHYST_ARTIFACT", selectedCharId, target.uuid.toString(), 4))
-                                    .bounds(contentX + (bw + gap) * 3, actY, contentW - (bw + gap) * 3, 17).build());
+                            Identifier targetArtTex = CharacterSkinManager.getArtifactIcon(target.set, target.slot);
+                            addRenderableWidget(new IconActionButton(contentX, actY, bw, 17,
+                                    "1-3★", null, targetArtTex,
+                                    () -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, target.uuid.toString(), 3)));
+                            addRenderableWidget(new IconActionButton(contentX + (bw + gap), actY, bw, 17,
+                                    "4★", null, targetArtTex,
+                                    () -> sendAction("AUTO_FEED_ARTIFACT", selectedCharId, target.uuid.toString(), 4)));
+                            addRenderableWidget(new IconActionButton(contentX + (bw + gap) * 2, actY, bw, 17,
+                                    "+10k", Items.REDSTONE, null,
+                                    () -> sendAction("FEED_REDSTONE_ARTIFACT", selectedCharId, target.uuid.toString(),
+                                            MinecraftProgressionMaterials.REDSTONE_ARTIFACT_BATCH)));
+                            addRenderableWidget(new IconActionButton(contentX + (bw + gap) * 3, actY, contentW - (bw + gap) * 3, 17,
+                                    "+10k", Items.AMETHYST_SHARD, null,
+                                    () -> sendAction("FEED_AMETHYST_ARTIFACT", selectedCharId, target.uuid.toString(),
+                                            MinecraftProgressionMaterials.AMETHYST_ARTIFACT_BATCH)));
 
                             // Single-artifact fodder picker (unequipped only, lowest rarity first!)
                             List<ArtifactInstance> fodder = unequippedFodderArtifacts(data, target.uuid);
@@ -686,17 +703,45 @@ public class CharacterMenuScreen extends Screen {
                 }
             }
             case TALENTS -> {
-                int btnW = 104;
-                int btnX = contentX + contentW - btnW;
-                addRenderableWidget(Button.builder(Component.literal(fit("Up NA (Lv." + ci.normalTalent + ")", btnW - 8)),
-                                b -> sendAction("TALENT_NA", selectedCharId, "", 1))
-                        .bounds(btnX, bodyY + 2, btnW, 18).build());
-                addRenderableWidget(Button.builder(Component.literal(fit("Up Skill (Lv." + ci.skillTalent + ")", btnW - 8)),
-                                b -> sendAction("TALENT_SKILL", selectedCharId, "", 1))
-                        .bounds(btnX, bodyY + 26, btnW, 18).build());
-                addRenderableWidget(Button.builder(Component.literal(fit("Up Burst (Lv." + ci.burstTalent + ")", btnW - 8)),
-                                b -> sendAction("TALENT_BURST", selectedCharId, "", 1))
-                        .bounds(btnX, bodyY + 51, btnW, 18).build());
+                // Crisp docked Upgrade Action Strip at the top + compact Up/Down scroll controls on the right
+                // so the scrollable Talent Card viewport below uses 100% full content width with ZERO overlap!
+                int scrollCtrlW = 30; // 14px ▲ + 2px gap + 14px ▼
+                int stripW = Math.max(120, contentW - scrollCtrlW - 4);
+                int gap = 2;
+                int bW = (stripW - gap * 2) / 3;
+                int bW3 = stripW - bW * 2 - gap * 2;
+
+                IconActionButton upNa = new IconActionButton(contentX, bodyY, bW, 18,
+                        ci.normalTalent >= 10 ? "NA Lv.10" : "NA Lv." + ci.normalTalent + " +",
+                        ci.normalTalent == 9 ? Items.DRAGON_HEAD : null,
+                        ci.normalTalent == 9 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
+                        () -> sendAction("TALENT_NA", selectedCharId, "", 1));
+                upNa.active = ci.normalTalent < 10;
+                addRenderableWidget(upNa);
+
+                IconActionButton upSk = new IconActionButton(contentX + bW + gap, bodyY, bW, 18,
+                        ci.skillTalent >= 10 ? "E Lv.10" : "E Lv." + ci.skillTalent + " +",
+                        ci.skillTalent == 9 ? Items.DRAGON_HEAD : null,
+                        ci.skillTalent == 9 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
+                        () -> sendAction("TALENT_SKILL", selectedCharId, "", 1));
+                upSk.active = ci.skillTalent < 10;
+                addRenderableWidget(upSk);
+
+                IconActionButton upBu = new IconActionButton(contentX + (bW + gap) * 2, bodyY, bW3, 18,
+                        ci.burstTalent >= 10 ? "Q Lv.10" : "Q Lv." + ci.burstTalent + " +",
+                        ci.burstTalent == 9 ? Items.DRAGON_HEAD : null,
+                        ci.burstTalent == 9 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
+                        () -> sendAction("TALENT_BURST", selectedCharId, "", 1));
+                upBu.active = ci.burstTalent < 10;
+                addRenderableWidget(upBu);
+
+                int scX = contentX + contentW - scrollCtrlW;
+                addRenderableWidget(Button.builder(Component.literal("▲"), b -> {
+                    talentScrollPx = Math.max(0, talentScrollPx - 44);
+                }).bounds(scX, bodyY, 14, 18).build());
+                addRenderableWidget(Button.builder(Component.literal("▼"), b -> {
+                    talentScrollPx = Math.min(Math.max(0, talentMaxScrollPx), talentScrollPx + 44);
+                }).bounds(scX + 16, bodyY, 14, 18).build());
             }
             case CONSTELLATIONS -> {
                 presetNameBox = null;
@@ -734,20 +779,18 @@ public class CharacterMenuScreen extends Screen {
     }
 
     private void sendAction(String action, String targetId, String extraId, int value) {
-        net.minecraft.sounds.SoundEvent uiSound = switch (action) {
+        // Only play instant local click sounds for non-material actions; ALL progression/upgrade sounds
+        // (level-up, ascension, talents, weapons, artifacts, gems) are sent strictly by the server AFTER
+        // verifying materials & caps succeed, and play exclusively one at a time!
+        net.minecraft.sounds.SoundEvent localSound = switch (action) {
             case "EQUIP_WEAPON" -> GenshinSounds.UI_WEAPON_EQUIP;
-            case "EQUIP_ARTIFACT", "UNEQUIP_ARTIFACT", "CREATIVE_SPAWN_ARTIFACT", "CREATIVE_SPAWN_FULL_SET" -> GenshinSounds.UI_ARTIFACT_EQUIP;
-            case "LEVEL_UP", "LEVEL_WEAPON", "LEVEL_WEAPON_AMETHYST",
-                 "ENHANCE_ARTIFACT", "ENHANCE_ARTIFACT_REDSTONE", "ENHANCE_ARTIFACT_AMETHYST", "FEED_ARTIFACT_FODDER" ->
-                    GenshinSounds.UI_LEVEL_UP;
-            case "ASCEND", "ASCEND_WEAPON", "LEVEL_BREAK" -> GenshinSounds.UI_ASCEND;
-            case "UPGRADE_TALENT" -> GenshinSounds.UI_TALENT_UPGRADE;
+            case "EQUIP_ARTIFACT", "UNEQUIP_ARTIFACT" -> GenshinSounds.UI_ARTIFACT_EQUIP;
             case "ASSIGN_PARTY", "SAVE_PRESET", "LOAD_PRESET" -> GenshinSounds.UI_TEAM_ASSIGN;
-            case "STRONGBOX", "REFINE_WEAPON", "CRAFT_GEM_TIER" -> GenshinSounds.UI_FORGE;
-            case "CONVERT_GEM_POWDER" -> GenshinSounds.UI_CONSTELLATION;
-            default -> GenshinSounds.UI_CONFIRM;
+            default -> null;
         };
-        GenshinClientSounds.playUi(uiSound);
+        if (localSound != null) {
+            GenshinClientSounds.playUi(localSound);
+        }
         ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload(action, targetId, extraId, value));
     }
 
@@ -1514,82 +1557,333 @@ public class CharacterMenuScreen extends Screen {
         return names.isEmpty() ? "None (equip 2 or 4 matching pieces!)" : String.join(" + ", names);
     }
 
+    private record TalentCard(
+            String iconKind,
+            String title,
+            String badge,
+            int accentColor,
+            int bgColor,
+            List<String> statLines,
+            int statColor,
+            List<String> bodyLines,
+            int bodyColor
+    ) {
+        TalentCard(String iconKind, String title, String badge, int accentColor, int bgColor,
+                   List<String> bodyLines, int bodyColor) {
+            this(iconKind, title, badge, accentColor, bgColor, List.of(), 0xFFFFE688, bodyLines, bodyColor);
+        }
+    }
+
+    private List<String> wrapLines(String text, int maxPx) {
+        List<String> lines = new ArrayList<>();
+        if (text == null || text.isEmpty() || maxPx <= 8) return lines;
+        for (String paragraph : text.split("\\R")) {
+            String trimmed = paragraph.trim();
+            if (trimmed.isEmpty()) continue;
+            String[] words = trimmed.split("\\s+");
+            StringBuilder current = new StringBuilder();
+            for (String word : words) {
+                String candidate = current.isEmpty() ? word : current + " " + word;
+                if (font.width(candidate) <= maxPx) {
+                    current.setLength(0);
+                    current.append(candidate);
+                } else {
+                    if (!current.isEmpty()) {
+                        lines.add(current.toString());
+                        current.setLength(0);
+                        current.append(word);
+                    } else {
+                        lines.add(fit(word, maxPx));
+                    }
+                }
+            }
+            if (!current.isEmpty()) {
+                lines.add(current.toString());
+            }
+        }
+        return lines;
+    }
+
     private void renderTalents(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
                                PlayerGenshinData data, CharacterInstance ci, CharacterDef def) {
         String skillKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
         String burstKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
-        int btnW = 104;
-        int activeTextW = Math.max(80, w - btnW - 28);
-
         int naBonus = CharacterSpecialPassives.bonusPartyNormalTalent(data);
         int skillBonus = CharacterSpecialPassives.bonusPartySkillTalent(data);
-        String naLbl = "Normal Attack  Lv." + (ci.normalTalent + naBonus) + (naBonus > 0 ? " (+" + naBonus + ")" : "");
-        String skLbl = skillKey + ": " + def.skillName() + " Lv." + (ci.effectiveSkillTalent() + skillBonus)
-                + (skillBonus > 0 ? " (+" + skillBonus + ")" : "");
+        ComputedStats stats = data.computeStats(ci);
+        String scaleStatName = def.scalingStat().name();
+        double scaleVal = def.extractScalingValue(stats, ci.level);
+        double conFactor = def.constellationPowerFactor(ci.constellation);
+        double naDmgMult = 1.0 + stats.dmgBonusFor(
+                def.weaponType() == com.genshincraft.character.WeaponType.CATALYST ? def.element() : Element.PHYSICAL, true, false);
+        double skDmgMult = 1.0 + stats.dmgBonusFor(def.element(), false, false);
+        double buDmgMult = 1.0 + stats.dmgBonusFor(def.element(), false, true);
+        String scaleValStr = switch (def.scalingStat()) {
+            case HP -> String.format("HP %.1f", stats.maxHp());
+            case DEF -> String.format("DEF %.1f", stats.totalDef());
+            case EM -> String.format("EM %.0f / ATK %.1f", stats.em(), stats.totalAtk());
+            case ATK -> String.format("ATK %.1f", stats.totalAtk());
+        };
 
-        drawTalentBadge(g, x, y + 2, ci.characterId, "na", def.element().argbColor());
-        g.text(font, fit(naLbl, activeTextW), x + 22, y + 2, 0xFFFFFFFF, true);
-        g.text(font, fit(HoldAttackAndSprintRules.holdAttackLabel(ci.characterId), activeTextW), x + 22, y + 12, 0xFFAADDEE, false);
+        int viewTop = y + 21;
+        int matStripH = 14;
+        int viewBottom = Math.max(viewTop + 40, assignY - matStripH - 3);
+        int viewH = viewBottom - viewTop;
+        int barW = 4;
+        int cardW = Math.max(120, w - barW - 3);
+        int textWithIconW = Math.max(80, cardW - 28);
+        int textFullW = Math.max(80, cardW - 10);
 
-        drawTalentBadge(g, x, y + 26, ci.characterId, "skill", def.element().argbColor());
-        g.text(font, fit(skLbl, activeTextW), x + 22, y + 26, def.element().argbColor(), true);
-        g.text(font, fit(def.skillDesc(), activeTextW), x + 22, y + 36, 0xFFAAAAAA, false);
+        List<TalentCard> cards = new ArrayList<>();
 
-        drawTalentBadge(g, x, y + 51, ci.characterId, "burst", 0xFFFFD740);
-        g.text(font, fit(burstKey + ": " + def.burstName() + " Lv." + ci.effectiveBurstTalent(), activeTextW),
-                x + 22, y + 51, 0xFFFFD740, true);
-        g.text(font, fit(def.burstDesc(), activeTextW), x + 22, y + 61, 0xFFAAAAAA, false);
+        // 1. Normal Attack (with live Attribute & Level DMG% Scaling!)
+        int naEffLv = ci.normalTalent + naBonus;
+        double naFac = CharacterDef.talentLevelFactor(naEffLv);
+        double naNextFac = CharacterDef.talentLevelFactor(Math.min(15, naEffLv + 1));
+        double plungeMv = Math.max(1.35, def.chargedMultiplier() * 1.15);
+        double naPct = def.normalMultiplier() * naFac * 100.0;
+        double naNextPct = def.normalMultiplier() * naNextFac * 100.0;
+        double caPct = def.chargedMultiplier() * naFac * 100.0;
+        double caNextPct = def.chargedMultiplier() * naNextFac * 100.0;
+        double plPct = plungeMv * naFac * 100.0;
+        double plNextPct = plungeMv * naNextFac * 100.0;
+        double estNa = scaleVal * def.normalMultiplier() * naFac * conFactor * naDmgMult;
+        double estCa = scaleVal * def.chargedMultiplier() * naFac * conFactor * naDmgMult;
+        double estPl = scaleVal * plungeMv * naFac * conFactor * naDmgMult;
 
-        g.fill(x, y + 73, x + w, y + 74, 0x44FFFFFF);
+        List<String> naStats = new ArrayList<>();
+        naStats.addAll(wrapLines("Attribute: " + scaleStatName + " (" + scaleValStr + ") · Lv Scale: ×"
+                + String.format("%.2f", naFac) + " (+8%/Lv)", textWithIconW - 4));
+        if (ci.normalTalent < 10) {
+            naStats.addAll(wrapLines(String.format("NA: %.0f%% -> %.0f%% | CA: %.0f%% -> %.0f%% | Plunge: %.0f%% -> %.0f%%",
+                    naPct, naNextPct, caPct, caNextPct, plPct, plNextPct), textWithIconW - 4));
+        } else {
+            naStats.addAll(wrapLines(String.format("NA: %.0f%% (MAX) | CA: %.0f%% | Plunge: %.0f%%",
+                    naPct, caPct, plPct), textWithIconW - 4));
+        }
+        naStats.addAll(wrapLines(String.format("Est. Base Hit: NA %.1f | CA %.1f | Plunge %.1f", estNa, estCa, estPl), textWithIconW - 4));
 
-        int passiveTextW = w - 24;
-        int a1Col = ci.hasA1Passive() ? 0xFF88FF99 : 0xFF888899;
-        int a4Col = ci.hasA4Passive() ? 0xFF88FF99 : 0xFF888899;
+        String naBadge = "Lv." + naEffLv + (naBonus > 0 ? " (+" + naBonus + ")" : "");
+        String naText = HoldAttackAndSprintRules.holdAttackLabel(ci.characterId);
+        if (naText == null || naText.isEmpty()) {
+            naText = def.weaponType().displayName() + " Normal, Charged, and Plunging Attacks.";
+        }
+        cards.add(new TalentCard("na", "Normal Attack", naBadge, def.element().argbColor(),
+                0xCC161E2E, naStats, 0xFFFFE890, wrapLines(naText, textWithIconW), 0xFFD2EAF8));
 
-        drawTalentBadge(g, x, y + 77, ci.characterId, "a1", a1Col);
-        g.text(font, fit("A1 [" + (ci.hasA1Passive() ? "ON" : "Asc1") + "] " + def.a1Name(), passiveTextW),
-                x + 22, y + 77, a1Col, true);
-        drawWrapped(g, def.a1Desc(), x + 22, y + 87, passiveTextW, 2, 0xFFCCCCCC);
+        // 2. Elemental Skill (with live Attribute, CD, Particles, Gauge & Level DMG% Scaling!)
+        int skEffLv = ci.effectiveSkillTalent() + skillBonus;
+        double skFac = CharacterDef.talentLevelFactor(skEffLv);
+        double skNextFac = CharacterDef.talentLevelFactor(Math.min(15, skEffLv + 1));
+        double skPct = def.skillMultiplier() * skFac * 100.0;
+        double skNextPct = def.skillMultiplier() * skNextFac * 100.0;
+        double estSk = scaleVal * def.skillMultiplier() * skFac * conFactor * skDmgMult;
+        int maxCharges = com.genshincraft.character.SkillKitRules.maxSkillCharges(ci.characterId, ci.constellation);
+        String chgStr = maxCharges > 1 ? (" · Charges: " + maxCharges) : "";
 
-        drawTalentBadge(g, x, y + 107, ci.characterId, "a4", a4Col);
-        g.text(font, fit("A4 [" + (ci.hasA4Passive() ? "ON" : "Asc4") + "] " + def.a4Name(), passiveTextW),
-                x + 22, y + 107, a4Col, true);
-        drawWrapped(g, def.a4Desc(), x + 22, y + 117, passiveTextW, 2, 0xFFCCCCCC);
+        List<String> skStats = new ArrayList<>();
+        skStats.addAll(wrapLines(String.format("Attribute: %s (%s) · CD: %.1fs%s · Gauge: %.1fU · Particles: %d",
+                scaleStatName, scaleValStr, def.skillCooldownTicks() / 20.0, chgStr, def.skillGaugeUnits(), def.skillParticles()), textWithIconW - 4));
+        if (ci.skillTalent < 10) {
+            skStats.addAll(wrapLines(String.format("Skill DMG: %.0f%% -> Next Lv: %.0f%% (+8%%/Lv) · Est. Hit: %.1f",
+                    skPct, skNextPct, estSk), textWithIconW - 4));
+        } else {
+            skStats.addAll(wrapLines(String.format("Skill DMG: %.0f%% (MAX) · Est. Hit: %.1f", skPct, estSk), textWithIconW - 4));
+        }
 
-        // Special Utility/Combat Passive + Alternate Sprint card!
-        int curY = y + 138;
+        String skBadge = "Lv." + skEffLv + (skillBonus > 0 ? " (+" + skillBonus + ")" : "");
+        cards.add(new TalentCard("skill", "[" + skillKey + "] " + def.skillName(), skBadge, def.element().argbColor(),
+                0xCC162030, skStats, 0xFF9AF0FF, wrapLines(def.skillDesc(), textWithIconW), 0xFFDDE4EE));
+
+        // 3. Elemental Burst (with live Attribute, Energy Cost, Short Q Cost, CD & Level DMG% Scaling!)
+        int buEffLv = ci.effectiveBurstTalent();
+        double buFac = CharacterDef.talentLevelFactor(buEffLv);
+        double buNextFac = CharacterDef.talentLevelFactor(Math.min(15, buEffLv + 1));
+        double buPct = def.burstMultiplier() * buFac * 100.0;
+        double buNextPct = def.burstMultiplier() * buNextFac * 100.0;
+        double estBu = scaleVal * def.burstMultiplier() * buFac * conFactor * buDmgMult;
+        String energyStr = ("varesa".equals(ci.characterId) || "flins".equals(ci.characterId))
+                ? (def.burstEnergyCost() + " (Short Q: 30)")
+                : String.valueOf(def.burstEnergyCost());
+
+        List<String> buStats = new ArrayList<>();
+        buStats.addAll(wrapLines(String.format("Attribute: %s (%s) · Energy: %s · CD: %.1fs · Gauge: %.1fU",
+                scaleStatName, scaleValStr, energyStr, def.burstCooldownTicks() / 20.0, def.burstGaugeUnits()), textWithIconW - 4));
+        if (ci.burstTalent < 10) {
+            buStats.addAll(wrapLines(String.format("Burst DMG: %.0f%% -> Next Lv: %.0f%% (+8%%/Lv) · Est. Hit: %.1f",
+                    buPct, buNextPct, estBu), textWithIconW - 4));
+        } else {
+            buStats.addAll(wrapLines(String.format("Burst DMG: %.0f%% (MAX) · Est. Hit: %.1f", buPct, estBu), textWithIconW - 4));
+        }
+
+        String buBadge = "Lv." + buEffLv;
+        cards.add(new TalentCard("burst", "[" + burstKey + "] " + def.burstName(), buBadge, 0xFFFFD740,
+                0xCC221E18, buStats, 0xFFFFE47A, wrapLines(def.burstDesc(), textWithIconW), 0xFFF2E8CC));
+
+        // 4. Ascension 1 Passive
+        int a1Col = ci.hasA1Passive() ? 0xFF7BFF9A : 0xFF8C94A4;
+        cards.add(new TalentCard("a1", "A1: " + def.a1Name(), ci.hasA1Passive() ? "ACTIVE" : "Asc 1", a1Col,
+                0xCC142222, wrapLines(def.a1Desc(), textWithIconW), ci.hasA1Passive() ? 0xFFD8F0DF : 0xFF9EA6B2));
+
+        // 5. Ascension 4 Passive
+        int a4Col = ci.hasA4Passive() ? 0xFF7BFF9A : 0xFF8C94A4;
+        cards.add(new TalentCard("a4", "A4: " + def.a4Name(), ci.hasA4Passive() ? "ACTIVE" : "Asc 4", a4Col,
+                0xCC142222, wrapLines(def.a4Desc(), textWithIconW), ci.hasA4Passive() ? 0xFFD8F0DF : 0xFF9EA6B2));
+
+        // 6. Special Utility / Exploration / Ore X-Ray / Specialty Radar / Alternate Sprint Card
         String spDesc = CharacterSpecialPassives.specialPassiveDescription(ci.characterId);
         String sprintDesc = HoldAttackAndSprintRules.sprintLabel(ci.characterId);
-        if ((!spDesc.isEmpty() || !sprintDesc.isEmpty()) && curY + 34 < assignY) {
-            int boxH = (!spDesc.isEmpty() && !sprintDesc.isEmpty()) ? 31 : 21;
-            g.fill(x, curY, x + w, curY + boxH, 0xBB162230);
-            g.outline(x, curY, w, boxH, 0x8866DDAA);
-            int ty = curY + 3;
-            if (!spDesc.isEmpty()) {
-                g.text(font, fit("★ Special: " + spDesc, w - 8), x + 4, ty, 0xFF88FFAA, true);
-                ty += 10;
+        String radarRegion = WorldSenseRules.localSpecialtyRadarRegion(ci.characterId);
+        List<String> utilLines = new ArrayList<>();
+        if (!spDesc.isEmpty()) utilLines.addAll(wrapLines(spDesc, textFullW));
+        if ("ningguang".equals(ci.characterId)) {
+            utilLines.addAll(wrapLines("Current X-Ray: " + WorldSenseRules.ningguangOreTierLabel(ci.ascension), textFullW));
+            if (ci.ascension < 6) {
+                utilLines.addAll(wrapLines("Next Asc: " + WorldSenseRules.ningguangOreTierLabel(ci.ascension + 1), textFullW));
             }
-            if (!sprintDesc.isEmpty()) {
-                g.text(font, fit("✦ " + sprintDesc, w - 8), x + 4, ty, 0xFF77EEFF, false);
-            }
-            curY += boxH + 4;
-        } else {
-            g.fill(x, curY + 2, x + w, curY + 3, 0x44FFFFFF);
-            curY += 6;
+        }
+        if (!radarRegion.isEmpty()) {
+            utilLines.addAll(wrapLines("Specialty Radar (" + WorldSenseRules.SPECIALTY_RADAR_RADIUS
+                    + "m): Highlights " + radarRegion + " Local Specialties far away through terrain!", textFullW));
+        }
+        if (!sprintDesc.isEmpty()) {
+            utilLines.addAll(wrapLines("Sprint: " + sprintDesc, textFullW));
+        }
+        if (!utilLines.isEmpty()) {
+            cards.add(new TalentCard(null, "★ Utility & Exploration Passive", "PASSIVE", 0xFF66EEBB,
+                    0xCC122628, utilLines, 0xFFCCF5E6));
         }
 
-        if (curY + 14 < assignY) {
-            Item tDrop = MinecraftProgressionMaterials.monsterDropFor(def.element());
-            String tDropName = MinecraftProgressionMaterials.monsterDropNameFor(def.element());
-            int tDropCnt = (this.minecraft != null && this.minecraft.player != null)
-                    ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), tDrop) : 0;
-            int dragonHeads = (this.minecraft != null && this.minecraft.player != null)
-                    ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.DRAGON_HEAD) : 0;
-            int tMatX = x;
-            tMatX = drawTexMatChip(g, tMatX, curY, CharacterSkinManager.TALENT_BOOK_ICON, "Books " + data.talentBooks, 0xFFFFD966, x + w);
-            tMatX = drawItemMatChip(g, tMatX, curY, Items.DRAGON_HEAD, "Crown " + dragonHeads, 0xFFD499FF, x + w);
-            drawItemMatChip(g, tMatX, curY, tDrop, tDropName + " " + tDropCnt, 0xFF99FFCC, x + w);
+        // 7. Hexerei: Secret Rite ("Witch's Homework") Card
+        String hexDesc = SpecialQuestBuffs.hexereiDescription(ci.characterId);
+        if (!hexDesc.isEmpty()) {
+            int hexCnt = SpecialQuestBuffs.countHexereiInParty(data);
+            boolean active = hexCnt >= 2;
+            String badge = active ? ("ACTIVE " + hexCnt + "/2") : ("Party " + hexCnt + "/2");
+            cards.add(new TalentCard(null, "✦ Hexerei: Secret Rite (Witch's Homework)", badge,
+                    active ? 0xFFD888FF : 0xFFA282BA,
+                    active ? 0xCC241634 : 0xCC1B1626,
+                    wrapLines(hexDesc, textFullW), active ? 0xFFF0DFFF : 0xFFBEB0CC));
         }
+
+        // 8. Witch's Revelation / Superconduct ("Stellar-Conduct") Card
+        String revDesc = SpecialQuestBuffs.witchRevelationDescription(ci.characterId);
+        if (!revDesc.isEmpty()) {
+            boolean active = SpecialQuestBuffs.hasStellarConductEnabler(data)
+                    || SpecialQuestBuffs.isSuperconductSynergyChar(ci.characterId);
+            String badge = SpecialQuestBuffs.hasStellarConductEnabler(data) ? "STELLAR ACTIVE" : "SUPERCONDUCT";
+            cards.add(new TalentCard(null, "★ Witch's Revelation: Stellar-Conduct", badge,
+                    active ? 0xFF72E6FF : 0xFF8AA8C0,
+                    0xCC122234,
+                    wrapLines(revDesc, textFullW), 0xFFD8F4FF));
+        }
+
+        // 9. All 7 Travelers' Nod-Krai ("True Moon") & Snezhnaya Granted Passives Card
+        if (SpecialQuestBuffs.isTraveler(ci.characterId)) {
+            SpecialQuestBuffs.TravelerResonanceBonuses b = SpecialQuestBuffs.computeTravelerResonance(data);
+            List<String> tLines = new ArrayList<>();
+            for (String raw : SpecialQuestBuffs.travelerPassiveLines(data)) {
+                tLines.addAll(wrapLines(raw, textFullW));
+            }
+            cards.add(new TalentCard(null, "✦ Nod-Krai True Moon & Snezhnaya Passives",
+                    b.unlockedCount() + "/7 ELEMENTS", 0xFFFFE066,
+                    0xCC262214, tLines, 0xFFFFF2C2));
+        }
+
+        // Compute total scrollable height (accounting for Attribute Scaling boxes!)
+        int cardGap = 4;
+        int totalH = 0;
+        int[] cardHeights = new int[cards.size()];
+        for (int i = 0; i < cards.size(); i++) {
+            TalentCard c = cards.get(i);
+            int statH = c.statLines().isEmpty() ? 0 : (c.statLines().size() * 9 + 5);
+            int bodyH = Math.max(1, c.bodyLines().size()) * 9;
+            int minIconH = c.iconKind() != null ? 24 : 18;
+            int hCard = Math.max(minIconH, 14 + statH + bodyH + 4);
+            cardHeights[i] = hCard;
+            totalH += hCard + (i < cards.size() - 1 ? cardGap : 0);
+        }
+
+        talentMaxScrollPx = Math.max(0, totalH - viewH);
+        talentScrollPx = Math.max(0, Math.min(talentScrollPx, talentMaxScrollPx));
+
+        // Scissored full-width scrollable card viewport
+        g.enableScissor(x, viewTop, x + w, viewBottom);
+        int drawY = viewTop - talentScrollPx;
+        for (int i = 0; i < cards.size(); i++) {
+            TalentCard c = cards.get(i);
+            int hCard = cardHeights[i];
+            if (drawY + hCard >= viewTop && drawY <= viewBottom) {
+                g.fill(x, drawY, x + cardW, drawY + hCard, c.bgColor());
+                g.outline(x, drawY, cardW, hCard, (c.accentColor() & 0x00FFFFFF) | 0x99000000);
+                // Left accent stripe
+                g.fill(x, drawY, x + 2, drawY + hCard, c.accentColor());
+
+                int textX = x + 5;
+                if (c.iconKind() != null) {
+                    drawTalentBadge(g, x + 4, drawY + 3, ci.characterId, c.iconKind(), c.accentColor());
+                    textX = x + 25;
+                }
+
+                // Header row: Title (left) + crisp Badge pill (right)
+                int badgeW = (c.badge() != null && !c.badge().isEmpty()) ? font.width(c.badge()) + 6 : 0;
+                int titleMaxW = Math.max(40, (x + cardW - 4) - textX - badgeW - 3);
+                g.text(font, fit(c.title(), titleMaxW), textX, drawY + 3, c.accentColor(), true);
+                if (badgeW > 0) {
+                    int bx = x + cardW - badgeW - 3;
+                    g.fill(bx, drawY + 2, bx + badgeW, drawY + 12, 0xCC0D1320);
+                    g.outline(bx, drawY + 2, badgeW, 10, (c.accentColor() & 0x00FFFFFF) | 0xAA000000);
+                    g.text(font, c.badge(), bx + 3, drawY + 3, 0xFFFFFFFF, false);
+                }
+
+                // Structured Attribute & Level Scaling box (when present on NA / Skill / Burst!)
+                int ly = drawY + 14;
+                if (!c.statLines().isEmpty()) {
+                    int boxH = c.statLines().size() * 9 + 3;
+                    g.fill(textX - 1, ly - 1, x + cardW - 3, ly + boxH - 1, 0x880A101C);
+                    g.outline(textX - 1, ly - 1, (x + cardW - 3) - (textX - 1), boxH, (c.accentColor() & 0x00FFFFFF) | 0x55000000);
+                    int sy = ly + 1;
+                    for (String sLine : c.statLines()) {
+                        g.text(font, sLine, textX + 2, sy, c.statColor(), false);
+                        sy += 9;
+                    }
+                    ly += boxH + 2;
+                }
+
+                // Wrapped multi-line body text (zero truncation!)
+                for (String line : c.bodyLines()) {
+                    g.text(font, line, textX, ly, c.bodyColor(), false);
+                    ly += 9;
+                }
+            }
+            drawY += hCard + cardGap;
+        }
+        g.disableScissor();
+
+        // Sleek scrollbar track & thumb on right edge
+        int sbX = x + w - barW;
+        g.fill(sbX, viewTop, sbX + barW, viewBottom, 0x55101824);
+        if (talentMaxScrollPx > 0) {
+            int thumbH = Math.max(16, (int) ((double) viewH * viewH / Math.max(viewH, totalH)));
+            int thumbY = viewTop + (int) ((double) talentScrollPx / talentMaxScrollPx * (viewH - thumbH));
+            g.fill(sbX, thumbY, sbX + barW, thumbY + thumbH, 0xDD88CCFF);
+        } else {
+            g.fill(sbX, viewTop, sbX + barW, viewBottom, 0x55556880);
+        }
+
+        // Bottom Docked Talent Materials Strip (always visible!)
+        int matY = assignY - matStripH;
+        g.fill(x, matY - 2, x + w, matY - 1, 0x44FFFFFF);
+        Item tDrop = MinecraftProgressionMaterials.monsterDropFor(def.element());
+        String tDropName = MinecraftProgressionMaterials.monsterDropNameFor(def.element());
+        int tDropCnt = (this.minecraft != null && this.minecraft.player != null)
+                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), tDrop) : 0;
+        int dragonHeads = (this.minecraft != null && this.minecraft.player != null)
+                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.DRAGON_HEAD) : 0;
+        int tMatX = x;
+        tMatX = drawTexMatChip(g, tMatX, matY, CharacterSkinManager.TALENT_BOOK_ICON, "Books " + data.talentBooks, 0xFFFFD966, x + w);
+        tMatX = drawItemMatChip(g, tMatX, matY, Items.DRAGON_HEAD, "Crown " + dragonHeads, 0xFFD499FF, x + w);
+        drawItemMatChip(g, tMatX, matY, tDrop, tDropName + " " + tDropCnt, 0xFF99FFCC, x + w);
     }
 
     private void drawTalentBadge(GuiGraphicsExtractor g, int x, int y, String charId, String kind, int borderCol) {
@@ -1803,6 +2097,11 @@ public class CharacterMenuScreen extends Screen {
                         return true;
                     }
                 }
+            } else if (activeTab == Tab.TALENTS && data != null) {
+                if (talentMaxScrollPx > 0) {
+                    talentScrollPx = Math.max(0, Math.min(talentMaxScrollPx, talentScrollPx + dir * 22));
+                    return true;
+                }
             } else if (activeTab == Tab.WEAPONS && data != null) {
                 CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
                 int count = sortedCompatibleWeapons(data, ci).size();
@@ -1975,6 +2274,70 @@ public class CharacterMenuScreen extends Screen {
             if (selected) {
                 g.outline(x + 1, y + 1, w - 2, h - 2, 0xFFFFD740);
             }
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
+    }
+
+    /** Standard Minecraft-styled action button with a crisp inline 12×12 vanilla ItemStack or texture icon. */
+    private final class IconActionButton extends AbstractButton {
+        private final String label;
+        private final Item iconItem;
+        private final Identifier iconTex;
+        private final Runnable onPressAction;
+
+        IconActionButton(int x, int y, int width, int height, String label,
+                         Item iconItem, Identifier iconTex, Runnable onPressAction) {
+            super(x, y, width, height, Component.literal(label));
+            this.label = label;
+            this.iconItem = iconItem;
+            this.iconTex = iconTex;
+            this.onPressAction = onPressAction;
+        }
+
+        @Override
+        public void onPress(InputWithModifiers input) {
+            if (this.active) {
+                this.onPressAction.run();
+            }
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g) {
+            this.extractDefaultSprite(g);
+            int x = getX();
+            int y = getY();
+            int w = getWidth();
+            int h = getHeight();
+            boolean hasIcon = (iconItem != null || iconTex != null);
+            int iconSize = Math.min(12, Math.max(10, h - 4));
+            int gap = hasIcon ? 2 : 0;
+            int maxTextW = Math.max(4, w - 6 - (hasIcon ? iconSize + gap : 0));
+            String fitted = fit(label, maxTextW);
+            int textW = font.width(fitted);
+            int contentW = (hasIcon ? iconSize + gap : 0) + textW;
+            int startX = x + Math.max(3, (w - contentW) / 2);
+
+            if (iconItem != null) {
+                int iy = y + (h - iconSize) / 2;
+                g.pose().pushMatrix();
+                g.pose().translate(startX, iy);
+                float sc = iconSize / 16.0f;
+                g.pose().scale(sc, sc);
+                g.fakeItem(new ItemStack(iconItem), 0, 0);
+                g.pose().popMatrix();
+            } else if (iconTex != null) {
+                int iy = y + (h - iconSize) / 2;
+                g.blit(GuiPipeline.TEXTURED, iconTex, startX, iy, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
+            }
+
+            int tx = startX + (hasIcon ? iconSize + gap : 0);
+            int ty = y + (h - 8) / 2;
+            int textCol = this.active ? (this.isHovered() ? 0xFFFFFFA0 : 0xFFFFFFFF) : 0xFFA0A0A0;
+            g.text(font, fitted, tx, ty, textCol, true);
         }
 
         @Override

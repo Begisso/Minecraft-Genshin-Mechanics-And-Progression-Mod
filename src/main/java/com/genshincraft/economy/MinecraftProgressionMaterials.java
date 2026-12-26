@@ -11,15 +11,18 @@ import net.minecraft.world.item.Items;
  * - Nether Quartz = 1 Hero's Wit (Purple Book = 20,000 Character EXP!)
  * - Copper Nugget (vanilla 26.4.1!) = Resin (20 Copper Nuggets open a Nighttime Artifact Tree!)
  * - Gold = Mora (1 Gold Nugget = 10,000 Mora)
- * - Redstone Dust = 250 pure Artifact EXP; Amethyst Shard = 2,500 Artifact EXP (10x!)
+ * - Redstone Dust = 625 pure Artifact EXP (16 Redstone = 10,000 EXP!); Amethyst Shard = 2,500 Artifact EXP (4 = 10,000 EXP, 4x per item!)
  * - Glowstone Dust = Weapon EXP (8 -> +5 Lv); Amethyst Shard = 10x Weapon EXP (1 -> +6 Lv!)
  * - Monster drops by Element for Character Ascension & Talents (NO boss mats needed!)
  */
 public final class MinecraftProgressionMaterials {
     public static final int QUARTZ_CHAR_EXP = 20_000;               // 1 Nether Quartz = 1 Purple Book (Hero's Wit)!
     public static final int ARTIFACT_TREE_COPPER_NUGGET_COST = 20;  // 20 vanilla Copper Nuggets to open Artifact Tree!
-    public static final int REDSTONE_EXP_PER_DUST = 250;
-    public static final int AMETHYST_ARTIFACT_EXP_PER_SHARD = 2500; // 10x pure EXP!
+    public static final int REDSTONE_ARTIFACT_BATCH = 16;           // 16 Redstone Dust per click -> 10,000 Artifact EXP!
+    public static final int REDSTONE_EXP_PER_DUST = 625;            // 16 * 625 = 10,000 pure Artifact EXP!
+    public static final int REDSTONE_ARTIFACT_BATCH_EXP = REDSTONE_ARTIFACT_BATCH * REDSTONE_EXP_PER_DUST;
+    public static final int AMETHYST_ARTIFACT_BATCH = 4;            // 4 Amethyst Shards per click -> 10,000 Artifact EXP!
+    public static final int AMETHYST_ARTIFACT_EXP_PER_SHARD = 2500; // 4x pure Artifact EXP per item!
     public static final int GLOWSTONE_PER_WEAPON_UPGRADE = 8;       // 8 Glowstone -> +5 levels
     public static final int AMETHYST_WEAPON_LEVELS_PER_SHARD = 6;   // 1 Amethyst -> +6 levels (~10x Glowstone!)
     public static final int PROTOTYPE_IRON_BLOCKS = 50;
@@ -96,6 +99,8 @@ public final class MinecraftProgressionMaterials {
             case ANEMO -> Items.STRING;
             case GEO -> Items.ROTTEN_FLESH;
             case DENDRO -> Items.SPIDER_EYE;
+            case PHOTO -> Items.PHANTOM_MEMBRANE;
+            case ABYSS -> Items.ENDER_PEARL;
             case PHYSICAL -> Items.ROTTEN_FLESH;
         };
     }
@@ -109,6 +114,8 @@ public final class MinecraftProgressionMaterials {
             case ANEMO -> "String";
             case GEO -> "Rotten Flesh";
             case DENDRO -> "Spider Eye";
+            case PHOTO -> "Phantom Membrane";
+            case ABYSS -> "Ender Pearl";
             case PHYSICAL -> "Rotten Flesh";
         };
     }
@@ -174,6 +181,9 @@ public final class MinecraftProgressionMaterials {
      * (flowers, mushrooms, lily pads, crimson/warped fungi, nether sprouts, berries, etc.).
      */
     public static LocalSpecialty localSpecialtyFor(String characterId) {
+        if ("barbara".equals(characterId)) {
+            return new LocalSpecialty(() -> Items.BROWN_MUSHROOM, "Brown Mushroom");
+        }
         int h = (characterId == null ? 0 : characterId.hashCode());
         // Mix bits for uniform distribution across all characters
         h ^= (h >>> 16);

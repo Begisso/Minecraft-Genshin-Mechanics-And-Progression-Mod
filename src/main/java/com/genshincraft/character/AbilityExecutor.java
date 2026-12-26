@@ -7,11 +7,14 @@ import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.element.ElementalOreBreaker;
+import com.genshincraft.entity.BaronBunnyEntity;
 import com.genshincraft.entity.DendroCoreEntity;
+import com.genshincraft.entity.ModEntities;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -28,18 +31,29 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 public final class AbilityExecutor {
+    // Per-player server state for Kaeya Glacial Waltz icicle-touch cooldowns & Anemo Traveler Palm Vortex hold absorption
+    private static final Map<UUID, Map<Long, Long>> KAEYA_ICICLE_HIT_TICKS = new HashMap<>();
+    private static final Map<UUID, Element> ANEMO_PALM_ABSORBED = new HashMap<>();
+    private static final Map<UUID, Long> ANEMO_PALM_LAST_TICK = new HashMap<>();
+
     private AbilityExecutor() {}
 
     /**
@@ -67,7 +81,8 @@ public final class AbilityExecutor {
     public static void performNormalAttack(ServerPlayer player, boolean charged) {
         if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
-        if (data.normalAttackCooldownTicks > 0) return;
+        // Snappy Hold Attack cancel window: allow Charged Attacks to cancel Normal recovery (eliminates sluggish polearm/sword hold delay!)
+        if (data.normalAttackCooldownTicks > (charged ? 4 : 0)) return;
 
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
@@ -78,7 +93,7 @@ public final class AbilityExecutor {
         if (charged) {
             if (HoldAttackAndSprintRules.isOneBurstCatalystCharged(ci.characterId, def.weaponType())) {
                 if (data.catalystChargedCdTicks > 0) return;
-                data.catalystChargedCdTicks = 40; // 2.0s cooldown for single-burst Catalyst hold attacks
+                data.catalystChargedCdTicks = 8; // Snappy short cooldown between Catalyst Charged Attacks while held!
             }
             float hungerCost = CharacterSpecialPassives.computeChargedAttackHungerCost(data, ci);
             if (hungerCost > 0f) {
@@ -92,8 +107,8 @@ public final class AbilityExecutor {
             return;
         }
 
-        // === KAZUHA MIDARE RANZAN / GAMING CHARMED CLOUDSTRIDER AIRBORNE PLUNGE SLAM ON LMB ===
-        if (!charged && !player.onGround() && ci.infusionTicks > 0
+        // === KAZUHA MIDARE RANZAN / GAMING CHARMED CLOUDSTRIDER AIRBORNE PLUNGE SLAM ON LMB (min 2-block height!) ===
+        if (!charged && HoldAttackAndSprintRules.hasPlungeMinHeightClearance(world, player) && ci.infusionTicks > 0
                 && ("kazuha".equals(ci.characterId) || "gaming".equals(ci.characterId))) {
             ci.infusionTicks = 0;
             launchPlayer(player, lookDirX(player) * 0.25, -1.10, lookDirZ(player) * 0.25);
@@ -106,7 +121,7 @@ public final class AbilityExecutor {
             }
             AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, plungeEl, 6.8f, 0.48f);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    player.getBoundingBox().inflate(7.0, 4.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                    player.getBoundingBox().inflate(7.0, 4.5, 7.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, plungeEl,
                         sc, def.skillMultiplier() * 1.40, tf, 2.0f, ci.characterId + "_plunge", true, false, false, true);
             }
@@ -128,7 +143,7 @@ public final class AbilityExecutor {
             AbilityVfxEngine.playVortex(world, pos.x, pos.y, pos.z, Element.ANEMO, 6.5f, 0.55f);
             AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.ANEMO, 7.0f, 0.45f);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                    player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                         sc, def.skillMultiplier() * 1.45, tf, 2.0f, "xianyun_driftcloud", true, false, false, true);
             }
@@ -140,7 +155,7 @@ public final class AbilityExecutor {
         int hitStep = data.normalComboStep;
         data.normalComboStep = (data.normalComboStep + 1) % 4;
         data.comboResetTicks = 35;
-        data.normalAttackCooldownTicks = charged ? 12 : switch (def.weaponType()) {
+        data.normalAttackCooldownTicks = charged ? 8 : switch (def.weaponType()) {
             case CLAYMORE -> 11;
             case SWORD, POLEARM -> 7;
             case BOW, CATALYST -> 8;
@@ -173,19 +188,7 @@ public final class AbilityExecutor {
             return;
         }
 
-        Element attackElement;
-        if ("zibai".equals(ci.characterId) && data.zibaiPhaseTicks > 0) {
-            attackElement = Element.GEO; // Authentic un-overridable Geo infusion during Lunar Phase Shift!
-        } else if (def.weaponType() == WeaponType.CATALYST) {
-            attackElement = def.element();
-        } else if (def.weaponType() == WeaponType.BOW && (charged || ci.infusionTicks > 0)) {
-            attackElement = def.element();
-        } else if (ci.infusionTicks > 0) {
-            attackElement = def.element();
-        } else {
-            attackElement = Element.PHYSICAL;
-        }
-
+        Element attackElement = resolveAttackElement(data, ci, charged);
         if ("chasca".equals(ci.characterId) && ci.infusionTicks > 0) {
             List<Element> pech = data.getPartyElements().stream()
                     .filter(e -> e == Element.PYRO || e == Element.HYDRO || e == Element.CRYO || e == Element.ELECTRO)
@@ -197,8 +200,11 @@ public final class AbilityExecutor {
 
         boolean nilouSwordWave = "nilou".equals(ci.characterId) && ci.infusionTicks > 0;
         boolean clorindePistol = "clorinde".equals(ci.characterId) && ci.infusionTicks > 0;
-        double reach = nilouSwordWave ? 8.0 : (clorindePistol ? 14.0 : def.weaponType().attackReach());
-        boolean ranged = nilouSwordWave || clorindePistol || def.weaponType().isRanged();
+        boolean tartagliaMelee = "tartaglia".equals(ci.characterId) && ci.infusionTicks > 0;
+        boolean sandroneMech = "sandrone".equals(ci.characterId) && data.sandroneMechTicks > 0;
+        double reach = sandroneMech ? 36.0
+                : (nilouSwordWave ? 8.0 : (clorindePistol ? 14.0 : (tartagliaMelee ? 4.8 : def.weaponType().attackReach())));
+        boolean ranged = sandroneMech || nilouSwordWave || clorindePistol || (!tartagliaMelee && def.weaponType().isRanged());
 
         double scaling = def.extractScalingValue(stats, ci.level);
         double mv = charged ? def.chargedMultiplier() : def.normalMultiplier() * (1.0 + data.normalComboStep * 0.08);
@@ -206,6 +212,54 @@ public final class AbilityExecutor {
         int effectiveNaTalent = ci.normalTalent + CharacterSpecialPassives.bonusPartyNormalTalent(data);
         double talentFactor = CharacterDef.talentLevelFactor(effectiveNaTalent);
         List<LivingEntity> targets = findTargetsInFront(world, player, reach, ranged);
+
+        // Bow Charged Attack kit consumers (Tighnari E, Ganyu C6, Lyney, Sara A1, Faruzan A1, Yelan Breakthrough, Sethos Energy, Amber C2 Manual Bunny Detonation!)
+        if (charged && def.weaponType() == WeaponType.BOW) {
+            boolean usedFastCharge = data.consumeBowFastCharge(ci.characterId);
+            if ("sethos".equals(ci.characterId) && ci.hasA1Passive() && ci.currentEnergy >= 10.0f) {
+                ci.currentEnergy = Math.max(0.0f, ci.currentEnergy - 10.0f);
+            }
+            if ("amber".equals(ci.characterId)) {
+                Vec3 eyeA = player.getEyePosition();
+                Vec3 lookA = player.getLookAngle();
+                Vec3 rayEnd = eyeA.add(lookA.scale(24.0));
+                for (BaronBunnyEntity bunny : world.getEntitiesOfClass(BaronBunnyEntity.class,
+                        player.getBoundingBox().inflate(24.0), b -> b.isAlive() && player.getUUID().equals(b.getOwnerUuid()))) {
+                    if (bunny.getBoundingBox().inflate(0.35).clip(eyeA, rayEnd).isPresent()) {
+                        AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.PYRO, 3, true, bunny);
+                        bunny.detonate(true);
+                        PartyManager.syncToClient(player);
+                        return;
+                    }
+                }
+            }
+            if ("yelan".equals(ci.characterId) && usedFastCharge) {
+                LivingEntity primaryY = targets.isEmpty() ? null : targets.get(0);
+                Vec3 impactY = primaryY != null ? primaryY.position().add(0, primaryY.getBbHeight() * 0.5, 0)
+                        : player.getEyePosition().add(player.getLookAngle().scale(14.0));
+                AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.HYDRO, 3, true, primaryY);
+                AbilityVfxEngine.playShockwave(world, impactY.x, impactY.y, impactY.z, Element.HYDRO, 5.2f, 0.45f);
+                GenshinSounds.playCharacterAttack(world, impactY, ci.characterId, WeaponType.BOW, true, 3);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        AABB.ofSize(impactY, 9.5, 4.5, 9.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
+                            stats.maxHp(), mv * 1.15, talentFactor, 2.0f,
+                            mob == primaryY ? "yelan_breakthrough_arrow" : "yelan_breakthrough_bloom", true, true, false, false);
+                }
+                GenshinNetworking.broadcastPopup(world, impactY.x, impactY.y + 1.5, impactY.z,
+                        "★ BREAKTHROUGH BARB!", Element.HYDRO.argbColor(), true, true);
+                PartyManager.syncToClient(player);
+                return;
+            }
+        }
+
+        // === 0. CHARACTER-SPECIFIC CUSTOM PROJECTILE / SPECIAL BASIC & CHARGED KITS ===
+        if (CharacterKitSpecialExecutor.tryCustomNormalOrCharged(
+                world, player, data, ci, def, stats, attackElement, scaling, mv, talentFactor, charged, targets)) {
+            if (!targets.isEmpty()) PartyManager.grantBasicAttackEnergy(player, charged);
+            PartyManager.syncToClient(player);
+            return;
+        }
 
         // === CHARACTER-SPECIFIC CHARGED ATTACK MECHANICS (Hold Left-Click!) ===
         if (charged && handleSpecialChargedAttack(world, player, data, ci, def, stats, attackElement, scaling, mv, talentFactor, targets)) {
@@ -215,6 +269,7 @@ public final class AbilityExecutor {
             if ("nefer".equals(ci.characterId)) {
                 consumeNeferSeeds(world, player, ci, stats, 3);
             }
+            CharacterKitSpecialExecutor.onAfterPlayerBasicAttack(world, player, data, ci, stats, targets, true);
             PartyManager.syncToClient(player);
             return;
         }
@@ -351,9 +406,21 @@ public final class AbilityExecutor {
                 }
             }
 
-            triggerCoordinatedNormalAttacks(world, player, data, target);
+            triggerCoordinatedNormalAttacks(world, player, data, target, ci, stats, hitStep, charged);
 
-            if (def.weaponType() == WeaponType.BOW && !clorindePistol) break;
+            // Tartaglia Melee Riptide Slash AoE when hitting Riptide-marked foes in dagger stance!
+            if (tartagliaMelee && GenshinAttachments.getAura(target).hasMark("riptide")
+                    && !data.gcsim.hasStatus("tartaglia_riptide_icd")) {
+                data.gcsim.setStatus("tartaglia_riptide_icd", "tartaglia", 30);
+                AbilityVfxEngine.playShockwave(world, target.getX(), target.getY() + 0.5, target.getZ(), Element.HYDRO, 3.8f, 0.36f);
+                for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class,
+                        target.getBoundingBox().inflate(3.6, 2.5, 3.6), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, near, ci, stats, Element.HYDRO,
+                            scaling, 0.72, talentFactor, 1.0f, "tartaglia_riptide_slash", true, false, false, false);
+                }
+            }
+
+            if (def.weaponType() == WeaponType.BOW && !clorindePistol && !tartagliaMelee) break;
         }
 
         // Keqing Charged Attack detonates her active Lightning Stiletto remotely (Thunderclap Slash)!
@@ -366,14 +433,24 @@ public final class AbilityExecutor {
             consumeNeferSeeds(world, player, ci, stats, 3);
         }
 
+        CharacterKitSpecialExecutor.onAfterPlayerBasicAttack(world, player, data, ci, stats, targets, charged);
+
         if (!targets.isEmpty()) {
-            PartyManager.grantElementalParticles(player, Element.PHYSICAL, 1);
+            PartyManager.grantBasicAttackEnergy(player, charged);
             PartyManager.syncToClient(player);
         }
     }
 
     private static void triggerCoordinatedNormalAttacks(ServerLevel world, ServerPlayer player,
                                                         PlayerGenshinData data, LivingEntity target) {
+        CharacterInstance act = data.getActiveCharacter();
+        triggerCoordinatedNormalAttacks(world, player, data, target, act, act != null ? data.computeStats(act) : null, data.normalComboStep, false);
+    }
+
+    private static void triggerCoordinatedNormalAttacks(ServerLevel world, ServerPlayer player,
+                                                        PlayerGenshinData data, LivingEntity target,
+                                                        CharacterInstance activeCi, ComputedStats activeStats,
+                                                        int hitStep, boolean charged) {
         if (data.raidenEyeTicks > 0 && data.isInParty("raiden")) {
             CharacterInstance r = data.roster.get("raiden");
             ComputedStats st = data.computeStats(r);
@@ -384,6 +461,63 @@ public final class AbilityExecutor {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
                     target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(),
                     0f, 0f, 2.4f, 0.28f, Element.ELECTRO.rgbColor(), 2);
+        }
+        // (Razor Q Wolf Within coordinated hits are handled uniformly for EVERY Razor attack via triggerRazorWolfOnHits!)
+        // Alhaitham Chisel-Light Mirror Projection coordinated Dendro rain on NA/CA (1.6s ICD)!
+        if (activeCi != null && "alhaitham".equals(activeCi.characterId) && activeStats != null
+                && data.gcsim.getStacks("alhaitham_mirrors") > 0 && !data.gcsim.hasStatus("alhaitham_proj_icd")) {
+            data.gcsim.setStatus("alhaitham_proj_icd", "alhaitham", 32);
+            int mirrors = data.gcsim.getStacks("alhaitham_mirrors");
+            double sc = activeCi.def().extractScalingValue(activeStats, activeCi.level);
+            double tf = CharacterDef.talentLevelFactor(activeCi.effectiveSkillTalent());
+            AbilityVfxEngine.playShockwave(world, target.getX(), target.getY() + 0.3, target.getZ(), Element.DENDRO, 3.6f, 0.34f);
+            for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class,
+                    target.getBoundingBox().inflate(3.5, 2.5, 3.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                ElementalCombatEngine.dealElementalHit(world, player, near, activeCi, activeStats,
+                        Element.DENDRO, sc, 0.45 * mirrors, tf, 1.0f, "alhaitham_projection", true, false, false, false);
+            }
+        }
+        // Odette Q Crystalline Mirror coordinated Cryo follow-up on NA (1.2s ICD)!
+        if (activeCi != null && "odette".equals(activeCi.characterId) && activeCi.infusionTicks > 0 && activeStats != null
+                && !data.gcsim.hasStatus("odette_mirror_icd")) {
+            data.gcsim.setStatus("odette_mirror_icd", "odette", 24);
+            double sc = activeCi.def().extractScalingValue(activeStats, activeCi.level);
+            double tf = CharacterDef.talentLevelFactor(activeCi.effectiveBurstTalent());
+            ElementalCombatEngine.dealElementalHit(world, player, target, activeCi, activeStats,
+                    Element.CRYO, sc, 0.65, tf, 1.0f, "odette_mirror", true, false, true, false);
+            AbilityVfxEngine.playShockwave(world, target.getX(), target.getY() + 0.5, target.getZ(), Element.CRYO, 2.8f, 0.30f);
+        }
+        // Klee Hexerei Secret Rite: 3rd Normal Attack triggers a coordinated Boom-Boom Pyro strike!
+        if (activeCi != null && "klee".equals(activeCi.characterId) && !charged && hitStep == 2 && activeStats != null
+                && SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+            double sc = activeCi.def().extractScalingValue(activeStats, activeCi.level);
+            double tf = CharacterDef.talentLevelFactor(activeCi.normalTalent);
+            AbilityVfxEngine.playShockwave(world, target.getX(), target.getY() + 0.4, target.getZ(), Element.PYRO, 3.2f, 0.34f);
+            ElementalCombatEngine.dealElementalHit(world, player, target, activeCi, activeStats,
+                    Element.PYRO, sc, 0.95, tf, 1.0f, "klee_hex_boom", true, true, false, true);
+        }
+        // Mika Q Eagleplume: Normal Attacks heal the active character (2.5s ICD)!
+        if (data.mikaBurstHealTicks > 0 && data.isInParty("mika") && !data.gcsim.hasStatus("mika_heal_icd")) {
+            CharacterInstance mika = data.roster.get("mika");
+            if (mika != null) {
+                data.gcsim.setStatus("mika_heal_icd", "mika", 50);
+                ComputedStats mSt = data.computeStats(mika);
+                float heal = (float) (1.2 + mSt.maxHp() * 0.08) * (float) (1.0 + mSt.healingBonus());
+                PartyManager.healCharacter(player, data.getActiveCharacter(), heal, false);
+                world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 2, 0.35, 0.25, 0.35, 0.02);
+            }
+        }
+        // Xianyun Q Starwicker coordinated Anemo wave on ally attacks (1.5s ICD)!
+        if (data.gcsim.getStacks("xianyun_adeptal") > 0 && data.isInParty("xianyun") && !data.gcsim.hasStatus("xianyun_starwicker_icd")) {
+            CharacterInstance xy = data.roster.get("xianyun");
+            if (xy != null) {
+                data.gcsim.setStatus("xianyun_starwicker_icd", "xianyun", 30);
+                ComputedStats xSt = data.computeStats(xy);
+                double tf = CharacterDef.talentLevelFactor(xy.effectiveBurstTalent());
+                ElementalCombatEngine.dealElementalHit(world, player, target, xy, xSt,
+                        Element.ANEMO, xSt.totalAtk(), 0.72, tf, 1.0f, "xianyun_starwicker", true, false, true, false);
+                AbilityVfxEngine.playVortex(world, target.getX(), target.getY() + 0.3, target.getZ(), Element.ANEMO, 2.8f, 0.32f);
+            }
         }
         for (PlayerGenshinData.ActiveDeployable dep : data.deployables) {
             if ("coordinated".equals(dep.kind)) {
@@ -403,25 +537,44 @@ public final class AbilityExecutor {
     }
 
     public static void castElementalSkill(ServerPlayer player) {
-        castElementalSkill(player, false);
+        castElementalSkill(player, false, 0.0f);
     }
 
     public static void castElementalSkill(ServerPlayer player, boolean held) {
+        castElementalSkill(player, held, held ? 1.0f : 0.0f);
+    }
+
+    public static void castElementalSkill(ServerPlayer player, boolean held, float holdRatio) {
         if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
         CharacterDef def = ci.def();
 
-        // === 0. ZIBAI SPIRIT STEED'S STRIDE SPECIAL E RECAST (usable during Lunar Phase Shift even while base E is on CD!) ===
-        if ("zibai".equals(ci.characterId) && data.zibaiPhaseTicks > 0) {
+        // === 0. ZIBAI SPIRIT STEED'S STRIDE SPECIAL HORSE E (manually unleash at >= 70/100 Radiance!) ===
+        if ("zibai".equals(ci.characterId) && (data.zibaiPhaseTicks > 0 || data.zibaiRadiance >= 70f)) {
             castZibaiSpiritSteedStride(player.level(), player, data, ci, def, data.computeStats(ci));
             return;
         }
+        // === 0B. WANDERER WINDFAVORED FLIGHT EARLY CANCEL ON E RECAST ===
+        if ("wanderer".equals(ci.characterId) && data.wandererFlyingActive) {
+            endWandererFlight(player, data, true);
+            player.sendOverlayMessage(Component.literal("✦ Windfavored ended!").withStyle(s -> s.withColor(Element.ANEMO.rgbColor())));
+            PartyManager.syncToClient(player);
+            return;
+        }
 
+        boolean bypassCdForToggle = ("kachina".equals(ci.characterId) && data.kachinaMountedTicks > 0)
+                || ("chasca".equals(ci.characterId) && data.chascaFlightTicks > 0)
+                || ("ifa".equals(ci.characterId) && data.ifaFlightTicks > 0)
+                || ("sandrone".equals(ci.characterId) && data.sandroneMechTicks > 0)
+                || ("vesna".equals(ci.characterId) && data.vesnaSpecialEReadyTicks > 0)
+                || ("tartaglia".equals(ci.characterId) && ci.infusionTicks > 0)
+                || ("kinich".equals(ci.characterId) && data.kinichGrappleTicks > 0 && data.kinichNightsoulCannonPts >= 10)
+                || ("durin".equals(ci.characterId) && data.durinFormWindowTicks > 0 && data.durinFormWindowTicks <= 115 && data.durinForm == 0);
         boolean inRecastWindow = ci.skillRecastStep > 0 && ci.skillRecastWindowTicks > 0;
         int maxCharges = SkillKitRules.maxSkillCharges(ci.characterId, ci.constellation);
-        if (!inRecastWindow) {
+        if (!inRecastWindow && !bypassCdForToggle) {
             if (maxCharges > 1) {
                 if (ci.skillCharges <= 0) {
                     player.sendOverlayMessage(Component.literal(def.skillName() + " recharging (" + String.format("%.1fs", ci.skillCooldownTicks / 20.0) + ")")
@@ -462,21 +615,45 @@ public final class AbilityExecutor {
             castXianyunSkyladder(world, player, data, ci, stats, scaling, talentFactor);
             return;
         }
-        if ("dehya".equals(ci.characterId)) {
-            castDehyaSkill(world, player, data, ci, stats, scaling, talentFactor);
-            return;
-        }
         if ("clorinde".equals(ci.characterId)) {
             castClorindeSkill(world, player, data, ci, stats, scaling, talentFactor);
             return;
         }
-        if ("yae_miko".equals(ci.characterId)) {
-            castYaeMikoSakura(world, player, data, ci, stats, scaling, talentFactor);
-            return;
-        }
 
         // === 2. CHARACTER-SPECIFIC TAP vs. HOLD E KITS ===
-        if (handleCharacterSpecificTapHold(world, player, data, ci, def, stats, scaling, talentFactor, held)) {
+        if (CharacterKitSpecialExecutor.tryCustomSkill(world, player, data, ci, def, stats, held, holdRatio)) {
+            // Durin 1st E tap & Odette 1st E open recast windows without consuming full CD; 2nd E tap MUST go on full CD!
+            // Vesna Special E fires even during existing CD and doesn't reset a longer remaining CD!
+            boolean isDurinSecondTap = "durin".equals(ci.characterId) && data.durinForm == 1;
+            boolean isOdetteFirstStep = "odette".equals(ci.characterId) && ci.skillRecastStep == 1 && ci.skillRecastWindowTicks > 0;
+            boolean isFreminetFirstStep = "freminet".equals(ci.characterId) && ci.skillRecastStep == 1 && ci.skillRecastWindowTicks > 0;
+            boolean isChioriFirstStep = "chiori".equals(ci.characterId) && ci.skillRecastStep == 1 && ci.skillRecastWindowTicks > 0;
+            boolean isTartagliaStance = "tartaglia".equals(ci.characterId);
+            boolean isKinichGrappleOpen = "kinich".equals(ci.characterId) && data.kinichGrappleTicks > 0;
+            boolean isVesnaSpecialE = "vesna".equals(ci.characterId) && bypassCdForToggle;
+            boolean skipCdSpend = !isDurinSecondTap && (bypassCdForToggle
+                    || isOdetteFirstStep
+                    || isFreminetFirstStep
+                    || isChioriFirstStep
+                    || isTartagliaStance
+                    || isKinichGrappleOpen
+                    || ("durin".equals(ci.characterId) && data.durinFormWindowTicks > 0 && data.durinForm == 0));
+            if (isVesnaSpecialE && ci.skillCooldownTicks <= 0) {
+                ci.skillCooldownTicks = 20; // Brief 1s lockout after Special E
+            }
+            if (!skipCdSpend) {
+                int baseCustomCd = resolveCustomSkillBaseCooldown(ci.characterId, def.skillCooldownTicks(), held);
+                int customCd = computeAdjustedSkillCd(data, ci, baseCustomCd);
+                if ("xiao".equals(ci.characterId) && data.xiaoC6FreeSkillTicks > 0) {
+                    customCd = 4; // Xiao C6 1s free E spam window!
+                }
+                consumeSkillChargeOrStartCd(data, ci, customCd);
+            }
+            com.genshincraft.gcsim.GcsimCombatBridge.onSkillCast(world, player, data, ci, stats, held);
+            PartyManager.syncToClient(player);
+            return;
+        }
+        if (handleCharacterSpecificTapHold(world, player, data, ci, def, stats, scaling, talentFactor, held, holdRatio)) {
             return;
         }
 
@@ -494,7 +671,7 @@ public final class AbilityExecutor {
 
         List<LivingEntity> aoeTargets = world.getEntitiesOfClass(LivingEntity.class,
                 player.getBoundingBox().inflate(held ? 8.5 : 6.5, 3.5, held ? 8.5 : 6.5),
-                e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
+                e -> ElementalCombatEngine.canAffectEntity(player, e));
 
         switch (def.skillStyle()) {
             case VORTEX_PULL -> {
@@ -503,13 +680,20 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playVortex(world, center.x, center.y, center.z, el, (float) radius, held ? 0.80f : 0.55f);
                 List<LivingEntity> pulled = world.getEntitiesOfClass(LivingEntity.class,
                         AABB.ofSize(center, radius * 2, 6.0, radius * 2),
-                        e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
+                        e -> ElementalCombatEngine.canAffectEntity(player, e));
                 for (LivingEntity mob : pulled) {
                     Vec3 toCenter = center.subtract(mob.position()).scale(held ? 0.55 : 0.42);
                     mob.push(toCenter.x, held ? 0.38 : 0.28, toCenter.z);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * holdMult, talentFactor, 2.0f,
                             ci.characterId + "_e", true, false, false, false);
+                }
+                if ("mizuki".equals(ci.characterId)) {
+                    // Mizuki Dreamdrifter state: floating & pulsing rapid EM-scaled Anemo Swirls!
+                    player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 120, 0, false, false));
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "ring_mizuki", "mizuki", Element.ANEMO, pos.x, pos.y, pos.z,
+                            true, 160, 20, scaling, 0.95 * talentFactor));
                 }
             }
             case DASH_STRIKE -> {
@@ -524,8 +708,9 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playShockwave(world, mid.x, pos.y + 0.1, mid.z, el, held ? 6.5f : 4.5f, 0.42f);
                 AABB path = player.getBoundingBox().inflate(held ? 9.5 : 7.5, 3.5, held ? 9.5 : 7.5);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, path,
-                        e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     if ("xilonen".equals(ci.characterId)) {
+                        data.xilonenSampleHits = 0;
                         AuraState mobAura = GenshinAttachments.getAura(mob);
                         for (Element pech : new Element[]{Element.PYRO, Element.HYDRO, Element.CRYO, Element.ELECTRO, Element.GEO}) {
                             mobAura.applyNamedResShred("xilonen", pech, 0.36, 300);
@@ -534,6 +719,12 @@ public final class AbilityExecutor {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * holdMult, talentFactor, def.skillGaugeUnits(),
                             ci.characterId + "_e", true, false, false, def.weaponType().isBlunt());
+                }
+                if ("alyosha".equals(ci.characterId)) {
+                    // Alyosha Voltaic Pike leaves a crackling off-field Electro discharge field!
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_alyosha_e", "alyosha", Element.ELECTRO, mid.x, pos.y, mid.z,
+                            false, 180, 26, scaling, 0.90 * talentFactor));
                 }
             }
             case OFF_FIELD_TURRET -> {
@@ -554,6 +745,17 @@ public final class AbilityExecutor {
                 replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
                         "turret_" + ci.characterId, ci.characterId, el, turPos.x, turPos.y, turPos.z,
                         follows, isEscoffier ? 400 : 280, isEscoffier ? 20 : 28, scaling, 1.25 * talentFactor));
+                if ("chiori".equals(ci.characterId)) {
+                    // Chiori deploys 2nd Tamoto doll when paired with Geo ally/construct or at C1+!
+                    long geoCount = data.getPartyElements().stream().filter(e -> e == Element.GEO).count();
+                    if (ci.constellation >= 1 || geoCount >= 2) {
+                        Vec3 secondPos = pos.add(-look.z * 2.2, 1.2, look.x * 2.2);
+                        replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                                "turret_chiori_2", "chiori", Element.GEO, secondPos.x, secondPos.y, secondPos.z,
+                                false, 340, 32, scaling, 1.15 * talentFactor));
+                    }
+                    ci.infusionTicks = Math.max(ci.infusionTicks, 100);
+                }
                 for (LivingEntity mob : aoeTargets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * 0.85, talentFactor, 1.0f,
@@ -570,8 +772,8 @@ public final class AbilityExecutor {
                 if ("barbara".equals(ci.characterId)) {
                     data.barbaraLoopTicks = 300;
                     data.barbaraHasA4 = ci.hasA4Passive();
-                    // Authentic Barbara Dark.mp4 3-phase E cast (3 orbital crescents -> fusing ring -> 5-line 𝄞 2/4 staff)
-                    ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_barbara");
+                    // Authentic Barbara E: self-applies Hydro for EXACTLY 1 tick on cast!
+                    ElementalCombatEngine.applyTransientSelfElement(world, player, Element.HYDRO, 1);
                     GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BARBARA_SKILL_BURST,
                             pos.x, pos.y + 0.95, pos.z, (float) Math.toRadians(-player.getYRot()), 0f,
                             1.58f, 1.65f, 0x72E4FF, 0);
@@ -602,6 +804,22 @@ public final class AbilityExecutor {
                 GenshinAttachments.getAura(player).grantShield(el, shieldBase, held ? 360 : 300, ci.characterId);
                 AbilityVfxEngine.playShieldDome(world, player, el, 2.4f);
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, el, held ? 6.5f : 4.8f, 0.48f);
+                if ("xinyan".equals(ci.characterId)) {
+                    // Xinyan Shield pulses periodic Pyro waves!
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "ring_xinyan", "xinyan", Element.PYRO, pos.x, pos.y, pos.z,
+                            true, 240, 40, scaling, 0.85 * talentFactor));
+                } else if ("layla".equals(ci.characterId)) {
+                    // Layla Shield fires periodic homing Shooting Stars!
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "turret_layla", "layla", Element.CRYO, pos.x, pos.y + 1.4, pos.z,
+                            true, 240, 30, scaling, 0.82 * talentFactor));
+                } else if ("citlali".equals(ci.characterId)) {
+                    // Citlali Shield summons Itzpapa pulsing off-field Cryo AoE!
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "ring_citlali", "citlali", Element.CRYO, pos.x, pos.y, pos.z,
+                            true, 320, 32, scaling, 1.15 * talentFactor));
+                }
                 for (LivingEntity mob : aoeTargets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * holdMult, talentFactor, 2.0f,
@@ -610,10 +828,28 @@ public final class AbilityExecutor {
             }
             case INFUSION_ENTER -> {
                 ci.infusionTicks = 200;
-                if ("hu_tao".equals(ci.characterId) && player.getHealth() > 6f) {
-                    player.setHealth(Math.max(4f, player.getHealth() * 0.78f));
+                if ("hu_tao".equals(ci.characterId)) {
+                    if (player.getHealth() > 4f) {
+                        float nextHp = Math.max(2f, player.getHealth() * 0.70f);
+                        player.setHealth(nextHp);
+                        ci.currentHp = nextHp;
+                        com.genshincraft.gcsim.GcsimCombatBridge.onHpDecreased(data, ci);
+                    }
+                    // Authentic Hu Tao Paramita Papilio: converts Max HP -> massive Flat ATK (capped at 400% Base ATK)!
+                    double hpToAtk = Math.min(stats.baseAtk() * 4.0, stats.maxHp() * 0.42 * talentFactor);
+                    data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("hutao_e_hp_atk", "hu_tao", false, false, null,
+                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 180).flatAtk(hpToAtk));
+                    data.gcsim.setStatus("hutao_e_active", "hu_tao", 180);
+                    // A1 Flutter By: +12% party CRIT Rate for 8s after Paramita Papilio!
+                    if (ci.hasA1Passive()) {
+                        data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("hutao_a1_cr", "hu_tao", true, false, null,
+                                com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 340).critRate(0.12));
+                    }
                 }
-                if ("wanderer".equals(ci.characterId) || "chasca".equals(ci.characterId) || "ifa".equals(ci.characterId)) {
+                if ("wanderer".equals(ci.characterId)) {
+                    // Wanderer E: Authentic Creative Flight with Kuugoryoku bar (1x normal, 2x Shift speedup, 4x ascending!)
+                    startWandererFlight(player, data, ci);
+                } else if ("chasca".equals(ci.characterId) || "ifa".equals(ci.characterId)) {
                     launchPlayer(player, look.x * 0.35, 0.86, look.z * 0.35);
                     player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 160, 0, false, false));
                 }
@@ -628,12 +864,18 @@ public final class AbilityExecutor {
             }
             case MARK_CHAIN -> {
                 if ("raiden".equals(ci.characterId)) data.raidenEyeTicks = 500;
+                if ("mitya".equals(ci.characterId)) {
+                    // Mitya chains Electro seals that pulse periodically across nearby foes!
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_mitya_e", "mitya", Element.ELECTRO, pos.x + look.x * 3.0, pos.y, pos.z + look.z * 3.0,
+                            false, 200, 28, scaling, 0.95 * talentFactor));
+                }
                 double rad = "nahida".equals(ci.characterId) ? 6.8 : 9.5;
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y + 0.4, pos.z, el, (float) rad, 0.55f);
                 AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, el, (float) rad, 0.75f);
                 AABB wide = player.getBoundingBox().inflate(rad, 4.0, rad);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, wide,
-                        e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     if ("nahida".equals(ci.characterId)) {
                         GenshinAttachments.getAura(mob).applySeedOfSkandha(500);
                         AbilityVfxEngine.playCameraLockMark(world, mob, Element.DENDRO);
@@ -648,18 +890,43 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player,
                         def.weaponType() == WeaponType.CATALYST ? WeaponType.CATALYST : WeaponType.BOW,
                         el, 3, true, line.isEmpty() ? null : line.get(0));
+                if ("traveler_hydro".equals(ci.characterId)) {
+                    // Hydro Traveler rapid Dewdrop water stream pulsing 4 rapid Hydro hits!
+                    spawnMultiHitBurst(data, ci.characterId, Element.HYDRO, pos.add(look.scale(4.5)), true, 4, 6, scaling, def.skillMultiplier() * 0.35 * talentFactor);
+                }
+                if ("charlotte".equals(ci.characterId)) {
+                    // Charlotte Snappy Silhouette marks enemies for periodic Cryo hits!
+                    for (LivingEntity mob : line) {
+                        GenshinAttachments.getAura(mob).applyCharlotteMark(held ? 240 : 120, player.getUUID(), scaling, talentFactor);
+                    }
+                    Vec3 markPos = line.isEmpty() ? pos.add(look.scale(5.0)) : line.get(0).position();
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "turret_charlotte", "charlotte", Element.CRYO, markPos.x, markPos.y + 1.0, markPos.z,
+                            false, 180, 30, scaling, 0.78 * talentFactor));
+                }
+                if ("ifa".equals(ci.characterId)) {
+                    float ifaHeal = (float) (1.8 + stats.em() * 0.008 + stats.totalAtk() * 0.14) * (float) (1.0 + stats.healingBonus());
+                    PartyManager.healEntireParty(player, ifaHeal, false);
+                }
+                if ("dori".equals(ci.characterId) && ci.constellation >= 6) {
+                    ci.infusionTicks = Math.max(ci.infusionTicks, 60);
+                }
                 for (LivingEntity mob : line) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * holdMult, talentFactor, 1.5f,
                             ci.characterId + "_e", true, false, false, false);
                 }
-                if ("navia".equals(ci.characterId) && ci.hasA1Passive()) ci.infusionTicks = 100;
+                if ("navia".equals(ci.characterId)) ci.infusionTicks = Math.max(ci.infusionTicks, 100);
             }
             case TEAM_BUFF_HEAL -> {
                 float healAmt = (float) (3.0 + stats.maxHp() * 0.14) * (float) (1.0 + stats.healingBonus());
                 PartyManager.healEntireParty(player, healAmt, false);
                 AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, el, 5.5f, 0.75f);
                 world.sendParticles(ParticleTypes.HEART, pos.x, pos.y + 1.4, pos.z, 10, 0.9, 0.5, 0.9, 0.02);
+                if ("baizhu".equals(ci.characterId)) {
+                    // Gossamer Sprite strikes Dendro 3 times!
+                    spawnMultiHitBurst(data, "baizhu", Element.DENDRO, pos.add(look.scale(3.0)), true, 2, 8, scaling, def.skillMultiplier() * 0.45 * talentFactor);
+                }
                 for (LivingEntity mob : aoeTargets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier(), talentFactor, 1.5f,
@@ -667,7 +934,14 @@ public final class AbilityExecutor {
                 }
             }
             case CLEAVE -> {
-                if ("ayaka".equals(ci.characterId) || "chongyun".equals(ci.characterId)) ci.infusionTicks = 160;
+                if ("ayaka".equals(ci.characterId)) ci.infusionTicks = Math.max(ci.infusionTicks, 160);
+                if ("chongyun".equals(ci.characterId)) {
+                    ci.infusionTicks = Math.max(ci.infusionTicks, 200);
+                    data.chongyunFieldTicks = 200; // Authentic 10s party-wide melee Cryo infusion field!
+                    AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.CRYO, 6.2f, 1.0f);
+                    GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.2, pos.z,
+                            "✦ FROST FIELD (PARTY CRYO INFUSION)!", Element.CRYO.argbColor(), false, true);
+                }
                 if ("kaveh".equals(ci.characterId)) {
                     for (DendroCoreEntity core : world.getEntitiesOfClass(DendroCoreEntity.class,
                             player.getBoundingBox().inflate(10.0), DendroCoreEntity::isAlive)) {
@@ -751,8 +1025,7 @@ public final class AbilityExecutor {
             for (int eid : lockedEntityIds) {
                 if (targets.size() >= maxTargets) break;
                 Entity e = world.getEntity(eid);
-                if (e instanceof LivingEntity mob && mob.isAlive() && mob != player && !(mob instanceof ServerPlayer)
-                        && !ElementalCombatEngine.isProtectedTamedDog(mob)
+                if (e instanceof LivingEntity mob && ElementalCombatEngine.canAffectEntity(player, mob)
                         && mob.distanceToSqr(player) <= maxRange * maxRange) {
                     targets.add(mob);
                 }
@@ -770,18 +1043,23 @@ public final class AbilityExecutor {
         for (LivingEntity mob : targets) {
             if (isNahida) {
                 GenshinAttachments.getAura(mob).applySeedOfSkandha(500); // 25s linked Seed of Skandha!
+            } else if ("charlotte".equals(ci.characterId)) {
+                GenshinAttachments.getAura(mob).applyCharlotteMark(240, player.getUUID(), scaling, talentFactor); // 12s Focused Impression Cryo DoT!
             }
             AbilityVfxEngine.playCameraLockMark(world, mob, el);
             ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                     scaling, def.skillMultiplier() * 1.45, talentFactor, 1.5f,
                     ci.characterId + "_e_hold", true, false, false, false);
         }
+        if (!isNahida && "charlotte".equals(ci.characterId) && !targets.isEmpty()) {
+            // Charlotte Focused Impression: 12s periodic Cryo marks!
+            Vec3 markCenter = targets.iterator().next().position();
+            replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                    "turret_charlotte", "charlotte", Element.CRYO, markCenter.x, markCenter.y + 1.0, markCenter.z,
+                    false, 240, 28, scaling, 0.92 * talentFactor));
+        }
 
         int harvested = isNahida ? harvestFloraInViewfinder(world, player, 6) : 0;
-        if (harvested > 0 && data.isInParty("baizhu")) {
-            PartyManager.healCharacter(player, ci, (float) (harvested * 1.8), false);
-            world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.5, player.getZ(), 6, 0.5, 0.3, 0.5, 0.02);
-        }
         String suffix = isNahida
                 ? " (" + targets.size() + " Linked" + (harvested > 0 ? ", +" + harvested + " Flora!" : "!") + ")"
                 : " (" + targets.size() + " Snapped!)";
@@ -816,14 +1094,14 @@ public final class AbilityExecutor {
                                 ? new ItemStack(Items.SWEET_BERRIES, 2)
                                 : new ItemStack(st.getBlock().asItem(), 1);
                         if (!drop.isEmpty()) {
-                            if (st.is(Blocks.SWEET_BERRY_BUSH)) {
-                                world.setBlockAndUpdate(bp, Blocks.AIR.defaultBlockState());
-                            } else {
-                                world.setBlockAndUpdate(bp, Blocks.AIR.defaultBlockState());
-                            }
+                            BlockPos normPos = com.genshincraft.world.WorldGenPlantTracker.normalizePlantPos(world, bp, st);
+                            String pKey = com.genshincraft.data.GenshinWorldData.plantKey(
+                                    world.dimension().identifier().toString(), normPos);
+                            world.setBlockAndUpdate(bp, Blocks.AIR.defaultBlockState());
                             if (!player.getInventory().add(drop)) {
                                 player.spawnAtLocation(world, drop);
                             }
+                            com.genshincraft.world.WorldGenPlantTracker.tryHealOnWorldGenPlantPickup(player, pKey);
                             ElementalCombatEngine.spawnElementParticles(world, bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5, Element.DENDRO, 6);
                             harvested++;
                         }
@@ -857,7 +1135,7 @@ public final class AbilityExecutor {
         AbilityVfxEngine.playShockwave(world, data.keqingStilettoX, data.keqingStilettoY, data.keqingStilettoZ, Element.ELECTRO, 5.5f, 0.45f);
         AABB detBox = AABB.ofSize(new Vec3(data.keqingStilettoX, data.keqingStilettoY, data.keqingStilettoZ), 11.0, 5.0, 11.0);
         double skillTf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent() + CharacterSpecialPassives.bonusPartySkillTalent(data));
-        for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, detBox, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+        for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, detBox, e -> ElementalCombatEngine.canAffectEntity(player, e))) {
             ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                     scaling, def.skillMultiplier() * 1.45, skillTf,
                     2.0f, "keqing_thunderclap", true, false, false, false);
@@ -893,7 +1171,7 @@ public final class AbilityExecutor {
                             scaling, mv * 0.95, talentFactor, 1.0f, "ganyu_arrow", true, true, false, false);
                 }
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 13.0, 5.5, 13.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        AABB.ofSize(impact, 13.0, 5.5, 13.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.CRYO,
                             scaling, mv * 1.55, talentFactor, 1.5f, "ganyu_bloom", true, true, false, false);
                 }
@@ -909,7 +1187,7 @@ public final class AbilityExecutor {
                             scaling, mv, talentFactor, 1.0f, "tighnari_wreath", true, true, false, false);
                 }
                 List<LivingEntity> nearby = world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 20.0, 8.0, 20.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
+                        AABB.ofSize(impact, 20.0, 8.0, 20.0), e -> ElementalCombatEngine.canAffectEntity(player, e));
                 if (!nearby.isEmpty()) {
                     for (int k = 0; k < 4; k++) {
                         LivingEntity homed = nearby.get(k % nearby.size());
@@ -932,7 +1210,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.PYRO, 3, true, primary);
                 AbilityVfxEngine.playShockwave(world, impact.x, impact.y, impact.z, Element.PYRO, 5.5f, 0.48f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 10.0, 4.5, 10.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        AABB.ofSize(impact, 10.0, 4.5, 10.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                             scaling, mv * 1.35, talentFactor, 1.5f, "lyney_prop", true, true, false, false);
                 }
@@ -948,7 +1226,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.BOW, Element.ANEMO, 3, true, primary);
                 AbilityVfxEngine.playVortex(world, impact.x, impact.y, impact.z, Element.ANEMO, 6.5f, 0.65f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 13.0, 5.0, 13.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        AABB.ofSize(impact, 13.0, 5.0, 13.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     Vec3 pull = impact.subtract(mob.position()).scale(0.45);
                     mob.push(pull.x, 0.25, pull.z);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
@@ -1062,7 +1340,7 @@ public final class AbilityExecutor {
                 }
                 GenshinSounds.playCharacterAttack(world, impact, ci.characterId, WeaponType.CATALYST, true, 3);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(impact, 10.5, 4.5, 10.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        AABB.ofSize(impact, 10.5, 4.5, 10.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     if ("nahida".equals(ci.characterId)) AbilityVfxEngine.playCameraLockMark(world, mob, Element.DENDRO);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, mv * 1.25, talentFactor, 1.5f, ci.characterId + "_ca", true, true, false,
@@ -1131,7 +1409,7 @@ public final class AbilityExecutor {
                             pos.x, pos.y + 0.15, pos.z, 0f, 0f, 2.5f, 0.28f, 0x52FFCC, 0);
                 }
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(3.4, 2.0, 3.4), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(3.4, 2.0, 3.4), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, def.chargedMultiplier() * 0.58, tf, 1.0f, "lauma_morph", false, true, false, false);
                 }
@@ -1183,18 +1461,30 @@ public final class AbilityExecutor {
                 }
             }
             case CLAYMORE_SPIN -> {
-                Element spinEl = ci.infusionTicks > 0 ? def.element() : Element.PHYSICAL;
+                Element spinEl = resolveAttackElement(data, ci, true);
                 int rgb = spinEl == Element.PHYSICAL ? 0xE6EEF8 : (spinEl.rgbColor() & 0xFFFFFF);
+                boolean noelleQ = "noelle".equals(ci.characterId) && data.noelleBurstTicks > 0;
+                if ("noelle".equals(ci.characterId)) {
+                    data.noelleSpinTicks = 10;
+                    PartyManager.syncToClient(player);
+                }
+                float spinVisR = noelleQ ? 6.2f : 3.8f;
+                double spinHitR = noelleQ ? 6.6 : 4.6;
+                double spinScale = noelleQ ? (scaling + stats.totalDef() * (ci.constellation >= 6 ? 1.35 : 0.85)) : scaling;
                 GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.CLAYMORE_SLAM,
-                        pos.x, pos.y + 0.9, pos.z, yaw + (world.getGameTime() % 6) * 1.05f, 0f, 3.8f, 0.26f, rgb, 4);
+                        pos.x, pos.y + 0.9, pos.z, yaw + (world.getGameTime() % 6) * 1.05f, 0f, spinVisR, 0.26f, rgb, 4);
                 GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
-                        pos.x, pos.y + 0.2, pos.z, 0f, 0f, 4.4f, 0.25f, rgb, 0);
+                        pos.x, pos.y + 0.2, pos.z, 0f, 0f, spinVisR + 0.5f, 0.25f, rgb, 0);
                 GenshinSounds.playCharacterAttack(world, pos, ci.characterId, WeaponType.CLAYMORE, true, (int) (world.getGameTime() % 4));
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(4.6, 2.2, 4.6), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                List<LivingEntity> spinHits = world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(spinHitR, 2.4, spinHitR), e -> ElementalCombatEngine.canAffectEntity(player, e));
+                for (LivingEntity mob : spinHits) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, spinEl,
-                            scaling, def.chargedMultiplier() * 0.78, tf, spinEl == Element.PHYSICAL ? 0f : 1.0f,
+                            spinScale, def.chargedMultiplier() * 0.78, tf, spinEl == Element.PHYSICAL ? 0f : 1.0f,
                             ci.characterId + "_spin", false, true, false, true);
+                }
+                if ("razor".equals(ci.characterId) && data.razorWolfBurstTicks > 0 && !spinHits.isEmpty()) {
+                    CharacterKitSpecialExecutor.triggerRazorWolfOnHits(world, player, ci, stats, spinHits);
                 }
                 if ("noelle".equals(ci.characterId) && GenshinAttachments.getAura(player).hasShield()) {
                     float heal = (float) (0.7 + scaling * 0.06) * (float) (1.0 + stats.healingBonus());
@@ -1208,6 +1498,11 @@ public final class AbilityExecutor {
     /** Release finisher for continuous Hold Left-Click morph/beam/glide/spin characters! */
     public static void handleChargedRelease(ServerPlayer player) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        // If Neuvillette releases Hold-LMB before completing his 4.0s charge bar, cancel charge cleanly!
+        if (data.neuvChargeTicks > 0 && data.neuvBeamTicks <= 0) {
+            data.neuvChargeTicks = 0;
+            PartyManager.syncToClient(player);
+        }
         if (data.activeChannelTicks <= 0) return;
         data.activeChannelTicks = 0;
 
@@ -1228,7 +1523,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.DENDRO, 7.6f, 0.55f);
                 GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.DENDRO, true);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, def.chargedMultiplier() * 1.65, tf, 2.0f, "lauma_morph_burst", true, true, false, false);
                 }
@@ -1250,11 +1545,11 @@ public final class AbilityExecutor {
                 PartyManager.syncToClient(player);
             }
             case CLAYMORE_SPIN -> {
-                Element el = ci.infusionTicks > 0 ? def.element() : Element.PHYSICAL;
+                Element el = resolveAttackElement(data, ci, true);
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.CLAYMORE, el, 3, true, null);
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, el, 5.8f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.8, 2.8, 5.8), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(5.8, 2.8, 5.8), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.chargedMultiplier() * 1.50, tf, el == Element.PHYSICAL ? 0f : 1.5f,
                             ci.characterId + "_spin_end", true, true, false, true);
@@ -1299,6 +1594,9 @@ public final class AbilityExecutor {
         if (anemoCount >= 2) {
             player.addEffect(new MobEffectInstance(MobEffects.SPEED, 14, 0, true, false));
         }
+
+        // Extra character sprint behaviors (Ayaka/Mona invisibility + Jahoda periodic Anemo running DMG!)
+        CharacterKitSpecialExecutorPart2.onSprintTickExtra(world, player, data, ci);
 
         HoldAttackAndSprintRules.AlternateSprintStyle style = HoldAttackAndSprintRules.alternateSprintStyle(ci.characterId);
         if (style == HoldAttackAndSprintRules.AlternateSprintStyle.STANDARD_DASH) return;
@@ -1391,6 +1689,7 @@ public final class AbilityExecutor {
 
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
+        CharacterKitSpecialExecutorPart2.onSprintReleaseExtra(player.level(), player, data, ci);
         CharacterDef def = ci.def();
         ComputedStats stats = data.computeStats(ci);
         ServerLevel world = player.level();
@@ -1421,7 +1720,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, 5.5f, 0.45f);
                 GenshinSounds.playCharacterSkill(world, pos, ci.characterId, Element.HYDRO, false);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                             scaling, 0.70, 1.0, 1.5f, "mona_torrent_exit", true, false, false, false);
                 }
@@ -1429,7 +1728,7 @@ public final class AbilityExecutor {
             case SPIRIT_ENVOY_STRIDE -> {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.DENDRO, 5.5f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(5.5, 2.5, 5.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, 0.85, 1.0, 1.5f, "lauma_stride_exit", true, false, false, false);
                 }
@@ -1437,7 +1736,7 @@ public final class AbilityExecutor {
             case SHARKY_SURF -> {
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.HYDRO, 5.0f, 0.42f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(5.0, 2.5, 5.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(5.0, 2.5, 5.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                             scaling, 0.90, 1.0, 1.5f, "mualani_surf_exit", true, false, false, false);
                 }
@@ -1455,6 +1754,7 @@ public final class AbilityExecutor {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || !HoldAttackAndSprintRules.hasMidAirDoubleJump(ci.characterId)) return;
+        if ("mavuika".equals(ci.characterId) && data.mavuikaBikeTicks <= 0) return;
 
         ServerLevel world = player.level();
         Vec3 pos = player.position();
@@ -1473,6 +1773,36 @@ public final class AbilityExecutor {
         world.sendParticles(new DustParticleOptions(rgb, 1.45f), pos.x, pos.y + 0.3, pos.z, 12, 0.5, 0.15, 0.5, 0.02);
         world.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y + 0.35, pos.z, 5, 0.35, 0.1, 0.35, 0.02);
         GenshinSounds.play(world, pos.x, pos.y + 0.5, pos.z, GenshinSounds.COMBAT_DOUBLE_JUMP, SoundSource.PLAYERS, 0.88f, 1.0f);
+    }
+
+    /**
+     * Fontaine / Kokomi / Vodyanitsa Dolphin High Jump out of water!
+     * Launches the player high into the air with a shimmering aqua splash ring when jumping from water.
+     */
+    public static void handleWaterLeap(ServerPlayer player) {
+        if (isPlayerIncapacitated(player)) return;
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance ci = data.getActiveCharacter();
+        if (ci == null || ci.ko || !CharacterSpecialPassives.canBreatheAndHighJumpInWater(ci.characterId)) return;
+
+        ServerLevel world = player.level();
+        boolean nearWater = player.isInWater() || player.isUnderWater()
+                || world.getFluidState(player.blockPosition()).is(net.minecraft.tags.FluidTags.WATER)
+                || world.getFluidState(player.blockPosition().below()).is(net.minecraft.tags.FluidTags.WATER);
+        if (!nearWater) return;
+
+        Vec3 pos = player.position();
+        Vec3 look = player.getLookAngle();
+        Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+        if (horiz.lengthSqr() > 1e-4) horiz = horiz.normalize();
+        launchPlayer(player, horiz.x * 0.36, 0.96, horiz.z * 0.36);
+        player.setAirSupply(player.getMaxAirSupply());
+
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHOCKWAVE_RING,
+                pos.x, pos.y + 0.12, pos.z, 0f, 0f, 2.9f, 0.40f, 0x62E6FF, 0);
+        world.sendParticles(ParticleTypes.SPLASH, pos.x, pos.y + 0.4, pos.z, 22, 0.55, 0.25, 0.55, 0.14);
+        world.sendParticles(ParticleTypes.BUBBLE_POP, pos.x, pos.y + 0.5, pos.z, 12, 0.45, 0.3, 0.45, 0.06);
+        GenshinSounds.play(world, pos.x, pos.y + 0.5, pos.z, net.minecraft.sounds.SoundEvents.DOLPHIN_JUMP, SoundSource.PLAYERS, 0.95f, 1.05f);
     }
 
     /** Sets player velocity and IMMEDIATELY sends ClientboundSetEntityMotionPacket so the client ALWAYS moves! */
@@ -1508,7 +1838,7 @@ public final class AbilityExecutor {
         AABB box = player.getBoundingBox().expandTowards(look.scale(length)).inflate(halfWidth + 1.0);
         List<LivingEntity> hits = new ArrayList<>();
         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e.isAlive() && e != player && !(e instanceof ServerPlayer))) {
+                e -> ElementalCombatEngine.canAffectEntity(player, e))) {
             Vec3 toMob = mob.position().add(0, mob.getBbHeight() * 0.5, 0).subtract(eye);
             double along = toMob.dot(look);
             if (along < 0.0 || along > length) continue;
@@ -1552,7 +1882,7 @@ public final class AbilityExecutor {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
                     pos.x + look.x * 2.0, pos.y + 1.0, pos.z + look.z * 2.0, yaw, pitch, 3.2f, 0.34f, Element.HYDRO.rgbColor(), 0);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                    player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                         scaling, def.skillMultiplier() * 0.70, tf, 1.0f, "nilou_step1", true, false, false, false);
             }
@@ -1570,7 +1900,7 @@ public final class AbilityExecutor {
                         slashCenter.x, slashCenter.y, slashCenter.z, yaw, pitch, 3.8f, 0.36f, Element.HYDRO.rgbColor(), 1);
             }
             List<LivingEntity> hits = usedSkillKey
-                    ? world.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(6.0, 3.0, 6.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))
+                    ? world.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(6.0, 3.0, 6.0), e -> ElementalCombatEngine.canAffectEntity(player, e))
                     : findTargetsInFront(world, player, 7.5, true);
             for (LivingEntity mob : hits) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
@@ -1597,7 +1927,7 @@ public final class AbilityExecutor {
                         "ring_nilou", "nilou", Element.HYDRO, pos.x, pos.y, pos.z,
                         true, 240, 26, scaling, 0.95 * tf));
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                             scaling, def.skillMultiplier() * 1.15, tf, 2.0f, "nilou_water_wheel", true, false, false, false);
                 }
@@ -1678,7 +2008,7 @@ public final class AbilityExecutor {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SLASH_ARC,
                     tx, ty + 1.0, tz, (float) Math.toRadians(-player.getYRot()), 0f, 3.8f, 0.36f, Element.ELECTRO.rgbColor(), 4);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    AABB.ofSize(new Vec3(tx, ty, tz), 11.0, 5.0, 11.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                    AABB.ofSize(new Vec3(tx, ty, tz), 11.0, 5.0, 11.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                         scaling, def.skillMultiplier() * 1.30, tf, 2.0f, "keqing_blink", true, false, false, false);
             }
@@ -1707,7 +2037,7 @@ public final class AbilityExecutor {
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.CATALYST_ORB,
                     dest.x, dest.y, dest.z, 0f, 0f, 1.6f, 1.4f, Element.ELECTRO.rgbColor(), 1);
             for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                    AABB.ofSize(dest, 7.0, 4.0, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                    AABB.ofSize(dest, 7.0, 4.0, 7.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                 ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                         scaling, def.skillMultiplier() * 0.65, tf, 1.0f, "keqing_stiletto", true, false, false, false);
             }
@@ -1726,7 +2056,7 @@ public final class AbilityExecutor {
         player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 65, 0, false, false));
         AbilityVfxEngine.playVortex(world, player.getX(), player.getY(), player.getZ(), Element.ANEMO, 4.0f, 0.45f);
         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
             ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                     scaling, def.skillMultiplier() * 0.70, tf, 1.0f, "xianyun_leap_" + step, true, false, false, false);
         }
@@ -1762,7 +2092,7 @@ public final class AbilityExecutor {
                 "zone_dehya", "dehya", Element.PYRO, center.x, pos.y, center.z,
                 false, 240, 36, scaling, 1.15 * tf));
         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                AABB.ofSize(center, 11.0, 4.0, 11.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                AABB.ofSize(center, 11.0, 4.0, 11.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
             ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                     scaling, def.skillMultiplier() * (recast ? 1.35 : 0.95), tf, 2.0f, "dehya_e", true, false, false, true);
         }
@@ -1775,16 +2105,32 @@ public final class AbilityExecutor {
         Vec3 pos = player.position();
         Vec3 look = player.getLookAngle();
         if (ci.skillRecastStep == 1 && ci.infusionTicks > 0) {
-            // IMPALE THE NIGHT LUNGE + SELF-HEAL!
-            launchPlayer(player, look.x * 1.28, 0.18, look.z * 1.28);
+            // IMPALE THE NIGHT LUNGE + BoL-SCALED 3-HIT PACT LUNGE & SELF-HEAL!
+            int bol = data.gcsim.getBondOfLife("clorinde");
+            data.gcsim.setBondOfLife("clorinde", 0);
+            launchPlayer(player, look.x * 1.38, 0.18, look.z * 1.38);
             AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.POLEARM, Element.ELECTRO, 3, true, null);
-            AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.5, pos.y, pos.z + look.z * 2.5, Element.ELECTRO, 4.8f, 0.42f);
-            for (LivingEntity mob : findTargetsInFront(world, player, 7.0, false)) {
-                ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
-                        scaling, def.skillMultiplier() * 1.40, tf, 1.5f, "clorinde_impale", true, false, false, false);
+            AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.5, pos.y, pos.z + look.z * 2.5, Element.ELECTRO, bol >= 100 ? 6.2f : 4.8f, 0.44f);
+            List<LivingEntity> hitMobs = findTargetsInFront(world, player, bol >= 100 ? 8.2 : 7.0, false);
+            if (bol >= 100) {
+                // >=100% Bond of Life: authentic 3-hit AoE Pact Lunge + 110% BoL self-heal!
+                for (int h = 0; h < 3; h++) {
+                    for (LivingEntity mob : hitMobs) {
+                        ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
+                                scaling, def.skillMultiplier() * 0.72, tf, h == 0 ? 1.5f : 0f, "clorinde_impale_pact_" + h, h == 0, false, false, false);
+                    }
+                }
+                PartyManager.healCharacter(player, ci, (float) (stats.maxHp() * Math.min(0.55, bol * 0.0028)), false);
+                finishSkillCast(world, player, Element.ELECTRO, "⚡ IMPALE THE NIGHT: PACT ×3!", 1);
+            } else {
+                double mult = bol > 0 ? 1.55 : 1.25;
+                for (LivingEntity mob : hitMobs) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
+                            scaling, def.skillMultiplier() * mult, tf, 1.5f, "clorinde_impale", true, false, false, false);
+                }
+                PartyManager.healCharacter(player, ci, (float) (stats.maxHp() * (bol > 0 ? 0.24 : 0.12)), false);
+                finishSkillCast(world, player, Element.ELECTRO, "Impale the Night!", 1);
             }
-            PartyManager.healCharacter(player, ci, (float) (stats.maxHp() * 0.22), false);
-            finishSkillCast(world, player, Element.ELECTRO, "Impale the Night!", 1);
         } else {
             ci.infusionTicks = 150;
             ci.skillRecastStep = 1;
@@ -1823,12 +2169,83 @@ public final class AbilityExecutor {
 
     private static boolean handleCharacterSpecificTapHold(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
                                                           CharacterInstance ci, CharacterDef def, ComputedStats stats,
-                                                          double scaling, double tf, boolean held) {
+                                                          double scaling, double tf, boolean held, float holdRatio) {
         Vec3 pos = player.position();
         Vec3 look = player.getLookAngle();
         Element el = def.element();
 
         switch (ci.characterId) {
+            case "amber" -> {
+                // Amber Explosive Puppet (Baron Bunny): tap tosses in front; hold throws further (capped);
+                // 2x Amber Max HP, 5-block aggro taunt, detonates on timeout or destruction!
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
+                int maxBunnies = ci.constellation >= 4 ? 2 : 1;
+                List<BaronBunnyEntity> existing = world.getEntitiesOfClass(BaronBunnyEntity.class,
+                        player.getBoundingBox().inflate(48.0), b -> b.isAlive() && player.getUUID().equals(b.getOwnerUuid()));
+                while (existing.size() >= maxBunnies) {
+                    BaronBunnyEntity oldest = existing.remove(0);
+                    oldest.detonate(false);
+                }
+
+                float clampedRatio = held ? Math.max(0.0f, Math.min(1.0f, holdRatio)) : 0.0f;
+                BaronBunnyEntity bunny = ModEntities.BARON_BUNNY.create(world, net.minecraft.world.entity.EntitySpawnReason.MOB_SUMMONED);
+                if (bunny != null) {
+                    Vec3 spawnPos = player.getEyePosition().add(look.scale(0.65)).add(0, -0.35, 0);
+                    bunny.snapTo(spawnPos.x, spawnPos.y, spawnPos.z, player.getYRot(), 0.0f);
+                    bunny.configureForAmber(player, stats, ci, scaling, def.skillMultiplier(), tf);
+                    double hSpeed = SkillKitRules.computeAmberThrowSpeed(clampedRatio);
+                    double upSpeed = SkillKitRules.computeAmberThrowUpward(clampedRatio) + Math.max(-0.15, look.y * 0.45);
+                    Vec3 flatDir = new Vec3(look.x, 0.0, look.z);
+                    if (flatDir.lengthSqr() > 1e-4) flatDir = flatDir.normalize();
+                    else flatDir = new Vec3(0.0, 0.0, 1.0);
+                    bunny.setDeltaMovement(flatDir.x * hSpeed, upSpeed, flatDir.z * hSpeed);
+                    world.addFreshEntity(bunny);
+                    world.sendParticles(ParticleTypes.FLAME, spawnPos.x, spawnPos.y + 0.3, spawnPos.z, 10, 0.25, 0.2, 0.25, 0.04);
+                }
+                GenshinSounds.play(world, pos.x, pos.y + 1.0, pos.z, SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.9f, 0.85f);
+                finishSkillCast(world, player, Element.PYRO,
+                        clampedRatio > 0.1f ? "Go Go Baron Bunny! (Far Throw!)" : "Go Go Baron Bunny!", 0);
+                return true;
+            }
+            case "kaeya" -> {
+                // Kaeya Frostgnaw: crisp short-duration forward Cryo fan cone (2U Cryo + A1 heal + Cryo particles!)
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, def.skillCooldownTicks()));
+                Vec3 flatLook = new Vec3(look.x, 0.0, look.z);
+                if (flatLook.lengthSqr() > 1e-4) flatLook = flatLook.normalize();
+                else flatLook = new Vec3(0.0, 0.0, 1.0);
+                float yaw = (float) Math.toRadians(-player.getYRot());
+                double fanRange = 5.8;
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.KAEYA_FROSTGNAW_FAN,
+                        pos.x + flatLook.x * 0.9, pos.y + 1.05, pos.z + flatLook.z * 0.9,
+                        yaw, 0f, (float) fanRange, 0.50f, Element.CRYO.rgbColor(), 0);
+                GenshinSounds.playCharacterSkill(world, pos, "kaeya", Element.CRYO, false);
+
+                int hitCount = 0;
+                int frozenHits = 0;
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        player.getBoundingBox().inflate(fanRange + 0.5, 3.0, fanRange + 0.5),
+                        e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    Vec3 toMob = mob.position().subtract(pos);
+                    double horizDist = Math.hypot(toMob.x, toMob.z);
+                    if (horizDist > fanRange || Math.abs(toMob.y) > 2.6) continue;
+                    double dot = horizDist < 1.5 ? 1.0 : (toMob.x * flatLook.x + toMob.z * flatLook.z) / horizDist;
+                    if (dot < 0.68) continue; // ~94-degree total forward fan cone!
+                    hitCount++;
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.CRYO,
+                            scaling, def.skillMultiplier(), tf, 2.0f, "kaeya_frostgnaw", true, false, false, false);
+                    AuraState mAura = GenshinAttachments.getAuraIfPresent(mob);
+                    if (mAura != null && mAura.isFrozen()) frozenHits++;
+                }
+                // Kaeya A1 (Cold-Blooded Strike): heals Kaeya for 15% of ATK per opponent hit!
+                if (hitCount > 0 && ci.hasA1Passive()) {
+                    float heal = (float) (stats.totalAtk() * 0.15 * hitCount * (1.0 + stats.healingBonus()));
+                    PartyManager.healCharacter(player, ci, heal, false);
+                    world.sendParticles(ParticleTypes.HEART, pos.x, pos.y + 1.5, pos.z, Math.min(6, hitCount * 2), 0.35, 0.25, 0.35, 0.02);
+                }
+                int particles = 3 + (ci.hasA4Passive() ? Math.min(2, frozenHits) : 0);
+                finishSkillCast(world, player, Element.CRYO, "Frostgnaw!", particles);
+                return true;
+            }
             case "zhongli" -> {
                 consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 240 : 80));
                 if (held) {
@@ -1838,7 +2255,7 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playFieldCircle(world, pos.x, pos.y, pos.z, Element.GEO, 7.5f, 0.85f);
                     AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.GEO, 8.5f, 0.55f);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(9.0, 4.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            player.getBoundingBox().inflate(9.0, 4.0, 9.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         AuraState ma = GenshinAttachments.getAura(mob);
                         for (Element allEl : Element.values()) ma.applyNamedResShred("zhongli", allEl, 0.20, 360);
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.GEO,
@@ -1852,7 +2269,7 @@ public final class AbilityExecutor {
                             "turret_zhongli", "zhongli", Element.GEO, stelePos.x, pos.y + 1.0, stelePos.z,
                             false, 320, 40, scaling, 0.95 * tf));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            AABB.ofSize(stelePos, 9.0, 4.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            AABB.ofSize(stelePos, 9.0, 4.0, 9.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.GEO,
                                 scaling, def.skillMultiplier() * 0.85, tf, 1.5f, "zhongli_stele", true, false, false, true);
                     }
@@ -1868,9 +2285,9 @@ public final class AbilityExecutor {
                 // Authentic Kazuha Chihayaburu vertical launch (~4.5 blocks Tap E, ~8.5 blocks Hold E) + safe fall + Midare Ranzan Plunge!
                 launchPlayer(player, look.x * 0.25, held ? 1.24 : 0.88, look.z * 0.25);
                 player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, held ? 110 : 75, 0, false, false));
-                ci.infusionTicks = Math.max(ci.infusionTicks, 80);
+                ci.infusionTicks = Math.max(ci.infusionTicks, ci.constellation >= 6 ? 100 : 80);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(rad, 4.5, rad), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(rad, 4.5, rad), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     Vec3 pull = pos.subtract(mob.position()).scale(held ? 0.58 : 0.44);
                     mob.push(pull.x, held ? 0.42 : 0.28, pull.z);
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
@@ -1887,7 +2304,7 @@ public final class AbilityExecutor {
                     launchPlayer(player, 0.0, 1.28, 0.0);
                     player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 160, 0, false, false));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(8.5, 5.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            player.getBoundingBox().inflate(8.5, 5.0, 8.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         mob.push(0, 0.65, 0);
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                                 scaling, def.skillMultiplier() * 1.45, tf, 2.0f, "venti_updraft", true, false, false, false);
@@ -1897,7 +2314,7 @@ public final class AbilityExecutor {
                     Vec3 center = pos.add(look.scale(6.0));
                     AbilityVfxEngine.playVortex(world, center.x, center.y, center.z, Element.ANEMO, 5.5f, 0.55f);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            AABB.ofSize(center, 9.0, 5.0, 9.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            AABB.ofSize(center, 9.0, 5.0, 9.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         mob.push(0, 0.45, 0);
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                                 scaling, def.skillMultiplier(), tf, 2.0f, "venti_tap", true, false, false, false);
@@ -1960,7 +2377,7 @@ public final class AbilityExecutor {
                             "turret_furina", "furina", Element.HYDRO, turPos.x, turPos.y, turPos.z,
                             true, 360, 24, scaling, 1.35 * tf));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            player.getBoundingBox().inflate(7.0, 3.5, 7.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.HYDRO,
                                 scaling, def.skillMultiplier() * 0.9, tf, 1.0f, "furina_salon", true, false, false, false);
                     }
@@ -1977,7 +2394,7 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.CLAYMORE, Element.PYRO, 3, true, null);
                     AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.PYRO, 6.2f, 0.50f);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                                 scaling, def.skillMultiplier() * 1.25, tf, 2.0f, "mavuika_flamestrider", true, false, false, true);
                     }
@@ -1989,7 +2406,7 @@ public final class AbilityExecutor {
                             "ring_mavuika", "mavuika", Element.PYRO, pos.x, pos.y, pos.z,
                             true, 260, 34, scaling, 1.45 * tf));
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            player.getBoundingBox().inflate(6.5, 3.0, 6.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                                 scaling, def.skillMultiplier() * 0.90, tf, 1.0f, "mavuika_ring", true, false, false, false);
                     }
@@ -2002,7 +2419,7 @@ public final class AbilityExecutor {
                 if (held) {
                     AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, Element.ELECTRO, 9.5f, false);
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(10.0, 5.0, 10.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                            player.getBoundingBox().inflate(10.0, 5.0, 10.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                                 scaling, def.skillMultiplier() * 2.25, tf, 2.0f, "lisa_e_hold", true, false, false, false);
                     }
@@ -2024,17 +2441,25 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.ELECTRO, 8.0f, 0.55f);
                     AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, Element.ELECTRO, 6.0f, false);
                     ci.addEnergy(15.0f, stats.er());
-                    for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(8.0, 4.0, 8.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                    List<LivingEntity> holdHits = world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(8.0, 4.0, 8.0), e -> ElementalCombatEngine.canAffectEntity(player, e));
+                    for (LivingEntity mob : holdHits) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                                 scaling, def.skillMultiplier() * 1.60, tf, 2.0f, "razor_e_hold", true, false, false, true);
+                    }
+                    if (data.razorWolfBurstTicks > 0 && !holdHits.isEmpty()) {
+                        CharacterKitSpecialExecutor.triggerRazorWolfOnHits(world, player, ci, stats, holdHits);
                     }
                     finishSkillCast(world, player, Element.ELECTRO, "Claw & Thunder (Overload Nova!)", 4);
                 } else {
                     AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.CLAYMORE, Element.ELECTRO, 2, false, null);
-                    for (LivingEntity mob : findTargetsInFront(world, player, 5.5, false)) {
+                    List<LivingEntity> tapHits = findTargetsInFront(world, player, 5.5, false);
+                    for (LivingEntity mob : tapHits) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ELECTRO,
                                 scaling, def.skillMultiplier(), tf, 1.5f, "razor_e_tap", true, false, false, true);
+                    }
+                    if (data.razorWolfBurstTicks > 0 && !tapHits.isEmpty()) {
+                        CharacterKitSpecialExecutor.triggerRazorWolfOnHits(world, player, ci, stats, tapHits);
                     }
                     finishSkillCast(world, player, Element.ELECTRO, "Claw & Thunder!", 3);
                 }
@@ -2051,14 +2476,14 @@ public final class AbilityExecutor {
                     AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.0, pos.y, pos.z + look.z * 2.0, el, 7.2f, 0.50f);
                 }
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(held ? 7.5 : 5.5, 3.5, held ? 7.5 : 5.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(held ? 7.5 : 5.5, 3.5, held ? 7.5 : 5.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * (held ? 1.75 : 0.95), tf, 2.0f, ci.characterId + "_counter", true, false, false, true);
                 }
                 finishSkillCast(world, player, el, def.skillName() + (held ? " (Full Counter!)" : "!"), held ? 4 : 2);
                 return true;
             }
-            case "jean", "traveler_anemo" -> {
+            case "jean" -> {
                 consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 160 : 110));
                 Vec3 front = pos.add(look.scale(3.5));
                 if (held) {
@@ -2066,12 +2491,50 @@ public final class AbilityExecutor {
                 }
                 AbilityVfxEngine.playShockwave(world, front.x, pos.y, front.z, Element.ANEMO, held ? 6.5f : 4.8f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        AABB.ofSize(front, held ? 12.0 : 8.5, 5.0, held ? 12.0 : 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        AABB.ofSize(front, held ? 12.0 : 8.5, 5.0, held ? 12.0 : 8.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     mob.push(look.x * (held ? 1.25 : 0.85), held ? 0.45 : 0.25, look.z * (held ? 1.25 : 0.85));
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                             scaling, def.skillMultiplier() * (held ? 1.55 : 1.0), tf, 2.0f, ci.characterId + "_e", true, false, false, false);
                 }
                 finishSkillCast(world, player, Element.ANEMO, def.skillName() + (held ? " (Vortex Blast!)" : "!"), held ? 4 : 3);
+                return true;
+            }
+            case "traveler_anemo" -> {
+                // Anemo Traveler Palm Vortex:
+                // - Tap [R]: quick Anemo blast (5.0s CD)
+                // - Hold [R]: periodically hits & groups enemies WHILE holding (via handleSkillHoldTick),
+                //   then releases a final Storm Explosion (Anemo + Absorbed Element!) on release (8.0s CD)!
+                consumeSkillChargeOrStartCd(data, ci, computeAdjustedSkillCd(data, ci, held ? 160 : 100));
+                Vec3 blastPos = player.getEyePosition().add(look.scale(2.8));
+                Element absorbed = held ? ANEMO_PALM_ABSORBED.remove(player.getUUID()) : null;
+                ANEMO_PALM_LAST_TICK.remove(player.getUUID());
+                if (held && absorbed == null) {
+                    absorbed = detectAnemoAbsorptionAt(world, blastPos, 4.5);
+                }
+                int blastColor = absorbed != null ? absorbed.rgbColor() : Element.ANEMO.rgbColor();
+                AbilityVfxEngine.playShockwave(world, blastPos.x, pos.y + 0.2, blastPos.z,
+                        absorbed != null ? absorbed : Element.ANEMO, held ? 6.8f : 4.6f, 0.48f);
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.ANEMO_PALM_VORTEX,
+                        blastPos.x, blastPos.y, blastPos.z,
+                        (float) Math.toRadians(-player.getYRot()), (float) Math.toRadians(player.getXRot()),
+                        held ? 3.2f : 2.1f, 0.36f, blastColor, 1);
+
+                double blastRad = held ? 6.8 : 4.6;
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                        AABB.ofSize(blastPos, blastRad * 2.0, 5.2, blastRad * 2.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    mob.push(look.x * (held ? 1.15 : 0.78), held ? 0.42 : 0.24, look.z * (held ? 1.15 : 0.78));
+                    mob.syncVelocity = true;
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
+                            scaling, def.skillMultiplier() * (held ? 1.48 : 0.95), tf, 2.0f, "anemo_mc_palm_blast", true, false, false, false);
+                    if (absorbed != null) {
+                        ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, absorbed,
+                                scaling, def.skillMultiplier() * 0.52, tf, 1.0f, "anemo_mc_palm_abs", true, false, false, false);
+                    }
+                }
+                String lbl = held
+                        ? (absorbed != null ? "Palm Vortex (" + absorbed.displayName() + " Blast!)" : "Palm Vortex (Storm Blast!)")
+                        : "Palm Vortex!";
+                finishSkillCast(world, player, Element.ANEMO, lbl, held ? 4 : 2);
                 return true;
             }
             case "xiao" -> {
@@ -2080,7 +2543,7 @@ public final class AbilityExecutor {
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, WeaponType.POLEARM, Element.ANEMO, 3, true, null);
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 3.0, pos.y + 0.5, pos.z + look.z * 3.0, Element.ANEMO, 5.2f, 0.42f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(7.5, 3.5, 7.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
                             scaling, def.skillMultiplier(), tf, 1.5f, "xiao_e", true, false, false, false);
                 }
@@ -2094,7 +2557,7 @@ public final class AbilityExecutor {
                 ci.infusionTicks = 100;
                 AbilityVfxEngine.playShockwave(world, pos.x, pos.y, pos.z, Element.PYRO, 5.2f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(6.0, 3.5, 6.0), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(6.0, 3.5, 6.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.PYRO,
                             scaling, def.skillMultiplier() * 0.85, tf, 1.5f, "gaming_leap", true, false, false, true);
                 }
@@ -2108,7 +2571,7 @@ public final class AbilityExecutor {
                 ci.infusionTicks = 160;
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 2.5, pos.y + 0.5, pos.z + look.z * 2.5, Element.DENDRO, 5.8f, 0.45f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(8.5, 4.0, 8.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(8.5, 4.0, 8.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.DENDRO,
                             scaling, def.skillMultiplier(), tf, 1.5f, "kinich_grapple", true, false, false, false);
                 }
@@ -2137,7 +2600,7 @@ public final class AbilityExecutor {
                 double mult = held ? (def.skillMultiplier() * (1.25 + consumedDew * 0.95)) : def.skillMultiplier();
                 double hitRad = held ? 9.5 : 7.0;
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(hitRad, 4.0, hitRad), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(hitRad, 4.0, hitRad), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     AuraState ma = GenshinAttachments.getAura(mob);
                     ma.applyNamedResShred("lauma", Element.DENDRO, 0.25, 200);
                     ma.applyNamedResShred("lauma", Element.HYDRO, 0.25, 200);
@@ -2250,7 +2713,7 @@ public final class AbilityExecutor {
                 }
                 AbilityVfxEngine.playShockwave(world, pos.x + look.x * 3.0, pos.y, pos.z + look.z * 3.0, el, held ? 7.0f : 4.8f, 0.48f);
                 for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                        player.getBoundingBox().inflate(held ? 9.5 : 6.5, 3.5, held ? 9.5 : 6.5), e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                        player.getBoundingBox().inflate(held ? 9.5 : 6.5, 3.5, held ? 9.5 : 6.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                             scaling, def.skillMultiplier() * (held ? 1.50 : 1.0), tf, 1.5f, ci.characterId + "_dash", true, false, false, false);
                 }
@@ -2261,6 +2724,14 @@ public final class AbilityExecutor {
                 return false;
             }
         }
+    }
+
+    /** Resolves authentic Tap vs Hold base skill cooldowns for custom-handled character kits (e.g., Lisa 1s Tap vs 16s Hold). */
+    public static int resolveCustomSkillBaseCooldown(String charId, int defaultSkillCdTicks, boolean held) {
+        if ("lisa".equals(charId)) {
+            return held ? SkillKitRules.LISA_HOLD_SKILL_CD_TICKS : SkillKitRules.LISA_TAP_SKILL_CD_TICKS;
+        }
+        return defaultSkillCdTicks + (held ? 30 : 0);
     }
 
     private static int computeAdjustedSkillCd(PlayerGenshinData data, CharacterInstance ci, int baseCd) {
@@ -2328,22 +2799,60 @@ public final class AbilityExecutor {
     }
 
     public static void castElementalBurst(ServerPlayer player) {
+        castElementalBurst(player, false);
+    }
+
+    public static void castElementalBurst(ServerPlayer player, boolean holdBurst) {
         if (isPlayerIncapacitated(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
         CharacterDef def = ci.def();
 
+        // Varesa & Flins: Tap Q after E spends ONLY 30 Energy for special auto-plunge Burst (bypasses full Q CD)!
+        boolean isMiniBurst = !holdBurst && (
+                ("varesa".equals(ci.characterId) && data.varesaPlungeReadyTicks > 0)
+                || ("flins".equals(ci.characterId) && data.flinsMiniBurstReadyTicks > 0));
+        if (isMiniBurst) {
+            if (ci.currentEnergy < 30.0f) {
+                player.sendOverlayMessage(Component.literal("Special Burst needs 30 Energy ("
+                        + (int) ci.currentEnergy + "/30)")
+                        .withStyle(s -> s.withColor(0xFFCC55)));
+                return;
+            }
+            ci.currentEnergy = Math.max(0f, ci.currentEnergy - 30.0f);
+            ci.burstCooldownTicks = 20; // Short 1.0s lockout (cleared immediately on next E!)
+            data.burstAnimTicks = 0;
+            data.activeChannelTicks = 0;
+            data.activeSprintTicks = 0;
+            ComputedStats miniStats = data.computeStats(ci);
+            ServerLevel miniWorld = player.level();
+            CharacterKitSpecialExecutor.tryCustomBurst(miniWorld, player, data, ci, def, miniStats, false);
+            GenshinSounds.playCharacterBurst(miniWorld, player.position(), ci.characterId, def.element());
+            PartyManager.syncToClient(player);
+            return;
+        }
         if (ci.burstCooldownTicks > 0) {
             player.sendOverlayMessage(Component.literal(def.burstName() + " on cooldown (" + String.format("%.1fs", ci.burstCooldownTicks / 20.0) + ")")
                     .withStyle(s -> s.withColor(0xFFAA66)));
             return;
         }
-        if (ci.currentEnergy < def.burstEnergyCost()) {
+        boolean skirkFreeBurst = "skirk".equals(ci.characterId)
+                && (data.skirkStanceTicks > 0 || data.skirkVoidRifts > 0 || data.gcsim.getStacks("skirk_subtlety") >= 50);
+        boolean mavuikaSpiritBurst = "mavuika".equals(ci.characterId)
+                && data.gcsim.getStacks("fighting_spirit") >= 100;
+        if (!skirkFreeBurst && !mavuikaSpiritBurst && ci.currentEnergy < def.burstEnergyCost()) {
             player.sendOverlayMessage(Component.literal(def.burstName() + " needs Energy ("
                     + (int) ci.currentEnergy + "/" + def.burstEnergyCost() + ")")
                     .withStyle(s -> s.withColor(0xFFCC55)));
             return;
+        }
+        if (mavuikaSpiritBurst) {
+            int fs = data.gcsim.getStacks("fighting_spirit");
+            data.gcsim.setStacks("fighting_spirit", "mavuika", 0, 200);
+            double qBonus = Math.min(0.45, fs * 0.0022);
+            data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("mavuika_fighting_spirit_q", "mavuika", false, false, null,
+                    com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 160).dmgBonus(qBonus));
         }
 
         ci.currentEnergy = 0f;
@@ -2368,11 +2877,18 @@ public final class AbilityExecutor {
         }
         com.genshincraft.gcsim.GcsimCombatBridge.onBurstCast(world, player, data, ci, stats);
 
+        if (CharacterKitSpecialExecutor.tryCustomBurst(world, player, data, ci, def, stats, holdBurst)) {
+            GenshinSounds.playCharacterBurst(world, pos, ci.characterId, el);
+            PartyManager.syncToClient(player);
+            return;
+        }
+
         boolean nahidaBurst = "nahida".equals(ci.characterId);
-        double burstR = nahidaBurst ? 18.0 : 9.0;
-        AABB burstBox = player.getBoundingBox().inflate(burstR, nahidaBurst ? 9.0 : 4.5, burstR);
+        boolean sandroneBurst = "sandrone".equals(ci.characterId);
+        double burstR = sandroneBurst ? 24.0 : (nahidaBurst ? 18.0 : 9.0);
+        AABB burstBox = player.getBoundingBox().inflate(burstR, (nahidaBurst || sandroneBurst) ? 10.0 : 4.5, burstR);
         List<LivingEntity> targets = world.getEntitiesOfClass(LivingEntity.class, burstBox,
-                e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
+                e -> ElementalCombatEngine.canAffectEntity(player, e));
 
         boolean meteorBurst = "zhongli".equals(ci.characterId) || "mavuika".equals(ci.characterId)
                 || "diluc".equals(ci.characterId) || "klee".equals(ci.characterId) || "eula".equals(ci.characterId);
@@ -2418,22 +2934,32 @@ public final class AbilityExecutor {
         switch (def.burstStyle()) {
             case NUKE_AOE -> {
                 double extraSakuraBonus = 0.0;
+                int consumedSakura = 0;
                 if ("yae_miko".equals(ci.characterId)) {
                     // Authentic Yae Miko Burst: consumes all active Sesshou Sakura totems for extra Tenko Thunderbolts!
-                    int sakuraCount = 0;
                     Iterator<PlayerGenshinData.ActiveDeployable> it = data.deployables.iterator();
                     while (it.hasNext()) {
                         if (it.next().kind.startsWith("sakura_yae_")) {
                             it.remove();
-                            sakuraCount++;
+                            consumedSakura++;
                         }
                     }
-                    extraSakuraBonus = sakuraCount * 0.45;
+                    extraSakuraBonus = consumedSakura * 0.45;
                     ci.skillCharges = SkillKitRules.maxSkillCharges("yae_miko", ci.constellation); // Resets Sakura charges!
                 }
+                boolean hasJadeOrIso = "ningguang".equals(ci.characterId)
+                        ? data.gcsim.hasMod("ning_jade_screen")
+                        : ("albedo".equals(ci.characterId) && data.deployables.stream().anyMatch(d -> "turret_albedo".equals(d.kind)));
+                int mirrorWaves = "alhaitham".equals(ci.characterId) ? Math.max(4, 4 + data.gcsim.getStacks("alhaitham_mirrors") * 2) : 0;
+                int extraWaves = "yae_miko".equals(ci.characterId) ? consumedSakura
+                        : ("alhaitham".equals(ci.characterId) ? Math.max(0, mirrorWaves - 1)
+                        : ("kuki_shinobu".equals(ci.characterId) ? (ci.currentHp <= stats.maxHp() * 0.50 ? 11 : 6)
+                        : multiHitBurstExtraWaves(ci.characterId, ci.constellation, hasJadeOrIso)));
+                double initShare = extraWaves > 0 ? Math.max(0.18, 1.15 / (extraWaves + 1.0)) : 1.0;
+
                 for (LivingEntity mob : targets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
-                            scaling, def.burstMultiplier() * (1.0 + extraSakuraBonus), talentFactor, 2.0f,
+                            scaling, def.burstMultiplier() * (1.0 + extraSakuraBonus) * initShare, talentFactor, 2.0f,
                             ci.characterId + "_q", true, false, true, def.weaponType().isBlunt());
                     if ("zhongli".equals(ci.characterId) && !ElementalCombatEngine.isFreezeImmune(mob)) {
                         GenshinAttachments.getAura(mob).applyFrozen(2.5f);
@@ -2444,8 +2970,31 @@ public final class AbilityExecutor {
                                 scaling, def.burstMultiplier() * 0.85 * talentFactor);
                     }
                 }
-                if ("hu_tao".equals(ci.characterId) || "arlecchino".equals(ci.characterId)) {
-                    PartyManager.healCharacter(player, ci, (float) (stats.maxHp() * 0.35), false);
+                if (extraWaves > 0) {
+                    int stepTicks = multiHitBurstIntervalTicks(ci.characterId);
+                    double waveMv = def.burstMultiplier() * (1.0 + extraSakuraBonus) * (1.15 / (extraWaves + 1.0)) * talentFactor;
+                    Vec3 burstCenter = pos.add(look.scale(2.8));
+                    boolean follows = "kuki_shinobu".equals(ci.characterId) || "keqing".equals(ci.characterId)
+                            || "xinyan".equals(ci.characterId) || "sigewinne".equals(ci.characterId)
+                            || "lyney".equals(ci.characterId) || "traveler_geo".equals(ci.characterId);
+                    spawnMultiHitBurst(data, ci.characterId, el, follows ? pos : burstCenter, follows,
+                            extraWaves, stepTicks, scaling, waveMv);
+                }
+                if ("hu_tao".equals(ci.characterId)) {
+                    boolean lowHp = ci.currentHp <= stats.maxHp() * 0.50;
+                    if (lowHp) {
+                        for (LivingEntity mob : targets) {
+                            ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
+                                    scaling, def.burstMultiplier() * 0.28, talentFactor, 0f, "hutao_q_lowhp_bonus", false, false, true, false);
+                        }
+                    }
+                    PartyManager.healCharacter(player, ci, (float) (stats.maxHp() * (lowHp ? 0.42 : 0.30)), false);
+                } else if ("arlecchino".equals(ci.characterId)) {
+                    int bol = data.gcsim.getBondOfLife("arlecchino");
+                    data.gcsim.setBondOfLife("arlecchino", 0);
+                    float arleHeal = (float) Math.max(stats.maxHp() * 0.35, stats.maxHp() * (bol * 0.0045) + stats.totalAtk() * 0.45);
+                    PartyManager.healCharacter(player, ci, arleHeal, false, true); // Bypasses Arlecchino combat heal immunity!
+                    ci.skillCooldownTicks = 0; // Authentic Balemoon Rising resets E CD!
                 }
                 if ("fischl".equals(ci.characterId)) {
                     replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
@@ -2470,19 +3019,32 @@ public final class AbilityExecutor {
                 world.sendParticles(ParticleTypes.EXPLOSION, pos.x, pos.y + 1.0, pos.z, 3, 2.0, 0.8, 2.0, 0.05);
             }
             case INFUSION_STANCE -> {
-                ci.infusionTicks = 240;
+                ci.infusionTicks = "cyno".equals(ci.characterId) ? 360 : ("noelle".equals(ci.characterId) || "xiao".equals(ci.characterId) || "razor".equals(ci.characterId) ? 300 : 240);
                 if ("mavuika".equals(ci.characterId)) data.mavuikaBuffTicks = 200;
                 if ("xiao".equals(ci.characterId)) {
                     // Authentic Xiao Bane of All Evil sky-high Plunge Jump Boost!
                     player.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 240, 3, false, false));
                 }
+                if ("gaming".equals(ci.characterId)) {
+                    // Authentic Gaming Burst: Man Chai repeatedly returns every 3s to reset Bestial Ascent Skill CD!
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "man_chai_gaming", "gaming", Element.PYRO, pos.x, pos.y, pos.z,
+                            true, 240, 60, stats.maxHp(), 0.12));
+                }
                 AbilityVfxEngine.playWeaponAttackVfx(world, player, def.weaponType(), el, 3, true, null);
                 ComputedStats infused = data.computeStats(ci);
                 double infScale = def.extractScalingValue(infused, ci.level);
+                int stanceExtra = multiHitBurstExtraWaves(ci.characterId, ci.constellation, false);
+                double initShare = stanceExtra > 0 ? Math.max(0.20, 1.15 / (stanceExtra + 1.0)) : 1.0;
                 for (LivingEntity mob : targets) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, ci, infused, el,
-                            infScale, def.burstMultiplier(), talentFactor, 2.0f,
+                            infScale, def.burstMultiplier() * initShare, talentFactor, 2.0f,
                             ci.characterId + "_q", true, false, true, def.weaponType().isBlunt());
+                }
+                if (stanceExtra > 0) {
+                    spawnMultiHitBurst(data, ci.characterId, el, pos, true,
+                            stanceExtra, multiHitBurstIntervalTicks(ci.characterId),
+                            infScale, def.burstMultiplier() * (1.15 / (stanceExtra + 1.0)) * talentFactor);
                 }
             }
             case COORDINATED_STRIKES -> {
@@ -2490,6 +3052,13 @@ public final class AbilityExecutor {
                 replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
                         "coordinated", ci.characterId, el, pos.x, pos.y, pos.z,
                         true, 300, 9999, scaling, 1.25 * talentFactor));
+                if ("candace".equals(ci.characterId)) {
+                    // Authentic Candace Q: grants party-wide Hydro Infusion to Sword/Claymore/Polearm allies + 3 Swap Hydro Waves!
+                    data.candaceInfusionTicks = ci.constellation >= 1 ? 240 : 180;
+                    data.candaceSwapWavesLeft = 3;
+                    GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.2, pos.z,
+                            "✦ WAGTAIL'S TIDE (PARTY HYDRO INFUSION)!", Element.HYDRO.argbColor(), false, true);
+                }
                 if ("beidou".equals(ci.characterId) || "thoma".equals(ci.characterId)) {
                     GenshinAttachments.getAura(player).grantShield(el, (float) (5.0 + stats.maxHp() * 0.22), 300, ci.characterId);
                     AbilityVfxEngine.playShieldDome(world, player, el, 2.5f);
@@ -2502,15 +3071,27 @@ public final class AbilityExecutor {
             }
             case ORBIT_PULSE_ZONE -> {
                 if ("traveler_anemo".equals(ci.characterId)) {
-                    // Authentic Genshin Anemo Traveler Gust Surge: towering traveling Tornado that pulls enemies & absorbs Cryo > Pyro > Hydro > Electro!
+                    // Authentic Genshin Anemo Traveler Gust Surge: towering traveling Tornado that pulls enemies,
+                    // absorbs Cryo > Pyro > Hydro > Electro, and STAYS cleanly once it meets any obstacle!
                     Vec3 flatLook = new Vec3(look.x, 0.0, look.z);
                     Vec3 dir = flatLook.lengthSqr() > 1e-4 ? flatLook.normalize() : new Vec3(0.0, 0.0, 1.0);
+                    double spawnDist = 0.4;
+                    boolean blockedOnSpawn = false;
+                    for (double d = 0.6; d <= 1.85; d += 0.35) {
+                        double tx = pos.x + dir.x * d;
+                        double tz = pos.z + dir.z * d;
+                        if (isAnemoTornadoObstacle(world, tx, pos.y, tz, dir.x, dir.z)) {
+                            blockedOnSpawn = true;
+                            break;
+                        }
+                        spawnDist = d;
+                    }
                     data.anemoTornadoTicks = PlayerGenshinData.ANEMO_TORNADO_DURATION_TICKS;
-                    data.anemoTornadoX = pos.x + dir.x * 1.8;
+                    data.anemoTornadoX = pos.x + dir.x * spawnDist;
                     data.anemoTornadoY = pos.y;
-                    data.anemoTornadoZ = pos.z + dir.z * 1.8;
-                    data.anemoTornadoDirX = dir.x;
-                    data.anemoTornadoDirZ = dir.z;
+                    data.anemoTornadoZ = pos.z + dir.z * spawnDist;
+                    data.anemoTornadoDirX = blockedOnSpawn ? 0.0 : dir.x;
+                    data.anemoTornadoDirZ = blockedOnSpawn ? 0.0 : dir.z;
                     data.anemoTornadoElement = Element.ANEMO;
                     data.anemoTornadoHitCd = 0;
 
@@ -2520,6 +3101,51 @@ public final class AbilityExecutor {
                     // Immediate absorption check + initial hit so casting into a Pyro/Cryo/Hydro/Electro enemy infuses instantly!
                     tryAbsorbAnemoTornadoElement(world, player, data);
                     tickAnemoTornadoDamage(world, player, data, ci, stats);
+                    PartyManager.syncToClient(player);
+                    break;
+                }
+                if ("amber".equals(ci.characterId)) {
+                    // Amber Ultimate — Fiery Rain: chooses closest enemy, places big static red circle on its position,
+                    // rains lots of Pyro arrows from above for 3.0s (60 ticks)!
+                    List<LivingEntity> candidates = world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(24.0, 12.0, 24.0),
+                            e -> ElementalCombatEngine.canAffectEntity(player, e));
+                    candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(player)));
+                    Vec3 rainCenter;
+                    if (!candidates.isEmpty()) {
+                        rainCenter = candidates.get(0).position();
+                    } else {
+                        Vec3 flatL = new Vec3(look.x, 0.0, look.z);
+                        if (flatL.lengthSqr() > 1e-4) flatL = flatL.normalize();
+                        else flatL = new Vec3(0.0, 0.0, 1.0);
+                        rainCenter = pos.add(flatL.scale(6.5));
+                    }
+                    data.amberRainTicks = PlayerGenshinData.AMBER_RAIN_DURATION_TICKS;
+                    data.amberRainX = rainCenter.x;
+                    data.amberRainY = rainCenter.y;
+                    data.amberRainZ = rainCenter.z;
+                    data.amberRainRadius = ci.hasA1Passive() ? 6.2f : 5.4f;
+                    data.amberRainWaveCd = 0;
+                    GenshinNetworking.broadcastPopup(world, rainCenter.x, rainCenter.y + 2.8, rainCenter.z,
+                            "★ FIERY RAIN! ★", Element.PYRO.argbColor(), true, true);
+                    tickAmberFieryRain(world, player, data);
+                    PartyManager.syncToClient(player);
+                    break;
+                }
+                if ("kaeya".equals(ci.characterId)) {
+                    // Kaeya Burst — Glacial Waltz: 3 spinning Cryo icicles (4 at C6 + 15 Energy refund!) dealing Cryo DMG on touch!
+                    data.kaeyaBurstTicks = PlayerGenshinData.KAEYA_BURST_BASE_TICKS;
+                    data.kaeyaBurstAgeTicks = 0;
+                    data.kaeyaIcicleCount = PlayerGenshinData.kaeyaIcicleCountForConstellation(ci.constellation);
+                    data.kaeyaC2ExtendedTicks = 0;
+                    KAEYA_ICICLE_HIT_TICKS.remove(player.getUUID());
+                    if (ci.constellation >= 6) {
+                        ci.addEnergy(15.0f, 1.0); // Authentic Kaeya C6: restores 15 Energy!
+                    }
+                    AbilityVfxEngine.playShockwave(world, pos.x, pos.y + 0.25, pos.z, Element.CRYO, 4.2f, 0.45f);
+                    GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.4, pos.z,
+                            ci.constellation >= 6 ? "★ GLACIAL WALTZ (4 ICICLES)! ★" : "★ GLACIAL WALTZ! ★",
+                            Element.CRYO.argbColor(), true, true);
                     PartyManager.syncToClient(player);
                     break;
                 }
@@ -2576,8 +3202,8 @@ public final class AbilityExecutor {
                     data.bennettFieldY = pos.y;
                     data.bennettFieldZ = pos.z;
                     if ("bennett".equals(ci.characterId)) {
-                        // Authentic Bennett Q self-Pyro application + doubled 12-block radius red Thumbs-Up field!
-                        ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, "self_bennett");
+                        // Authentic Bennett Q self-Pyro application (ZERO ICD!) + doubled 12-block radius red Thumbs-Up field!
+                        ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, null);
                     }
                 }
                 if ("furina".equals(ci.characterId)) {
@@ -2627,6 +3253,119 @@ public final class AbilityExecutor {
                     GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 3.0, pos.z,
                             "☽ PALE HYMN ×" + hymnStacks + "!", 0xFF72FFCE, true, true);
                 }
+                // Restore ALL missing periodic field damage, stances & team buffs for TEAM_BUFF_FIELD Bursts!
+                if ("kokomi".equals(ci.characterId)) {
+                    ci.infusionTicks = 200; // 10s Ceremonial Garment: HP-scaled Hydro attacks that heal entire party!
+                }
+                if ("mika".equals(ci.characterId)) {
+                    data.mikaBurstHealTicks = 300; // 15s Skyfeather Song NA heal!
+                }
+                if ("diona".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_diona", "diona", Element.CRYO, pos.x, pos.y, pos.z,
+                            false, 240, 40, scaling, 0.85 * talentFactor));
+                } else if ("jean".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_jean", "jean", Element.ANEMO, pos.x, pos.y, pos.z,
+                            false, 200, 24, scaling, 0.95 * talentFactor));
+                } else if ("yaoyao".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_yaoyao", "yaoyao", Element.DENDRO, pos.x, pos.y, pos.z,
+                            true, 160, 20, scaling, 0.90 * talentFactor));
+                } else if ("sayu".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_sayu", "sayu", Element.ANEMO, pos.x, pos.y, pos.z,
+                            false, 240, 30, scaling, 0.95 * talentFactor));
+                } else if ("gorou".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "ring_gorou", "gorou", Element.GEO, pos.x, pos.y, pos.z,
+                            true, 180, 30, scaling, 1.05 * talentFactor));
+                } else if ("faruzan".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_faruzan", "faruzan", Element.ANEMO, pos.x + look.x * 2.5, pos.y, pos.z + look.z * 2.5,
+                            false, 360, 40, scaling, 1.10 * talentFactor));
+                } else if ("dori".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "ring_dori", "dori", Element.ELECTRO, pos.x, pos.y, pos.z,
+                            true, 240, 32, scaling, 0.85 * talentFactor));
+                } else if ("charlotte".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_charlotte", "charlotte", Element.CRYO, pos.x, pos.y, pos.z,
+                            false, 120, 20, scaling, 0.92 * talentFactor));
+                } else if ("mizuki".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_mizuki", "mizuki", Element.ANEMO, pos.x, pos.y, pos.z,
+                            false, 240, 30, scaling, 1.05 * talentFactor));
+                } else if ("vesna".equals(ci.characterId)) {
+                    data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("vesna_q_dmg", "vesna", true, false, null,
+                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.22));
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_vesna", "vesna", Element.ANEMO, pos.x, pos.y, pos.z,
+                            false, 240, 32, scaling, 0.95 * talentFactor));
+                } else if ("vodyanitsa".equals(ci.characterId)) {
+                    data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("vodya_q_dmg", "vodyanitsa", true, false, null,
+                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.22));
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_vodyanitsa", "vodyanitsa", Element.HYDRO, pos.x, pos.y, pos.z,
+                            false, 240, 36, scaling, 0.85 * talentFactor));
+                } else if ("nicole".equals(ci.characterId)) {
+                    boolean hex = SpecialQuestBuffs.isHexereiSecretRiteActive(data);
+                    data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("nicole_q_buff", "nicole", true, false, null,
+                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 260)
+                            .dmgBonus(hex ? 0.35 : 0.24).em(100.0));
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_nicole", "nicole", Element.PYRO, pos.x, pos.y, pos.z,
+                            false, 260, 32, scaling, 1.05 * talentFactor));
+                } else if ("dahlia".equals(ci.characterId)) {
+                    GenshinAttachments.getAura(player).grantShield(Element.HYDRO, (float) (8.0 + stats.maxHp() * 0.34), 240, "dahlia");
+                    AbilityVfxEngine.playShieldDome(world, player, Element.HYDRO, 2.4f);
+                    data.dahliaBenisonStacks = 4; // 4 Benison stacks refresh shield on Freeze or every 4 NAs!
+                    data.dahliaQNaHits = 0;
+                    data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("dahlia_q_na", "dahlia", true, false, null,
+                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.NORMAL, 240).dmgBonus(0.20));
+                } else if ("valeriy".equals(ci.characterId)) {
+                    data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("valeriy_q_buff", "valeriy", true, false, null,
+                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 240).em(100.0).atkPct(0.18));
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_valeriy", "valeriy", Element.ELECTRO, pos.x, pos.y, pos.z,
+                            false, 240, 36, scaling, 0.90 * talentFactor));
+                } else if ("prune".equals(ci.characterId)) {
+                    replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                            "zone_prune", "prune", Element.ANEMO, pos.x, pos.y, pos.z,
+                            false, 200, 32, scaling, 0.85 * talentFactor));
+                }
+                if ("kazuha".equals(ci.characterId) && ci.constellation >= 6) {
+                    ci.infusionTicks = Math.max(ci.infusionTicks, 100);
+                }
+                if ("xilonen".equals(ci.characterId)) {
+                    long pechCount = data.getPartyElements().stream().filter(e ->
+                            e == Element.PYRO || e == Element.HYDRO || e == Element.CRYO || e == Element.ELECTRO).count();
+                    if (pechCount >= 2) {
+                        // >=2 PECH allies: Healer Rhythm mode (continuous 12s DEF-scaled active HoT!)
+                        data.xilonenBurstTicks = 240;
+                        GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.5, pos.z,
+                                "🎵 OCELOTLICUE POINT: HEAL RHYTHM (12s)!", Element.GEO.argbColor(), true, true);
+                    } else {
+                        // <2 PECH allies: Geo DPS Rhythm (2 extra heavy DEF-scaled Geo beats!)
+                        spawnMultiHitBurst(data, "xilonen", Element.GEO, pos, true, 2, 10,
+                                stats.totalDef(), def.burstMultiplier() * 0.72 * talentFactor);
+                        GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.5, pos.z,
+                                "🎵 OCELOTLICUE POINT: TRIPLE GEO BEATS!", Element.GEO.argbColor(), true, true);
+                    }
+                }
+                if ("nahida".equals(ci.characterId)) {
+                    long pyroCnt = data.getPartyElements().stream().filter(e -> e == Element.PYRO).count();
+                    long elecCnt = data.getPartyElements().stream().filter(e -> e == Element.ELECTRO).count();
+                    long hydroCnt = data.getPartyElements().stream().filter(e -> e == Element.HYDRO).count();
+                    int shrineDur = 300 + (hydroCnt >= 2 ? 120 : (hydroCnt == 1 ? 67 : 0));
+                    if (pyroCnt > 0) {
+                        data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("nahida_shrine_pyro", "nahida", false, false, Element.DENDRO,
+                                com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL, shrineDur).dmgBonus(pyroCnt >= 2 ? 0.38 : 0.25));
+                    }
+                    if (elecCnt > 0) {
+                        data.gcsim.setStatus("nahida_shrine_electro", "nahida", shrineDur);
+                    }
+                }
                 float burstHeal = (float) (4.5 + stats.maxHp() * 0.32 * talentFactor) * (float) (1.0 + stats.healingBonus());
                 if (def.role() == CharacterRole.HEALER_SUPPORT || "bennett".equals(ci.characterId) || "xilonen".equals(ci.characterId)) {
                     PartyManager.healEntireParty(player, burstHeal, false);
@@ -2640,7 +3379,7 @@ public final class AbilityExecutor {
                 List<LivingEntity> fieldTargets = "bennett".equals(ci.characterId)
                         ? world.getEntitiesOfClass(LivingEntity.class,
                                 player.getBoundingBox().inflate(PlayerGenshinData.BENNETT_FIELD_RADIUS, 5.0, PlayerGenshinData.BENNETT_FIELD_RADIUS),
-                                e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))
+                                e -> ElementalCombatEngine.canAffectEntity(player, e))
                         : targets;
                 for (LivingEntity mob : fieldTargets) {
                     if ("nahida".equals(ci.characterId)) {
@@ -2791,7 +3530,7 @@ public final class AbilityExecutor {
                         (float) (1.5 + ownerStats.maxHp() * 0.12) * (float) (1.0 + ownerStats.healingBonus()), false);
                 world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 3, 0.4, 0.3, 0.4, 0.02);
                 AABB bBox = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 16.0, 8.0, 16.0);
-                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, bBox, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
+                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, bBox, e -> ElementalCombatEngine.canAffectEntity(player, e));
                 if (!mobs.isEmpty()) {
                     LivingEntity target = mobs.get(0);
                     ElementalCombatEngine.dealElementalHit(world, player, target, owner, ownerStats,
@@ -2801,11 +3540,13 @@ public final class AbilityExecutor {
             } else if (dep.kind.startsWith("heal_pulse_")) {
                 if ("heal_pulse_bennett".equals(dep.kind)) {
                     // Only heal/infuse when inside Bennett's doubled 12-block red Thumbs-Up circle!
+                    // Authentic Genshin Bennett Q applies 1U self-Pyro every 1.0s pulse with ZERO ICD!
                     if (data.isInBennettField(player.getX(), player.getZ())) {
                         PartyManager.healCharacter(player, data.getActiveCharacter(),
                                 (float) (1.4 + dep.powerStat * dep.multiplier) * (float) (1.0 + ownerStats.healingBonus()), false);
                         world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 4, 0.5, 0.3, 0.5, 0.02);
-                        ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, "self_bennett");
+                        world.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 0.9, player.getZ(), 5, 0.35, 0.4, 0.35, 0.02);
+                        ElementalCombatEngine.applySelfElement(world, player, Element.PYRO, 1.0f, null);
                     }
                 } else {
                     PartyManager.healCharacter(player, data.getActiveCharacter(),
@@ -2817,11 +3558,12 @@ public final class AbilityExecutor {
                         (float) (1.2 + ownerStats.maxHp() * 0.09) * (float) (1.0 + ownerStats.healingBonus()), false);
                 world.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.4, player.getZ(), 2, 0.4, 0.3, 0.4, 0.02);
                 if ("heal_ring_barbara".equals(dep.kind)) {
-                    ElementalCombatEngine.applySelfElement(world, player, Element.HYDRO, 0.5f, "self_barbara");
+                    // Authentic Barbara Melody Loop: self-applies Hydro for EXACTLY 1 tick on each heal tick!
+                    ElementalCombatEngine.applyTransientSelfElement(world, player, Element.HYDRO, 1);
                     GenshinSounds.play(world, dep.x, dep.y + 0.9, dep.z, GenshinSounds.COMBAT_AURA_PULSE_HYDRO, SoundSource.PLAYERS, 0.36f, 1.15f);
                 }
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 7.5, 4.0, 7.5);
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
                             dep.element, dep.powerStat, dep.multiplier, 1.0, 1.0f,
                             dep.kind, true, false, false, false);
@@ -2844,7 +3586,7 @@ public final class AbilityExecutor {
                 }
             } else if (dep.kind.startsWith("turret_") || dep.kind.startsWith("sakura_")) {
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 24.0, 10.0, 24.0);
-                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e));
+                List<LivingEntity> mobs = world.getEntitiesOfClass(LivingEntity.class, box, e -> ElementalCombatEngine.canAffectEntity(player, e));
                 LivingEntity nearest = null;
                 double best = Double.MAX_VALUE;
                 for (LivingEntity m : mobs) {
@@ -2884,18 +3626,61 @@ public final class AbilityExecutor {
                             dep.kind, false, false, false, false);
                     PartyManager.grantElementalParticles(player, dep.element, 1);
                 }
+            } else if ("man_chai_gaming".equals(dep.kind)) {
+                // Authentic Gaming Burst: Man Chai bounces back resetting Gaming's Skill CD & healing him!
+                owner.skillCooldownTicks = 0;
+                PartyManager.healCharacter(player, owner, (float) (dep.powerStat * dep.multiplier), false);
+                AbilityVfxEngine.playShockwave(world, player.getX(), player.getY() + 0.2, player.getZ(), Element.PYRO, 3.4f, 0.32f);
+                GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + 2.0, player.getZ(),
+                        "★ MAN CHAI: SKILL RESET!", Element.PYRO.argbColor(), false, true);
+            } else if (dep.kind.startsWith("multihit_")) {
+                // Staggered Multi-Hit Ultimate wave execution!
+                Element waveEl = dep.element;
+                if ("chasca".equals(dep.ownerCharId)) {
+                    List<Element> pech = data.getPartyElements().stream()
+                            .filter(e -> e == Element.PYRO || e == Element.HYDRO || e == Element.CRYO || e == Element.ELECTRO)
+                            .toList();
+                    if (!pech.isEmpty()) {
+                        waveEl = pech.get((dep.remainingTicks / Math.max(1, dep.intervalTicks)) % pech.size());
+                    }
+                }
+                AbilityVfxEngine.playShockwave(world, dep.x, dep.y + 0.4, dep.z, waveEl, 5.2f, 0.32f);
+                AABB waveBox = AABB.ofSize(new Vec3(dep.x, dep.y + 0.8, dep.z), 14.0, 6.0, 14.0);
+                List<LivingEntity> waveMobs = world.getEntitiesOfClass(LivingEntity.class, waveBox,
+                        e -> ElementalCombatEngine.canAffectEntity(player, e));
+                boolean singleHoming = "ningguang".equals(dep.ownerCharId) || "tighnari".equals(dep.ownerCharId) || "chasca".equals(dep.ownerCharId);
+                for (LivingEntity mob : waveMobs) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
+                            waveEl, dep.powerStat, dep.multiplier, 1.0, 1.0f,
+                            dep.kind + "_" + dep.remainingTicks, false, false, true, owner.def().weaponType().isBlunt());
+                    if (singleHoming) break;
+                }
             } else {
                 if ("ring_nilou".equals(dep.kind)) {
                     GenshinSounds.play(world, dep.x, dep.y + 0.6, dep.z, GenshinSounds.COMBAT_AURA_PULSE_HYDRO, SoundSource.PLAYERS, 0.34f, 0.96f);
                 } else if ("ring_lauma".equals(dep.kind)) {
                     GenshinSounds.play(world, dep.x, dep.y + 0.7, dep.z, GenshinSounds.COMBAT_AURA_PULSE_DENDRO, SoundSource.PLAYERS, 0.36f, 1.04f);
+                } else if ("zone_jean".equals(dep.kind)) {
+                    // Authentic Jean Sunfire Dandelion Breeze: pulses self-Anemo cleanse onto player!
+                    ElementalCombatEngine.applyTransientSelfElement(world, player, Element.ANEMO, 1);
+                } else if ("ring_dori".equals(dep.kind)) {
+                    // Authentic Dori Jinni tether: restores Energy to active character each pulse!
+                    data.getActiveCharacter().addEnergy(3.5f, 1.0);
+                } else if ("ring_gorou".equals(dep.kind)) {
+                    // Authentic Gorou Q: automatically pulls nearby Crystallize Shards right to the player!
+                    for (var shard : world.getEntitiesOfClass(com.genshincraft.entity.CrystallizeShardEntity.class,
+                            player.getBoundingBox().inflate(12.0), com.genshincraft.entity.CrystallizeShardEntity::isAlive)) {
+                        shard.setPos(player.getX(), player.getY() + 0.5, player.getZ());
+                    }
                 }
                 AABB box = AABB.ofSize(new Vec3(dep.x, dep.y, dep.z), 9.5, 4.5, 9.5);
-                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box, e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                     if ("ring_lauma".equals(dep.kind)) {
                         AuraState ma = GenshinAttachments.getAura(mob);
                         ma.applyNamedResShred("lauma", Element.DENDRO, 0.25, 200);
                         ma.applyNamedResShred("lauma", Element.HYDRO, 0.25, 200);
+                    } else if ("zone_faruzan".equals(dep.kind)) {
+                        GenshinAttachments.getAura(mob).applyNamedResShred("faruzan", Element.ANEMO, 0.30, 120);
                     }
                     ElementalCombatEngine.dealElementalHit(world, player, mob, owner, ownerStats,
                             dep.element, dep.powerStat, dep.multiplier, 1.0, 1.0f,
@@ -2905,9 +3690,62 @@ public final class AbilityExecutor {
         }
     }
 
-    private static void triggerCoresForPyroElectroAction(ServerLevel world, ServerPlayer player,
+    public static void triggerCoresForPyroElectroAction(ServerLevel world, ServerPlayer player,
                                                          CharacterInstance ci, ComputedStats stats,
                                                          Element el, Vec3 center, double radius, double rayReach) {
+        if (player != null) {
+            String imbue = GenshinAttachments.getPlayerData(player).sandboxImbueElement;
+            if (imbue != null && !imbue.isEmpty()) {
+                Element imbueEl = Element.fromId(imbue);
+                if (imbueEl == Element.PHOTO || imbueEl == Element.ABYSS) {
+                    el = imbueEl;
+                }
+            }
+        }
+        if (el == Element.PHOTO) {
+            com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerDiffraction(
+                    world, player, center, Math.max(radius, 5.0), ci.level, stats.em(), 0.0);
+            com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerGrowthOnNearbyBlooms(
+                    world, center, Math.max(radius, 5.0), 1.0f);
+            if (rayReach > 4.5) {
+                Vec3 eye = player.getEyePosition();
+                Vec3 look = player.getLookAngle();
+                for (double d = 4.5; d <= Math.min(rayReach, 14.0); d += 3.5) {
+                    Vec3 pt = eye.add(look.scale(d));
+                    com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerDiffraction(
+                            world, player, pt, 3.5, ci.level, stats.em(), 0.0);
+                    com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerGrowthOnNearbyBlooms(
+                            world, pt, 3.5, 1.0f);
+                }
+            }
+            return;
+        }
+        if (el == Element.GEO) {
+            double geoBonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60 : 0.0;
+            ElementalCombatEngine.triggerSolidifyOnNearbyBlooms(world, player, center, Math.max(radius, 4.8), ci.level, stats.em(), geoBonus);
+            if (rayReach > 4.5) {
+                Vec3 eye = player.getEyePosition();
+                Vec3 look = player.getLookAngle();
+                for (double d = 4.5; d <= Math.min(rayReach, 14.0); d += 3.5) {
+                    ElementalCombatEngine.triggerSolidifyOnNearbyBlooms(world, player, eye.add(look.scale(d)), 3.2, ci.level, stats.em(), geoBonus);
+                }
+            }
+            return;
+        }
+        if (el == Element.ANEMO) {
+            double anemoBonus = stats.hasFourPiece(ArtifactSet.VIRIDESCENT_VENERER) ? 0.60 : 0.0;
+            com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerSandstorm(
+                    world, player, center, Math.max(radius, 5.0), ci.level, stats.em(), anemoBonus);
+            if (rayReach > 4.5) {
+                Vec3 eye = player.getEyePosition();
+                Vec3 look = player.getLookAngle();
+                for (double d = 4.5; d <= Math.min(rayReach, 14.0); d += 3.5) {
+                    com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerSandstorm(
+                            world, player, eye.add(look.scale(d)), 3.5, ci.level, stats.em(), anemoBonus);
+                }
+            }
+            return;
+        }
         if (el != Element.PYRO && el != Element.ELECTRO) return;
         double bonus = stats.hasFourPiece(ArtifactSet.FLOWER_OF_PARADISE_LOST) ? 0.60
                 : (stats.hasFourPiece(ArtifactSet.CRIMSON_WITCH) && el == Element.PYRO ? 0.40
@@ -2922,6 +3760,10 @@ public final class AbilityExecutor {
         }
     }
 
+    public static void replaceDeployablePublic(PlayerGenshinData data, PlayerGenshinData.ActiveDeployable fresh) {
+        replaceDeployable(data, fresh);
+    }
+
     private static void replaceDeployable(PlayerGenshinData data, PlayerGenshinData.ActiveDeployable fresh) {
         data.deployables.removeIf(d -> d.kind.equals(fresh.kind) && d.ownerCharId.equals(fresh.ownerCharId));
         data.deployables.add(fresh);
@@ -2930,16 +3772,27 @@ public final class AbilityExecutor {
     private static List<LivingEntity> findTargetsInFront(ServerLevel world, ServerPlayer player, double reach, boolean ranged) {
         Vec3 eye = player.getEyePosition();
         Vec3 look = player.getLookAngle();
+        Vec3 rayEnd = eye.add(look.scale(reach));
         AABB search = player.getBoundingBox().inflate(reach);
         double minDot = ranged ? 0.88 : 0.35;
-        return world.getEntitiesOfClass(LivingEntity.class, search, mob -> {
+        List<LivingEntity> list = world.getEntitiesOfClass(LivingEntity.class, search, mob -> {
             if (!ElementalCombatEngine.canAffectEntity(player, mob)) return false;
             Vec3 toMob = mob.position().add(0, mob.getBbHeight() * 0.5, 0).subtract(eye);
             double dist = toMob.length();
             if (dist > reach) return false;
+            if (ranged && mob.getBoundingBox().inflate(0.28).clip(eye, rayEnd).isPresent()) return true;
             if (dist < 1.8) return true;
             return toMob.normalize().dot(look) >= minDot;
         });
+        if (ranged && list.size() > 1) {
+            list.sort((a, b) -> {
+                boolean aHit = a.getBoundingBox().inflate(0.28).clip(eye, rayEnd).isPresent();
+                boolean bHit = b.getBoundingBox().inflate(0.28).clip(eye, rayEnd).isPresent();
+                if (aHit != bHit) return aHit ? -1 : 1;
+                return Double.compare(a.distanceToSqr(player), b.distanceToSqr(player));
+            });
+        }
+        return list;
     }
 
     // =========================================================================
@@ -2964,10 +3817,12 @@ public final class AbilityExecutor {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || !SkillKitRules.isImmortalCounterHoldSkill(ci.characterId)) return;
-        if (ci.skillCooldownTicks > 0 && ci.skillCharges <= 0) return;
+        int maxChg = SkillKitRules.maxSkillCharges(ci.characterId, ci.constellation);
+        if (maxChg > 1 ? ci.skillCharges <= 0 : ci.skillCooldownTicks > 0) return;
 
         boolean fresh = data.counterHoldImmortalTicks <= 0;
         data.counterHoldImmortalTicks = 6;
+        CharacterKitSpecialExecutor.handleCounterHoldGuard(player.level(), player, data, ci, data.computeStats(ci));
         if (fresh) {
             AbilityVfxEngine.playShieldDome(player.level(), player, ci.def().element(), 1.9f);
         }
@@ -2975,10 +3830,11 @@ public final class AbilityExecutor {
 
     public static void handleGenshinDash(ServerPlayer player, float moveDirX, float moveDirZ) {
         if (isPlayerIncapacitated(player) || player.isSpectator() || player.isPassenger()) return;
-        // Dash is strictly disabled while airborne (allowed on ground, water-walking surface, or underwater!)
-        if (!player.onGround() && !player.isInWater()) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
+        boolean mizukiFloating = ci != null && "mizuki".equals(ci.characterId) && data.mizukiFloatTicks > 0;
+        // Dash is strictly disabled while airborne (allowed on ground, water-walking surface, underwater, OR during Mizuki Dreamdrifter float!)
+        if (!player.onGround() && !player.isInWater() && !mizukiFloating) return;
         if (ci.ko || data.dashInternalCdTicks > 0 || data.dashCharges <= 0) return;
 
         data.dashCharges--;
@@ -3002,9 +3858,9 @@ public final class AbilityExecutor {
             else horiz = horiz.normalize();
         }
 
-        // Halved dash distance (0.44 instead of 0.88)
-        double dashSpeed = 0.44;
-        double vy = player.onGround() ? 0.05 : Math.max(player.getDeltaMovement().y, 0.01);
+        // Halved dash distance (0.44 instead of 0.88), brisker horizontal dash during Mizuki Dreamdrifter float!
+        double dashSpeed = mizukiFloating ? 0.96 : 0.44;
+        double vy = mizukiFloating ? 0.0 : (player.onGround() ? 0.05 : Math.max(player.getDeltaMovement().y, 0.01));
         launchPlayer(player, horiz.x * dashSpeed, vy, horiz.z * dashSpeed);
 
         Element el = ci.def().element();
@@ -3015,13 +3871,97 @@ public final class AbilityExecutor {
     }
 
     /**
+     * Channeled Hold-E tick (called periodically while holding [R] on Anemo Traveler's Palm Vortex):
+     * Continuously pulls & groups enemies into the palm vortex orb, deals periodic Anemo (+ absorbed elemental!)
+     * cutting damage, and primes elemental absorption for the final release blast!
+     */
+    public static void handleSkillHoldTick(ServerPlayer player) {
+        if (isPlayerIncapacitated(player) || player.isSpectator()) return;
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance ci = data.getActiveCharacter();
+        if (ci == null || ci.ko) return;
+        int maxChg = SkillKitRules.maxSkillCharges(ci.characterId, ci.constellation);
+        if (maxChg > 1 ? ci.skillCharges <= 0 : ci.skillCooldownTicks > 0) return;
+
+        if (!"traveler_anemo".equals(ci.characterId)) {
+            CharacterKitSpecialExecutor.handleCustomHoldSkillTick(player.level(), player, data, ci, ci.def(), data.computeStats(ci));
+            return;
+        }
+
+        ServerLevel world = player.level();
+        long nowTick = world.getGameTime();
+        long lastTick = ANEMO_PALM_LAST_TICK.getOrDefault(player.getUUID(), -100L);
+        if (nowTick - lastTick > 14L) {
+            ANEMO_PALM_ABSORBED.remove(player.getUUID());
+        }
+        ANEMO_PALM_LAST_TICK.put(player.getUUID(), nowTick);
+
+        CharacterDef def = ci.def();
+        ComputedStats stats = data.computeStats(ci);
+        double scaling = def.extractScalingValue(stats, ci.level);
+        double tf = CharacterDef.talentLevelFactor(ci.effectiveSkillTalent() + CharacterSpecialPassives.bonusPartySkillTalent(data));
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 vortexCenter = eye.add(look.scale(2.55));
+
+        Element absorbed = ANEMO_PALM_ABSORBED.get(player.getUUID());
+        if (absorbed == null) {
+            absorbed = detectAnemoAbsorptionAt(world, vortexCenter, 4.2);
+            if (absorbed != null) {
+                ANEMO_PALM_ABSORBED.put(player.getUUID(), absorbed);
+            }
+        }
+        int orbRgb = absorbed != null ? absorbed.rgbColor() : Element.ANEMO.rgbColor();
+
+        // Broadcast glowing teal-cyan Palm Vortex orb + wind shells right in front of the player's palm!
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.ANEMO_PALM_VORTEX,
+                vortexCenter.x, vortexCenter.y, vortexCenter.z,
+                (float) Math.toRadians(-player.getYRot()), (float) Math.toRadians(player.getXRot()),
+                2.05f, 0.34f, orbRgb, 0);
+        ElementalCombatEngine.spawnElementParticles(world, vortexCenter.x, vortexCenter.y, vortexCenter.z,
+                absorbed != null ? absorbed : Element.ANEMO, 6);
+        GenshinSounds.play(world, vortexCenter.x, vortexCenter.y, vortexCenter.z,
+                SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), SoundSource.PLAYERS, 0.38f, 1.35f);
+
+        // Pull & group nearby enemies into the Palm Vortex and deal periodic cutting Anemo (+ absorbed!) DMG
+        double pullRad = ci.constellation >= 1 ? 7.2 : 5.6; // C1 Raging Vortex expands pull range!
+        AABB pullBox = AABB.ofSize(vortexCenter, pullRad * 2.0, 5.0, pullRad * 2.0);
+        for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, pullBox,
+                e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+            boolean pullable = !(mob instanceof com.genshincraft.entity.TrainingDummyEntity)
+                    && !ElementalCombatEngine.isFreezeImmune(mob);
+            Vec3 toCenter = vortexCenter.subtract(mob.position().add(0, mob.getBbHeight() * 0.45, 0));
+            double dist = toCenter.length();
+            if (pullable && dist > 0.45) {
+                Vec3 pull = toCenter.normalize().scale(Math.min(0.46, 0.22 + dist * 0.05));
+                mob.setDeltaMovement(
+                        mob.getDeltaMovement().x * 0.35 + pull.x,
+                        Math.min(0.26, mob.getDeltaMovement().y * 0.40 + Math.max(0.05, pull.y * 0.45)),
+                        mob.getDeltaMovement().z * 0.35 + pull.z
+                );
+                mob.syncVelocity = true;
+            }
+            if (dist <= 4.4) {
+                ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
+                        scaling, def.skillMultiplier() * 0.24, tf, 1.0f, "anemo_mc_palm_cut", false, false, false, false);
+                if (absorbed != null) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, absorbed,
+                            scaling, def.skillMultiplier() * 0.14, tf, 1.0f, "anemo_mc_palm_cut_abs", false, false, false, false);
+                }
+            }
+        }
+    }
+
+    /**
      * Universal Genshin Plunge Attack triggered by airborne Left-Click for ANY character/weapon!
-     * Drives the player sharply downward, cancels fall damage, and unleashes a height-scaled
-     * Low/High Plunge blunt AoE impact on touchdown (elemental for Catalysts, infusions, Kazuha/Xiao/Xianyun/Gaming!).
+     * Requires at least {@link HoldAttackAndSprintRules#PLUNGE_MIN_HEIGHT_BLOCKS} (2.0 blocks) clearance above ground.
      */
     public static void performPlungeAttack(ServerPlayer player) {
-        if (isPlayerIncapacitated(player) || player.onGround() || player.isInWater() || player.isSpectator()) return;
+        if (isPlayerIncapacitated(player) || player.isSpectator()) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        // Disable Plunge Attack while in Genshin flight states (Chasca, Ifa, Wanderer, Sandrone, Vesna)!
+        if (data.isInGenshinFlight()) return;
+        if (!HoldAttackAndSprintRules.hasPlungeMinHeightClearance(player.level(), player)) return;
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || data.plungingActive) return;
 
@@ -3039,15 +3979,225 @@ public final class AbilityExecutor {
     }
 
     private static Element resolvePlungeElement(PlayerGenshinData data, CharacterInstance ci) {
-        CharacterDef def = ci.def();
-        if ("zibai".equals(ci.characterId) && data.zibaiPhaseTicks > 0) return Element.GEO;
-        if (def.weaponType() == WeaponType.CATALYST) return def.element();
-        if (ci.infusionTicks > 0) return def.element();
+        Element resolved = resolveAttackElement(data, ci, false);
+        if (resolved != Element.PHYSICAL) return resolved;
         if ("kazuha".equals(ci.characterId) || "xiao".equals(ci.characterId)
                 || "xianyun".equals(ci.characterId) || "gaming".equals(ci.characterId)) {
+            return ci.def().element();
+        }
+        return Element.PHYSICAL;
+    }
+
+    /**
+     * Pure, unified Genshin Elemental Infusion resolver for Normal, Charged & Plunge attacks:
+     * 1) Un-overridable self-infusions (Zibai, Raiden, Xiao, Hu Tao, Itto, Noelle, Cyno, Alhaitham, Ayato, Yoimiya,
+     *    Arlecchino, Clorinde, Navia, Chiori, Kaveh, Mavuika, Skirk, Flins, Durin, Varka, Lohen, Danica, Odette,
+     *    Pyro Traveler C6, Tartaglia, Nilou, Gaming, Sethos, Chasca, Mualani, Venti Hexerei Hurricane Arrows)
+     * 2) Catalyst innate element & Bow charged/infused element
+     * 3) Nod-Krai ("True Moon") Enhanced Elemental Charged Attack for ALL 7 Travelers
+     * 4) Party-wide melee infusions (Sword/Claymore/Polearm): C6 Bennett Q Pyro > Candace Q Hydro > Chongyun E Cryo
+     * 5) Overridable self-infusions (Keqing, Ayaka, Diluc, Chongyun, Lynette C6, Kazuha C6, Dori C6, Razor)
+     */
+    public static Element resolveAttackElement(PlayerGenshinData data, CharacterInstance ci, boolean charged) {
+        if (ci == null) return Element.PHYSICAL;
+        CharacterDef def = ci.def();
+        String cid = ci.characterId;
+
+        if ("zibai".equals(cid) && data != null && data.zibaiPhaseTicks > 0) return Element.GEO;
+        if (def.weaponType() == WeaponType.CATALYST) return def.element();
+        if (def.weaponType() == WeaponType.BOW) {
+            return (charged || ci.infusionTicks > 0) ? def.element() : Element.PHYSICAL;
+        }
+        // Un-overridable self-infusions
+        if (ci.infusionTicks > 0 && isUnoverridableInfusion(cid)) {
+            return def.element();
+        }
+        // Nod-Krai True Moon Enhanced Elemental Charged Attack across ALL 7 Travelers!
+        if (charged && SpecialQuestBuffs.isTraveler(cid)) {
+            return def.element();
+        }
+        // Party-wide melee infusions (Sword / Claymore / Polearm): C6 Bennett > Candace > Chongyun!
+        boolean melee = def.weaponType() == WeaponType.SWORD
+                || def.weaponType() == WeaponType.CLAYMORE
+                || def.weaponType() == WeaponType.POLEARM;
+        if (melee && data != null) {
+            if (data.bennettFieldTicks > 0 && "bennett".equals(data.bennettFieldOwnerCharId)
+                    && data.isInParty("bennett") && data.roster.get("bennett") != null
+                    && data.roster.get("bennett").constellation >= 6) {
+                return Element.PYRO;
+            }
+            if (data.candaceInfusionTicks > 0 && data.isInParty("candace")) {
+                return Element.HYDRO;
+            }
+            if (data.chongyunFieldTicks > 0 && data.isInParty("chongyun")) {
+                return Element.CRYO;
+            }
+        }
+        if (ci.infusionTicks > 0) {
             return def.element();
         }
         return Element.PHYSICAL;
+    }
+
+    private static boolean isUnoverridableInfusion(String cid) {
+        return switch (cid) {
+            case "raiden", "xiao", "hu_tao", "itto", "arataki_itto", "noelle", "cyno", "alhaitham",
+                 "ayato", "yoimiya", "arlecchino", "clorinde", "navia", "chiori", "kaveh", "mavuika",
+                 "skirk", "flins", "durin", "varka", "lohen", "danica", "odette", "traveler_pyro",
+                 "tartaglia", "nilou", "gaming", "sethos", "chasca", "mualani", "zibai" -> true;
+            default -> false;
+        };
+    }
+
+    /** Number of extra staggered follow-up waves for Multi-Hit Elemental Bursts (beyond the initial cast impact). */
+    public static int multiHitBurstExtraWaves(String charId, int constellation, boolean hasSpecialCondition) {
+        if (charId == null) return 0;
+        return switch (charId) {
+            case "keqing" -> 9;                                       // 1 + 8 rapid slashes + 1 final = 10 hits!
+            case "ningguang" -> hasSpecialCondition ? 11 : 5;         // 6 gems (12 with Jade Screen)!
+            case "chongyun" -> constellation >= 6 ? 3 : 2;            // 3 Spirit Blades (4 at C6)!
+            case "albedo" -> hasSpecialCondition ? 7 : 2;             // 1 + 7 Fatal Blossoms with Isotoma!
+            case "tighnari" -> 11;                                    // 12 homing Tanglevine arrows!
+            case "wanderer" -> 4;                                     // 5 Anemo compression stomps!
+            case "wriothesley" -> 5;                                  // 5 icicle impacts + Surging Blade!
+            case "clorinde" -> 4;                                     // 5 rapid Electro execution slashes!
+            case "chasca" -> 6;                                       // 1 Anemo + 6 elemental Soul-Reaping Shells!
+            case "dehya" -> 8;                                        // 8 fiery punches + Incineration Drive kick!
+            case "neuvillette" -> 2;                                  // 1 tidal surge + 2 waterfalls!
+            case "skirk" -> 5;                                        // 5 void slashes + void collapse!
+            case "chevreuse" -> 6;                                    // 1 shell + 6 secondary bomblets!
+            case "kujou_sara" -> 4;                                   // 1 Titanbreaker + 4 Stormclusters!
+            case "kirara" -> 6;                                       // 1 parcel + 6 Cardamom mines!
+            case "sigewinne" -> 5;                                    // 6 sweeping Hydro syringe pulses!
+            case "traveler_geo" -> 3;                                 // 4 seismic Geo quake waves!
+            case "diluc" -> 3;                                        // Phoenix multi-wave + explosion!
+            case "chiori" -> 1;                                       // Twin Geo blade slashes!
+            case "anastasya" -> 5;                                    // 6 imperial Cryo barrage strikes!
+            case "lan_yan" -> 2;                                      // 3 Feathermoon ring hits!
+            case "sandrone" -> 4;                                     // 1 lock + 4 Cryo orbital blasts!
+            case "flins" -> 3;                                        // 1 spear + 3 Lunar-Charged waves!
+            case "durin" -> 3;                                        // 4 cascading Dragonspine flame waves!
+            case "varesa" -> 2;                                       // 3 seismic Electro shockwaves!
+            case "xinyan" -> 5;                                       // 1 concert blast + 5 Pyro flame pulses!
+            case "lyney" -> 3;                                        // 3 fiery passes + firework finale!
+            case "nefer" -> 2;                                        // 3 expanding emerald nova rings!
+            case "mualani" -> 2;                                      // Shark missile + 2 surging waves!
+            default -> 0;
+        };
+    }
+
+    private static int multiHitBurstIntervalTicks(String charId) {
+        return switch (charId) {
+            case "keqing", "tighnari", "ningguang", "albedo", "chevreuse" -> 3;
+            case "dehya", "sigewinne", "xinyan" -> 7;
+            case "neuvillette", "yae_miko", "diluc" -> 6;
+            default -> 4;
+        };
+    }
+
+    private static void spawnMultiHitBurst(PlayerGenshinData data, String ownerCharId, Element el,
+                                           Vec3 center, boolean follows, int waves, int intervalTicks,
+                                           double scaling, double waveMultiplier) {
+        if (waves <= 0) return;
+        int dur = waves * Math.max(1, intervalTicks) + 1;
+        replaceDeployable(data, new PlayerGenshinData.ActiveDeployable(
+                "multihit_" + ownerCharId, ownerCharId, el, center.x, center.y, center.z,
+                follows, dur, Math.max(1, intervalTicks), scaling, waveMultiplier));
+    }
+
+    // ==================== WANDERER E CREATIVE FLIGHT ENGINE ====================
+
+    private static void startWandererFlight(ServerPlayer player, PlayerGenshinData data, CharacterInstance ci) {
+        boolean hasHydro = data.getPartyElements().contains(Element.HYDRO);
+        data.wandererFlyingActive = true;
+        data.wandererFlightMaxPoints = hasHydro ? 120f : 100f;
+        data.wandererFlightPoints = data.wandererFlightMaxPoints;
+        data.wandererFlightBoost = false;
+        data.wandererFlightAscend = false;
+        ci.infusionTicks = Math.max(ci.infusionTicks, 240);
+
+        launchPlayer(player, player.getLookAngle().x * 0.15, 0.52, player.getLookAngle().z * 0.15);
+        if (!player.isSpectator()) {
+            player.getAbilities().mayfly = true;
+            player.getAbilities().flying = true;
+            player.getAbilities().setFlyingSpeed(WorldSenseRules.WANDERER_NORMAL_FLY_SPEED);
+            player.onUpdateAbilities();
+        }
+        player.sendOverlayMessage(Component.literal("✦ Windfavored Flight! [Shift]: 2× Speed (2× drain) · [Space]: Ascend (4× drain) · [R]: Land")
+                .withStyle(s -> s.withColor(0x66EEFF)));
+    }
+
+    public static void handleWandererFlightInput(ServerPlayer player, boolean boost, boolean ascend) {
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        if (!data.wandererFlyingActive) return;
+        data.wandererFlightBoost = boost;
+        data.wandererFlightAscend = ascend;
+        if (!player.isCreative() && !player.isSpectator()) {
+            float targetSpeed = WorldSenseRules.computeWandererFlySpeed(boost);
+            if (Math.abs(player.getAbilities().getFlyingSpeed() - targetSpeed) > 0.002f) {
+                player.getAbilities().setFlyingSpeed(targetSpeed);
+                player.onUpdateAbilities();
+            }
+        }
+    }
+
+    public static void tickWandererFlight(ServerPlayer player, PlayerGenshinData data) {
+        if (!data.wandererFlyingActive) return;
+        CharacterInstance active = data.getActiveCharacter();
+        if (active == null || active.ko || !"wanderer".equals(active.characterId) || !player.isAlive()) {
+            endWandererFlight(player, data, true);
+            return;
+        }
+        if (!player.isCreative() && !player.isSpectator()) {
+            boolean needUpdate = false;
+            if (!player.getAbilities().mayfly) {
+                player.getAbilities().mayfly = true;
+                needUpdate = true;
+            }
+            if (!player.getAbilities().flying) {
+                player.getAbilities().flying = true;
+                needUpdate = true;
+            }
+            float desiredSpeed = WorldSenseRules.computeWandererFlySpeed(data.wandererFlightBoost);
+            if (Math.abs(player.getAbilities().getFlyingSpeed() - desiredSpeed) > 0.002f) {
+                player.getAbilities().setFlyingSpeed(desiredSpeed);
+                needUpdate = true;
+            }
+            if (needUpdate) player.onUpdateAbilities();
+        }
+
+        boolean ascending = data.wandererFlightAscend || player.getDeltaMovement().y > 0.08;
+        float drain = WorldSenseRules.computeWandererFlightDrain(data.wandererFlightBoost, ascending);
+        data.wandererFlightPoints = Math.max(0f, data.wandererFlightPoints - drain);
+        active.infusionTicks = Math.max(active.infusionTicks, 25);
+        player.fallDistance = 0f;
+
+        if (player.level().getGameTime() % 4 == 0) {
+            ElementalCombatEngine.spawnElementParticles(player.level(), player.getX(), player.getY() + 0.25, player.getZ(), Element.ANEMO, 4);
+        }
+
+        if (data.wandererFlightPoints <= 0f) {
+            endWandererFlight(player, data, true);
+            PartyManager.syncToClient(player);
+        }
+    }
+
+    public static void endWandererFlight(ServerPlayer player, PlayerGenshinData data, boolean grantSafeFall) {
+        if (data != null) {
+            data.wandererFlyingActive = false;
+            data.wandererFlightPoints = 0f;
+            data.wandererFlightBoost = false;
+            data.wandererFlightAscend = false;
+        }
+        if (player != null && !player.isCreative() && !player.isSpectator()) {
+            player.getAbilities().mayfly = false;
+            player.getAbilities().flying = false;
+            player.getAbilities().setFlyingSpeed(WorldSenseRules.WANDERER_NORMAL_FLY_SPEED);
+            player.onUpdateAbilities();
+            if (grantSafeFall) {
+                player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 50, 0, false, false));
+            }
+        }
     }
 
     /**
@@ -3058,8 +4208,9 @@ public final class AbilityExecutor {
      */
     public static void castZibaiSpiritSteedStride(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
                                                   CharacterInstance ci, CharacterDef def, ComputedStats stats) {
+        // Manual Horse E unleash at >= 70/100 Radiance!
         if (data.zibaiRadiance < 70f) {
-            player.sendOverlayMessage(Component.literal("Need 70 Phase Shift Radiance for Spirit Steed's Stride ("
+            player.sendOverlayMessage(Component.literal("Need 70 Phase Shift Radiance for Horse E ("
                     + (int) data.zibaiRadiance + "/100)!").withStyle(s -> s.withColor(0xFFCC66)));
             return;
         }
@@ -3078,7 +4229,7 @@ public final class AbilityExecutor {
         Vec3 look = player.getLookAngle();
         Vec3 horiz = new Vec3(look.x, 0.0, look.z);
         if (horiz.lengthSqr() > 1e-4) horiz = horiz.normalize();
-        launchPlayer(player, horiz.x * 1.35, 0.24, horiz.z * 1.35);
+        // Spirit Steed's Stride unleashes the spectral white horse forward WITHOUT dashing/launching Zibai herself!
 
         float yaw = (float) Math.toRadians(-player.getYRot());
         GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.ZIBAI_HORSE_CHARGE,
@@ -3232,6 +4383,13 @@ public final class AbilityExecutor {
                         rad = 6.2;
                         mv = def.skillMultiplier() * 1.40;
                         popup = "CHARMED CLOUDSTRIDER!";
+                    } else if ("varesa".equals(ci.characterId) && data.varesaEnhancedPlungeTicks > 0) {
+                        data.varesaEnhancedPlungeTicks = 0;
+                        rad = 6.8;
+                        mv = def.skillMultiplier() * 1.65;
+                        el = Element.ELECTRO;
+                        AbilityVfxEngine.playBurstPillar(world, pos.x, pos.y, pos.z, Element.ELECTRO, 6.8f, false);
+                        popup = "⚡ VOLCANIC ENHANCED PLUNGE!";
                     } else if ("xianyun".equals(ci.characterId) && ci.skillRecastStep > 0 && ci.skillRecastWindowTicks > 0) {
                         ci.skillRecastStep = 0;
                         ci.skillRecastWindowTicks = 0;
@@ -3247,11 +4405,16 @@ public final class AbilityExecutor {
                     if (el == Element.GEO) {
                         ElementalOreBreaker.breakOresInSphere(world, player, pos.add(0, 0.4, 0), rad * 0.65, highPlunge ? 2.0f : 1.0f);
                     }
-                    for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                            player.getBoundingBox().inflate(rad, 3.2, rad), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    List<LivingEntity> plungeHits = world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(rad, 3.2, rad), e -> ElementalCombatEngine.canAffectEntity(player, e));
+                    for (LivingEntity mob : plungeHits) {
                         ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, el,
                                 scaling, mv, tf, el == Element.PHYSICAL ? 0f : (highPlunge ? 2.0f : 1.0f),
                                 ci.characterId + "_plunge", true, false, false, true);
+                    }
+                    CharacterKitSpecialExecutor.onXiaoPlungeImpact(world, player, data, ci, plungeHits);
+                    if ("razor".equals(ci.characterId) && data.razorWolfBurstTicks > 0 && !plungeHits.isEmpty()) {
+                        CharacterKitSpecialExecutor.triggerRazorWolfOnHits(world, player, ci, stats, plungeHits);
                     }
                     GenshinNetworking.broadcastPopup(world, pos.x, pos.y + 2.0, pos.z, popup, el.argbColor(), highPlunge, true);
                     PartyManager.syncToClient(player);
@@ -3263,6 +4426,9 @@ public final class AbilityExecutor {
                 }
             }
         }
+
+        // 1B. Character-specific per-tick mechanics (Fischl Q bird, Eula Lightfall Sword, Xiangling Pyronado, Qiqi E tick spin, Pyro MC ring, Mona sprint!)
+        CharacterKitSpecialExecutor.tickPlayerSpecialEffects(world, player, data);
 
         // 2. Lunar-Charged Hovering Thundercloud periodic lightning strikes (every 2.0s = 40 ticks per gcsim!)
         if (data.thundercloudTicks > 0 && data.thundercloudStrikeCdTicks <= 0 && data.hasLunarChargedEnabler()) {
@@ -3303,8 +4469,49 @@ public final class AbilityExecutor {
             }
         }
 
-        // 4. Anemo Traveler Gust Surge Moving Tornado (travels forward, pulls mobs, absorbs Cryo > Pyro > Hydro > Electro!)
+        // 4. Anemo Traveler Gust Surge Moving Tornado (stays cleanly once it meets any obstacle!)
         tickAnemoTornado(world, player, data);
+
+        // 5. Amber Fiery Rain static red arrow-rain zone (3.0s = 60 ticks!)
+        tickAmberFieryRain(world, player, data);
+
+        // 6. Kaeya Glacial Waltz orbiting Cryo icicles (3 icicles; 4 at C6 — each deals Cryo DMG on touch!)
+        tickKaeyaGlacialWaltz(world, player, data);
+
+        // 7. Wanderer E Creative Flight Kuugoryoku bar & speed/drain tick!
+        tickWandererFlight(player, data);
+    }
+
+    /**
+     * Shared obstacle detector for Anemo Traveler's Gust Surge Tornado (used on both Server and Client!).
+     * Returns true if ANY solid block (>= 0.30 blocks above tornado base — including 1-block walls, fences,
+     * ledges, tree trunks, or overheads) blocks the tornado's leading edge so it stops and stays in place!
+     */
+    public static boolean isAnemoTornadoObstacle(Level level, double cx, double cy, double cz, double dirX, double dirZ) {
+        if (level == null) return false;
+        double dLen = Math.hypot(dirX, dirZ);
+        double ux = dLen > 1e-4 ? dirX / dLen : 0.0;
+        double uz = dLen > 1e-4 ? dirZ / dLen : 0.0;
+        double px = -uz;
+        double pz = ux;
+
+        double[][] horizSamples = {
+                {cx, cz},
+                {cx + ux * 0.48, cz + uz * 0.48},
+                {cx + ux * 0.34 + px * 0.34, cz + uz * 0.34 + pz * 0.34},
+                {cx + ux * 0.34 - px * 0.34, cz + uz * 0.34 - pz * 0.34}
+        };
+        double[] vertSamples = {0.20, 1.05, 1.90};
+        for (double[] h : horizSamples) {
+            for (double dy : vertSamples) {
+                BlockPos bp = BlockPos.containing(h[0], cy + dy, h[1]);
+                VoxelShape shape = level.getBlockState(bp).getCollisionShape(level, bp);
+                if (!shape.isEmpty() && (bp.getY() + shape.max(Direction.Axis.Y)) > cy + 0.30) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void tickAnemoTornado(ServerLevel world, ServerPlayer player, PlayerGenshinData data) {
@@ -3326,13 +4533,24 @@ public final class AbilityExecutor {
         double nz = data.anemoTornadoZ + data.anemoTornadoDirZ * PlayerGenshinData.ANEMO_TORNADO_SPEED;
         double ny = data.anemoTornadoY;
 
-        // Smooth terrain step-up / slope-down / wall-stop (exact Genshin Gust Surge behavior!)
+        // Exact Genshin Gust Surge obstacle rule: once the tornado meets ANY obstacle (block, ledge, wall, tree,
+        // overhang, or immovable boss/Training Dummy), it STOPS moving and stays right there spinning!
         if (Math.abs(data.anemoTornadoDirX) > 1e-4 || Math.abs(data.anemoTornadoDirZ) > 1e-4) {
-            BlockPos footPos = BlockPos.containing(nx, ny + 0.35, nz);
-            BlockPos headPos = footPos.above();
-            boolean footSolid = !world.getBlockState(footPos).getCollisionShape(world, footPos).isEmpty();
-            boolean headSolid = !world.getBlockState(headPos).getCollisionShape(world, headPos).isEmpty();
-            if (!footSolid) {
+            boolean blockHit = isAnemoTornadoObstacle(world, nx, ny, nz, data.anemoTornadoDirX, data.anemoTornadoDirZ);
+            boolean heavyEntityHit = false;
+            if (!blockHit) {
+                AABB aheadBox = AABB.ofSize(new Vec3(nx + data.anemoTornadoDirX * 0.55, ny + 1.0, nz + data.anemoTornadoDirZ * 0.55),
+                        1.1, 2.0, 1.1);
+                heavyEntityHit = !world.getEntitiesOfClass(LivingEntity.class, aheadBox, e ->
+                        e.isAlive() && e != player
+                                && (e instanceof com.genshincraft.entity.TrainingDummyEntity
+                                || ElementalCombatEngine.isFreezeImmune(e))).isEmpty();
+            }
+            if (blockHit || heavyEntityHit) {
+                data.anemoTornadoDirX = 0.0;
+                data.anemoTornadoDirZ = 0.0;
+                PartyManager.syncToClient(player);
+            } else {
                 data.anemoTornadoX = nx;
                 data.anemoTornadoZ = nz;
                 BlockPos belowPos = BlockPos.containing(nx, ny - 0.55, nz);
@@ -3342,16 +4560,6 @@ public final class AbilityExecutor {
                         data.anemoTornadoY = below2.getY() + 1.0;
                     }
                 }
-            } else if (!headSolid) {
-                // Step up smoothly over 1-block ledges/stairs
-                data.anemoTornadoX = nx;
-                data.anemoTornadoZ = nz;
-                data.anemoTornadoY = footPos.getY() + 1.0;
-            } else {
-                // Tall solid wall: wedge tornado cleanly in place (keeps spinning & dealing full damage!)
-                data.anemoTornadoDirX = 0.0;
-                data.anemoTornadoDirZ = 0.0;
-                PartyManager.syncToClient(player);
             }
         }
 
@@ -3399,6 +4607,161 @@ public final class AbilityExecutor {
             if (data.anemoTornadoTicks == 0) {
                 data.anemoTornadoElement = Element.ANEMO;
             }
+            PartyManager.syncToClient(player);
+        }
+    }
+
+    private static Element detectAnemoAbsorptionAt(ServerLevel world, Vec3 center, double radius) {
+        boolean hasCryo = false, hasPyro = false, hasHydro = false, hasElectro = false;
+        AABB scan = AABB.ofSize(center, radius * 2.0, 5.0, radius * 2.0);
+        for (LivingEntity ent : world.getEntitiesOfClass(LivingEntity.class, scan, LivingEntity::isAlive)) {
+            AuraState aura = GenshinAttachments.getAuraIfPresent(ent);
+            if (aura != null) {
+                if (aura.hasAura(Element.CRYO) || aura.isFrozen()) hasCryo = true;
+                if (aura.hasAura(Element.PYRO)) hasPyro = true;
+                if (aura.hasAura(Element.HYDRO)) hasHydro = true;
+                if (aura.hasAura(Element.ELECTRO)) hasElectro = true;
+            }
+            if (ent.isOnFire()) hasPyro = true;
+        }
+        BlockPos base = BlockPos.containing(center.x, center.y, center.z);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockState st = world.getBlockState(base.offset(dx, dy, dz));
+                    if (st.is(Blocks.ICE) || st.is(Blocks.PACKED_ICE) || st.is(Blocks.BLUE_ICE)
+                            || st.is(Blocks.SNOW) || st.is(Blocks.SNOW_BLOCK) || st.is(Blocks.POWDER_SNOW)) {
+                        hasCryo = true;
+                    } else if (st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.CAMPFIRE)
+                            || st.is(Blocks.SOUL_CAMPFIRE) || st.is(Blocks.LAVA) || st.is(Blocks.MAGMA_BLOCK)) {
+                        hasPyro = true;
+                    } else if (st.is(Blocks.WATER) || st.is(Blocks.BUBBLE_COLUMN)) {
+                        hasHydro = true;
+                    } else if (st.getBlock() instanceof net.minecraft.world.level.block.LightningRodBlock
+                            || st.is(Blocks.REDSTONE_BLOCK) || st.is(Blocks.REDSTONE_TORCH)) {
+                        hasElectro = true;
+                    }
+                }
+            }
+        }
+        return PlayerGenshinData.resolveTornadoAbsorptionPriority(hasCryo, hasPyro, hasHydro, hasElectro);
+    }
+
+    /** Ticks Amber's Fiery Rain static red arrow-rain zone (20 rapid Pyro arrow waves across 3.0s = 60 ticks!). */
+    private static void tickAmberFieryRain(ServerLevel world, ServerPlayer player, PlayerGenshinData data) {
+        if (data.amberRainTicks <= 0) return;
+        if (!data.isInParty("amber")) {
+            data.amberRainTicks = 0;
+            PartyManager.syncToClient(player);
+            return;
+        }
+        CharacterInstance amber = data.roster.get("amber");
+        if (amber == null) {
+            data.amberRainTicks = 0;
+            return;
+        }
+
+        data.amberRainTicks--;
+        double rad = data.amberRainRadius;
+        Vec3 center = new Vec3(data.amberRainX, data.amberRainY, data.amberRainZ);
+
+        // Dense blazing fire & spark impact particles across the static red circle every tick
+        for (int p = 0; p < 5; p++) {
+            double ang = world.getRandom().nextDouble() * Math.PI * 2.0;
+            double dist = Math.sqrt(world.getRandom().nextDouble()) * rad;
+            double ax = center.x + Math.cos(ang) * dist;
+            double az = center.z + Math.sin(ang) * dist;
+            world.sendParticles(ParticleTypes.FLAME, ax, center.y + 0.35 + world.getRandom().nextDouble() * 3.2, az,
+                    1, 0.04, 0.35, 0.04, 0.01);
+            if (p == 0) {
+                world.sendParticles(ParticleTypes.LAVA, ax, center.y + 0.25, az, 1, 0.1, 0.05, 0.1, 0.02);
+            }
+        }
+
+        if (data.amberRainWaveCd > 0) data.amberRainWaveCd--;
+        if (data.amberRainWaveCd <= 0) {
+            data.amberRainWaveCd = PlayerGenshinData.AMBER_RAIN_WAVE_INTERVAL;
+            ComputedStats stats = data.computeStats(amber);
+            double scaling = amber.def().extractScalingValue(stats, amber.level);
+            double tf = CharacterDef.talentLevelFactor(amber.effectiveBurstTalent());
+            // 20 rapid fiery arrow strikes over 3.0s, calibrated directly to Amber's kit burstMultiplier!
+            double arrowMv = amber.def().burstMultiplier() * 0.14;
+
+            triggerCoresForPyroElectroAction(world, player, amber, stats, Element.PYRO, center, rad, 0.0);
+            GenshinSounds.play(world, center.x, center.y + 1.5, center.z,
+                    SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 0.45f, 1.10f + world.getRandom().nextFloat() * 0.28f);
+
+            AABB rainBox = AABB.ofSize(center.add(0, 1.8, 0), rad * 2.0, 5.5, rad * 2.0);
+            for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, rainBox,
+                    e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                double dx = mob.getX() - center.x;
+                double dz = mob.getZ() - center.z;
+                if (dx * dx + dz * dz > (rad + 0.65) * (rad + 0.65)) continue;
+                ElementalCombatEngine.dealElementalHit(world, player, mob, amber, stats, Element.PYRO,
+                        scaling, arrowMv, tf, 1.0f, "amber_fiery_rain", false, false, true, false);
+            }
+        }
+
+        if (data.amberRainTicks == 0) {
+            PartyManager.syncToClient(player);
+        }
+    }
+
+    /** Ticks Kaeya's Glacial Waltz spinning Cryo icicles (3 icicles, or 4 at C6), dealing Cryo DMG on touch! */
+    private static void tickKaeyaGlacialWaltz(ServerLevel world, ServerPlayer player, PlayerGenshinData data) {
+        if (data.kaeyaBurstTicks <= 0) return;
+        if (!data.isInParty("kaeya")) {
+            data.kaeyaBurstTicks = 0;
+            data.kaeyaBurstAgeTicks = 0;
+            KAEYA_ICICLE_HIT_TICKS.remove(player.getUUID());
+            PartyManager.syncToClient(player);
+            return;
+        }
+        CharacterInstance kaeya = data.roster.get("kaeya");
+        if (kaeya == null) {
+            data.kaeyaBurstTicks = 0;
+            return;
+        }
+
+        data.kaeyaBurstTicks--;
+        data.kaeyaBurstAgeTicks++;
+        int count = Math.max(3, Math.min(4, data.kaeyaIcicleCount));
+        ComputedStats stats = data.computeStats(kaeya);
+        double scaling = kaeya.def().extractScalingValue(stats, kaeya.level);
+        double tf = CharacterDef.talentLevelFactor(kaeya.effectiveBurstTalent());
+        double icicleMv = kaeya.def().burstMultiplier() * 0.46;
+
+        long nowTick = world.getGameTime();
+        Map<Long, Long> hitMap = KAEYA_ICICLE_HIT_TICKS.computeIfAbsent(player.getUUID(), k -> new HashMap<>());
+        if (data.kaeyaBurstAgeTicks % 40 == 0) {
+            hitMap.entrySet().removeIf(e -> nowTick - e.getValue() > 20L);
+        }
+
+        Vec3 pPos = player.position();
+        for (int i = 0; i < count; i++) {
+            Vec3 off = PlayerGenshinData.kaeyaIcicleOffset(data.kaeyaBurstAgeTicks, i, count);
+            Vec3 iciclePos = pPos.add(off);
+            if (data.kaeyaBurstAgeTicks % 3 == 0) {
+                world.sendParticles(ParticleTypes.SNOWFLAKE, iciclePos.x, iciclePos.y, iciclePos.z,
+                        1, 0.12, 0.10, 0.12, 0.01);
+            }
+            AABB touchBox = AABB.ofSize(iciclePos, 1.55, 2.0, 1.55);
+            for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, touchBox,
+                    e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                long pairKey = (((long) mob.getId()) << 3) | (i & 7L);
+                long lastHit = hitMap.getOrDefault(pairKey, -100L);
+                if (nowTick - lastHit < 8L) continue;
+                hitMap.put(pairKey, nowTick);
+                ElementalCombatEngine.dealElementalHit(world, player, mob, kaeya, stats, Element.CRYO,
+                        scaling, icicleMv, tf, 1.0f, "kaeya_glacial_waltz", false, false, true, false);
+                world.sendParticles(ParticleTypes.SNOWFLAKE, mob.getX(), mob.getY() + mob.getBbHeight() * 0.55, mob.getZ(),
+                        5, 0.25, 0.25, 0.25, 0.03);
+            }
+        }
+
+        if (data.kaeyaBurstTicks == 0) {
+            data.kaeyaBurstAgeTicks = 0;
+            KAEYA_ICICLE_HIT_TICKS.remove(player.getUUID());
             PartyManager.syncToClient(player);
         }
     }

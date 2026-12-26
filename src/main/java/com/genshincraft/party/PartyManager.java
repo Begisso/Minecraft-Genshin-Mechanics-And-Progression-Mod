@@ -17,6 +17,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -107,6 +109,27 @@ public final class PartyManager {
                 && ci.ko == tag.getBooleanOr("ko", false);
     }
 
+    /** Returns true if switching from active slot to {@code targetSlot} is blocked by Anastasya's dual-mode Stellar lock. */
+    public static boolean isBlockedByAnastasyaLock(PlayerGenshinData data, int targetSlot) {
+        if (data == null || targetSlot < 0 || targetSlot >= 4) return false;
+        if (data.anastasyaStellarRemaining <= 0 || data.anastasyaModeTicks <= 0) return false;
+        CharacterInstance prev = data.getActiveCharacter();
+        CharacterInstance target = data.getPartyCharacter(targetSlot);
+        if (prev == null || target == null) return false;
+        if (data.anastasyaMode == 2 && "anastasya".equals(prev.characterId) && targetSlot != data.activePartyIndex) {
+            return true;
+        }
+        return data.anastasyaMode == 1 && "anastasya".equals(target.characterId) && targetSlot != data.activePartyIndex;
+    }
+
+    private static void snapHotbarBackToActive(ServerPlayer player, PlayerGenshinData data) {
+        int activeIdx = Math.max(0, Math.min(3, data.activePartyIndex));
+        player.getInventory().setSelectedSlot(activeIdx);
+        if (player.connection != null) {
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(activeIdx));
+        }
+    }
+
     public static boolean switchActiveSlot(ServerPlayer player, int targetSlot, boolean force) {
         if (targetSlot < 0 || targetSlot >= 4) return false;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
@@ -115,6 +138,8 @@ public final class PartyManager {
 
         CharacterInstance target = data.getPartyCharacter(targetSlot);
         if (target.ko) {
+            snapHotbarBackToActive(player, data);
+            data.swapCooldownTicks = 12;
             GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
                     GenshinSounds.COMBAT_CHAR_SWAP_FAIL, SoundSource.PLAYERS, 0.8f, 1.0f);
             player.sendOverlayMessage(Component.literal(target.def().displayName() + " is KO'd! Heal or revive them first.")
@@ -123,6 +148,29 @@ public final class PartyManager {
         }
 
         CharacterInstance prev = data.getActiveCharacter();
+        // Anastasya Dual-Mode Swap-Lock: snap hotbar back & debounce fail sound so trying to swap NEVER spams!
+        if (!force && data.anastasyaStellarRemaining > 0 && data.anastasyaModeTicks > 0) {
+            if (data.anastasyaMode == 2 && "anastasya".equals(prev.characterId)) {
+                snapHotbarBackToActive(player, data);
+                data.swapCooldownTicks = 12;
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.COMBAT_CHAR_SWAP_FAIL, SoundSource.PLAYERS, 0.8f, 1.0f);
+                player.sendOverlayMessage(Component.literal("❄ Anastasya On-Field Lock: trigger "
+                        + data.anastasyaStellarRemaining + " Stellar reaction(s) to swap off!")
+                        .withStyle(s -> s.withColor(0x99EAFF)));
+                return false;
+            }
+            if (data.anastasyaMode == 1 && "anastasya".equals(target.characterId)) {
+                snapHotbarBackToActive(player, data);
+                data.swapCooldownTicks = 12;
+                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
+                        GenshinSounds.COMBAT_CHAR_SWAP_FAIL, SoundSource.PLAYERS, 0.8f, 1.0f);
+                player.sendOverlayMessage(Component.literal("❄ Anastasya Off-Field Lock: trigger "
+                        + data.anastasyaStellarRemaining + " Stellar reaction(s) to swap back!")
+                        .withStyle(s -> s.withColor(0x99EAFF)));
+                return false;
+            }
+        }
         if (!prev.ko) {
             prev.currentHp = Math.max(0.5f, player.getHealth());
         }
@@ -133,6 +181,10 @@ public final class PartyManager {
             data.zibaiC4ScattermoonReady = false;
             prev.infusionTicks = 0;
         }
+        if (data.wandererFlyingActive && "wanderer".equals(prev.characterId)) {
+            com.genshincraft.character.AbilityExecutor.endWandererFlight(player, data, true);
+        }
+        com.genshincraft.character.CharacterKitSpecialExecutorPart2.onCharacterSwapOut(player, data, prev);
 
         data.activePartyIndex = targetSlot;
         data.swapCooldownTicks = force ? 0 : 16;
@@ -145,6 +197,63 @@ public final class PartyManager {
         com.genshincraft.gcsim.GcsimCombatBridge.onCharacterSwap(player, data, prev, target);
 
         ServerLevel sw = player.level();
+        // Authentic Klee C4 (Sparkly Explosion): swapping off Klee during Sparks 'n' Splash detonates a massive 555% ATK Pyro blast!
+        if ("klee".equals(prev.characterId) && prev.constellation >= 4) {
+            boolean hadKleeQ = false;
+            var depIt = data.deployables.iterator();
+            while (depIt.hasNext()) {
+                var dep = depIt.next();
+                if ("klee".equals(dep.ownerCharId) && dep.kind.contains("klee")) {
+                    hadKleeQ = true;
+                    depIt.remove();
+                }
+            }
+            if (hadKleeQ) {
+                ComputedStats kSt = data.computeStats(prev);
+                com.genshincraft.character.AbilityVfxEngine.playBurstPillar(sw, player.getX(), player.getY(), player.getZ(), Element.PYRO, 6.2f, true);
+                for (net.minecraft.world.entity.LivingEntity mob : sw.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                        player.getBoundingBox().inflate(6.5, 4.0, 6.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(sw, player, mob, prev, kSt, Element.PYRO,
+                            kSt.totalAtk(), 3.85, 1.0, 2.0f, "klee_c4_sparkly", true, false, true, true);
+                }
+                GenshinNetworking.broadcastPopup(sw, player.getX(), player.getY() + 2.4, player.getZ(),
+                        "★ KLEE C4: SPARKLY EXPLOSION!", Element.PYRO.argbColor(), true, true);
+            }
+        }
+        // Authentic Candace Q Swap Wave: switching characters during Sacred Rite triggers up to 3 HP-scaled Hydro AoE waves!
+        if (data.candaceInfusionTicks > 0 && data.candaceSwapWavesLeft > 0) {
+            data.candaceSwapWavesLeft--;
+            CharacterInstance cand = data.roster.get("candace");
+            if (cand != null) {
+                ComputedStats cSt = data.computeStats(cand);
+                com.genshincraft.character.AbilityVfxEngine.playShockwave(sw, player.getX(), player.getY() + 0.25, player.getZ(), Element.HYDRO, 5.4f, 0.42f);
+                for (net.minecraft.world.entity.LivingEntity mob : sw.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                        player.getBoundingBox().inflate(5.8, 3.8, 5.8), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(sw, player, mob, cand, cSt, Element.HYDRO,
+                            cSt.maxHp(), 1.15, CharacterDef.talentLevelFactor(cand.effectiveBurstTalent()), 1.0f, "candace_q_swap_wave", true, false, true, false);
+                }
+            }
+        }
+        // Authentic Lisa C6 (Pulsating Witch): swapping in applies 3 Conductive stacks to nearby foes (16s ICD)!
+        if ("lisa".equals(target.characterId) && target.constellation >= 6 && !data.gcsim.hasMod("lisa_c6_icd")) {
+            data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("lisa_c6_icd", "lisa", false, false,
+                    null, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 320));
+            for (net.minecraft.world.entity.LivingEntity mob : sw.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                    player.getBoundingBox().inflate(6.0, 4.0, 6.0), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                AuraState ma = GenshinAttachments.getAura(mob);
+                ma.addLisaConductiveStack(3);
+                ElementalCombatEngine.syncEntityAura(sw, mob, ma);
+            }
+            GenshinNetworking.broadcastPopup(sw, player.getX(), player.getY() + 2.2, player.getZ(),
+                    "⚡ LISA C6: CONDUCTIVE ×3!", Element.ELECTRO.argbColor(), false, true);
+        }
+        // Authentic Heizou C1: swapping in grants +1 Declension stack (10s ICD)!
+        if ("shikanoin_heizou".equals(target.characterId) && target.constellation >= 1 && !data.gcsim.hasMod("heizou_c1_icd")) {
+            data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("heizou_c1_icd", "shikanoin_heizou", false, false,
+                    null, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 200));
+            data.gcsim.addStacks("heizou_declension", "shikanoin_heizou", 1, 4);
+        }
+
         ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(),
                 target.def().element(), 12);
         GenshinSounds.play(sw, player.getX(), player.getY() + 1.0, player.getZ(),
@@ -159,19 +268,73 @@ public final class PartyManager {
         ComputedStats stats = data.computeStats(active);
         float maxHp = Math.max(6.0f, (float) stats.maxHp());
 
-        AttributeInstance attr = player.getAttribute(Attributes.MAX_HEALTH);
-        if (attr != null && Math.abs(attr.getBaseValue() - maxHp) > 0.05) {
-            attr.setBaseValue(maxHp);
-        }
         if (active.currentHp <= 0.05f && !active.ko) {
             active.currentHp = maxHp;
         }
         active.currentHp = Math.min(maxHp, active.currentHp);
-        player.setHealth(Math.max(0.5f, active.currentHp));
+        float nextHp = Math.max(0.5f, active.currentHp);
+
+        // Push Genshin sync FIRST so client immediately suppresses LocalPlayer.hurtTo() damage shake on character/team swap!
+        syncToClient(player);
+
+        AttributeInstance attr = player.getAttribute(Attributes.MAX_HEALTH);
+        if (attr != null) {
+            if (Math.abs(attr.getBaseValue() - maxHp) > 0.01) {
+                attr.setBaseValue(maxHp);
+            }
+            // Immediately push MAX_HEALTH attribute packet so HUD heart containers update on the exact swap tick!
+            if (player.connection != null) {
+                player.connection.send(new ClientboundUpdateAttributesPacket(player.getId(), java.util.List.of(attr)));
+            }
+        }
+        player.setHealth(nextHp);
+        player.hurtTime = 0;
+        if (player.connection != null) {
+            player.connection.send(new ClientboundSetHealthPacket(
+                    nextHp, player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel()));
+        }
     }
 
     public static boolean handlePotentialKo(ServerPlayer player) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance curActive = data.getActiveCharacter();
+        // Authentic Hu Tao C6 (Butterfly's Embrace): survives lethal hit at 1 HP + +100% CRIT Rate for 10s (60s CD)!
+        if (curActive != null && !curActive.ko && "hu_tao".equals(curActive.characterId)
+                && curActive.constellation >= 6 && data.huTaoC6CdTicks <= 0) {
+            data.huTaoC6CdTicks = 1200; // 60s CD
+            curActive.currentHp = 1.0f;
+            player.setHealth(1.0f);
+            player.setInvulnerableTime(30);
+            data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("hutao_c6_cr", "hu_tao", false, false,
+                    null, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 200).critRate(1.00));
+            ServerLevel sw = player.level();
+            sw.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0f, 1.05f);
+            ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(), Element.PYRO, 28);
+            GenshinNetworking.broadcastPopup(sw, player.getX(), player.getY() + 2.2, player.getZ(),
+                    "🔥 HU TAO C6: BUTTERFLY'S EMBRACE (+100% CR)!", Element.PYRO.argbColor(), true, true);
+            syncToClient(player);
+            return true;
+        }
+        // Authentic Kuki Shinobu C6 (To Ward Weakness): Immortal Totem effect (60s CD) — survives lethal hit at 1 HP + +150 EM (15s)!
+        if (curActive != null && !curActive.ko && "kuki_shinobu".equals(curActive.characterId)
+                && curActive.constellation >= 6 && data.kukiC6CdTicks <= 0) {
+            data.kukiC6CdTicks = 1200; // 60s CD
+            curActive.currentHp = 1.0f;
+            player.setHealth(1.0f);
+            player.setInvulnerableTime(30);
+            data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("kuki_c6_em", "kuki_shinobu", false, false,
+                    null, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 300).em(150.0));
+            ServerLevel sw = player.level();
+            sw.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0f, 1.15f);
+            ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(), Element.ELECTRO, 28);
+            com.genshincraft.character.AbilityVfxEngine.playShockwave(sw, player.getX(), player.getY() + 0.2, player.getZ(), Element.ELECTRO, 5.2f, 0.50f);
+            GenshinNetworking.broadcastPopup(sw, player.getX(), player.getY() + 2.2, player.getZ(),
+                    "⚡ KUKI C6: IMMORTAL TOTEM (+150 EM)!", Element.ELECTRO.argbColor(), true, true);
+            syncToClient(player);
+            return true;
+        }
         PlayerGenshinData.KoResolution res = data.resolvePotentialKo();
 
         switch (res.action()) {
@@ -219,6 +382,27 @@ public final class PartyManager {
         return false;
     }
 
+    /** Authentic Genshin basic attack flat Energy (active character only, not scaled by ER). */
+    public static final float BASIC_ATTACK_NORMAL_ENERGY = 0.35f;
+    public static final float BASIC_ATTACK_CHARGED_ENERGY = 0.60f;
+    private static final java.util.Map<java.util.UUID, Long> BASIC_ENERGY_LAST_TICK = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Grants modest authentic Genshin Normal/Charged attack flat Energy to the active character only
+     * (instead of flooding the whole party with full ER-scaled particles on every click).
+     */
+    public static void grantBasicAttackEnergy(ServerPlayer player, boolean charged) {
+        if (player == null) return;
+        long nowTick = player.level().getGameTime();
+        long prevTick = BASIC_ENERGY_LAST_TICK.getOrDefault(player.getUUID(), -100L);
+        if (nowTick - prevTick < 10L) return;
+        BASIC_ENERGY_LAST_TICK.put(player.getUUID(), nowTick);
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance active = data.getActiveCharacter();
+        if (active == null || active.ko) return;
+        active.addEnergy(charged ? BASIC_ATTACK_CHARGED_ENERGY : BASIC_ATTACK_NORMAL_ENERGY, 1.0);
+    }
+
     public static void grantElementalParticles(ServerPlayer player, Element particleElement, int count) {
         if (count <= 0) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
@@ -244,9 +428,17 @@ public final class PartyManager {
     }
 
     public static void healCharacter(ServerPlayer player, CharacterInstance target, float amount, boolean canRevive) {
+        healCharacter(player, target, amount, canRevive, false);
+    }
+
+    public static void healCharacter(ServerPlayer player, CharacterInstance target, float amount, boolean canRevive, boolean allowArlecchinoCombatHeal) {
         if (amount <= 0f) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         if (target.ko && !canRevive) return;
+        // Authentic Arlecchino passive: in combat, she can ONLY be healed by her own Elemental Burst!
+        if (!allowArlecchinoCombatHeal && "arlecchino".equals(target.characterId) && data.combatSwapLockTicks > 0) {
+            return;
+        }
         if (target.ko) target.ko = false;
 
         ComputedStats st = data.computeStats(target);
@@ -255,19 +447,38 @@ public final class PartyManager {
         target.currentHp = Math.min(maxHp, target.currentHp + amount);
         float actualHealed = Math.max(0f, target.currentHp - before);
         if (actualHealed > 0.05f && data.furinaBurstTicks > 0) {
-            data.furinaFanfareStacks = Math.min(300, data.furinaFanfareStacks + 12);
+            CharacterInstance fInst = data.roster.get("furina");
+            int gain = (fInst != null && fInst.constellation >= 2) ? 42 : 12;
+            int cap = (fInst != null && fInst.constellation >= 2) ? 700 : 300;
+            data.furinaFanfareStacks = Math.min(cap, data.furinaFanfareStacks + gain);
         }
         com.genshincraft.gcsim.GcsimCombatBridge.onHeal(player, data, target, amount);
 
         if (target == data.getActiveCharacter()) {
             player.setHealth(Math.max(0.5f, target.currentHp));
-            if (before + amount > maxHp + 0.25f && data.isInParty("furina") && data.roster.get("furina").hasA1Passive()) {
+            boolean overhealed = (before + amount > maxHp + 0.25f);
+            if (overhealed && data.isInParty("furina") && data.roster.get("furina").hasA1Passive()) {
                 for (int i = 0; i < 4; i++) {
                     CharacterInstance ally = data.getPartyCharacter(i);
                     if (!ally.ko && ally != target) {
                         ComputedStats aSt = data.computeStats(ally);
                         ally.currentHp = Math.min((float) aSt.maxHp(), ally.currentHp + (float) (aSt.maxHp() * 0.04));
                     }
+                }
+            }
+            // Authentic Vodyanitsa A1 (Springwater Blessing): overhealing pulses Hydro onto nearby enemies!
+            if (overhealed && data.isInParty("vodyanitsa") && data.roster.get("vodyanitsa").hasA1Passive()
+                    && !data.gcsim.hasMod("vodyanitsa_a1_icd")) {
+                data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("vodyanitsa_a1_icd", "vodyanitsa", false, false,
+                        null, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 40));
+                CharacterInstance vod = data.roster.get("vodyanitsa");
+                ComputedStats vSt = data.computeStats(vod);
+                ServerLevel sw = player.level();
+                com.genshincraft.character.AbilityVfxEngine.playShockwave(sw, player.getX(), player.getY() + 0.2, player.getZ(), Element.HYDRO, 4.2f, 0.32f);
+                for (net.minecraft.world.entity.LivingEntity mob : sw.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                        player.getBoundingBox().inflate(4.4, 3.0, 4.4), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(sw, player, mob, vod, vSt, Element.HYDRO,
+                            vSt.maxHp(), 0.45, 1.0, 1.0f, "vodyanitsa_a1_overheal", false, false, false, false);
                 }
             }
         }
@@ -292,7 +503,8 @@ public final class PartyManager {
                 data.activePartyIndex,
                 aura.hasShield() ? aura.getShieldHp() : 0f,
                 aura.hasShield() ? aura.getShieldMaxHp() : 0f,
-                aura.getShieldElement().id()
+                aura.getShieldElement().id(),
+                aura.hasShield() ? aura.getShieldOwnerCharId() : ""
         ));
     }
 }

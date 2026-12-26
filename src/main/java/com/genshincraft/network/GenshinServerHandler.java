@@ -56,9 +56,10 @@ public final class GenshinServerHandler {
                 switch (payload.action()) {
                     case GenshinNetworking.CastAbilityPayload.NORMAL -> AbilityExecutor.performNormalAttack(player, false);
                     case GenshinNetworking.CastAbilityPayload.CHARGED -> AbilityExecutor.performNormalAttack(player, true);
-                    case GenshinNetworking.CastAbilityPayload.SKILL -> AbilityExecutor.castElementalSkill(player, false);
-                    case GenshinNetworking.CastAbilityPayload.SKILL_HOLD -> AbilityExecutor.castElementalSkill(player, true);
-                    case GenshinNetworking.CastAbilityPayload.BURST -> AbilityExecutor.castElementalBurst(player);
+                    case GenshinNetworking.CastAbilityPayload.SKILL -> AbilityExecutor.castElementalSkill(player, false, 0.0f);
+                    case GenshinNetworking.CastAbilityPayload.SKILL_HOLD -> AbilityExecutor.castElementalSkill(player, true, payload.dirX());
+                    case GenshinNetworking.CastAbilityPayload.BURST -> AbilityExecutor.castElementalBurst(player, false);
+                    case GenshinNetworking.CastAbilityPayload.BURST_HOLD -> AbilityExecutor.castElementalBurst(player, true);
                     case GenshinNetworking.CastAbilityPayload.CHARGED_HOLD_TICK -> AbilityExecutor.handleChargedHoldTick(player);
                     case GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE -> AbilityExecutor.handleChargedRelease(player);
                     case GenshinNetworking.CastAbilityPayload.SPRINT_TICK -> AbilityExecutor.handleSprintTick(player);
@@ -67,6 +68,28 @@ public final class GenshinServerHandler {
                     case GenshinNetworking.CastAbilityPayload.DASH -> AbilityExecutor.handleGenshinDash(player, payload.dirX(), payload.dirZ());
                     case GenshinNetworking.CastAbilityPayload.PLUNGE -> AbilityExecutor.performPlungeAttack(player);
                     case GenshinNetworking.CastAbilityPayload.SKILL_HOLD_GUARD -> AbilityExecutor.handleCounterHoldGuardTick(player);
+                    case GenshinNetworking.CastAbilityPayload.SKILL_HOLD_TICK -> AbilityExecutor.handleSkillHoldTick(player);
+                    case GenshinNetworking.CastAbilityPayload.WATER_LEAP -> AbilityExecutor.handleWaterLeap(player);
+                    case GenshinNetworking.CastAbilityPayload.WANDERER_FLIGHT_INPUT ->
+                            AbilityExecutor.handleWandererFlightInput(player, payload.dirX() > 0.5f, payload.dirZ() > 0.5f);
+                    case GenshinNetworking.CastAbilityPayload.SAYU_CANCEL_ROLL ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.cancelSayuRoll(player);
+                    case GenshinNetworking.CastAbilityPayload.KIRARA_CATBOX_JUMP ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.onKiraraCatboxJump(player);
+                    case GenshinNetworking.CastAbilityPayload.NEUVILLETTE_CHARGE_TICK ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.tickNeuvilletteCharge(player);
+                    case GenshinNetworking.CastAbilityPayload.CHASCA_CHARGE_TICK ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.tickChascaBulletCharge(player);
+                    case GenshinNetworking.CastAbilityPayload.CHASCA_FIRE_VOLLEY ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.fireChascaLoadedVolley(player);
+                    case GenshinNetworking.CastAbilityPayload.KACHINA_BOUNCE_TICK ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.tickKachinaMountedBounce(player);
+                    case GenshinNetworking.CastAbilityPayload.YAE_DASH_SKILL ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.castYaeDirectionalSkill(player, payload.dirX(), payload.dirZ());
+                    case GenshinNetworking.CastAbilityPayload.VESNA_FLIGHT_INPUT ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.handleVesnaFlightInput(player, payload.dirX() > 0.5f, payload.dirZ() > 0.5f);
+                    case GenshinNetworking.CastAbilityPayload.MAVUIKA_BIKE_FLIGHT ->
+                            com.genshincraft.character.CharacterKitSpecialExecutorPart2.handleMavuikaBikeFlight(player, payload.dirX() > 0.5f);
                     default -> {}
                 }
             });
@@ -169,6 +192,12 @@ public final class GenshinServerHandler {
         ServerPlayNetworking.send(player, new GenshinNetworking.WishResultPayload(resultTag));
     }
 
+    private static void sendSuccessSound(ServerPlayer player, String soundKey) {
+        if (player != null && soundKey != null && !soundKey.isEmpty()) {
+            ServerPlayNetworking.send(player, new GenshinNetworking.UiSoundPayload(soundKey));
+        }
+    }
+
     private static void handleCharacterAction(ServerPlayer player, GenshinNetworking.CharacterActionPayload payload) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         String action = payload.action();
@@ -211,6 +240,7 @@ public final class GenshinServerHandler {
                 }
                 if (usedQuartz > 0) {
                     int gainedExp = usedQuartz * MinecraftProgressionMaterials.QUARTZ_CHAR_EXP;
+                    sendSuccessSound(player, "level_up");
                     player.sendOverlayMessage(Component.literal("✦ Infused " + usedQuartz + " Quartz (+" + gainedExp
                             + " EXP) -> Lv." + ci.level + (totalLevelsGained > 0 ? " (+" + totalLevelsGained + " Lv!)" : ""))
                             .withStyle(s -> s.withColor(0x99FFCC)));
@@ -247,8 +277,7 @@ public final class GenshinServerHandler {
                     consumeItem(player.getInventory(), Items.NETHER_STAR, starCost);
                 }
                 ci.applyLevelBreak();
-                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
-                        GenshinSounds.UI_ASCEND, SoundSource.PLAYERS, 1.0f, 1.0f);
+                sendSuccessSound(player, "ascend");
                 player.sendSystemMessage(Component.literal("★ Masterless Fortuna Break! " + ci.def().displayName()
                         + " reached Lv." + ci.level + "!").withStyle(s -> s.withColor(0xFFD740)));
                 if (ci.hasUnlockedAlternateSkin()) {
@@ -274,8 +303,7 @@ public final class GenshinServerHandler {
                 String activeLook = ci.useAlternateSkin
                         ? com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId)
                         : "Default Outfit";
-                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
-                        GenshinSounds.UI_CONFIRM, SoundSource.PLAYERS, 0.85f, 1.05f);
+                sendSuccessSound(player, "confirm");
                 player.sendOverlayMessage(Component.literal("★ " + ci.def().displayName() + " Outfit -> " + activeLook)
                         .withStyle(s -> s.withColor(0xFF99EE)));
             }
@@ -309,8 +337,7 @@ public final class GenshinServerHandler {
                             .withStyle(s -> s.withColor(0xFF7766)));
                     return;
                 }
-                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
-                        GenshinSounds.UI_FORGE, SoundSource.PLAYERS, 0.88f, 1.0f);
+                sendSuccessSound(player, "forge");
                 player.sendOverlayMessage(Component.literal("✦ Crafted 3 " + targetEl.displayName() + " "
                         + MinecraftProgressionMaterials.gemTierPlural(fromTier) + " -> +1 "
                         + MinecraftProgressionMaterials.gemTierName(fromTier + 1) + "!")
@@ -338,8 +365,7 @@ public final class GenshinServerHandler {
                             .withStyle(s -> s.withColor(0xFF7766)));
                     return;
                 }
-                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
-                        GenshinSounds.UI_CONSTELLATION, SoundSource.PLAYERS, 0.88f, 1.05f);
+                sendSuccessSound(player, "constellation");
                 player.sendOverlayMessage(Component.literal("✦ Dust of Azoth (-" + powderCost + " Powder): 1 "
                         + donor.displayName() + " -> +1 " + targetEl.displayName() + " "
                         + MinecraftProgressionMaterials.gemTierName(tier) + "!")
@@ -406,6 +432,7 @@ public final class GenshinServerHandler {
                     if (specCost > 0) consumeItem(player.getInventory(), spec.item(), specCost);
                 }
                 ci.ascension++;
+                sendSuccessSound(player, "ascend");
                 if (ci.ascension == 1) {
                     player.sendSystemMessage(Component.literal("★ Unlocked A1 Passive: " + ci.def().a1Name() + "!")
                             .withStyle(s -> s.withColor(0xFFD966)));
@@ -467,6 +494,7 @@ public final class GenshinServerHandler {
                     case "TALENT_SKILL" -> ci.skillTalent++;
                     default -> ci.burstTalent++;
                 }
+                sendSuccessSound(player, "talent_upgrade");
             }
             case "ASSIGN_PARTY" -> {
                 if (ci == null) return;
@@ -540,6 +568,7 @@ public final class GenshinServerHandler {
                             if (useGlow) consumeItem(player.getInventory(), Items.GLOWSTONE_DUST, glowCost);
                             else data.weaponOre -= 3;
                         }
+                        sendSuccessSound(player, "level_up");
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                     }
                 } catch (IllegalArgumentException ignored) {}
@@ -567,6 +596,7 @@ public final class GenshinServerHandler {
                     int lvDelta = MinecraftProgressionMaterials.AMETHYST_WEAPON_LEVELS_PER_SHARD;
                     if (w.levelUp(lvDelta)) {
                         if (!player.isCreative()) consumeItem(player.getInventory(), Items.AMETHYST_SHARD, 1);
+                        sendSuccessSound(player, "level_up");
                         player.sendOverlayMessage(Component.literal("★ Infused 1 Amethyst Shard (10× EXP!) -> "
                                 + w.def().displayName() + " Lv." + w.level + "!").withStyle(s -> s.withColor(0xD499FF)));
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
@@ -618,8 +648,7 @@ public final class GenshinServerHandler {
                         }
                     }
                     w.ascend();
-                    GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
-                            GenshinSounds.UI_ASCEND, SoundSource.PLAYERS, 0.92f, 1.05f);
+                    sendSuccessSound(player, "ascend");
                     player.sendOverlayMessage(Component.literal("★ Ascended " + w.def().displayName()
                             + " -> Asc " + w.ascension + "/6 (Cap Lv." + w.maxLevelForAscension() + ")!")
                             .withStyle(s -> s.withColor(0xFFD740)));
@@ -651,6 +680,7 @@ public final class GenshinServerHandler {
                     }
                     data.weapons.remove(dupUuid);
                     targetW.refine();
+                    sendSuccessSound(player, "forge");
                     player.sendOverlayMessage(Component.literal("★ Refined " + targetW.def().displayName() + " to R" + targetW.refinement + "!")
                             .withStyle(s -> s.withColor(0xFFD966)));
                 } catch (IllegalArgumentException ignored) {}
@@ -682,6 +712,7 @@ public final class GenshinServerHandler {
                     }
                     ArtifactInstance.FeedResult res = data.feedArtifactToTarget(targetUuid, fodderUuid, RNG);
                     if (res != null && res.expGained() > 0) {
+                        sendSuccessSound(player, "level_up");
                         String bonus = res.bonusMultiplier() > 1 ? " (★ ×" + res.bonusMultiplier() + " BONUS!)" : "";
                         player.sendOverlayMessage(Component.literal("Fed Artifact -> +" + res.expGained() + " EXP" + bonus + " [Lv.+" + target.level + "]")
                                 .withStyle(s -> s.withColor(res.bonusMultiplier() > 1 ? 0xFFD740 : 0x99FFCC)));
@@ -701,6 +732,7 @@ public final class GenshinServerHandler {
                     }
                     int fed = data.autoFeedFodder(targetUuid, maxRar, 6, RNG);
                     if (fed > 0) {
+                        sendSuccessSound(player, "level_up");
                         player.sendOverlayMessage(Component.literal("★ Fed " + fed + "× (1★-" + maxRar + "★) artifacts -> Lv.+" + target.level + "/" + target.maxLevel() + "!")
                                 .withStyle(s -> s.withColor(0x99FFCC)));
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
@@ -716,7 +748,8 @@ public final class GenshinServerHandler {
                     ArtifactInstance target = data.artifacts.get(targetUuid);
                     if (target == null || target.level >= target.maxLevel()) return;
                     int availRed = countItem(player.getInventory(), Items.REDSTONE);
-                    int spendRed = player.isCreative() ? 16 : Math.min(16, availRed);
+                    int batch = MinecraftProgressionMaterials.REDSTONE_ARTIFACT_BATCH;
+                    int spendRed = player.isCreative() ? batch : Math.min(batch, availRed);
                     if (spendRed <= 0) {
                         player.sendOverlayMessage(Component.literal("Need Redstone Dust for pure Artifact EXP!").withStyle(s -> s.withColor(0xFF5555)));
                         return;
@@ -730,6 +763,7 @@ public final class GenshinServerHandler {
                     int mult = r < 0.01 ? 5 : (r < 0.10 ? 2 : 1);
                     int expGain = spendRed * MinecraftProgressionMaterials.REDSTONE_EXP_PER_DUST * mult;
                     target.addExp(expGain, mult, RNG);
+                    sendSuccessSound(player, "level_up");
                     String bonus = mult > 1 ? " (★ ×" + mult + "!)" : "";
                     player.sendOverlayMessage(Component.literal("Infused " + spendRed + " Redstone -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
                             .withStyle(s -> s.withColor(0xFF6666)));
@@ -742,9 +776,10 @@ public final class GenshinServerHandler {
                     ArtifactInstance target = data.artifacts.get(targetUuid);
                     if (target == null || target.level >= target.maxLevel()) return;
                     int availAm = countItem(player.getInventory(), Items.AMETHYST_SHARD);
-                    int spendAm = player.isCreative() ? 4 : Math.min(4, availAm);
+                    int batch = MinecraftProgressionMaterials.AMETHYST_ARTIFACT_BATCH;
+                    int spendAm = player.isCreative() ? batch : Math.min(batch, availAm);
                     if (spendAm <= 0) {
-                        player.sendOverlayMessage(Component.literal("Need Amethyst Shards for 10× pure Artifact EXP!").withStyle(s -> s.withColor(0xD499FF)));
+                        player.sendOverlayMessage(Component.literal("Need Amethyst Shards for pure Artifact EXP!").withStyle(s -> s.withColor(0xD499FF)));
                         return;
                     }
                     if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
@@ -756,6 +791,7 @@ public final class GenshinServerHandler {
                     int mult = r < 0.01 ? 5 : (r < 0.10 ? 2 : 1);
                     int expGain = spendAm * MinecraftProgressionMaterials.AMETHYST_ARTIFACT_EXP_PER_SHARD * mult;
                     target.addExp(expGain, mult, RNG);
+                    sendSuccessSound(player, "level_up");
                     String bonus = mult > 1 ? " (★ ×" + mult + "!)" : "";
                     player.sendOverlayMessage(Component.literal("★ Infused " + spendAm + " Amethyst -> +" + expGain + " Artifact EXP" + bonus + " [Lv.+" + target.level + "]")
                             .withStyle(s -> s.withColor(0xD499FF)));
@@ -766,6 +802,7 @@ public final class GenshinServerHandler {
                 ArtifactSet set = ArtifactSet.fromId(payload.extraId());
                 ArtifactInstance created = data.strongboxRecycle(set, RNG);
                 if (created != null) {
+                    sendSuccessSound(player, "forge");
                     player.sendOverlayMessage(Component.literal("★ Strongbox forged 5★ " + set.displayName() + " "
                             + created.slot.name() + " (" + created.mainStat.label() + ")!")
                             .withStyle(s -> s.withColor(0xFFD740)));
@@ -799,8 +836,7 @@ public final class GenshinServerHandler {
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
                     }
                 }
-                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
-                        equipped ? GenshinSounds.UI_ARTIFACT_EQUIP : GenshinSounds.UI_FORGE, SoundSource.PLAYERS, 0.9f, 1.05f);
+                sendSuccessSound(player, equipped ? "artifact_equip" : "forge");
                 String verb = equipped && ci != null ? ("Equipped on " + ci.def().displayName()) : "Added to Bag";
                 player.sendOverlayMessage(Component.literal("★ Creative: " + created.rarity + "★ +" + created.level + " "
                         + set.displayName() + " " + slot.name() + " (" + created.mainStat.label() + ") — " + verb + "!")
@@ -836,8 +872,7 @@ public final class GenshinServerHandler {
                 if (ci == data.getActiveCharacter()) {
                     PartyManager.applyActiveCharacterStatsToPlayer(player, data, ci);
                 }
-                GenshinSounds.play(player.level(), player.getX(), player.getY() + 1.0, player.getZ(),
-                        GenshinSounds.UI_ASCEND, SoundSource.PLAYERS, 0.92f, 1.05f);
+                sendSuccessSound(player, "ascend");
                 player.sendOverlayMessage(Component.literal("★ Creative: Equipped full 5★ +" + targetLv + " "
                         + set.displayName() + " set on " + ci.def().displayName() + "!")
                         .withStyle(s -> s.withColor(0xFFD740)));
@@ -847,6 +882,7 @@ public final class GenshinServerHandler {
                     data.pity.starglitter -= 5;
                     ItemStack fate = new ItemStack(ModItems.INTERTWINED_FATE, 1);
                     if (!player.getInventory().add(fate)) player.drop(fate, false, Prediction.SERVER_ONLY);
+                    sendSuccessSound(player, "confirm");
                     player.sendOverlayMessage(Component.literal("Exchanged 5 Starglitter -> 1 Intertwined Fate!")
                             .withStyle(s -> s.withColor(0x70D6FF)));
                 } else {
@@ -858,6 +894,7 @@ public final class GenshinServerHandler {
                 if (data.pity.stardust >= 5) {
                     data.pity.stardust -= 5;
                     data.dustOfAzoth += 10;
+                    sendSuccessSound(player, "confirm");
                     player.sendOverlayMessage(Component.literal("✦ Exchanged 5 Stardust -> +10 Dust of Azoth Powder (Total: "
                             + data.dustOfAzoth + ")!").withStyle(s -> s.withColor(0xD499FF)));
                 } else {
@@ -878,6 +915,10 @@ public final class GenshinServerHandler {
                             + String.format("%.1fs", data.combatSwapLockTicks / 20.0) + " left)!")
                             .withStyle(s -> s.withColor(0xFF6666)));
                     return;
+                }
+                CharacterInstance prevAct = data.getActiveCharacter();
+                if (prevAct != null && !prevAct.ko && player.isAlive()) {
+                    prevAct.currentHp = Math.max(0.5f, player.getHealth());
                 }
                 int idx = payload.value();
                 int purged = data.loadTeamPreset(idx);

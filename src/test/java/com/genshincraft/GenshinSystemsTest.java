@@ -1757,9 +1757,13 @@ public class GenshinSystemsTest {
         kitData.party[0] = "arlecchino"; kitData.party[1] = "mavuika"; kitData.party[2] = "escoffier"; kitData.party[3] = "citlali";
         kitData.activePartyIndex = 0;
 
-        // Arlecchino Bond of Life >= 30% -> Masque of Red Death NA flat bonus + C6 Burst clear & Skill CD reset!
+        // Arlecchino Blood-Debt Directive -> CA absorbs for 65% BoL (>=30% Masque flat NA bonus) + Burst clear & Skill CD reset!
         com.genshincraft.gcsim.GcsimKitsModern.onSkillCast(null, null, kitData, arle, kitData.computeStats(arle), false);
-        assertTrue(kitData.gcsim.getBondOfLife("arlecchino") >= 60, "Arlecchino Skill must grant Bond of Life!");
+        java.util.UUID arleOwner = java.util.UUID.randomUUID();
+        AuraState arleMob = new AuraState();
+        arleMob.applyBloodDebt(600, arleOwner);
+        kitData.gcsim.addBondOfLife("arlecchino", arleMob.consumeBloodDebt(arleOwner));
+        assertTrue(kitData.gcsim.getBondOfLife("arlecchino") >= 60, "Arlecchino Blood-Debt absorption must grant Bond of Life!");
         var arleHit = com.genshincraft.gcsim.GcsimKitsModern.evaluatePerHit(kitData, arle, kitData.computeStats(arle),
                 null, null, Element.PYRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.NORMAL);
         assertTrue(arleHit.extraFlatDmg() > 0.5, "Arlecchino Masque must grant Bond-of-Life-scaled flat NA DMG!");
@@ -1831,9 +1835,11 @@ public class GenshinSystemsTest {
 
     @Test
     void testAll70SkillObjMeshesTexturesAnd48BlenderVfx() throws Exception {
-        assertEquals(70, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 70 3D SkillObj models!");
+        assertEquals(74, com.genshincraft.model3d.SkillObjRegistry.count(), "Expected all 74 3D SkillObj models (including Baron Bunny, Kaeya Icicle, Rimegrass Thorn & Mualani Shark)!");
         java.nio.file.Path meshDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/models3d/skillobjs");
         java.nio.file.Path texDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/models3d/skillobjs");
+        assertTrue(java.nio.file.Files.exists(texDir.resolve("rimegrass_thorn_electro.png")), "Missing Galvanized Rimegrass Electro-Violet texture!");
+        assertTrue(java.nio.file.Files.exists(texDir.resolve("anemo_mc_tornado_geo.png")), "Missing Sandstorm Geo tornado texture!");
 
         java.util.Set<String> seenIds = new java.util.HashSet<>();
         for (int i = 0; i < com.genshincraft.model3d.SkillObjRegistry.count(); i++) {
@@ -2094,9 +2100,9 @@ public class GenshinSystemsTest {
         assertEquals(100.0, decoded.bennettFieldX, 0.001);
         assertEquals(500, decoded.raidenEyeTicks);
 
-        // 3. Lunar-Charged damage reduced by 3x (1/3), while Lunar-Bloom & Lunar-Crystallize remain unchanged!
-        assertEquals(1.0 / 3.0, com.genshincraft.element.ElementalCombatEngine.LUNAR_CHARGED_DAMAGE_MULTIPLIER, 1e-6);
-        assertEquals(30.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.ELECTRO, 90.0), 1e-6);
+        // 3. Lunar-Charged damage balanced (0.20x) for fair parity with other teams, while Lunar-Bloom & Lunar-Crystallize remain unchanged!
+        assertEquals(0.20, com.genshincraft.element.ElementalCombatEngine.LUNAR_CHARGED_DAMAGE_MULTIPLIER, 1e-6);
+        assertEquals(18.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.ELECTRO, 90.0), 1e-6);
         assertEquals(90.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.DENDRO, 90.0), 1e-6);
         assertEquals(90.0, com.genshincraft.element.ElementalCombatEngine.scaleLunarBaseDamage(Element.GEO, 90.0), 1e-6);
 
@@ -2123,5 +2129,1302 @@ public class GenshinSystemsTest {
         tornData.unlockOrUpgradeCharacter("diluc", true);
         tornData.assignPartySlot(0, "diluc"); // Removing traveler_anemo from party clears the active tornado!
         assertEquals(0, tornData.anemoTornadoTicks);
+    }
+
+    @Test
+    void testPlungeMinHeightRedstone10kBowChargeHeadshotAmberKaeyaAnemoAndShields() {
+        // 1. Plunge minimal height strictly 2.0 blocks
+        assertEquals(2.0, com.genshincraft.character.HoldAttackAndSprintRules.PLUNGE_MIN_HEIGHT_BLOCKS, 1e-6);
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.meetsPlungeMinHeight(0.85));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.meetsPlungeMinHeight(1.25));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.meetsPlungeMinHeight(1.95));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.meetsPlungeMinHeight(2.0));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.meetsPlungeMinHeight(3.5));
+
+        // 2. Redstone Artifact EXP = 10,000 per 16-Redstone batch (625 per dust) instead of 4,000!
+        assertEquals(16, MinecraftProgressionMaterials.REDSTONE_ARTIFACT_BATCH);
+        assertEquals(625, MinecraftProgressionMaterials.REDSTONE_EXP_PER_DUST);
+        assertEquals(10_000, MinecraftProgressionMaterials.REDSTONE_ARTIFACT_BATCH_EXP);
+
+        // 3. Bow hold-charge duration (vanilla 20t baseline) + character kit speedups!
+        PlayerGenshinData bowData = new PlayerGenshinData();
+        CharacterInstance amber = bowData.unlockOrUpgradeCharacter("amber", true);
+        CharacterInstance ganyu = bowData.unlockOrUpgradeCharacter("ganyu", true);
+        CharacterInstance lyney = bowData.unlockOrUpgradeCharacter("lyney", true);
+        CharacterInstance diona = bowData.unlockOrUpgradeCharacter("diona", true);
+        CharacterInstance tighnari = bowData.unlockOrUpgradeCharacter("tighnari", true);
+        CharacterInstance sara = bowData.unlockOrUpgradeCharacter("kujou_sara", true);
+        CharacterInstance faruzan = bowData.unlockOrUpgradeCharacter("faruzan", true);
+        CharacterInstance sethos = bowData.unlockOrUpgradeCharacter("sethos", true);
+        CharacterInstance yelan = bowData.unlockOrUpgradeCharacter("yelan", true);
+        CharacterInstance chasca = bowData.unlockOrUpgradeCharacter("chasca", true);
+        CharacterInstance childe = bowData.unlockOrUpgradeCharacter("tartaglia", true);
+
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.usesBowHoldCharge(amber));
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.usesBowHoldCharge(childe));
+        childe.infusionTicks = 100;
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.usesBowHoldCharge(childe),
+                "Tartaglia melee dagger stance must NOT use bow draw!");
+
+        assertEquals(20, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, amber));
+        assertEquals(14, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, ganyu));
+        ganyu.constellation = 6;
+        bowData.grantBowFastCharge("ganyu", 1, 600);
+        assertEquals(4, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, ganyu));
+        assertTrue(bowData.consumeBowFastCharge("ganyu"));
+
+        assertEquals(14, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, lyney));
+        lyney.constellation = 1;
+        assertEquals(12, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, lyney));
+
+        assertEquals(20, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, diona));
+        bowData.dionaBurstTicks = 240;
+        assertEquals(13, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, diona));
+        diona.constellation = 4;
+        assertEquals(8, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, diona));
+
+        bowData.grantBowFastCharge("tighnari", 3, 240);
+        assertEquals(4, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, tighnari));
+        bowData.bowFastChargeTicks = 0;
+        tighnari.constellation = 6;
+        assertEquals(11, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, tighnari));
+
+        sara.ascension = 1;
+        bowData.grantBowFastCharge("kujou_sara", 1, 360);
+        assertEquals(8, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, sara));
+
+        faruzan.ascension = 1;
+        bowData.grantBowFastCharge("faruzan", 1, 360);
+        assertEquals(8, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, faruzan));
+
+        sethos.ascension = 1;
+        sethos.currentEnergy = 30.0f;
+        assertEquals(6, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, sethos));
+
+        bowData.grantBowFastCharge("yelan", 1, 300);
+        assertEquals(4, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, yelan));
+
+        chasca.infusionTicks = 120;
+        assertEquals(8, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(bowData, chasca));
+
+        // 4. Bow headshot ray geometry (hitting enemy head guarantees CRIT, torso/legs do not)
+        net.minecraft.world.phys.AABB zombieBox = new net.minecraft.world.phys.AABB(-0.3, 0.0, 9.7, 0.3, 1.95, 10.3);
+        net.minecraft.world.phys.Vec3 eye = new net.minecraft.world.phys.Vec3(0.0, 1.62, 0.0);
+        assertTrue(com.genshincraft.element.ElementalCombatEngine.isRayHittingHeadRegion(
+                eye, new net.minecraft.world.phys.Vec3(0.0, 0.0, 1.0), zombieBox, 1.62),
+                "Ray aimed straight at enemy head must register headshot!");
+        assertFalse(com.genshincraft.element.ElementalCombatEngine.isRayHittingHeadRegion(
+                eye, new net.minecraft.world.phys.Vec3(0.0, -0.09, 1.0), zombieBox, 1.62),
+                "Ray aimed at enemy torso/legs must NOT register headshot!");
+
+        // 5. Amber Baron Bunny (2x HP, 5-block aggro, capped variable hold throw, C4 2 charges) + Fiery Rain 3s sync!
+        assertEquals(50.0, com.genshincraft.character.SkillKitRules.computeBaronBunnyMaxHp(25.0), 1e-6);
+        assertEquals(5.0, com.genshincraft.character.SkillKitRules.BARON_BUNNY_AGGRO_RADIUS, 1e-6);
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("amber"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isVariableHoldThrowSkill("amber"));
+        assertEquals(1, com.genshincraft.character.SkillKitRules.maxSkillCharges("amber", 0));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxSkillCharges("amber", 4));
+        double tapSpd = com.genshincraft.character.SkillKitRules.computeAmberThrowSpeed(0.0f);
+        double midSpd = com.genshincraft.character.SkillKitRules.computeAmberThrowSpeed(0.5f);
+        double maxSpd = com.genshincraft.character.SkillKitRules.computeAmberThrowSpeed(1.0f);
+        double overSpd = com.genshincraft.character.SkillKitRules.computeAmberThrowSpeed(2.5f);
+        assertTrue(tapSpd < midSpd && midSpd < maxSpd, "Longer hold must throw Baron Bunny further!");
+        assertEquals(maxSpd, overSpd, 1e-6, "Baron Bunny throw distance must be capped!");
+        assertEquals(60, PlayerGenshinData.AMBER_RAIN_DURATION_TICKS, "Fiery Rain must last 3 seconds (60 ticks)!");
+
+        // 6. Kaeya Glacial Waltz (3 icicles normally, 4 icicles at C6!) + Anemo MC channeled Hold-E!
+        assertEquals(3, PlayerGenshinData.kaeyaIcicleCountForConstellation(0));
+        assertEquals(3, PlayerGenshinData.kaeyaIcicleCountForConstellation(5));
+        assertEquals(4, PlayerGenshinData.kaeyaIcicleCountForConstellation(6));
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("traveler_anemo"));
+
+        PlayerGenshinData akData = new PlayerGenshinData();
+        akData.unlockOrUpgradeCharacter("amber", true);
+        akData.assignPartySlot(0, "amber");
+        akData.assignPartySlot(2, "kaeya");
+        akData.amberRainTicks = 60;
+        akData.amberRainX = 10.0; akData.amberRainY = 64.0; akData.amberRainZ = -4.0;
+        akData.kaeyaBurstTicks = 160; akData.kaeyaBurstAgeTicks = 25; akData.kaeyaIcicleCount = 4;
+        PlayerGenshinData akDec = PlayerGenshinData.fromNbt(akData.toNbt());
+        assertEquals(60, akDec.amberRainTicks);
+        assertEquals(10.0, akDec.amberRainX, 0.001);
+        assertEquals(160, akDec.kaeyaBurstTicks);
+        assertEquals(4, akDec.kaeyaIcicleCount);
+
+        // 7. Distinct 3D Shield visual styles for Crystallize (element-colored) & every Genshin shielder!
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.CRYSTALLIZE_SPHERE,
+                com.genshincraft.element.ShieldVisualStyle.forShield("", Element.PYRO));
+        assertNotEquals(
+                com.genshincraft.element.ShieldVisualStyle.primaryRgbFor("", Element.PYRO),
+                com.genshincraft.element.ShieldVisualStyle.primaryRgbFor("", Element.HYDRO),
+                "Crystallize shield color must change per Element!");
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.ZHONGLI_JADE, com.genshincraft.element.ShieldVisualStyle.forShield("zhongli", Element.GEO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.INEFFA_OPTICAL, com.genshincraft.element.ShieldVisualStyle.forShield("ineffa", Element.ELECTRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.CITLALI_OPAL, com.genshincraft.element.ShieldVisualStyle.forShield("citlali", Element.CRYO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.LAYLA_SLUMBER, com.genshincraft.element.ShieldVisualStyle.forShield("layla", Element.CRYO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.DIONA_CAT, com.genshincraft.element.ShieldVisualStyle.forShield("diona", Element.CRYO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.NOELLE_BREASTPLATE, com.genshincraft.element.ShieldVisualStyle.forShield("noelle", Element.GEO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.NICOLE_WINGS, com.genshincraft.element.ShieldVisualStyle.forShield("nicole", Element.PYRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.BEIDOU_SERPENT, com.genshincraft.element.ShieldVisualStyle.forShield("beidou", Element.ELECTRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.YANFEI_DIAMOND, com.genshincraft.element.ShieldVisualStyle.forShield("yanfei", Element.PYRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.KIRARA_NEKOMATA, com.genshincraft.element.ShieldVisualStyle.forShield("kirara", Element.DENDRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.BAIZHU_SEAMLESS, com.genshincraft.element.ShieldVisualStyle.forShield("baizhu", Element.DENDRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.THOMA_BLAZING, com.genshincraft.element.ShieldVisualStyle.forShield("thoma", Element.PYRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.LANYAN_SWALLOW, com.genshincraft.element.ShieldVisualStyle.forShield("lanyan", Element.ANEMO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.DAHLIA_FAVONIUS, com.genshincraft.element.ShieldVisualStyle.forShield("dahlia", Element.HYDRO));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx/shield_solid.png")));
+    }
+
+    @Test
+    void testTripleInventoryAndUnlimitedStackLimitRules() {
+        // 1. Unlimited stack limit rules: no overflow on a+b, durability & party tokens stay 1, all non-durability items stack!
+        int cap = com.genshincraft.inventory.StackLimitRules.UNLIMITED_MAX_STACK_SIZE;
+        assertTrue(cap >= 999_999_999, "Effective unlimited cap must be at least 999,999,999!");
+        assertTrue((long) cap + (long) cap <= Integer.MAX_VALUE,
+                "Adding two max-size stacks must never overflow signed 32-bit int!");
+        assertEquals(1, com.genshincraft.inventory.StackLimitRules.computeMaxStackSize(true, false),
+                "Items with durability (MAX_DAMAGE) must remain unstackable (max 1)!");
+        assertEquals(1, com.genshincraft.inventory.StackLimitRules.computeMaxStackSize(false, true),
+                "GenshinCraft locked party character slot tokens must remain max 1!");
+        assertEquals(cap, com.genshincraft.inventory.StackLimitRules.computeMaxStackSize(false, false),
+                "All non-durability items (potions, enchanted books, buckets, totems, blocks, etc.) must stack without limit!");
+
+        // Compact stack count formatting for 16x16 inventory slots
+        assertEquals("64", com.genshincraft.inventory.StackLimitRules.formatStackCount(64));
+        assertEquals("999", com.genshincraft.inventory.StackLimitRules.formatStackCount(999));
+        assertEquals("1.0K", com.genshincraft.inventory.StackLimitRules.formatStackCount(1_000));
+        assertEquals("1.2K", com.genshincraft.inventory.StackLimitRules.formatStackCount(1_250));
+        assertEquals("9.9K", com.genshincraft.inventory.StackLimitRules.formatStackCount(9_999));
+        assertEquals("10K", com.genshincraft.inventory.StackLimitRules.formatStackCount(10_000));
+        assertEquals("256K", com.genshincraft.inventory.StackLimitRules.formatStackCount(256_400));
+        assertEquals("1.5M", com.genshincraft.inventory.StackLimitRules.formatStackCount(1_520_000));
+        assertEquals("999M", com.genshincraft.inventory.StackLimitRules.formatStackCount(999_999_999));
+
+        // 2. Tripled inventory geometry: 36 vanilla + 72 extra = 108 total slots (exact 3x!), keeping equipment 36..42 untouched!
+        assertEquals(36, com.genshincraft.inventory.ExpandedInventoryRules.VANILLA_INVENTORY_SLOTS);
+        assertEquals(72, com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOTS_COUNT);
+        assertEquals(108, com.genshincraft.inventory.ExpandedInventoryRules.TOTAL_PLAYER_SLOTS,
+                "Player inventory must be exact 3x vanilla (36 * 3 = 108 slots)!");
+        assertEquals(43, com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOT_INDEX_START);
+        assertEquals(115, com.genshincraft.inventory.ExpandedInventoryRules.TOTAL_CONTAINER_SIZE);
+        assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOT_INDEX_END <= 255,
+                "All extra slot indices must fit natively inside ItemStackWithSlot UNSIGNED_BYTE (0..255)!");
+
+        // Equipment indices 36..42 must never collide with extra slots 43..114
+        for (int eq = 36; eq <= 42; eq++) {
+            assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(eq),
+                    "Vanilla equipment slot " + eq + " must remain untouched!");
+        }
+        assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(43));
+        assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(114));
+        assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(115));
+
+        // Responsive wing layout: 1080p Auto (480x270) & 768p Auto (455x256) show BOTH wings simultaneously!
+        var layout1080 = com.genshincraft.inventory.ExpandedInventoryRules.computeLayout(
+                480, 270, (480 - 176) / 2, (270 - 166) / 2, 176, 166, false, 0);
+        assertTrue(layout1080.showLeftPanel() && layout1080.showRightPanel() && !layout1080.singleWingMode(),
+                "1080p Auto GUI scale must show BOTH Bag II & Bag III simultaneously!");
+        assertTrue(layout1080.isWingVisible(0) && layout1080.isWingVisible(1));
+        assertTrue(layout1080.leftPanelX() >= 2 && layout1080.rightPanelX() + com.genshincraft.inventory.ExpandedInventoryRules.WING_PANEL_WIDTH <= 478);
+
+        var layout768 = com.genshincraft.inventory.ExpandedInventoryRules.computeLayout(
+                455, 256, (455 - 176) / 2, (256 - 166) / 2, 176, 166, false, 0);
+        assertTrue(layout768.showLeftPanel() && layout768.showRightPanel() && !layout768.singleWingMode(),
+                "768p Auto GUI scale must also show BOTH Bag II & Bag III simultaneously!");
+
+        // When Recipe Book opens, automatically switches to single-wing mode on the right with toggle button!
+        var layoutRecipeBook = com.genshincraft.inventory.ExpandedInventoryRules.computeLayout(
+                480, 270, 177 + (480 - 176 - 200) / 2, (270 - 166) / 2, 176, 166, true, 1);
+        assertFalse(layoutRecipeBook.showLeftPanel(), "Left wing must yield cleanly when Recipe Book is open!");
+        assertTrue(layoutRecipeBook.singleWingMode());
+        assertFalse(layoutRecipeBook.isWingVisible(0));
+        assertTrue(layoutRecipeBook.isWingVisible(1));
+    }
+
+    @Test
+    void testSandstormRimegrassRootSolidifyWaterPassivesOculiTooltipsAndRecipes() throws Exception {
+        // 1. Sandstorm transformative Geo DMG scaling
+        double sandstormDmg = ReactionCalculator.computeTransformativeDamage(ReactionType.SANDSTORM, 90, 400.0, 0.0);
+        assertTrue(sandstormDmg > 0.0, "Sandstorm periodical Geo DMG must be positive!");
+        assertEquals(Element.GEO, ReactionType.SANDSTORM.defaultDamageElement());
+
+        // 2. Rimegrass: Rimequod (Dendro -> Cryo) & Rimeline (Cryo -> Dendro) + Galvanized stacks
+        AuraState rimequodAura = new AuraState();
+        ReactionCalculator.applyElement(rimequodAura, Element.CRYO, 1.0f, 80, 200.0, 0.0, false, false);
+        var rimequodRes = ReactionCalculator.applyElement(rimequodAura, Element.DENDRO, 1.0f, 80, 200.0, 0.0, false, false);
+        assertEquals(1, rimequodRes.reactions().size());
+        assertEquals(ReactionType.RIMEQUOD, rimequodRes.reactions().get(0).type(),
+                "Dendro applied onto Cryo must trigger Rimequod!");
+        rimequodAura.applyRimequod(120, true, null, 80, 200.0, 0.0);
+        assertTrue(rimequodAura.isRimequodActive() && rimequodAura.isRimequodRooted());
+        boolean bloomed = false;
+        for (int t = 0; t < 120; t++) {
+            if (rimequodAura.tick().triggerRimequodBloom()) bloomed = true;
+        }
+        assertTrue(bloomed, "Rimequod Thornveil must bloom when its 6s (120-tick) duration ends!");
+
+        AuraState rimelineAura = new AuraState();
+        ReactionCalculator.applyElement(rimelineAura, Element.DENDRO, 1.0f, 80, 200.0, 0.0, false, false);
+        var rimelineRes = ReactionCalculator.applyElement(rimelineAura, Element.CRYO, 1.0f, 80, 200.0, 0.0, false, false);
+        assertEquals(1, rimelineRes.reactions().size());
+        assertEquals(ReactionType.RIMELINE, rimelineRes.reactions().get(0).type(),
+                "Cryo applied onto Dendro must trigger Rimeline!");
+        assertTrue(rimelineRes.reactions().get(0).transformativeDamage() > 0.0);
+        // Galvanized stacks up to 3 and clears on consumption
+        assertEquals(1, rimelineAura.addGalvanizedStack());
+        assertEquals(2, rimelineAura.addGalvanizedStack());
+        assertEquals(3, rimelineAura.addGalvanizedStack());
+        assertEquals(3, rimelineAura.addGalvanizedStack(), "Galvanized stacks must cap at 3!");
+        assertEquals(3, rimelineAura.consumeGalvanizedStacks());
+        assertEquals(0, rimelineAura.getGalvanizedStacks());
+
+        // 3. Root (Geo -> Dendro): 0.5x Burning DMG as Geo DMG + EXACT 2x Freeze duration!
+        AuraState rootAura = new AuraState();
+        ReactionCalculator.applyElement(rootAura, Element.DENDRO, 1.0f, 80, 300.0, 0.0, false, false);
+        var rootRes = ReactionCalculator.applyElement(rootAura, Element.GEO, 1.0f, 80, 300.0, 0.0, false, false);
+        assertEquals(1, rootRes.reactions().size());
+        assertEquals(ReactionType.ROOT, rootRes.reactions().get(0).type(),
+                "Geo applied onto Dendro must trigger Root!");
+        double expectedBurningHalf = ReactionCalculator.computeTransformativeDamage(ReactionType.BURNING, 80, 300.0, 0.0) * 0.5;
+        assertEquals(expectedBurningHalf, rootRes.reactions().get(0).transformativeDamage(), 0.0001,
+                "Root must deal exact 0.5x Burning DMG as Geo DMG!");
+        assertEquals(Element.GEO, ReactionType.ROOT.defaultDamageElement());
+        int freezeTicksMob = ReactionCalculator.computeFreezeDurationTicks(0.8f, false);
+        assertEquals(freezeTicksMob * 2, rootAura.getRootTicks(),
+                "Root slow duration must be exact 2x Freeze duration!");
+        assertTrue(rootAura.isRooted());
+
+        // 4. Solidify (Geo -> Bloom Core): Golden Mine = 2x lifetime (240t), 2x max cap (10), 0.5x radius (2.25)!
+        var stdBloom = com.genshincraft.entity.DendroCoreEntity.BloomVariant.STANDARD;
+        var mineBloom = com.genshincraft.entity.DendroCoreEntity.BloomVariant.SOLIDIFIED_MINE;
+        assertEquals(stdBloom.defaultLifetimeTicks * 2, mineBloom.defaultLifetimeTicks,
+                "Solidified Golden Mine must live 2x longer than standard Bloom!");
+        assertEquals(stdBloom.explosionRadius * 0.5, mineBloom.explosionRadius, 0.0001,
+                "Solidified Golden Mine must have half the explosion radius of standard Bloom!");
+        assertEquals(com.genshincraft.entity.DendroCoreEntity.BloomVariant.MAX_STANDARD_CORES * 2,
+                com.genshincraft.entity.DendroCoreEntity.BloomVariant.MAX_SOLIDIFIED_MINES,
+                "Solidified Golden Mine max cap must be 2x standard Bloom cap!");
+
+        // 5. All Fontaine characters + Kokomi + Vodyanitsa breathe underwater & high-jump from water!
+        int fontaineChecked = 0;
+        for (CharacterDef def : CharacterRegistry.all()) {
+            if ("Fontaine".equalsIgnoreCase(def.region())) {
+                fontaineChecked++;
+                assertTrue(com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater(def.id()),
+                        "Fontaine character " + def.id() + " must breathe underwater & high-jump from water!");
+            }
+        }
+        assertTrue(fontaineChecked >= 12, "Expected all Fontaine characters checked!");
+        assertTrue(com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater("kokomi"));
+        assertTrue(com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater("vodyanitsa"));
+        assertTrue(com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater("traveler_hydro"));
+        assertFalse(com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater("diluc"));
+        assertFalse(com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater("amber"));
+
+        // 6. Multi-habitat Oculi habitats & chest item assets
+        assertEquals(Element.HYDRO, com.genshincraft.world.OculusWorldManager.suggestedElementForHabitat(
+                com.genshincraft.world.OculusWorldManager.SpawnHabitat.UNDERWATER, new Random(1L)));
+        assertEquals(Element.PYRO, com.genshincraft.world.OculusWorldManager.suggestedElementForHabitat(
+                com.genshincraft.world.OculusWorldManager.SpawnHabitat.UNDER_LAVA, new Random(1L)));
+        assertEquals(Element.PYRO, com.genshincraft.world.OculusWorldManager.suggestedElementForHabitat(
+                com.genshincraft.world.OculusWorldManager.SpawnHabitat.ABOVE_LAVA, new Random(1L)));
+        assertEquals(Element.DENDRO, com.genshincraft.world.OculusWorldManager.suggestedElementForHabitat(
+                com.genshincraft.world.OculusWorldManager.SpawnHabitat.TREETOP, new Random(1L)));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/items/elemental_oculus.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/models/item/elemental_oculus.json")));
+
+        // 7. Visual Craftable Recipes Catalog completeness + JSON recipe backing + Item hover descriptions!
+        var recipeMetas = com.genshincraft.item.CraftableRecipeCatalog.allRecipeMeta();
+        assertEquals(13, recipeMetas.size(), "All 13 visual craftable recipe cards must be present in InstructionsScreen!");
+        java.nio.file.Path recipeDir = java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe");
+        for (var meta : recipeMetas) {
+            assertTrue(java.nio.file.Files.exists(recipeDir.resolve(meta.id() + ".json")),
+                    "Missing recipe JSON backing visual card: " + meta.id());
+            assertEquals(9, meta.grid9Ids().length);
+            boolean hasAnyIngredient = false;
+            for (var ing : meta.grid9Ids()) if (ing != null) hasAnyIngredient = true;
+            assertTrue(hasAnyIngredient, "Recipe " + meta.id() + " must have at least 1 ingredient!");
+        }
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        assertFalse(com.genshincraft.item.GenshinItemDescriptions.extraLinesForItem(net.minecraft.world.item.Items.GOLD_NUGGET).isEmpty());
+        assertFalse(com.genshincraft.item.GenshinItemDescriptions.extraLinesForItem(net.minecraft.world.item.Items.REDSTONE).isEmpty());
+        assertFalse(com.genshincraft.item.GenshinItemDescriptions.extraLinesForItem(net.minecraft.world.item.Items.QUARTZ).isEmpty());
+        assertFalse(com.genshincraft.item.GenshinItemDescriptions.extraLinesForItem(net.minecraft.world.item.Items.NETHER_STAR).isEmpty());
+        assertFalse(com.genshincraft.item.GenshinItemDescriptions.extraLinesForItem(net.minecraft.world.item.Items.AMETHYST_SHARD).isEmpty());
+    }
+
+    @Test
+    void testPhotoAndAbyssElementsReactionsAndMobDamageTypes() throws Exception {
+        // 1. Cleaned element logos & Blender 5.2 VFX assets exist as valid PNGs
+        for (String path : List.of(
+                "src/main/resources/assets/genshincraft/textures/ui/element_photo.png",
+                "src/main/resources/assets/genshincraft/textures/ui/element_abyss.png",
+                "src/main/resources/assets/genshincraft/textures/vfx/field_photo.png",
+                "src/main/resources/assets/genshincraft/textures/vfx/field_abyss.png",
+                "src/main/resources/assets/genshincraft/textures/vfx/slash_photo.png",
+                "src/main/resources/assets/genshincraft/textures/vfx/slash_abyss.png",
+                "src/main/resources/assets/genshincraft/textures/models3d/skillobjs/anemo_mc_tornado_abyss.png"
+        )) {
+            java.nio.file.Path p = java.nio.file.Path.of(path);
+            assertTrue(java.nio.file.Files.exists(p), "Missing Photo/Abyss asset: " + path);
+            byte[] hdr = java.nio.file.Files.readAllBytes(p);
+            assertEquals((byte) 0x89, hdr[0], path + " must be PNG!");
+            assertEquals((byte) 'P', hdr[1]);
+        }
+
+        // 2. Element properties (Photo cannot linger on normal targets; Abyss persists, swirls & crystallizes; 9 slime elements)
+        assertFalse(Element.PHOTO.canPersistAsAura());
+        assertTrue(Element.ABYSS.canPersistAsAura());
+        assertTrue(Element.ABYSS.isSwirlable());
+        assertTrue(Element.ABYSS.isCrystallizable());
+        assertEquals(7, Element.sevenElements().length);
+        assertEquals(9, Element.nineElements().length);
+
+        // 3. Photo + Hydro -> Dispersion exact left-to-right element subsets for 1..6 targets
+        assertEquals(List.of(Element.PYRO), ReactionCalculator.dispersionElementsForCount(1));
+        assertEquals(List.of(Element.PYRO, Element.ELECTRO), ReactionCalculator.dispersionElementsForCount(2));
+        assertEquals(List.of(Element.PYRO, Element.DENDRO, Element.ELECTRO), ReactionCalculator.dispersionElementsForCount(3));
+        assertEquals(List.of(Element.PYRO, Element.DENDRO, Element.ANEMO, Element.ELECTRO), ReactionCalculator.dispersionElementsForCount(4));
+        assertEquals(List.of(Element.PYRO, Element.GEO, Element.DENDRO, Element.ANEMO, Element.ELECTRO), ReactionCalculator.dispersionElementsForCount(5));
+        assertEquals(List.of(Element.PYRO, Element.GEO, Element.DENDRO, Element.ANEMO, Element.CRYO, Element.ELECTRO),
+                ReactionCalculator.dispersionElementsForCount(6));
+
+        AuraState dispAura = new AuraState();
+        ReactionCalculator.applyElement(dispAura, Element.HYDRO, 1.0f, 80, 0, 0, false);
+        var dispRes = ReactionCalculator.applyElement(dispAura, Element.PHOTO, 1.0f, 80, 200, 0, false);
+        assertEquals(1, dispRes.reactions().size());
+        assertEquals(ReactionType.DISPERSION, dispRes.reactions().get(0).type());
+        assertFalse(dispAura.hasAura(Element.HYDRO), "Dispersion must clear Hydro aura from target!");
+
+        // 4. Photo + Pyro -> Infrared (3 charges, 1s = 20 tick delayed proc, 3x Burn DMG)
+        AuraState irAura = new AuraState();
+        ReactionCalculator.applyElement(irAura, Element.PYRO, 1.0f, 80, 0, 0, false);
+        var irRes = ReactionCalculator.applyElement(irAura, Element.PHOTO, 1.0f, 80, 300, 0, false);
+        assertEquals(ReactionType.INFRARED, irRes.reactions().get(0).type());
+        assertEquals(3.0 * ReactionCalculator.computeTransformativeDamage(ReactionType.BURNING, 80, 300, 0),
+                irRes.reactions().get(0).transformativeDamage(), 0.001);
+        irAura.applyInfrared(3, null, 80, 300, 0);
+        assertTrue(irAura.consumeInfraredOnElementalHit());
+        assertEquals(2, irAura.getInfraredCharges());
+        boolean irFired = false;
+        for (int t = 0; t < 20; t++) {
+            if (irAura.tick().triggerInfrared()) irFired = true;
+        }
+        assertTrue(irFired, "Infrared must fire after exact 1 second (20 ticks)!");
+
+        // 5. Photo + Electro -> Ultraviolet (Superconduct DMG, 12s, +30%+0.03%*EM elemental DMG taken)
+        AuraState uvAura = new AuraState();
+        ReactionCalculator.applyElement(uvAura, Element.ELECTRO, 1.0f, 80, 0, 0, false);
+        var uvRes = ReactionCalculator.applyElement(uvAura, Element.PHOTO, 1.0f, 80, 1000, 0, false);
+        assertEquals(ReactionType.ULTRAVIOLET, uvRes.reactions().get(0).type());
+        assertEquals(ReactionCalculator.computeTransformativeDamage(ReactionType.SUPERCONDUCT, 80, 1000, 0),
+                uvRes.reactions().get(0).transformativeDamage(), 0.001);
+        assertEquals(240, uvAura.getUltravioletTicks());
+        assertEquals(1.60, uvAura.getUltravioletElementalDmgMultiplier(Element.PYRO), 0.001);
+        assertEquals(1.0, uvAura.getUltravioletElementalDmgMultiplier(Element.PHYSICAL), 0.001);
+
+        // 6. Photo + Dendro -> Photosynthesis (12s, every 3s deals 10% taken DMG) & Growth (+50% volume & +50% base Bloom DMG per 1U)
+        AuraState psAura = new AuraState();
+        psAura.applyPhotosynthesis(240, null, 80, 0);
+        psAura.recordPhotosynthesisDamage(100.0);
+        double burst = 0.0;
+        for (int t = 0; t < 60; t++) {
+            var ev = psAura.tick();
+            if (ev.triggerPhotosynthesis()) burst = ev.photosynthesisBurstDmg();
+        }
+        assertEquals(10.0, burst, 0.001, "Photosynthesis must deal 10% of taken damage every 3 seconds!");
+        assertEquals(4.5 * Math.cbrt(1.5), ReactionCalculator.computeGrowthRadius(4.5, 1), 0.0001);
+        assertEquals(1.5, ReactionCalculator.computeGrowthDmgMultiplier(1), 0.0001);
+        assertEquals(2.0, ReactionCalculator.computeGrowthDmgMultiplier(2), 0.0001);
+
+        // 7. Photo + Cryo -> Luminescence (4 + 0.002 * EM seconds)
+        AuraState lumAura = new AuraState();
+        ReactionCalculator.applyElement(lumAura, Element.CRYO, 1.0f, 80, 0, 0, false);
+        var lumRes = ReactionCalculator.applyElement(lumAura, Element.PHOTO, 1.0f, 80, 1000, 0, false);
+        assertEquals(ReactionType.LUMINESCENCE, lumRes.reactions().get(0).type());
+        assertEquals(120, lumAura.getLuminescenceTicks(), "At 1000 EM, Luminescence = 4 + 2 = 6s = 120 ticks!");
+
+        // 8. Purify (Photo -> Abyss AND coexisting element; plus reverse Abyss -> innate Photo enemy!)
+        AuraState purAura = new AuraState();
+        purAura.setAura(Element.ABYSS, 1.0f, 0.1f);
+        purAura.setAura(Element.HYDRO, 1.0f, 0.1f);
+        var purRes = ReactionCalculator.applyElement(purAura, Element.PHOTO, 1.0f, 80, 200, 0, false);
+        assertFalse(purAura.hasAura(Element.ABYSS), "Purify must strip Abyss aura!");
+        assertEquals(1.5, purAura.getPurifyDmgMultiplier(Element.PHOTO), 0.001);
+        assertEquals(2, purRes.reactions().size(), "Photo must trigger Purify AND interact with coexisting Hydro (Dispersion)!");
+        assertEquals(ReactionType.PURIFY, purRes.reactions().get(0).type());
+        assertEquals(ReactionType.DISPERSION, purRes.reactions().get(1).type());
+
+        AuraState revPurAura = new AuraState();
+        revPurAura.setInnateAura(Element.PHOTO, 1.0f, 0.05f);
+        var revPurRes = ReactionCalculator.applyElement(revPurAura, Element.ABYSS, 1.0f, 80, 200, 0, false);
+        assertFalse(revPurAura.hasAura(Element.PHOTO), "Reverse Purify must strip innate Photo aura!");
+        assertEquals(1.5, revPurAura.getPurifyDmgMultiplier(Element.ABYSS), 0.001);
+        assertEquals(ReactionType.PURIFY, revPurRes.reactions().get(0).type());
+
+        // 9. Abyss reactions: Corrupt (3x Burning dur), Absorb (coexist + 6+0.01 EM s), Wither (0.5x Burn, 2x dur, auras persist),
+        //    Abyss Crystallize (250% Abyss shield), Abyss Swirl, Disrupt (3+0.01 EM s + CC immune), Replica (6+0.01 EM s, 25%+0.02% EM)
+        assertEquals(240, ReactionCalculator.CORRUPT_SCORCH_DURATION_TICKS);
+        assertEquals(160, ReactionCalculator.WITHER_DURATION_TICKS);
+
+        AuraState absorbCheck = new AuraState();
+        ReactionCalculator.applyElement(absorbCheck, Element.ELECTRO, 1.0f, 80, 0, 0, false);
+        var absRes = ReactionCalculator.applyElement(absorbCheck, Element.ABYSS, 1.0f, 80, 200, 0, false);
+        assertTrue(absRes.reactions().isEmpty(), "Abyss + Electro must NOT react directly on a single target!");
+        assertTrue(absorbCheck.hasAura(Element.ELECTRO) && absorbCheck.hasAura(Element.ABYSS));
+        assertEquals(160, ReactionCalculator.computeAbsorbDurationTicks(200));
+
+        AuraState witherAura = new AuraState();
+        ReactionCalculator.applyElement(witherAura, Element.DENDRO, 1.0f, 80, 0, 0, false);
+        var witherRes = ReactionCalculator.applyElement(witherAura, Element.ABYSS, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.WITHER, witherRes.reactions().get(0).type());
+        assertTrue(witherAura.isWithering() && witherAura.hasAura(Element.ABYSS) && witherAura.hasAura(Element.DENDRO));
+
+        AuraState abyssShieldAura = new AuraState();
+        ReactionCalculator.applyElement(abyssShieldAura, Element.ABYSS, 1.0f, 80, 0, 0, false);
+        var crysRes = ReactionCalculator.applyElement(abyssShieldAura, Element.GEO, 1.0f, 80, 0, 0, false);
+        assertEquals(ReactionType.CRYSTALLIZE, crysRes.reactions().get(0).type());
+        assertEquals(Element.ABYSS, crysRes.reactions().get(0).swirledOrShardElement());
+        abyssShieldAura.grantShield(Element.ABYSS, 10.0f, 200);
+        // 250% effective against Abyss DMG: 25 Abyss DMG is fully absorbed by 10 HP Abyss shield!
+        assertEquals(0.0f, abyssShieldAura.absorbShieldDamage(25.0f, Element.ABYSS), 0.01f);
+
+        AuraState abyssSwirlAura = new AuraState();
+        ReactionCalculator.applyElement(abyssSwirlAura, Element.ABYSS, 1.0f, 80, 0, 0, false);
+        var swirlRes = ReactionCalculator.applyElement(abyssSwirlAura, Element.ANEMO, 1.0f, 80, 0, 0, false);
+        assertEquals(ReactionType.SWIRL, swirlRes.reactions().get(0).type());
+        assertEquals(Element.ABYSS, swirlRes.reactions().get(0).swirledOrShardElement());
+
+        AuraState disruptAura = new AuraState();
+        ReactionCalculator.applyElement(disruptAura, Element.ABYSS, 1.0f, 80, 0, 0, false);
+        var disRes = ReactionCalculator.applyElement(disruptAura, Element.CRYO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.DISRUPT, disRes.reactions().get(0).type());
+        assertTrue(disruptAura.isDisrupted());
+        assertEquals(100, disruptAura.getDisruptTicks(), "At 200 EM, Disrupt = 3 + 2 = 5s = 100 ticks!");
+        disruptAura.applyFrozen(2.0f, false);
+        disruptAura.applyRoot(100);
+        assertFalse(disruptAura.isFrozen(), "Disrupt must make target immune to Freeze CC!");
+        assertFalse(disruptAura.isRooted(), "Disrupt must make target immune to Root CC!");
+
+        assertEquals(160, ReactionCalculator.computeReplicaDurationTicks(200));
+        assertEquals(0.15, ReactionCalculator.computeReplicaDamageRatio(0), 0.0001);
+        assertEquals(0.35, ReactionCalculator.computeReplicaDamageRatio(1000), 0.0001);
+
+        // 10. All Minecraft 26.4.1 Mob Elemental Damage Classifications!
+        for (String abyssMob : List.of("ender_dragon", "enderman", "warden", "endermite", "evoker")) {
+            assertEquals(Element.ABYSS, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey(abyssMob, false).element(), abyssMob);
+        }
+        assertEquals(com.genshincraft.element.MobElementalDamageRules.AttackKind.WITHER_REACTION,
+                com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("wither", false).kind());
+        assertEquals(com.genshincraft.element.MobElementalDamageRules.AttackKind.WITHER_REACTION,
+                com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("wither_skeleton", false).kind());
+        assertEquals(com.genshincraft.element.MobElementalDamageRules.AttackKind.OVERLOAD_REACTION,
+                com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("creeper", false).kind());
+        assertEquals(Element.GEO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("husk", false).element());
+        assertEquals(Element.GEO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("parched", false).element());
+        assertEquals(Element.PHOTO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("stray", false).element());
+        assertEquals(Element.PHOTO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("shulker", false).element());
+        assertEquals(Element.PHOTO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("phantom", false).element());
+        assertEquals(Element.PHOTO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("guardian", false).element());
+        assertEquals(Element.HYDRO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("guardian", true).element());
+        assertEquals(Element.PHOTO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("elder_guardian", false).element());
+        assertEquals(Element.HYDRO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("elder_guardian", true).element());
+        assertEquals(Element.PYRO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("ghast", false).element());
+        assertEquals(Element.PYRO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("blaze", false).element());
+        assertEquals(Element.PYRO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("magma_cube", false).element());
+        assertEquals(Element.DENDRO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("creaking", false).element());
+        assertEquals(Element.ANEMO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("breeze", false).element());
+        assertEquals(Element.CRYO, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("frostbite", false).element());
+        for (String physMob : List.of("skeleton", "zombie", "vex", "hoglin", "silverfish", "ravager",
+                "pillager", "vindicator", "piglin", "piglin_brute", "zoglin", "bogged")) {
+            assertEquals(Element.PHYSICAL, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey(physMob, false).element(), physMob);
+        }
+    }
+
+    @Test
+    void testInfusionsPartyFieldsAndMultiHitUltimates() {
+        PlayerGenshinData data = new PlayerGenshinData();
+
+        // 1. Party-wide melee infusions: Chongyun E Cryo, Candace Q Hydro, C6 Bennett Q Pyro (priority: C6 Bennett > Candace > Chongyun)
+        CharacterInstance kaeya = new CharacterInstance("kaeya");
+        CharacterInstance chongyun = new CharacterInstance("chongyun");
+        CharacterInstance candace = new CharacterInstance("candace");
+        CharacterInstance bennett = new CharacterInstance("bennett");
+        bennett.constellation = 6;
+        data.roster.put("kaeya", kaeya);
+        data.roster.put("chongyun", chongyun);
+        data.roster.put("candace", candace);
+        data.roster.put("bennett", bennett);
+        data.party[0] = "kaeya";
+        data.party[1] = "chongyun";
+        data.party[2] = "candace";
+        data.party[3] = "bennett";
+        assertEquals(Element.PHYSICAL, com.genshincraft.character.AbilityExecutor.resolveAttackElement(data, kaeya, false));
+
+        data.chongyunFieldTicks = 100;
+        assertEquals(Element.CRYO, com.genshincraft.character.AbilityExecutor.resolveAttackElement(data, kaeya, false),
+                "Chongyun E field must infuse melee Normal Attacks with Cryo!");
+
+        data.candaceInfusionTicks = 100;
+        assertEquals(Element.HYDRO, com.genshincraft.character.AbilityExecutor.resolveAttackElement(data, kaeya, false),
+                "Candace Q must infuse melee Normal Attacks with Hydro!");
+
+        data.bennettFieldTicks = 100;
+        data.bennettFieldOwnerCharId = "bennett";
+        assertEquals(Element.PYRO, com.genshincraft.character.AbilityExecutor.resolveAttackElement(data, kaeya, false),
+                "C6 Bennett Q field must infuse melee Normal Attacks with Pyro!");
+
+        // Un-overridable self-infusions (Raiden Q, Hu Tao E, Arlecchino Bond, Zibai, Flins) MUST NOT be overridden by C6 Bennett!
+        CharacterInstance raiden = new CharacterInstance("raiden");
+        raiden.infusionTicks = 100;
+        assertEquals(Element.ELECTRO, com.genshincraft.character.AbilityExecutor.resolveAttackElement(data, raiden, false),
+                "Raiden Q Electro infusion must NOT be overridden by C6 Bennett!");
+        CharacterInstance zibai = new CharacterInstance("zibai");
+        zibai.infusionTicks = 100;
+        assertEquals(Element.GEO, com.genshincraft.character.AbilityExecutor.resolveAttackElement(data, zibai, false));
+
+        // 2. Nod-Krai True Moon Charged Attack: ALL 7 Travelers deal elemental damage on Charged Attack!
+        data.bennettFieldTicks = 0;
+        data.candaceInfusionTicks = 0;
+        data.chongyunFieldTicks = 0;
+        for (Element el : Element.sevenElements()) {
+            String tid = com.genshincraft.progression.TravelerOculiProgression.travelerIdFor(el);
+            CharacterInstance trav = new CharacterInstance(tid);
+            assertEquals(el, com.genshincraft.character.AbilityExecutor.resolveAttackElement(data, trav, true),
+                    tid + " Charged Attack must deal " + el + " damage (Nod-Krai True Moon)!");
+        }
+
+        // 3. Multi-Hit Ultimates extra wave counts
+        assertEquals(9, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("keqing", 0, false));
+        assertEquals(5, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("ningguang", 0, false));
+        assertEquals(11, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("ningguang", 0, true));
+        assertEquals(2, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("chongyun", 0, false));
+        assertEquals(3, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("chongyun", 6, false));
+        assertEquals(7, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("albedo", 0, true));
+        assertEquals(11, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("tighnari", 0, false));
+        assertEquals(5, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("wriothesley", 0, false));
+        assertEquals(4, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("clorinde", 0, false));
+        assertEquals(6, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("chasca", 0, false));
+        assertEquals(8, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("dehya", 0, false));
+        assertEquals(5, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("skirk", 0, false));
+        assertEquals(3, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("diluc", 0, false));
+        assertEquals(3, com.genshincraft.character.AbilityExecutor.multiHitBurstExtraWaves("traveler_geo", 0, false));
+    }
+
+    @Test
+    void testHexereiWitchRevelationAndTravelerPassives() {
+        // 1. Hexerei: Secret Rite activates with >= 2 Hexerei characters in party
+        PlayerGenshinData hexData = new PlayerGenshinData();
+        hexData.roster.put("venti", new CharacterInstance("venti"));
+        hexData.roster.put("klee", new CharacterInstance("klee"));
+        hexData.party[0] = "venti";
+        hexData.party[1] = "kaeya";
+        hexData.party[2] = "barbara";
+        hexData.party[3] = "amber";
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(hexData));
+        hexData.party[1] = "klee";
+        assertTrue(com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(hexData));
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.hexereiDescription("venti").isEmpty());
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.hexereiDescription("albedo").isEmpty());
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.hexereiDescription("fischl").isEmpty());
+
+        // 2. Witch's Revelation (Superconduct / Stellar-Conduct) enablers
+        PlayerGenshinData scData = new PlayerGenshinData();
+        scData.roster.put("wriothesley", new CharacterInstance("wriothesley"));
+        scData.roster.put("cyno", new CharacterInstance("cyno"));
+        scData.roster.put("sandrone", new CharacterInstance("sandrone"));
+        scData.party[0] = "wriothesley";
+        scData.party[1] = "kaeya";
+        scData.party[2] = "barbara";
+        scData.party[3] = "amber";
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.hasStellarConductEnabler(scData));
+        scData.party[1] = "cyno"; // 2 Witch's Revelation chars activate Stellar-Conduct!
+        assertTrue(com.genshincraft.character.SpecialQuestBuffs.hasStellarConductEnabler(scData));
+        scData.party[1] = "sandrone"; // Native enabler activates Stellar-Conduct!
+        assertTrue(com.genshincraft.character.SpecialQuestBuffs.hasStellarConductEnabler(scData));
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.witchRevelationDescription("wriothesley").isEmpty());
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.witchRevelationDescription("qiqi").isEmpty());
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.witchRevelationDescription("diona").isEmpty());
+
+        // 3. All 7 Travelers' Nod-Krai True Moon & Snezhnaya permanent cross-element resonance passives!
+        PlayerGenshinData tData1 = new PlayerGenshinData(); // starts with traveler_anemo only
+        CharacterInstance tAnemo1 = tData1.roster.get("traveler_anemo");
+        ComputedStats base1 = StatCalculator.compute(tAnemo1, null, List.of(),
+                List.of(Element.ANEMO, Element.PYRO, Element.HYDRO, Element.CRYO),
+                null, com.genshincraft.gcsim.GcsimBuffEngine.StatModSummary.NONE, tData1);
+
+        PlayerGenshinData tDataAll = new PlayerGenshinData();
+        for (Element el : Element.sevenElements()) {
+            String tid = com.genshincraft.progression.TravelerOculiProgression.travelerIdFor(el);
+            tDataAll.roster.putIfAbsent(tid, new CharacterInstance(tid));
+        }
+        var bon = com.genshincraft.character.SpecialQuestBuffs.computeTravelerResonance(tDataAll);
+        assertEquals(7, bon.unlockedCount());
+        assertEquals(0.10, bon.critRate(), 0.0001);
+        assertEquals(0.20, bon.defPct(), 0.0001);
+        assertEquals(0.20, bon.erPct(), 0.0001);
+        assertEquals(60.0, bon.em(), 0.0001);
+        assertEquals(0.20, bon.hpPct(), 0.0001);
+        assertEquals(0.20, bon.atkPct(), 0.0001);
+        assertEquals(0.20, bon.critDmg(), 0.0001);
+        assertTrue(bon.hasSnezhnayaPassive());
+
+        CharacterInstance tAnemoAll = tDataAll.roster.get("traveler_anemo");
+        ComputedStats statsAll = StatCalculator.compute(tAnemoAll, null, List.of(),
+                List.of(Element.ANEMO, Element.PYRO, Element.HYDRO, Element.CRYO),
+                null, com.genshincraft.gcsim.GcsimBuffEngine.StatModSummary.NONE, tDataAll);
+        assertEquals(base1.em() + 60.0, statsAll.em(), 0.01, "Unlocking Dendro Traveler must grant +60 EM to Anemo Traveler!");
+        assertEquals(base1.er() + 0.20, statsAll.er(), 0.001, "Unlocking Electro Traveler must grant +20% ER to Anemo Traveler!");
+        assertEquals(base1.critDmg() + 0.20, statsAll.critDmg(), 0.001, "Unlocking Cryo (Snezhnaya) Traveler must grant +20% CD to Anemo Traveler!");
+        assertTrue(statsAll.totalAtk() > base1.totalAtk(), "Unlocking Pyro Traveler must grant +20% ATK to Anemo Traveler!");
+        assertTrue(statsAll.maxHp() > base1.maxHp(), "Unlocking Hydro Traveler must grant +20% HP to Anemo Traveler!");
+        assertTrue(statsAll.totalDef() > base1.totalDef(), "Unlocking Geo Traveler must grant +20% DEF to Anemo Traveler!");
+        assertTrue(com.genshincraft.character.SpecialQuestBuffs.computeSnezhnayaStellarBaseBonus(40.0) > 0.10);
+    }
+
+    @Test
+    void testNingguangOreXRaySpecialtyRadarBaizhuWandererAndBarbara() {
+        // 1. Ningguang Ore X-Ray: radius & ore tiers strictly increase EVERY ascension (0..6); Asc 6 reveals Netherite & ALL modded ores!
+        int prevRadius = 0;
+        for (int asc = 0; asc <= 6; asc++) {
+            int r = com.genshincraft.character.WorldSenseRules.ningguangOreScanRadius(asc);
+            assertTrue(r > prevRadius, "Ningguang Ore X-Ray radius must strictly increase at Ascension " + asc);
+            prevRadius = r;
+        }
+        assertEquals(0, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "coal_ore"));
+        assertEquals(0, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "copper_ore"));
+        assertEquals(1, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "iron_ore"));
+        assertEquals(1, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "deepslate_lapis_ore"));
+        assertEquals(2, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "gold_ore"));
+        assertEquals(2, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "redstone_ore"));
+        assertEquals(3, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "emerald_ore"));
+        assertEquals(4, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "diamond_ore"));
+        assertEquals(5, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "amethyst_cluster"));
+        assertEquals(6, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "ancient_debris"));
+        assertEquals(6, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("create", "zinc_ore"));
+        assertEquals(6, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("mekanism", "deepslate_osmium_ore"));
+        assertEquals(-1, com.genshincraft.character.WorldSenseRules.requiredAscensionForOreId("minecraft", "stone"));
+
+        // 2. Local Specialty Far-Away Radar covers every region & Barbara uses Brown Mushroom!
+        assertEquals("Mondstadt", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("klee"));
+        assertEquals("Liyue", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("qiqi"));
+        assertEquals("Inazuma", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("gorou"));
+        assertEquals("Sumeru", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("tighnari"));
+        assertEquals("Fontaine", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("lyney"));
+        assertEquals("Natlan", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("mualani"));
+        assertEquals("Nod-Krai", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("lauma"));
+        assertEquals("Snezhnaya", com.genshincraft.character.WorldSenseRules.localSpecialtyRadarRegion("sandrone"));
+        assertTrue(com.genshincraft.character.WorldSenseRules.SPECIALTY_RADAR_RADIUS >= 50);
+
+        var barbSpec = MinecraftProgressionMaterials.localSpecialtyFor("barbara");
+        assertEquals("Brown Mushroom", barbSpec.name(),
+                "Barbara Local Specialty must be Brown Mushroom!");
+        assertNotNull(barbSpec.itemSupplier());
+
+        // 3. Barbara 1-tick self-Hydro aura expires cleanly on the next tick!
+        AuraState barbAura = new AuraState();
+        ReactionCalculator.applyElement(barbAura, Element.HYDRO, 1.0f, 80, 0, 0, false);
+        barbAura.setTransientAuraDurationTicks(Element.HYDRO, 1);
+        assertTrue(barbAura.hasAura(Element.HYDRO), "1-tick self-Hydro must be present immediately on cast/heal tick!");
+        barbAura.tick();
+        assertFalse(barbAura.hasAura(Element.HYDRO), "1-tick self-Hydro must expire after exactly 1 tick!");
+
+        // 4. Baizhu world-gen plant tracking: strictly once per natural plant & NEVER player-placed!
+        com.genshincraft.data.GenshinWorldData wd = new com.genshincraft.data.GenshinWorldData();
+        String naturalPlant = com.genshincraft.data.GenshinWorldData.plantKey("minecraft:overworld", new net.minecraft.core.BlockPos(10, 64, -20));
+        assertTrue(wd.claimWorldGenPlant(naturalPlant), "First pickup of natural world-gen plant must heal once!");
+        assertFalse(wd.claimWorldGenPlant(naturalPlant), "Second pickup of same plant must NOT heal again!");
+
+        net.minecraft.core.BlockPos placedPos = new net.minecraft.core.BlockPos(15, 64, -20);
+        wd.markPlayerPlacedPlant("minecraft:overworld", placedPos);
+        assertFalse(wd.claimWorldGenPlant(com.genshincraft.data.GenshinWorldData.plantKey("minecraft:overworld", placedPos)),
+                "Player-placed plant must NEVER trigger Baizhu heal!");
+
+        // 5. Wanderer E Creative flight drain & speeds (1x normal, 2x Shift speedup, 4x flying up!)
+        float baseDrain = com.genshincraft.character.WorldSenseRules.computeWandererFlightDrain(false, false);
+        float shiftDrain = com.genshincraft.character.WorldSenseRules.computeWandererFlightDrain(true, false);
+        float upDrain = com.genshincraft.character.WorldSenseRules.computeWandererFlightDrain(false, true);
+        assertEquals(baseDrain * 2.0f, shiftDrain, 0.0001f, "Shift speedup must deplete bar 2x faster!");
+        assertEquals(baseDrain * 4.0f, upDrain, 0.0001f, "Flying up must deplete bar 4x faster!");
+        assertTrue(com.genshincraft.character.WorldSenseRules.computeWandererFlySpeed(true)
+                > com.genshincraft.character.WorldSenseRules.computeWandererFlySpeed(false));
+    }
+
+    @Test
+    void testPromptMechanicsReplicaNightsoulCatalystHoldMarksAndSkillRules() {
+        // 1. Replica damage = 15% + 0.02%*EM
+        assertEquals(0.15, ReactionCalculator.computeReplicaDamageRatio(0), 0.0001);
+        assertEquals(0.25, ReactionCalculator.computeReplicaDamageRatio(500), 0.0001);
+
+        // 2. Natlan Nightsoul Blessing includes Pyro Traveler + drains smoothly & exposes HUD bar!
+        assertTrue(com.genshincraft.gcsim.GcsimBuffEngine.isNightsoulChar("traveler_pyro"));
+        assertTrue(com.genshincraft.gcsim.GcsimBuffEngine.isNightsoulChar("mavuika"));
+        assertTrue(com.genshincraft.gcsim.GcsimBuffEngine.isNightsoulChar("xilonen"));
+        PlayerGenshinData nsData = new PlayerGenshinData();
+        nsData.roster.put("traveler_pyro", new CharacterInstance("traveler_pyro"));
+        nsData.party[0] = "traveler_pyro";
+        nsData.activePartyIndex = 0;
+        nsData.gcsim.setNightsoul("traveler_pyro", 60, 100);
+        nsData.gcsim.refreshHudGauge(nsData);
+        assertTrue(nsData.gcsim.activeNightsoulBlessing);
+        assertEquals(60f, nsData.gcsim.activeNightsoulValue, 0.01f);
+        for (int i = 0; i < 6; i++) nsData.gcsim.tick();
+        assertTrue(nsData.gcsim.getNightsoul("traveler_pyro") < 60, "Nightsoul Blessing must drain smoothly over time!");
+
+        // 3. Catalyst Hold Attack timing (delay + short cooldown repeat) & Diona C4 hold shortening
+        assertEquals(8, com.genshincraft.character.HoldAttackAndSprintRules.CATALYST_HOLD_CHARGE_TICKS);
+        assertEquals(12, com.genshincraft.character.HoldAttackAndSprintRules.CATALYST_HOLD_REPEAT_TICKS);
+        CharacterInstance dionaC0 = new CharacterInstance("diona");
+        CharacterInstance dionaC4 = new CharacterInstance("diona");
+        dionaC4.constellation = 4;
+        PlayerGenshinData dData = new PlayerGenshinData();
+        int c0Ticks = com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(dData, dionaC0);
+        int c4Ticks = com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(dData, dionaC4);
+        assertTrue(c4Ticks < c0Ticks, "Diona C4 must shorten bow hold charge duration!");
+        dData.dionaBurstTicks = 120;
+        assertEquals(8, com.genshincraft.character.HoldAttackAndSprintRules.computeBowChargeTicks(dData, dionaC4),
+                "Diona C4 inside Signature Mix Burst must grant -60% (8 tick) Aimed Shot!");
+
+        // 4. Lisa Conductive stacks (0..3) & Tartaglia Riptide marks on AuraState
+        AuraState enemy = new AuraState();
+        assertEquals(1, enemy.addLisaConductiveStack(1));
+        assertEquals(2, enemy.addLisaConductiveStack(1));
+        assertEquals(3, enemy.addLisaConductiveStack(2)); // Clamped at 3!
+        assertEquals(3, enemy.consumeLisaConductiveStacks());
+        assertEquals(0, enemy.getLisaConductiveStacks());
+
+        assertFalse(enemy.hasRiptide());
+        enemy.applyRiptide(360);
+        assertTrue(enemy.hasRiptide());
+        assertTrue(enemy.tryConsumeRiptideSlashIcd());
+        assertFalse(enemy.tryConsumeRiptideSlashIcd(), "Riptide Slash must respect 1.5s ICD!");
+        assertTrue(enemy.consumeRiptide());
+        assertFalse(enemy.hasRiptide());
+
+        // 5. SkillKitRules: Zhongli C1 2 charges, Hold E for Ningguang/Mika/Geo MC/Hydro MC/Lisa/Jean
+        assertEquals(1, com.genshincraft.character.SkillKitRules.maxSkillCharges("zhongli", 0));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxSkillCharges("zhongli", 1));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("ningguang"));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("mika"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("traveler_hydro"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("lisa"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("jean"));
+    }
+
+    @Test
+    void testProooomptsBatchSystemsAndVisualAssets() throws Exception {
+        // 1. All 9 elemental slime recolor textures exist and are valid PNGs!
+        for (Element el : Element.nineElements()) {
+            java.nio.file.Path p = java.nio.file.Path.of(
+                    "src/main/resources/assets/genshincraft/textures/entity/slime/slime_" + el.id() + ".png");
+            assertTrue(java.nio.file.Files.exists(p), "Missing elemental slime texture: " + p);
+            byte[] hdr = java.nio.file.Files.readAllBytes(p);
+            assertEquals((byte) 0x89, hdr[0], p + " must be valid PNG!");
+            assertEquals((byte) 'P', hdr[1]);
+        }
+
+        // 2. MaxAllLoadoutBuilder signature gear accuracy across key characters
+        PlayerGenshinData maxData = new PlayerGenshinData();
+        com.genshincraft.command.MaxAllLoadoutBuilder.applyMaxAll(maxData, new Random(7L));
+        CharacterInstance sara = maxData.roster.get("kujou_sara");
+        assertNotNull(sara);
+        assertEquals("skyward_harp", maxData.weapons.get(sara.equippedWeaponUuid).weaponId);
+        assertEquals(ArtifactSet.EMBLEM_OF_SEVERED_FATE, maxData.artifacts.get(sara.equippedArtifactUuids[ArtifactSlot.FLOWER.ordinal()]).set);
+
+        CharacterInstance kokomi = maxData.roster.get("kokomi");
+        assertEquals("prototype_amber", maxData.weapons.get(kokomi.equippedWeaponUuid).weaponId);
+        assertEquals(ArtifactSet.OCEAN_HUED_CLAM, maxData.artifacts.get(kokomi.equippedArtifactUuids[ArtifactSlot.FLOWER.ordinal()]).set);
+
+        CharacterInstance xiao = maxData.roster.get("xiao");
+        assertEquals("primordial_jade_spear", maxData.weapons.get(xiao.equippedWeaponUuid).weaponId);
+        assertEquals(ArtifactSet.VERMILLION_HEREAFTER, maxData.artifacts.get(xiao.equippedArtifactUuids[ArtifactSlot.FLOWER.ordinal()]).set);
+
+        CharacterInstance shenhe = maxData.roster.get("shenhe");
+        assertEquals(com.genshincraft.character.StatType.ATK_PCT, maxData.artifacts.get(shenhe.equippedArtifactUuids[ArtifactSlot.SANDS.ordinal()]).mainStat);
+        assertEquals(com.genshincraft.character.StatType.ATK_PCT, maxData.artifacts.get(shenhe.equippedArtifactUuids[ArtifactSlot.GOBLET.ordinal()]).mainStat);
+        assertEquals(com.genshincraft.character.StatType.ATK_PCT, maxData.artifacts.get(shenhe.equippedArtifactUuids[ArtifactSlot.CIRCLET.ordinal()]).mainStat);
+
+        CharacterInstance yunjin = maxData.roster.get("yunjin");
+        assertEquals(com.genshincraft.character.StatType.DEF_PCT, maxData.artifacts.get(yunjin.equippedArtifactUuids[ArtifactSlot.SANDS.ordinal()]).mainStat);
+        assertEquals(com.genshincraft.character.StatType.DEF_PCT, maxData.artifacts.get(yunjin.equippedArtifactUuids[ArtifactSlot.GOBLET.ordinal()]).mainStat);
+        assertEquals(com.genshincraft.character.StatType.DEF_PCT, maxData.artifacts.get(yunjin.equippedArtifactUuids[ArtifactSlot.CIRCLET.ordinal()]).mainStat);
+
+        // 3. Static BEHIND_PLAYER SkillObjs (NO spin!) for Kujou Sara, Mavuika, Columbina
+        assertEquals(com.genshincraft.model3d.SkillObjRegistry.MotionStyle.BEHIND_PLAYER,
+                com.genshincraft.model3d.SkillObjRegistry.byId("sara_wings").motion());
+        assertEquals(com.genshincraft.model3d.SkillObjRegistry.MotionStyle.BEHIND_PLAYER,
+                com.genshincraft.model3d.SkillObjRegistry.byId("mavuika_sunring").motion());
+        assertEquals(com.genshincraft.model3d.SkillObjRegistry.MotionStyle.BEHIND_PLAYER,
+                com.genshincraft.model3d.SkillObjRegistry.byId("columbina_seraph_halo").motion());
+
+        // 4. Valeriy & Danica distinct 3D shields!
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.VALERIY_RELAY,
+                com.genshincraft.element.ShieldVisualStyle.forShield("valeriy", Element.ELECTRO));
+        assertEquals(com.genshincraft.element.ShieldVisualStyle.DANICA_TEMPEST,
+                com.genshincraft.element.ShieldVisualStyle.forShield("danica", Element.ELECTRO));
+
+        // 5. Enemy marks: Hu Tao Blood Blossom, Yoimiya Aurous Blaze, Yelan Lifeline Mark!
+        AuraState marks = new AuraState();
+        marks.applyHuTaoBloom(160, java.util.UUID.randomUUID(), 2000.0, 1.5);
+        marks.applyYoimiyaBlaze(200, java.util.UUID.randomUUID(), 2000.0, 1.5);
+        marks.applyYelanMarked(80);
+        assertTrue(marks.hasHuTaoBloom());
+        assertTrue(marks.hasYoimiyaBlaze());
+        assertTrue(marks.isYelanMarked());
+        marks.clearYelanMarked();
+        assertFalse(marks.isYelanMarked());
+
+        // 6. Hold Burst & Hold Skill rules + Neuvillette exact wiki charge math
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldBurst("varesa"));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldBurst("flins"));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldBurst("anastasya"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("yelan"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("kirara"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("lynette"));
+        assertTrue(com.genshincraft.character.SkillKitRules.isAimedHoldPlacementSkill("chevreuse"));
+        assertEquals(80, com.genshincraft.character.CharacterKitSpecialExecutorPart2.NEUV_BASE_CHARGE_TICKS);
+        assertEquals(20, com.genshincraft.character.CharacterKitSpecialExecutorPart2.NEUV_DROPLET_REDUCTION_TICKS);
+        assertEquals(60, com.genshincraft.character.CharacterKitSpecialExecutorPart2.NEUV_BEAM_DURATION_TICKS);
+
+        // 7. Mavuika & Mualani water-ride & Mavuika double-jump rules
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.hasMidAirDoubleJump("mavuika"));
+        PlayerGenshinData surfData = new PlayerGenshinData();
+        surfData.roster.put("mualani", new CharacterInstance("mualani"));
+        surfData.party[0] = "mualani";
+        surfData.activePartyIndex = 0;
+        surfData.mualaniSurfTicks = 100;
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.canDataWalkOnWater(surfData, false, false));
+    }
+
+    @Test
+    void testPromptBatchFlightVarkaFlinsVaresaZibaiKeqingSucroseModels() throws Exception {
+        // 1. Flins Half-Moon VFX PNG asset exists and has genuine PNG signature
+        java.nio.file.Path moonPng = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/textures/vfx/flins_half_moon.png");
+        assertTrue(java.nio.file.Files.exists(moonPng), "Missing Flins Half-Moon VFX texture!");
+        byte[] hdr = java.nio.file.Files.readAllBytes(moonPng);
+        assertEquals((byte) 0x89, hdr[0]);
+        assertEquals((byte) 'P', hdr[1]);
+        assertEquals((byte) 'N', hdr[2]);
+        assertEquals((byte) 'G', hdr[3]);
+
+        // 2. All 3D SkillObj models used across Razor Wolf & upgraded summons exist on disk
+        String[] upgradedObjs = {
+                "razor_wolf", "yunjin_flags", "fischl_oz", "sucrose_hypostasis", "diluc_phoenix",
+                "shenhe_spirit", "furina_salon", "kazuha_maple", "albedo_flower", "albedo_blossom",
+                "zhongli_stele", "zhongli_meteor", "ningguang_screen", "traveler_dendro_lamp",
+                "yaoyao_yuegui", "klee_jumpy", "klee_spark", "venti_stormeye"
+        };
+        for (String objId : upgradedObjs) {
+            assertNotNull(com.genshincraft.model3d.SkillObjRegistry.byId(objId), "Missing SkillObjRegistry entry: " + objId);
+            assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of(
+                    "src/main/resources/assets/genshincraft/models3d/skillobjs/" + objId + ".gcskill")),
+                    "Missing .gcskill binary for " + objId);
+            assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of(
+                    "src/main/resources/assets/genshincraft/textures/models3d/skillobjs/" + objId + ".png")),
+                    "Missing .png texture for " + objId);
+        }
+
+        // 3. Flight state predicate blocks Plunge attacks across Chasca, Ifa, Wanderer, Sandrone, Vesna!
+        PlayerGenshinData flightData = new PlayerGenshinData();
+        assertFalse(flightData.isInGenshinFlight());
+        flightData.chascaFlightTicks = 40;
+        assertTrue(flightData.isInGenshinFlight());
+        flightData.chascaFlightTicks = 0;
+        flightData.ifaFlightTicks = 40;
+        assertTrue(flightData.isInGenshinFlight());
+        flightData.ifaFlightTicks = 0;
+        flightData.wandererFlyingActive = true;
+        assertTrue(flightData.isInGenshinFlight());
+        flightData.wandererFlyingActive = false;
+        assertFalse(flightData.isInGenshinFlight());
+
+        // 4. Varesa Enhanced Plunge timer ticks down cleanly
+        flightData.varesaEnhancedPlungeTicks = 2;
+        flightData.tickTimers();
+        assertEquals(1, flightData.varesaEnhancedPlungeTicks);
+        flightData.tickTimers();
+        assertEquals(0, flightData.varesaEnhancedPlungeTicks);
+
+        // 5. Varka dual-element resolver respects PECH party priority (Pyro > Hydro > Electro > Cryo)
+        PlayerGenshinData varkaData = new PlayerGenshinData();
+        varkaData.roster.put("varka", new CharacterInstance("varka"));
+        varkaData.roster.put("kaeya", new CharacterInstance("kaeya"));
+        varkaData.roster.put("fischl", new CharacterInstance("fischl"));
+        varkaData.roster.put("furina", new CharacterInstance("furina"));
+        varkaData.roster.put("sucrose", new CharacterInstance("sucrose"));
+        varkaData.party[0] = "varka";
+        varkaData.party[1] = "kaeya";
+        varkaData.party[2] = "traveler_anemo";
+        varkaData.party[3] = "sucrose";
+        assertEquals(Element.CRYO, com.genshincraft.character.CharacterKitSpecialExecutorPart2.resolveVarkaDualElement(varkaData));
+        varkaData.party[2] = "fischl";
+        assertEquals(Element.ELECTRO, com.genshincraft.character.CharacterKitSpecialExecutorPart2.resolveVarkaDualElement(varkaData));
+        varkaData.party[3] = "furina";
+        assertEquals(Element.HYDRO, com.genshincraft.character.CharacterKitSpecialExecutorPart2.resolveVarkaDualElement(varkaData));
+
+        // 6. New Kazuha Maple Pulse & Varka Dual Slash VFX IDs registered cleanly
+        assertEquals(66, com.genshincraft.network.GenshinNetworking.SkillVfxPayload.KAZUHA_MAPLE_PULSE);
+        assertEquals(67, com.genshincraft.network.GenshinNetworking.SkillVfxPayload.VARKA_DUAL_SLASH);
+
+        // 7. Talent level scaling curve strictly increases +8% per level for all Talent cards
+        for (int lv = 1; lv < 10; lv++) {
+            assertEquals(0.08,
+                    CharacterDef.talentLevelFactor(lv + 1) - CharacterDef.talentLevelFactor(lv),
+                    1e-6, "Talent scaling must rise +8% per level from Lv." + lv);
+        }
+
+        // 8. Zibai special Spirit Steed skill icon PNG exists & Anastasya swap-lock guard works cleanly
+        java.nio.file.Path zibaiSpecial = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/textures/talents/zibai_skill_special.png");
+        assertTrue(java.nio.file.Files.exists(zibaiSpecial), "Missing Zibai special skill icon PNG!");
+        byte[] zHdr = java.nio.file.Files.readAllBytes(zibaiSpecial);
+        assertEquals((byte) 0x89, zHdr[0]);
+        assertEquals((byte) 'P', zHdr[1]);
+
+        PlayerGenshinData anasData = new PlayerGenshinData();
+        anasData.roster.put("anastasya", new CharacterInstance("anastasya"));
+        anasData.party[0] = "anastasya";
+        anasData.party[1] = "kaeya";
+        anasData.activePartyIndex = 1; // Currently on Kaeya while Anastasya is Off-Field locked
+        anasData.anastasyaMode = 1;
+        anasData.anastasyaModeTicks = 200;
+        anasData.anastasyaStellarRemaining = 2;
+        assertTrue(com.genshincraft.party.PartyManager.isBlockedByAnastasyaLock(anasData, 0),
+                "Swapping back to Anastasya during Off-Field Lock must be blocked!");
+        assertFalse(com.genshincraft.party.PartyManager.isBlockedByAnastasyaLock(anasData, 2),
+                "Swapping to another teammate must NOT be blocked by Anastasya Off-Field Lock!");
+
+        // 9. Lisa Tap E vs Hold E cooldown, Hydro MC anti-spam cadence, modest basic attack energy,
+        //    Ayaka Soumetsu zone registration, and upgraded tall Ningguang Jade Screen 3D asset!
+        int lisaTapCd = com.genshincraft.character.AbilityExecutor.resolveCustomSkillBaseCooldown("lisa", 160, false);
+        int lisaHoldCd = com.genshincraft.character.AbilityExecutor.resolveCustomSkillBaseCooldown("lisa", 160, true);
+        assertEquals(com.genshincraft.character.SkillKitRules.LISA_TAP_SKILL_CD_TICKS, lisaTapCd);
+        assertEquals(com.genshincraft.character.SkillKitRules.LISA_HOLD_SKILL_CD_TICKS, lisaHoldCd);
+        assertTrue(lisaTapCd < lisaHoldCd / 4, "Lisa Tap E cooldown must be dramatically shorter than Hold E!");
+
+        assertTrue(com.genshincraft.character.SkillKitRules.HYDRO_MC_DEWDROP_INTERVAL_TICKS >= 10,
+                "Hydro MC Dewdrop hold interval must prevent ball spam!");
+        assertTrue(com.genshincraft.character.SkillKitRules.HYDRO_MC_HOLD_MAX_TICKS <= 60,
+                "Hydro MC hold duration must be cleanly capped!");
+
+        assertTrue(com.genshincraft.party.PartyManager.BASIC_ATTACK_NORMAL_ENERGY <= 0.5f,
+                "Normal attacks must grant modest authentic Genshin Energy!");
+        assertTrue(com.genshincraft.party.PartyManager.BASIC_ATTACK_CHARGED_ENERGY <= 0.75f,
+                "Charged attacks must grant modest authentic Genshin Energy!");
+
+        assertEquals(79, com.genshincraft.network.GenshinNetworking.ZONE_AYAKA_SOUMETSU);
+
+        java.nio.file.Path ningScreenModel = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/models3d/skillobjs/ningguang_screen.gcskill");
+        try (var is = java.nio.file.Files.newInputStream(ningScreenModel)) {
+            var mesh = com.genshincraft.model3d.Genshin3DWeaponData.parse(is);
+            float minY = Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            for (int v = 0; v < mesh.vertCount; v++) {
+                float y = mesh.pos[v * 3 + 1];
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+            assertTrue((maxY - minY) >= 1.95f,
+                    "Upgraded Ningguang Jade Screen mesh must be tall (>= 1.95 blocks base height), got: " + (maxY - minY));
+        }
+        java.nio.file.Path ningScreenTex = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/textures/models3d/skillobjs/ningguang_screen.png");
+        byte[] nHdr = java.nio.file.Files.readAllBytes(ningScreenTex);
+        assertEquals((byte) 0x89, nHdr[0]);
+        assertEquals((byte) 'P', nHdr[1]);
+    }
+
+    @Test
+    void testYaeMualaniAlbedoDurinMizukiVesnaOdetteAndPvpSets() throws Exception {
+        // 1. Yae Miko Witch's Revelation / Stellar-Conduct buffs
+        assertTrue(com.genshincraft.character.SpecialQuestBuffs.isWitchRevelationChar("yae_miko"));
+        assertFalse(com.genshincraft.character.SpecialQuestBuffs.witchRevelationDescription("yae_miko").isBlank());
+        PlayerGenshinData yaeData = new PlayerGenshinData();
+        yaeData.roster.put("yae_miko", new CharacterInstance("yae_miko"));
+        yaeData.roster.put("beidou", new CharacterInstance("beidou"));
+        yaeData.party[0] = "yae_miko";
+        yaeData.party[1] = "beidou";
+        assertTrue(com.genshincraft.character.SpecialQuestBuffs.hasStellarConductEnabler(yaeData),
+                "Yae Miko + Beidou (2 Witch's Revelation allies) must enable Stellar-Conduct!");
+        CharacterInstance yaeCi = yaeData.roster.get("yae_miko");
+        ComputedStats yaeSt = yaeData.computeStats(yaeCi);
+        yaeData.polestarFieldTicks = 0;
+        var baseHit = com.genshincraft.gcsim.GcsimKitsClassic.evaluatePerHit(
+                yaeData, yaeCi, yaeSt, null, null, Element.ELECTRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL);
+        yaeData.polestarFieldTicks = 120;
+        var stellarHit = com.genshincraft.gcsim.GcsimKitsClassic.evaluatePerHit(
+                yaeData, yaeCi, yaeSt, null, null, Element.ELECTRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL);
+        assertTrue(stellarHit.extraDmgBonus() >= baseHit.extraDmgBonus() + 0.34,
+                "Yae Miko Skill inside Polestar Field must gain +35% Electro/Stellar DMG!");
+        assertTrue(stellarHit.extraCritRate() >= baseHit.extraCritRate() + 0.14,
+                "Yae Miko Skill inside Polestar Field must gain +15% CRIT Rate!");
+
+        // 2. Mualani cleaned character model (no baked giant shark) + dedicated 3D Sharky Ultimate asset & texture
+        java.nio.file.Path mualaniModel = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/models3d/mualani.gcmodel");
+        try (var is = java.nio.file.Files.newInputStream(mualaniModel)) {
+            var mesh = com.genshincraft.model3d.Genshin3DModelData.parse(is);
+            float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE;
+            for (int v = 0; v < mesh.vertCount; v++) {
+                float x = mesh.pos[v * 3];
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+            }
+            assertTrue((maxX - minX) < 0.85f,
+                    "Cleaned Mualani character .gcmodel must not contain the 1.65-block horizontal baked shark! width=" + (maxX - minX));
+        }
+        assertNotNull(com.genshincraft.model3d.SkillObjRegistry.byId("mualani_shark"),
+                "mualani_shark must be registered in SkillObjRegistry!");
+        java.nio.file.Path sharkModel = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/models3d/skillobjs/mualani_shark.gcskill");
+        try (var is = java.nio.file.Files.newInputStream(sharkModel)) {
+            var mesh = com.genshincraft.model3d.Genshin3DWeaponData.parse(is);
+            assertTrue(mesh.vertCount >= 1500 && mesh.triCount >= 2000,
+                    "Extracted Sharky Ultimate mesh must be full-detail!");
+        }
+        java.nio.file.Path sharkTex = java.nio.file.Path.of(
+                "src/main/resources/assets/genshincraft/textures/models3d/skillobjs/mualani_shark.png");
+        byte[] sHdr = java.nio.file.Files.readAllBytes(sharkTex);
+        assertEquals((byte) 0x89, sHdr[0]);
+        assertEquals((byte) 'P', sHdr[1]);
+
+        // 3. Mizuki flight helper + Durin/Vesna zone IDs + Odette 2-step active E + NBT sync round-trip
+        PlayerGenshinData rt = new PlayerGenshinData();
+        rt.mualaniSurfTicks = 150;
+        rt.mualaniWaveStacks = 2;
+        rt.mizukiFloatTicks = 80;
+        rt.vesnaStellarInfusionTicks = 180;
+        rt.vesnaSpecialEReadyTicks = 120;
+        assertTrue(rt.isInGenshinFlight(), "Mizuki Dreamdrifter float must register as Genshin flight!");
+        PlayerGenshinData restored = PlayerGenshinData.fromNbt(rt.toNbt());
+        assertEquals(2, restored.mualaniWaveStacks);
+        assertEquals(180, restored.vesnaStellarInfusionTicks);
+        assertEquals(120, restored.vesnaSpecialEReadyTicks);
+        assertEquals(80, com.genshincraft.network.GenshinNetworking.ZONE_DURIN_ULT_LIGHT);
+        assertEquals(81, com.genshincraft.network.GenshinNetworking.ZONE_DURIN_ULT_DARK);
+        assertEquals(82, com.genshincraft.network.GenshinNetworking.ZONE_VESNA_STORM);
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxRecastSteps("odette"),
+                "Odette must have a 2-step active Elemental Skill recast!");
+
+        // 4. PvP Defensive Artifact Sets & Party Resonances (Defender's Will 4pc, Lavawalker/Thundersoother 2pc,
+        //    Protective Canopy, Retracing Bolide 2pc, Tenacity 4pc, Geo Resonance)
+        PlayerGenshinData defData = new PlayerGenshinData();
+        defData.roster.put("barbara", new CharacterInstance("barbara"));
+        defData.roster.put("amber", new CharacterInstance("amber"));
+        defData.roster.put("kaeya", new CharacterInstance("kaeya"));
+        defData.roster.put("lisa", new CharacterInstance("lisa"));
+        defData.party[0] = "barbara"; // Hydro
+        defData.party[1] = "amber";   // Pyro
+        defData.party[2] = "kaeya";   // Cryo
+        defData.party[3] = "lisa";    // Electro (4 unique elements -> Protective Canopy +15% ALL RES!)
+        CharacterInstance barb = defData.roster.get("barbara");
+        for (int s = 0; s < 4; s++) {
+            ArtifactSlot slot = ArtifactSlot.values()[s];
+            ArtifactInstance a = new ArtifactInstance(java.util.UUID.randomUUID(), ArtifactSet.DEFENDERS_WILL, slot, 4, 16, com.genshincraft.character.StatType.HP_PCT);
+            defData.artifacts.put(a.uuid, a);
+            barb.equippedArtifactUuids[s] = a.uuid;
+        }
+        assertEquals(0.45, com.genshincraft.element.ElementalCombatEngine.computePlayerDefenseRes(defData, barb, Element.HYDRO), 1e-6,
+                "Defender's Will 4pc (+30%) + Protective Canopy (+15%) must grant +45% Hydro RES!");
+        assertEquals(0.15, com.genshincraft.element.ElementalCombatEngine.computePlayerDefenseRes(defData, barb, Element.GEO), 1e-6,
+                "Party without Geo gets +15% Protective Canopy RES vs Geo (not Defender's Will 4pc)!");
+
+        // Retracing Bolide 2pc (+35%) + Tenacity 4pc timed buff (+30%) + Geo Resonance (+15%) = +80% Shield Strength!
+        PlayerGenshinData shdData = new PlayerGenshinData();
+        shdData.roster.put("zhongli", new CharacterInstance("zhongli"));
+        shdData.roster.put("albedo", new CharacterInstance("albedo"));
+        shdData.party[0] = "zhongli";
+        shdData.party[1] = "albedo";
+        CharacterInstance zl = shdData.roster.get("zhongli");
+        for (int s = 0; s < 2; s++) {
+            ArtifactSlot slot = ArtifactSlot.values()[s];
+            ArtifactInstance a = new ArtifactInstance(java.util.UUID.randomUUID(), ArtifactSet.RETRACING_BOLIDE, slot, 5, 20, com.genshincraft.character.StatType.HP_PCT);
+            shdData.artifacts.put(a.uuid, a);
+            zl.equippedArtifactUuids[s] = a.uuid;
+        }
+        shdData.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod(
+                "tenacity_4pc_party", "zhongli", true, false, null,
+                com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 60).shieldStrength(0.30));
+        assertEquals(0.80, com.genshincraft.element.ElementalCombatEngine.computePlayerShieldStrength(shdData, zl), 1e-6,
+                "Bolide 2pc (+35%) + Tenacity 4pc (+30%) + Geo Resonance (+15%) must equal +80% Shield Strength!");
+        assertEquals(1.0 / (4.0 * 0.80 + 1.0),
+                com.genshincraft.element.ElementalCombatEngine.computeResMultiplier(0.80, 0.0), 1e-6,
+                "RES >= 75% must follow authentic Genshin hyperbolic diminishing returns!");
+    }
+
+    @Test
+    void testFull130CharacterKitGapFixes() {
+        // 1. All 16 new world zone IDs (83..98) & Chasca Soul-Shell projectile kind
+        assertEquals(83, com.genshincraft.network.GenshinNetworking.ZONE_ITTO_USHI);
+        assertEquals(84, com.genshincraft.network.GenshinNetworking.ZONE_NAVIA_CANNON_SALUTE);
+        assertEquals(85, com.genshincraft.network.GenshinNetworking.ZONE_FARUZAN_POLYHEDRON);
+        assertEquals(86, com.genshincraft.network.GenshinNetworking.ZONE_CITLALI_SKULL);
+        assertEquals(87, com.genshincraft.network.GenshinNetworking.ZONE_CHEVREUSE_SHELLS);
+        assertEquals(88, com.genshincraft.network.GenshinNetworking.ZONE_TRAVELER_CRYO_HAIL);
+        assertEquals(89, com.genshincraft.network.GenshinNetworking.ZONE_ALYOSHA_TEMPEST);
+        assertEquals(90, com.genshincraft.network.GenshinNetworking.ZONE_MITYA_SINGULARITY);
+        assertEquals(91, com.genshincraft.network.GenshinNetworking.ZONE_LINNEA_STARSTONE);
+        assertEquals(92, com.genshincraft.network.GenshinNetworking.ZONE_KACHINA_DRILL_FIELD);
+        assertEquals(93, com.genshincraft.network.GenshinNetworking.ZONE_AYATO_ILLUSION);
+        assertEquals(94, com.genshincraft.network.GenshinNetworking.ZONE_MONA_BUBBLE);
+        assertEquals(95, com.genshincraft.network.GenshinNetworking.ZONE_VALERIY_BEACON);
+        assertEquals(96, com.genshincraft.network.GenshinNetworking.ZONE_ILLUGA_TREMOR);
+        assertEquals(97, com.genshincraft.network.GenshinNetworking.ZONE_JAHODA_ZEPHYR);
+        assertEquals(98, com.genshincraft.network.GenshinNetworking.ZONE_NICOLE_SIGIL);
+        assertNotNull(com.genshincraft.world.ElementalConstructAndProjectileManager.ProjectileKind.CHASCA_SOUL_SHELL);
+
+        // 2. Arlecchino Blood-Debt Directive (65% BoL) -> 5s Blood-Debt Due (130% BoL) & NO auto-85% BoL on Skill!
+        java.util.UUID ownerId = java.util.UUID.randomUUID();
+        AuraState arleTarget = new AuraState();
+        arleTarget.applyBloodDebt(600, ownerId);
+        assertTrue(arleTarget.hasBloodDebt());
+        assertFalse(arleTarget.isBloodDebtDue());
+        assertEquals(65, arleTarget.consumeBloodDebt(ownerId), "Fresh Directive should grant 65% BoL!");
+        assertFalse(arleTarget.hasBloodDebt());
+
+        arleTarget.applyBloodDebt(600, ownerId);
+        for (int t = 0; t < 100; t++) arleTarget.tick();
+        assertTrue(arleTarget.isBloodDebtDue(), "After 5s (100t) Directive upgrades to Blood-Debt Due!");
+        assertEquals(130, arleTarget.consumeBloodDebt(ownerId), "Upgraded Due should grant 130% BoL!");
+
+        // 3. Stackable shields (Thoma/Kirara), Charlotte 30t DoT mark, Mona Illusory Bubble stasis, Tartaglia C4 80t poll
+        AuraState shdAura = new AuraState();
+        shdAura.stackShield(Element.PYRO, 5.0f, 12.0f, 160, "thoma");
+        assertEquals(5.0f, shdAura.getShieldHp(), 0.01f);
+        shdAura.stackShield(Element.PYRO, 5.0f, 12.0f, 160, "thoma");
+        assertEquals(10.0f, shdAura.getShieldHp(), 0.01f);
+        shdAura.stackShield(Element.PYRO, 5.0f, 12.0f, 160, "thoma");
+        assertEquals(12.0f, shdAura.getShieldHp(), 0.01f, "Stacked shield must respect max cap!");
+
+        AuraState markAura = new AuraState();
+        markAura.applyCharlotteMark(120, ownerId, 10.0, 1.0);
+        int charTicks = 0;
+        for (int t = 0; t < 95; t++) {
+            markAura.tick();
+            if (markAura.pollCharlotteMarkTick()) charTicks++;
+        }
+        assertTrue(charTicks >= 3, "Charlotte mark must tick every 1.5s (30t)!");
+
+        markAura.applyMonaBubble(160, ownerId, 12.0, 1.0);
+        assertTrue(markAura.hasMonaBubble());
+        assertTrue(markAura.consumeMonaBubble());
+        assertFalse(markAura.hasMonaBubble());
+
+        markAura.applyRiptide(200);
+        markAura.setTartagliaRiptideOwner(ownerId);
+        int c4Ticks = 0;
+        for (int t = 0; t < 165; t++) {
+            markAura.tick();
+            if (markAura.pollTartagliaC4Tick()) c4Ticks++;
+        }
+        assertTrue(c4Ticks >= 2, "Tartaglia C4 Riptide must poll every 4s (80t)!");
+
+        // 4. SkillKitRules updates (Heizou channeled Hold-E, Skirk Hold-Burst, Xiao C1 / Lan Yan C6 charges, Freminet & Chiori 2-step)
+        assertTrue(com.genshincraft.character.SkillKitRules.isChanneledHoldSkill("shikanoin_heizou"));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldBurst("skirk"));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("traveler_pyro"));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("skirk"));
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("varka"));
+        assertEquals(3, com.genshincraft.character.SkillKitRules.maxSkillCharges("xiao", 1));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxSkillCharges("lan_yan", 6));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxRecastSteps("freminet"));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxRecastSteps("chiori"));
+
+        // 5. StatCalculator: Raiden A4 ER->Electro DMG, Furina Fanfare party scaling, Hu Tao E Max HP->ATK, Neuvillette A4, Yelan A1
+        PlayerGenshinData statData = new PlayerGenshinData();
+        statData.roster.put("raiden", new CharacterInstance("raiden"));
+        statData.roster.put("furina", new CharacterInstance("furina"));
+        statData.roster.put("hu_tao", new CharacterInstance("hu_tao"));
+        statData.roster.put("neuvillette", new CharacterInstance("neuvillette"));
+        statData.roster.put("yelan", new CharacterInstance("yelan"));
+        for (CharacterInstance c : statData.roster.values()) {
+            c.level = 80;
+            c.ascension = 5; // Unlocks both A1 and A4!
+        }
+        statData.party[0] = "raiden";
+        statData.party[1] = "furina";
+        statData.party[2] = "hu_tao";
+        statData.party[3] = "neuvillette";
+
+        CharacterInstance raiden = statData.roster.get("raiden");
+        ComputedStats raidenBase = statData.computeStats(raiden);
+        statData.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod(
+                "test_er", "raiden", false, false, null, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 100).erPct(1.00));
+        ComputedStats raidenHighEr = statData.computeStats(raiden);
+        assertTrue(raidenHighEr.dmgBonusFor(Element.ELECTRO, false, false) - raidenBase.dmgBonusFor(Element.ELECTRO, false, false) >= 0.39,
+                "Raiden A4 must convert +100% excess ER into +40% Electro DMG!");
+
+        statData.furinaBurstTicks = 200;
+        statData.furinaFanfareStacks = 300;
+        ComputedStats withFanfare = statData.computeStats(raiden);
+        assertTrue(withFanfare.allDmgBonus() >= 0.74, "Furina 300 Fanfare must grant +75% Party All DMG Bonus!");
+
+        CharacterInstance huTao = statData.roster.get("hu_tao");
+        ComputedStats huTaoBase = statData.computeStats(huTao);
+        huTao.infusionTicks = 180;
+        ComputedStats huTaoInfused = statData.computeStats(huTao);
+        assertTrue(huTaoInfused.totalAtk() > huTaoBase.totalAtk() + 2.0,
+                "Hu Tao Paramita Papilio infusion must convert Max HP into substantial Flat ATK!");
+
+        CharacterInstance neuv = statData.roster.get("neuvillette");
+        neuv.currentHp = 999f; // Full HP -> 100% HP -> +30% Hydro DMG from A4!
+        ComputedStats neuvFull = statData.computeStats(neuv);
+        neuv.currentHp = 0.5f; // Low HP (<30%) -> 0% A4 bonus
+        ComputedStats neuvLow = statData.computeStats(neuv);
+        assertTrue(neuvFull.dmgBonusFor(Element.HYDRO, false, false) - neuvLow.dmgBonusFor(Element.HYDRO, false, false) >= 0.28,
+                "Neuvillette A4 must grant up to +30% Hydro DMG at high HP!");
+
+        // 6. Newly filled Gcsim kit hooks (Kachina A4, Anastasya A1, Nefer A4, Traveler Cryo A1, Arlecchino no auto-85% BoL)
+        PlayerGenshinData kitData = new PlayerGenshinData();
+        kitData.roster.put("arlecchino", new CharacterInstance("arlecchino"));
+        kitData.roster.put("traveler_cryo", new CharacterInstance("traveler_cryo"));
+        kitData.roster.put("anastasya", new CharacterInstance("anastasya"));
+        kitData.roster.put("nefer", new CharacterInstance("nefer"));
+        for (CharacterInstance c : kitData.roster.values()) { c.level = 80; c.ascension = 5; }
+        kitData.party[0] = "arlecchino";
+        kitData.party[1] = "traveler_cryo";
+        kitData.party[2] = "anastasya";
+        kitData.party[3] = "nefer";
+
+        CharacterInstance arle = kitData.roster.get("arlecchino");
+        com.genshincraft.gcsim.GcsimKitsModern.onSkillCast(null, null, kitData, arle, kitData.computeStats(arle), false);
+        assertEquals(0, kitData.gcsim.getBondOfLife("arlecchino"),
+                "Arlecchino E must NOT auto-grant 85% BoL — player must absorb Blood-Debt with CA!");
+
+        AuraState cryoMob = new AuraState();
+        cryoMob.setAura(Element.CRYO, 1.0f, 0.1f);
+        CharacterInstance anas = kitData.roster.get("anastasya");
+        var anasHit = com.genshincraft.gcsim.GcsimKitsModern.evaluatePerHit(
+                kitData, anas, kitData.computeStats(anas), null, cryoMob, Element.CRYO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.CHARGED);
+        assertEquals(0.20, anasHit.extraCritRate(), 1e-6, "Anastasya A1 must grant +20% Charged CRIT Rate vs Cryo!");
+
+        com.genshincraft.gcsim.GcsimKitsTraveler.onReaction(kitData, cryoMob, ReactionType.FROZEN, Element.CRYO);
+        assertTrue(kitData.gcsim.hasMod("trav_cryo_a1"), "Traveler Cryo A1 must activate +15% Cryo DMG on Freeze!");
+
+        // 7. NBT round-trip of all new HUD-synced kit fields
+        PlayerGenshinData hudRt = new PlayerGenshinData();
+        hudRt.tartagliaMeleeTicks = 140;
+        hudRt.freminetPersLevel = 3;
+        hudRt.freminetPersTimerTicks = 160;
+        hudRt.skirkVoidRifts = 2;
+        hudRt.skirkStanceTicks = 180;
+        hudRt.kinichGrappleTicks = 150;
+        hudRt.kinichNightsoulCannonPts = 14;
+        hudRt.iansanKineticScore = 88.5f;
+        hudRt.iansanBurstTicks = 200;
+        hudRt.citlaliItzpapaTicks = 240;
+        PlayerGenshinData hudRestored = PlayerGenshinData.fromNbt(hudRt.toNbt());
+        assertEquals(140, hudRestored.tartagliaMeleeTicks);
+        assertEquals(3, hudRestored.freminetPersLevel);
+        assertEquals(160, hudRestored.freminetPersTimerTicks);
+        assertEquals(2, hudRestored.skirkVoidRifts);
+        assertEquals(180, hudRestored.skirkStanceTicks);
+        assertEquals(150, hudRestored.kinichGrappleTicks);
+        assertEquals(14, hudRestored.kinichNightsoulCannonPts);
+        assertEquals(88.5f, hudRestored.iansanKineticScore, 0.01f);
+        assertEquals(200, hudRestored.iansanBurstTicks);
+        assertEquals(240, hudRestored.citlaliItzpapaTicks);
     }
 }

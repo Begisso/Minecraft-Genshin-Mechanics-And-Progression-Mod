@@ -194,6 +194,22 @@ public final class GenshinSounds {
             case SPREAD -> REACTION_SPREAD;
             case FROZEN -> REACTION_FROZEN;
             case CRYSTALLIZE -> REACTION_CRYSTALLIZE;
+            case SANDSTORM -> REACTION_SWIRL_PYRO;
+            case RIMEQUOD, RIMELINE -> REACTION_SUPERCONDUCT;
+            case ROOT -> REACTION_BLOOM_SPAWN;
+            case SOLIDIFY -> REACTION_CRYSTALLIZE;
+            case DISPERSION -> SoundEvents.AMETHYST_BLOCK_RESONATE;
+            case INFRARED -> SoundEvents.BLAZE_SHOOT.value();
+            case ULTRAVIOLET -> SoundEvents.BEACON_POWER_SELECT;
+            case PHOTOSYNTHESIS, GROWTH -> SoundEvents.BONE_MEAL_USE;
+            case LUMINESCENCE -> SoundEvents.AMETHYST_BLOCK_CHIME;
+            case DIFFRACTION -> SoundEvents.AMETHYST_BLOCK_RESONATE;
+            case PURIFY -> SoundEvents.BEACON_ACTIVATE;
+            case CORRUPT -> SoundEvents.FIRECHARGE_USE;
+            case ABSORB -> REACTION_ELECTRO_CHARGED;
+            case WITHER -> SoundEvents.WITHER_SHOOT;
+            case DISRUPT -> SoundEvents.WARDEN_SONIC_BOOM;
+            case REPLICA -> SoundEvents.ILLUSIONER_MIRROR_MOVE;
         };
     }
 
@@ -207,12 +223,18 @@ public final class GenshinSounds {
         if (world == null || pos == null || type == null) return;
         SoundEvent ev = forReaction(type, swirledEl);
         float vol = switch (type) {
-            case OVERLOADED, BURGEON, SHATTER -> 0.72f;
-            case ELECTRO_CHARGED -> 0.42f;
-            case BURNING -> 0.48f;
+            case OVERLOADED, BURGEON, SHATTER, DIFFRACTION -> 0.72f;
+            case ELECTRO_CHARGED, ABSORB, DISRUPT -> 0.44f;
+            case BURNING, WITHER -> 0.48f;
             default -> 0.65f;
         };
-        float pitch = (type == ReactionType.ELECTRO_CHARGED) ? 1.35f : 1.05f;
+        float pitch = switch (type) {
+            case ELECTRO_CHARGED, DISPERSION, LUMINESCENCE -> 1.35f;
+            case PURIFY -> 1.25f;
+            case CORRUPT, WITHER -> 0.85f;
+            case DISRUPT -> 1.28f;
+            default -> 1.05f;
+        };
         play(world, pos.x, pos.y + 0.6, pos.z, ev, SoundSource.PLAYERS, vol, pitch);
     }
 

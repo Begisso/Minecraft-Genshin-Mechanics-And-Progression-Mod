@@ -103,6 +103,95 @@ public final class ReactionCalculator {
     }
 
     /**
+     * Exact duration (ticks) of Freeze for a given minimum gauge:
+     * Freeze applies `2.0 * minGauge` (capped at 4.0) decaying at `0.45 / s` (`0.0225 / tick`),
+     * quartered on players.
+     */
+    public static int computeFreezeDurationTicks(float minGauge, boolean targetIsPlayer) {
+        float raw = 2.0f * Math.max(0.2f, minGauge);
+        float scaled = targetIsPlayer ? raw * AuraState.PLAYER_FREEZE_DURATION_MULTIPLIER : raw;
+        float cap = targetIsPlayer ? (4.0f * AuraState.PLAYER_FREEZE_DURATION_MULTIPLIER) : 4.0f;
+        float clamped = Math.min(cap, Math.max(0.1f, scaled));
+        return Math.max(10, Math.round((clamped / 0.45f) * 20.0f));
+    }
+
+    public static final int BURNING_DURATION_TICKS = 80;
+    public static final int CORRUPT_SCORCH_DURATION_TICKS = BURNING_DURATION_TICKS * 3; // 240 ticks (12s) = 3x Burning!
+    public static final int WITHER_DURATION_TICKS = BURNING_DURATION_TICKS * 2;         // 160 ticks (8s)  = 2x Burning!
+
+    /** Geo + Dendro Root slow duration is EXACTLY double Freeze duration! */
+    public static int computeRootDurationTicks(float minGauge, boolean targetIsPlayer) {
+        return computeFreezeDurationTicks(minGauge, targetIsPlayer) * 2;
+    }
+
+    /**
+     * Photo + Hydro (Dispersion) exact left-to-right element assignment for 1..6 targets:
+     * 1 -> Pyro
+     * 2 -> Pyro, Electro
+     * 3 -> Pyro, Dendro, Electro
+     * 4 -> Pyro, Dendro, Anemo, Electro
+     * 5 -> Pyro, Geo, Dendro, Anemo, Electro
+     * 6 -> Pyro, Geo, Dendro, Anemo, Cryo, Electro
+     */
+    public static List<Element> dispersionElementsForCount(int targetCount) {
+        int n = Math.max(0, Math.min(6, targetCount));
+        return switch (n) {
+            case 0 -> List.of();
+            case 1 -> List.of(Element.PYRO);
+            case 2 -> List.of(Element.PYRO, Element.ELECTRO);
+            case 3 -> List.of(Element.PYRO, Element.DENDRO, Element.ELECTRO);
+            case 4 -> List.of(Element.PYRO, Element.DENDRO, Element.ANEMO, Element.ELECTRO);
+            case 5 -> List.of(Element.PYRO, Element.GEO, Element.DENDRO, Element.ANEMO, Element.ELECTRO);
+            default -> List.of(Element.PYRO, Element.GEO, Element.DENDRO, Element.ANEMO, Element.CRYO, Element.ELECTRO);
+        };
+    }
+
+    /** Photo + Electro (Ultraviolet): +30% + 0.03% * EM elemental DMG taken for 12s. */
+    public static double computeUltravioletBonus(double em) {
+        return 0.30 + 0.0003 * Math.max(0.0, em);
+    }
+
+    /** Photo + Cryo (Luminescence): 4 + 0.002 * EM seconds. */
+    public static int computeLuminescenceDurationTicks(double em) {
+        return Math.max(20, (int) Math.round((4.0 + 0.002 * Math.max(0.0, em)) * 20.0));
+    }
+
+    /** Photo + Abyss (Purify): 4 + 0.01 * EM seconds. */
+    public static int computePurifyDurationTicks(double em) {
+        return Math.max(20, (int) Math.round((4.0 + 0.01 * Math.max(0.0, em)) * 20.0));
+    }
+
+    /** Abyss + Electro (Absorb): 6 + 0.01 * EM seconds. */
+    public static int computeAbsorbDurationTicks(double em) {
+        return Math.max(20, (int) Math.round((6.0 + 0.01 * Math.max(0.0, em)) * 20.0));
+    }
+
+    /** Abyss + Cryo (Disrupt): 3 + 0.01 * EM seconds. */
+    public static int computeDisruptDurationTicks(double em) {
+        return Math.max(20, (int) Math.round((3.0 + 0.01 * Math.max(0.0, em)) * 20.0));
+    }
+
+    /** Abyss + Hydro (Replica): 6 + 0.01 * EM seconds. */
+    public static int computeReplicaDurationTicks(double em) {
+        return Math.max(20, (int) Math.round((6.0 + 0.01 * Math.max(0.0, em)) * 20.0));
+    }
+
+    /** Abyss + Hydro (Replica): deals 15% + 0.02% * EM of original entity's damage. */
+    public static double computeReplicaDamageRatio(double em) {
+        return 0.15 + 0.0002 * Math.max(0.0, em);
+    }
+
+    /** Photo + Bloom (Growth): every 1U Photo increases hit volume by +50% -> radius scales by cbrt(1 + 0.5 * u). */
+    public static double computeGrowthRadius(double baseRadius, int growthUnits) {
+        return baseRadius * Math.cbrt(1.0 + 0.5 * Math.max(0, growthUnits));
+    }
+
+    /** Photo + Bloom (Growth): every 1U Photo increases base Bloom DMG by +50%. */
+    public static double computeGrowthDmgMultiplier(int growthUnits) {
+        return 1.0 + 0.50 * Math.max(0, growthUnits);
+    }
+
+    /**
      * Decay rate (GU/s) per Genshin Gauge Unit rules:
      * 1U -> 0.8U / 9.5s; 2U -> 1.6U / 12s; 4U -> 3.2U / 17s.
      */
@@ -157,9 +246,9 @@ public final class ReactionCalculator {
 
         boolean reacted = false;
 
-        // 1. ANEMO -> Swirl (Priority: Pyro > Hydro > Electro > Cryo, matching Genshin absorption priority)
+        // 1. ANEMO -> Swirl (Priority: Pyro > Hydro > Electro > Cryo > Abyss!)
         if (trigger == Element.ANEMO) {
-            Element[] priority = {Element.PYRO, Element.HYDRO, Element.ELECTRO, Element.CRYO};
+            Element[] priority = {Element.PYRO, Element.HYDRO, Element.ELECTRO, Element.CRYO, Element.ABYSS};
             for (Element targetEl : priority) {
                 if (target.hasAura(targetEl)) {
                     target.consumeAura(targetEl, 0.5f * gaugeUnits);
@@ -179,9 +268,25 @@ public final class ReactionCalculator {
             return new ApplicationResult(false, reactions);
         }
 
-        // 2. GEO -> Crystallize
+        // 2. GEO -> Crystallize (on Pyro/Hydro/Electro/Cryo/Abyss!) OR Root (on Dendro/Quicken!)
         if (trigger == Element.GEO) {
-            Element[] priority = {Element.PYRO, Element.HYDRO, Element.ELECTRO, Element.CRYO};
+            if (target.hasAura(Element.DENDRO) || target.isQuickened()) {
+                float existingDendro = target.hasAura(Element.DENDRO) ? target.getGauge(Element.DENDRO) : target.getQuickenGauge();
+                float minGauge = Math.min(existingDendro, gaugeUnits);
+                if (target.hasAura(Element.DENDRO)) {
+                    target.consumeAura(Element.DENDRO, 0.5f * gaugeUnits);
+                } else {
+                    target.consumeQuicken(0.5f * gaugeUnits);
+                }
+                int rootDuration = computeRootDurationTicks(minGauge, targetIsPlayer);
+                target.applyRoot(rootDuration);
+                double rootDmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.ROOT, Element.GEO, 1.0, 0.0, rootDmg, 0f, false, false, false));
+                reacted = true;
+                return new ApplicationResult(false, reactions);
+            }
+            Element[] priority = {Element.PYRO, Element.HYDRO, Element.ELECTRO, Element.CRYO, Element.ABYSS};
             for (Element targetEl : priority) {
                 if (target.hasAura(targetEl)) {
                     target.consumeAura(targetEl, 0.5f * gaugeUnits);
@@ -228,10 +333,18 @@ public final class ReactionCalculator {
                     target.setAura(Element.DENDRO, Math.max(target.getGauge(Element.DENDRO), target.getQuickenGauge()), decayRateForGauge(1f));
                     target.consumeQuicken(1.0f * gaugeUnits);
                 }
-                target.startBurning(80, attackerLevel, attackerEm);
+                target.startBurning(BURNING_DURATION_TICKS, attackerLevel, attackerEm);
                 double dmg = computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
                 reactions.add(new ReactionOutcome(
                         ReactionType.BURNING, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ABYSS)) {
+                // Corrupt (Abyss + Pyro -> static purple scorch circle, 3x Burning duration, Burning DMG, Pyro+Abyss inside!)
+                target.consumeAura(Element.ABYSS, 1.0f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.CORRUPT, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;
             }
         }
@@ -275,6 +388,13 @@ public final class ReactionCalculator {
                         ReactionType.BLOOM, Element.DENDRO, 1.0, 0.0, 0.0, 0f, true, false, false));
                 reacted = true;
             }
+            if (target.hasAura(Element.ABYSS)) {
+                // Replica (Abyss + Hydro -> purple Hydro-elemental clone!)
+                target.consumeAura(Element.ABYSS, 1.0f * gaugeUnits);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.REPLICA, Element.HYDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
         }
 
         // 5. CRYO trigger
@@ -305,7 +425,26 @@ public final class ReactionCalculator {
                         ReactionType.SUPERCONDUCT, Element.CRYO, 1.0, 0.0, dmg, 0f, false, false, true));
                 reacted = true;
             }
-            // Note: Cryo and Dendro coexist without reacting (Fridge mechanic!)
+            if (target.hasAura(Element.DENDRO) || target.isQuickened()) {
+                // Rimegrass — Rimeline (Cryo applied onto Dendro -> spawns 10s Rimeline Sporefield!)
+                if (target.hasAura(Element.DENDRO)) {
+                    target.consumeAura(Element.DENDRO, 1.0f * gaugeUnits);
+                } else {
+                    target.consumeQuicken(1.0f * gaugeUnits);
+                }
+                double dmg = computeTransformativeDamage(ReactionType.RIMELINE, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.RIMELINE, Element.CRYO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ABYSS)) {
+                // Disrupt (Abyss + Cryo -> +60% DMG taken, CC-immune, +100% DMG dealt converted to Cryo for 3 + 0.01 EM s!)
+                target.consumeAura(Element.ABYSS, 1.0f * gaugeUnits);
+                target.applyDisrupt(computeDisruptDurationTicks(attackerEm));
+                reactions.add(new ReactionOutcome(
+                        ReactionType.DISRUPT, Element.CRYO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
         }
 
         // 6. ELECTRO trigger
@@ -372,6 +511,14 @@ public final class ReactionCalculator {
                         ReactionType.BLOOM, Element.DENDRO, 1.0, 0.0, 0.0, 0f, true, false, false));
                 reacted = true;
             }
+            if (target.hasAura(Element.CRYO) || target.isFrozen()) {
+                // Rimegrass — Rimequod (Dendro applied onto Cryo -> 6s Thornveil snare + Cryo/Dendro/Electro vulnerability + bloom!)
+                target.consumeAura(Element.CRYO, 1.0f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.RIMEQUOD, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.RIMEQUOD, Element.DENDRO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
             if (target.isQuickened()) {
                 // Spread (does NOT consume Quicken!)
                 double bonus = computeAdditiveBonus(ReactionType.SPREAD, attackerLevel, attackerEm, reactionDmgBonus);
@@ -388,6 +535,118 @@ public final class ReactionCalculator {
                         ReactionType.QUICKEN, Element.DENDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
                 reacted = true;
             }
+            if (target.hasAura(Element.ABYSS)) {
+                // Wither (Abyss + Dendro -> 0.5x Burning DMG, 2x duration, infectious, BOTH Abyss & Dendro persist!)
+                target.startWither(WITHER_DURATION_TICKS, attackerLevel, attackerEm, null);
+                double dmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.WITHER, Element.ABYSS, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+        }
+
+        // 8. PHOTO trigger (never lingers as aura on normal targets; interacts with ALL coexisting elements even alongside Abyss Purify!)
+        else if (trigger == Element.PHOTO) {
+            if (target.hasAura(Element.ABYSS)) {
+                // Purify (Photo -> Abyss): removes Abyss aura, 1.5x Photo DMG (including triggering hit!) for 4 + 0.01*EM s,
+                // AND continues checking any coexisting elements on target!
+                target.clearAura(Element.ABYSS);
+                target.applyPurifyPhoto(computePurifyDurationTicks(attackerEm));
+                reactions.add(new ReactionOutcome(
+                        ReactionType.PURIFY, Element.PHOTO, 1.5, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.HYDRO)) {
+                // Dispersion: clears Hydro aura, disperses Pyro/Geo/Dendro/Anemo/Cryo/Electro to up to 6 nearby targets left-to-right!
+                target.clearAura(Element.HYDRO);
+                double swirlDmg = computeTransformativeDamage(ReactionType.SWIRL, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.DISPERSION, Element.PHOTO, 1.0, 0.0, swirlDmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.PYRO)) {
+                // Infrared: next 3 elemental DMG instances apply +1U Pyro after 1s delay & deal 3x Burning AoE DMG!
+                target.consumeAura(Element.PYRO, 1.0f * gaugeUnits);
+                double irDmg = 3.0 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.INFRARED, Element.PYRO, 1.0, 0.0, irDmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ELECTRO)) {
+                // Ultraviolet: Superconduct-equal DMG + 12s UV glow & +(30% + 0.03% EM) elemental DMG taken!
+                target.consumeAura(Element.ELECTRO, 1.0f * gaugeUnits);
+                target.applyUltraviolet(240, computeUltravioletBonus(attackerEm));
+                double uvDmg = computeTransformativeDamage(ReactionType.SUPERCONDUCT, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.ULTRAVIOLET, Element.ELECTRO, 1.0, 0.0, uvDmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.DENDRO) || target.isQuickened()) {
+                // Photosynthesis: 12s, every 3s deals 10% taken DMG as Dendro + applies 1U Dendro!
+                if (target.hasAura(Element.DENDRO)) {
+                    target.consumeAura(Element.DENDRO, 0.5f * gaugeUnits);
+                } else {
+                    target.consumeQuicken(0.5f * gaugeUnits);
+                }
+                reactions.add(new ReactionOutcome(
+                        ReactionType.PHOTOSYNTHESIS, Element.DENDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.CRYO) || target.isFrozen()) {
+                // Luminescence: light-blue transparent for 4 + 0.002*EM s, cannot deal or take DMG, still acts!
+                target.consumeAura(Element.CRYO, 1.0f * gaugeUnits);
+                if (target.isFrozen()) target.clearFrozen();
+                target.applyLuminescence(computeLuminescenceDurationTicks(attackerEm));
+                reactions.add(new ReactionOutcome(
+                        ReactionType.LUMINESCENCE, Element.CRYO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            return new ApplicationResult(false, reactions);
+        }
+
+        // 9. ABYSS trigger (persists as aura; Electro coexists for Absorb pair chaining; reverse Purify on innate Photo mobs!)
+        else if (trigger == Element.ABYSS) {
+            if (target.hasAura(Element.PHOTO)) {
+                // Reverse Purify (Abyss -> Photo-elemental enemy): removes Photo aura & applies 1.5x Abyss DMG taken!
+                target.clearAura(Element.PHOTO);
+                target.applyPurifyAbyss(computePurifyDurationTicks(attackerEm));
+                reactions.add(new ReactionOutcome(
+                        ReactionType.PURIFY, Element.ABYSS, 1.5, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.PYRO)) {
+                target.consumeAura(Element.PYRO, 1.0f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.CORRUPT, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.HYDRO)) {
+                target.consumeAura(Element.HYDRO, 1.0f * gaugeUnits);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.REPLICA, Element.HYDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.CRYO) || target.isFrozen()) {
+                target.consumeAura(Element.CRYO, 1.0f * gaugeUnits);
+                if (target.isFrozen()) target.clearFrozen();
+                target.applyDisrupt(computeDisruptDurationTicks(attackerEm));
+                reactions.add(new ReactionOutcome(
+                        ReactionType.DISRUPT, Element.CRYO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.DENDRO) || target.isQuickened()) {
+                if (target.isQuickened()) {
+                    target.setAura(Element.DENDRO, Math.max(target.getGauge(Element.DENDRO), target.getQuickenGauge()), decayRateForGauge(1f));
+                    target.consumeQuicken(0.5f * gaugeUnits);
+                }
+                target.startWither(WITHER_DURATION_TICKS, attackerLevel, attackerEm, null);
+                double dmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.WITHER, Element.ABYSS, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            // Note: Electro does NOT react on a single target — Abyss applies and coexists so Absorb pairs can form!
         }
 
         // If no reaction occurred, apply aura with 0.8x Aura Tax

@@ -416,4 +416,34 @@ public final class InlineIconTextRenderer {
             g.pose().popMatrix();
         }
     }
+
+    /**
+     * Draws the official 9×9 Artifact Set Flower icon directly inside Minecraft's chat line
+     * whenever an Artifact Tree sprouting/awakening announcement is rendered in chat!
+     */
+    public static void drawChatLineArtifactIcon(GuiGraphicsExtractor g, net.minecraft.util.FormattedCharSequence line, int y, float alpha) {
+        if (g == null || line == null || alpha <= 0.05f) return;
+        StringBuilder sb = new StringBuilder(96);
+        line.accept((idx, style, cp) -> {
+            sb.appendCodePoint(cp);
+            return true;
+        });
+        String raw = sb.toString();
+        if (!raw.contains("Artifact Tree")) return;
+        String lower = raw.toLowerCase(Locale.ROOT);
+        ArtifactSet matched = null;
+        int bestLen = 0;
+        for (ArtifactSet set : ArtifactSet.values()) {
+            String dn = set.displayName().toLowerCase(Locale.ROOT);
+            if (dn.length() > bestLen && lower.contains(dn)) {
+                matched = set;
+                bestLen = dn.length();
+            }
+        }
+        if (matched == null) return;
+        Identifier tex = CharacterSkinManager.getArtifactIcon(matched, ArtifactSlot.FLOWER);
+        if (tex != null) {
+            g.blit(GuiPipeline.TEXTURED, tex, 1, y - 1, 0f, 0f, 9, 9, 9, 9);
+        }
+    }
 }

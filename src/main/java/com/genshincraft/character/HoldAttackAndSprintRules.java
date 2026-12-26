@@ -4,16 +4,169 @@ import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 /**
- * Pure metadata & kit classification for character-specific Hold-Attack (Charged Attack)
+ * Pure metadata & kit classification for character-specific Hold-Attack (Charged Attack),
+ * Bow Aimed-Shot charge timing, Plunge Attack height clearance,
  * and Hold-Run / Hold-Shift (Alternate Sprint & Dash) mechanics across the Genshin roster.
  */
 public final class HoldAttackAndSprintRules {
     private HoldAttackAndSprintRules() {}
+
+    /** Minimum airborne clearance above solid ground required to start a Genshin Plunge Attack (2.0 blocks). */
+    public static final double PLUNGE_MIN_HEIGHT_BLOCKS = 2.0;
+
+    /** Standard Catalyst Charged Attack hold delay (8 ticks = 0.40s) and repeat cooldown while held (12 ticks = 0.60s). */
+    public static final int CATALYST_HOLD_CHARGE_TICKS = 8;
+    public static final int CATALYST_HOLD_REPEAT_TICKS = 12;
+
+    /** Standard full Bow Charged Attack hold duration (20 ticks = 1.00s, matching vanilla Minecraft Bow). */
+    public static final int BASE_BOW_CHARGE_TICKS = 20;
+
+    /** Minimum snappy floor for instant-charge Bow passives (Tighnari E, Ganyu C6, Yelan Breakthrough). */
+    public static final int MIN_BOW_CHARGE_TICKS = 4;
+
+    public record BowChargeProfile(int chargeTicks, String speedupLabel) {
+        public boolean isShortened() {
+            return chargeTicks < BASE_BOW_CHARGE_TICKS;
+        }
+    }
+
+    public static boolean meetsPlungeMinHeight(double heightAboveGround) {
+        return heightAboveGround >= PLUNGE_MIN_HEIGHT_BLOCKS - 1.0e-3;
+    }
+
+    /** Client-side hook registered in GenshinCraftClient so Plunge checks know if player is in Chasca/Ifa/Wanderer flight! */
+    public static Predicate<Player> clientInFlightPredicate = p -> false;
+
+    public static boolean isPlayerInGenshinFlight(Player player) {
+        if (player == null) return false;
+        if (player instanceof ServerPlayer sp) {
+            return GenshinAttachments.getPlayerData(sp).isInGenshinFlight();
+        }
+        return clientInFlightPredicate.test(player);
+    }
+
+    /**
+     * Checks whether the player has at least {@link #PLUNGE_MIN_HEIGHT_BLOCKS} (2.0 blocks) of unobstructed
+     * vertical clearance beneath their feet above any solid collision shape (blocks, slabs, stairs, fences, etc.).
+     * Strictly disabled while in Creative flight or Genshin flight states (Chasca, Ifa, Wanderer, Sandrone, Vesna)!
+     */
+    public static boolean hasPlungeMinHeightClearance(Level level, Player player) {
+        if (level == null || player == null) return false;
+        if (player.onGround()
+                || player.isInWater()
+                || player.isInLava()
+                || player.isFallFlying()
+                || player.getAbilities().flying
+                || isPlayerInGenshinFlight(player)
+                || player.isPassenger()
+                || player.onClimbable()) {
+            return false;
+        }
+        AABB bb = player.getBoundingBox();
+        double shrink = Math.min(0.05, Math.max(0.0, (bb.maxX - bb.minX) * 0.1));
+        AABB clearanceBox = new AABB(
+                bb.minX + shrink,
+                player.getY() - (PLUNGE_MIN_HEIGHT_BLOCKS - 0.001),
+                bb.minZ + shrink,
+                bb.maxX - shrink,
+                player.getY() - 0.001,
+                bb.maxZ - shrink
+        );
+        return level.noCollision(player, clearanceBox);
+    }
+
+    /**
+     * True if the character's Hold Left-Click uses vanilla-bow-style hold-to-charge Aimed Shot mechanics.
+     * Excludes Tartaglia while in Foul Legacy dual-dagger melee stance ({@code infusionTicks > 0}).
+     */
+    public static boolean usesBowHoldCharge(CharacterInstance ci) {
+        if (ci == null) return false;
+        if (ci.def().weaponType() != WeaponType.BOW) return false;
+        return !("tartaglia".equals(ci.characterId) && ci.infusionTicks > 0);
+    }
+
+    /**
+     * Computes exact Bow Charged Attack hold duration (in ticks at 20 TPS) for a Bow character,
+     * applying character-specific charge-time reductions stated in their kits & constellations:
+     * - Standard Bow: 20 ticks (1.00s, exact vanilla Minecraft bow full draw)
+     * - Ganyu: 14 ticks (0.70s Frostflake Aim), or 4 ticks (0.20s) after Skill at C6 (The Clement)
+     * - Lyney: 14 ticks (0.70s Prop Arrow), or 12 ticks (0.60s) at C1+ / after Skill Prop Mastery
+     * - Diona: 8 ticks (0.40s, -60%) inside Signature Mix Burst at C4+ (Wine Industry Slayer), or 13 ticks (0.65s) inside Burst
+     * - Tighnari: 4 ticks (0.20s, -80%) for 3 shots after Skill (Vijnana Suffusion), or 11 ticks (0.55s) at C6
+     * - Kujou Sara: 8 ticks (0.40s, -60%) after Skill with A1 (Immovable Will)
+     * - Faruzan: 8 ticks (0.40s, -60%) after Skill with A1 (Impetuous Flow)
+     * - Sethos: 6 ticks (0.30s, -70%) with A1 (Black Kite's Enigma) & >=10 Energy, or 14 ticks (0.70s) at low Energy
+     * - Yelan: 4 ticks (0.20s, -80%) with Breakthrough Barb after Skill
+     * - Chasca: 8 ticks (0.40s, -60%) during Skill Nightsoul hover (Shadowhunt Shells)
+     */
+    public static BowChargeProfile computeBowChargeProfile(PlayerGenshinData data, CharacterInstance ci) {
+        if (ci == null || ci.def().weaponType() != WeaponType.BOW) {
+            return new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+        }
+        String id = ci.characterId;
+        boolean hasFastCharge = data != null
+                && data.bowFastChargeTicks > 0
+                && data.bowFastChargeCharges > 0
+                && id.equals(data.bowFastChargeCharId);
+
+        return switch (id) {
+            case "tighnari" -> {
+                if (hasFastCharge) yield new BowChargeProfile(MIN_BOW_CHARGE_TICKS, "Vijnana Suffusion (-80%)");
+                if (ci.constellation >= 6) yield new BowChargeProfile(11, "C6 Quick-Wreath (-45%)");
+                yield new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+            }
+            case "ganyu" -> {
+                if (hasFastCharge && ci.constellation >= 6) yield new BowChargeProfile(MIN_BOW_CHARGE_TICKS, "C6 The Clement (-80%)");
+                yield new BowChargeProfile(14, "Frostflake Aim (-30%)");
+            }
+            case "lyney" -> {
+                if (hasFastCharge || ci.constellation >= 1) yield new BowChargeProfile(12, "Prop Mastery (-40%)");
+                yield new BowChargeProfile(14, "Prop Arrow (-30%)");
+            }
+            case "diona" -> {
+                boolean inBurst = data != null && data.dionaBurstTicks > 0;
+                if (ci.constellation >= 4 && inBurst) yield new BowChargeProfile(8, "C4 Wine Industry Slayer (-60%)");
+                if (ci.constellation >= 4) yield new BowChargeProfile(12, "C4 Nimble Aim (-40%)");
+                if (inBurst) yield new BowChargeProfile(13, "Signature Mix (-35%)");
+                yield new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+            }
+            case "kujou_sara" -> {
+                if (ci.hasA1Passive() && hasFastCharge) yield new BowChargeProfile(8, "A1 Immovable Will (-60%)");
+                yield new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+            }
+            case "faruzan" -> {
+                if (ci.hasA1Passive() && hasFastCharge) yield new BowChargeProfile(8, "A1 Impetuous Flow (-60%)");
+                yield new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+            }
+            case "sethos" -> {
+                if (ci.hasA1Passive()) {
+                    if (ci.currentEnergy >= 10.0f) yield new BowChargeProfile(6, "A1 Black Kite's Enigma (-70%)");
+                    yield new BowChargeProfile(14, "A1 Quick Draw (-30%)");
+                }
+                yield new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+            }
+            case "yelan" -> {
+                if (hasFastCharge) yield new BowChargeProfile(MIN_BOW_CHARGE_TICKS, "Breakthrough Barb (-80%)");
+                yield new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+            }
+            case "chasca" -> {
+                if (ci.infusionTicks > 0) yield new BowChargeProfile(8, "Shadowhunt Shells (-60%)");
+                yield new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+            }
+            default -> new BowChargeProfile(BASE_BOW_CHARGE_TICKS, "");
+        };
+    }
+
+    public static int computeBowChargeTicks(PlayerGenshinData data, CharacterInstance ci) {
+        return computeBowChargeProfile(data, ci).chargeTicks();
+    }
 
     /** Client-side hook registered in GenshinCraftClient so LiquidBlockMixin & LivingEntityMixin share exact water-walk state! */
     public static Predicate<Player> clientWaterWalkPredicate = p -> false;
@@ -129,7 +282,7 @@ public final class HoldAttackAndSprintRules {
 
     /** True for characters with an authentic 1x mid-air Double Jump / Night-Wind Leap (never turns into infinite flight!). */
     public static boolean hasMidAirDoubleJump(String charId) {
-        return "lauma".equals(charId) || "ororon".equals(charId) || "citlali".equals(charId);
+        return "lauma".equals(charId) || "ororon".equals(charId) || "citlali".equals(charId) || "mavuika".equals(charId);
     }
 
     /** Pure rule check for whether a character's current state grants solid water-surface walking/running! */
@@ -152,7 +305,10 @@ public final class HoldAttackAndSprintRules {
             return running || ci.infusionTicks > 0;
         }
         if ("mavuika".equals(id)) {
-            return running || channeling || ci.infusionTicks > 0;
+            return running || channeling || ci.infusionTicks > 0 || data.mavuikaBikeTicks > 0;
+        }
+        if ("mualani".equals(id)) {
+            return running || data.mualaniSurfTicks > 0;
         }
         if ("lauma".equals(id) || "arlecchino".equals(id)) {
             return running || channeling;

@@ -61,6 +61,8 @@ public final class WorldOverlayRenderer {
     private static final Identifier SLASH_CRYO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_cryo.png");
     private static final Identifier SLASH_ANEMO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_anemo.png");
     private static final Identifier SLASH_GEO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_geo.png");
+    private static final Identifier SLASH_PHOTO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_photo.png");
+    private static final Identifier SLASH_ABYSS_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_abyss.png");
     private static final Identifier SLASH_PHYSICAL_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/slash_physical.png");
     private static final Identifier FIELD_PYRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_pyro.png");
     private static final Identifier FIELD_HYDRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_hydro.png");
@@ -69,6 +71,8 @@ public final class WorldOverlayRenderer {
     private static final Identifier FIELD_ANEMO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_anemo.png");
     private static final Identifier FIELD_GEO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_geo.png");
     private static final Identifier FIELD_DENDRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_dendro.png");
+    private static final Identifier FIELD_PHOTO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_photo.png");
+    private static final Identifier FIELD_ABYSS_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_abyss.png");
     private static final Identifier VFX_CATALYST_ORB_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_catalyst_orb.png");
     private static final Identifier VFX_SPEAR_THRUST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_spear_thrust.png");
     private static final Identifier VFX_CLAYMORE_CRACK_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/vfx_claymore_crack.png");
@@ -83,6 +87,7 @@ public final class WorldOverlayRenderer {
     private static final Identifier CRYO_HOMING_TRACE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/cryo_homing_trace.png");
     private static final Identifier CRYO_SMALL_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/cryo_small_burst.png");
     private static final Identifier TORNADO_WIND_BLADE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/tornado_wind_blade.png");
+    private static final Identifier FLINS_HALF_MOON_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/flins_half_moon.png");
     // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
             {255, 130, 210},
@@ -107,6 +112,7 @@ public final class WorldOverlayRenderer {
         SubmitNodeCollector collector = ctx.submitNodeCollector();
         Font font = client.font;
         long now = System.currentTimeMillis();
+        float pt = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         // === 1. FLOATING OFFICIAL GENSHIN ELEMENT AURA ICONS OVER ENTITIES (INCLUDING OTHER PLAYERS!) ===
         for (Map.Entry<Integer, ClientGenshinState.EntityAuraSnapshot> entry : ClientGenshinState.ENTITY_AURAS.entrySet()) {
@@ -121,6 +127,7 @@ public final class WorldOverlayRenderer {
                 continue;
             }
             if (mob.distanceToSqr(client.player) > 36.0 * 36.0) continue;
+            Vec3 mobPos = mob.getPosition(pt);
             List<Element> icons = new ArrayList<>(4);
             for (Element el : snap.auras()) {
                 if (el != Element.PHYSICAL && !icons.contains(el)) {
@@ -137,20 +144,39 @@ public final class WorldOverlayRenderer {
             // Persistent glowing 4-leaf green Seed of Skandha clover emblem on every Nahida-marked enemy!
             if (snap.seedMarked()) {
                 renderSeedOfSkandhaClover(poseStack, collector, camera, camPos,
-                        mob.getX(), mob.getY() + mob.getBbHeight() * 0.56, mob.getZ(),
+                        mobPos.x, mobPos.y + mob.getBbHeight() * 0.56, mobPos.z,
                         Math.max(0.55f, mob.getBbWidth() * 0.65f), (now % 4000L) / 4000.0f);
+            }
+            // Photo & Abyss status visual halos around affected enemies (UV glow, Photosynthesis sun-ring, Disrupt icy-violet ring, Wither decay ring!)
+            float eTime = (now % 60_000L) / 1000.0f;
+            float ringR = Math.max(0.75f, mob.getBbWidth() * 0.85f);
+            if (snap.ultraviolet()) {
+                renderHorizontalRing(poseStack, collector, camPos, mobPos.x, mobPos.y + 0.14, mobPos.z,
+                        ringR, 0.22f, 20, eTime * 2.4f, 198, 92, 255, 205);
+            }
+            if (snap.photosynthesis()) {
+                renderHorizontalRing(poseStack, collector, camPos, mobPos.x, mobPos.y + 0.12, mobPos.z,
+                        ringR * 1.15f, 0.20f, 20, -eTime * 1.6f, 204, 255, 102, 190);
+            }
+            if (snap.disrupted()) {
+                renderHorizontalRing(poseStack, collector, camPos, mobPos.x, mobPos.y + 0.16, mobPos.z,
+                        ringR * 1.2f, 0.26f, 20, eTime * 3.8f, 140, 218, 255, 215);
+            }
+            if (snap.withering()) {
+                renderHorizontalRing(poseStack, collector, camPos, mobPos.x, mobPos.y + 0.10, mobPos.z,
+                        ringR * 1.1f, 0.22f, 20, -eTime * 1.2f, 128, 72, 178, 195);
             }
             if (icons.isEmpty()) continue;
 
             float iconHalf = 0.20f;
             float spacing = 0.44f;
-            double baseY = mob.getY() + mob.getBbHeight() + 0.56;
+            double baseY = mobPos.y + mob.getBbHeight() + 0.56;
             float startOffset = -((icons.size() - 1) * spacing) * 0.5f;
             for (int i = 0; i < icons.size(); i++) {
                 Element el = icons.get(i);
                 float offsetX = startOffset + i * spacing;
                 renderBillboardElementIcon(poseStack, collector, camera, camPos,
-                        mob.getX(), baseY, mob.getZ(), offsetX, iconHalf,
+                        mobPos.x, baseY, mobPos.z, offsetX, iconHalf,
                         CharacterSkinManager.getElementIcon(el));
             }
         }
@@ -161,8 +187,9 @@ public final class WorldOverlayRenderer {
             for (int eid : ClientGenshinState.viewfinderLockedIds) {
                 Entity entity = client.level.getEntity(eid);
                 if (entity instanceof LivingEntity mob && mob.isAlive()) {
+                    Vec3 mp = mob.getPosition(pt);
                     renderCameraDiamond(poseStack, collector, camera, camPos,
-                            mob.getX(), mob.getY() + mob.getBbHeight() * 0.58, mob.getZ(),
+                            mp.x, mp.y + mob.getBbHeight() * 0.58, mp.z,
                             Math.max(0.95f, mob.getBbWidth() * 1.15f), lockRgb, 230);
                 }
             }
@@ -178,9 +205,12 @@ public final class WorldOverlayRenderer {
         var pData = ClientGenshinState.playerData;
         if (pData != null) {
             float timeSec = (now % 60_000L) / 1000.0f;
-            double px = client.player.getX();
-            double py = client.player.getY();
-            double pz = client.player.getZ();
+            // Smooth frame-interpolated player coordinates & yaw -> ZERO movement flicker on all player-following objects!
+            Vec3 interpPlayerPos = client.player.getPosition(pt);
+            double px = interpPlayerPos.x;
+            double py = interpPlayerPos.y;
+            double pz = interpPlayerPos.z;
+            float playerYawRad = (float) Math.toRadians(-client.player.getViewYRot(pt));
 
             // 1. Nahida Shrine of Maya — DOUBLED radius (20.4 blocks!) detailed covered Sumeru cathedral dome!
             if (pData.nahidaShrineTicks > 0) {
@@ -216,12 +246,12 @@ public final class WorldOverlayRenderer {
             if (activeCi != null && "lauma".equals(activeCi.characterId)
                     && (ClientGenshinState.activeHoldAttackChannel || ClientGenshinState.activeAlternateSprint)) {
                 renderLaumaStagMorph(poseStack, collector, camera, camPos,
-                        px, py, pz, (float) Math.toRadians(-client.player.getYRot()), timeSec);
+                        px, py, pz, playerYawRad, timeSec);
             }
             if (activeCi != null && "arlecchino".equals(activeCi.characterId)
                     && (ClientGenshinState.activeHoldAttackChannel || (ClientGenshinState.activeAlternateSprint && ClientGenshinState.sprintHoldTicks > 0))) {
                 renderArlecchinoRedWing(poseStack, collector, camera, camPos,
-                        px, py, pz, (float) Math.toRadians(-client.player.getYRot()), timeSec);
+                        px, py, pz, playerYawRad, timeSec);
             }
             // 6. Lunar-Crystallize: 3 glowing Geo Moondrift Statues (Moondrift Harmony triangle!)
             if (pData.moondriftTicks > 0) {
@@ -236,30 +266,21 @@ public final class WorldOverlayRenderer {
                 renderLunarThundercloud(poseStack, collector, camera, camPos,
                         pData.thundercloudX, pData.thundercloudY, pData.thundercloudZ, timeSec, fade);
             }
-            // 8. Columbina Gravity Ripple (orbiting active player) & Lunar Domain (silver-aqua dome)!
-            if (pData.columbinaRippleTicks > 0) {
-                float fade = Math.min(1.0f, pData.columbinaRippleTicks / 20.0f);
-                renderColumbinaGravityRipple(poseStack, collector, camera, camPos, px, py + 0.14, pz,
-                        pData.columbinaGravity / 60.0f, pData.columbinaDominantLunar, timeSec, fade);
-            }
+            // 8. Columbina Lunar Domain (silver-aqua dome) & Single Non-Spinning Seraph Halo behind her!
             if (pData.columbinaDomainTicks > 0) {
                 float fade = Math.min(1.0f, pData.columbinaDomainTicks / 25.0f);
                 renderColumbinaLunarDomain(poseStack, collector, camPos,
                         pData.columbinaDomainX, pData.columbinaDomainY, pData.columbinaDomainZ,
                         10.5f, 8.6f, timeSec, fade);
             }
-            // 9. Ineffa Birgitta Floating Electro Drone!
-            if (pData.ineffaBirgittaTicks > 0) {
-                float fade = Math.min(1.0f, pData.ineffaBirgittaTicks / 20.0f);
-                renderIneffaBirgittaDrone(poseStack, collector, camera, camPos,
-                        pData.ineffaBirgittaX, pData.ineffaBirgittaY, pData.ineffaBirgittaZ, timeSec, fade);
-            }
+            // 9. Ineffa Birgitta: ONLY the single 3D SkillObj deployable (`ineffa_birgitta`) renders below (zero duplicate robot!)
             // 10. Zibai Lunar Phase Shift ambient golden-celadon adeptal ring!
             if (pData.zibaiPhaseTicks > 0 && activeCi != null && "zibai".equals(activeCi.characterId)) {
                 float fade = Math.min(1.0f, pData.zibaiPhaseTicks / 20.0f);
-                int zAlpha = (int) (fade * (pData.zibaiRadiance >= 70f ? 225 : 155));
+                boolean horseReady = pData.zibaiRadiance >= 70f;
+                int zAlpha = (int) (fade * (horseReady ? 225 : 155));
                 renderHorizontalRing(poseStack, collector, camPos, px, py + 0.08, pz, 1.85f, 0.28f, 20, timeSec * 2.2f, 255, 228, 130, zAlpha);
-                if (pData.zibaiRadiance >= 70f) {
+                if (horseReady) {
                     renderHorizontalRing(poseStack, collector, camPos, px, py + 0.16, pz, 2.35f, 0.22f, 24, -timeSec * 3.0f, 165, 255, 225, zAlpha);
                 }
             }
@@ -275,14 +296,44 @@ public final class WorldOverlayRenderer {
                         pData.bennettFieldX, pData.bennettFieldY + 0.14, pData.bennettFieldZ,
                         benR * 0.98f, 0.36f, 40, timeSec * 0.85f, 255, 95, 45, (int) (fade * 175.0f));
             }
-            // 12. Raiden Shogun Baleful Omen — 3D Chakra Desiderata ring hovering directly BEHIND the active player's back!
-            float playerYawRad = (float) Math.toRadians(-client.player.getYRot());
+            // 12. Static Rear Player-Attached 3D SkillObjs (Raiden Chakra, Mavuika Sunring, Kujou Sara Wings, Columbina Seraph Halo — ZERO spin, ZERO movement flicker!)
             if (pData.raidenEyeTicks > 0) {
                 var raidenObj = com.genshincraft.model3d.SkillObjRegistry.byId("raiden_chakra");
                 if (raidenObj != null) {
                     com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAttachedToPlayer(
                             poseStack, collector, camPos, raidenObj, px, py, pz, playerYawRad, pData.raidenEyeTicks, timeSec);
                 }
+            }
+            if (pData.mavuikaSunringTicks > 0) {
+                var sunObj = com.genshincraft.model3d.SkillObjRegistry.byId("mavuika_sunring");
+                if (sunObj != null) {
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAttachedToPlayer(
+                            poseStack, collector, camPos, sunObj, px, py, pz, playerYawRad, pData.mavuikaSunringTicks, timeSec);
+                }
+            }
+            if (pData.saraWingsTicks > 0) {
+                var saraObj = com.genshincraft.model3d.SkillObjRegistry.byId("sara_wings");
+                if (saraObj != null) {
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAttachedToPlayer(
+                            poseStack, collector, camPos, saraObj, px, py, pz, playerYawRad, pData.saraWingsTicks, timeSec);
+                }
+            }
+            if (pData.columbinaHaloTicks > 0 || pData.columbinaRippleTicks > 0) {
+                var haloObj = com.genshincraft.model3d.SkillObjRegistry.byId("columbina_seraph_halo");
+                if (haloObj != null) {
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAttachedToPlayer(
+                            poseStack, collector, camPos, haloObj, px, py, pz, playerYawRad,
+                            Math.max(pData.columbinaHaloTicks, pData.columbinaRippleTicks), timeSec);
+                }
+            }
+            if (pData.citlaliItzpapaTicks > 0) {
+                // Orbiting 3D luminescent Itzpapa obsidian-frost spirit beside active character!
+                double ang = timeSec * 2.2;
+                double ix = (px + Math.cos(ang) * 1.35) - camPos.x;
+                double iy = (py + 1.45 + Math.sin(timeSec * 3.8) * 0.16) - camPos.y;
+                double iz = (pz + Math.sin(ang) * 1.35) - camPos.z;
+                CharacterVisualsRenderer.drawFloatingDiamond(poseStack, collector, ix, iy, iz, 0.38f, 0.54f, 152, 224, 255, 245);
+                CharacterVisualsRenderer.drawHorizontalRing(poseStack, collector, ix, iy, iz, 0.72f, 0.14f, 16, timeSec * 4.0f, 138, 178, 255, 225);
             }
             // 12B. Anemo Traveler Gust Surge — Towering moving 3D Tornado + Cryo/Pyro/Hydro/Electro Infused Variants!
             if (pData.anemoTornadoTicks > 0) {
@@ -311,10 +362,185 @@ public final class WorldOverlayRenderer {
                         pData.anemoTornadoX, pData.anemoTornadoY + 0.08, pData.anemoTornadoZ,
                         3.35f, timeSec * 3.8f, tr, tg, tb, (int) (fade * 190.0f));
             }
-            // 13. Persistent World 3D SkillObj Deployables (Escoffier Cooking Mek beside player, Guoba, Oz, Yae Sakura, Kokomi Jellyfish, etc.)!
+            // 12B-2. World Reaction Zones: Sandstorm Geo Tornadoes, Rimeline Sporefields (Frost / Galvanized Electro-Violet) & Rimequod Thornveils!
+            var worldZones = ClientGenshinState.WORLD_ZONES;
+            if (worldZones != null && !worldZones.isEmpty()) {
+                for (var z : worldZones) {
+                    if (z.remainingTicks() <= 0) continue;
+                    float fade = Math.min(1.0f, z.remainingTicks() / 16.0f);
+                    if (z.kind() == com.genshincraft.world.SandstormAndRimegrassManager.ZONE_SANDSTORM) {
+                        // Static Anemo-MC-style golden-amber Geo Sandstorm Tornado!
+                        com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderAnemoTornado(
+                                poseStack, collector, camPos, z.x(), z.y(), z.z(),
+                                Element.GEO, z.remainingTicks(), Math.max(1, z.maxTicks()), timeSec);
+                        for (int layer = 0; layer < 4; layer++) {
+                            float ly = 0.80f + layer * 1.18f + (float) Math.sin(timeSec * 4.4f + layer * 1.2f) * 0.14f;
+                            float lr = 1.75f + layer * 0.56f;
+                            float spin = timeSec * (5.2f + layer * 1.1f) * (layer % 2 == 0 ? 1.0f : -1.0f);
+                            renderTexturedGroundDisc(poseStack, collector, camPos, TORNADO_WIND_BLADE_TEX,
+                                    z.x(), z.y() + ly, z.z(), lr, spin, 255, 206, 86, (int) (fade * (210 - layer * 18)));
+                        }
+                        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_GEO_TEX,
+                                z.x(), z.y() + 0.08, z.z(), z.radius() * 0.85f, timeSec * 3.6f, 245, 190, 68, (int) (fade * 205.0f));
+                    } else if (z.kind() == com.genshincraft.world.SandstormAndRimegrassManager.ZONE_RIMELINE_SPOREFIELD) {
+                        boolean galv = (z.flags() & 1) != 0;
+                        int gr = galv ? 186 : 118;
+                        int gg = galv ? 116 : 246;
+                        int gb = galv ? 255 : 226;
+                        // Wide frosted-mint OR Galvanized Electro-Violet Rimeline Sporefield ground mandala + rings!
+                        renderTexturedGroundDisc(poseStack, collector, camPos, galv ? FIELD_ELECTRO_TEX : FIELD_CRYO_TEX,
+                                z.x(), z.y() + 0.07, z.z(), z.radius(), timeSec * (galv ? 0.65f : 0.35f),
+                                gr, gg, gb, (int) (fade * 210.0f));
+                        renderHorizontalRing(poseStack, collector, camPos, z.x(), z.y() + 0.12, z.z(),
+                                z.radius(), 0.34f, 32, -timeSec * 0.9f, gr, gg, gb, (int) (fade * 195.0f));
+                        if (galv) {
+                            renderHorizontalRing(poseStack, collector, camPos, z.x(), z.y() + 0.18, z.z(),
+                                    z.radius() * 0.66f, 0.24f, 24, timeSec * 1.8f, 224, 152, 255, (int) (fade * 185.0f));
+                        }
+                        // 4 erupting 3D Blender-sculpted curling Rimegrass thorns ringing the Sporefield!
+                        for (int i = 0; i < 4; i++) {
+                            float ang = i * (float) (Math.PI * 0.5) + 0.45f;
+                            double tx = z.x() + Math.cos(ang) * (z.radius() * 0.56);
+                            double tz = z.z() + Math.sin(ang) * (z.radius() * 0.56);
+                            com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderRimegrassThornCluster(
+                                    poseStack, collector, camPos, tx, z.y() + 0.02, tz,
+                                    ang + 0.35f, 1.08f, galv, z.remainingTicks(), Math.max(1, z.maxTicks()), timeSec);
+                        }
+                    } else if (z.kind() == com.genshincraft.world.SandstormAndRimegrassManager.ZONE_RIMEQUOD_THORNVEIL) {
+                        double rx = z.x(), ry = z.y(), rz = z.z();
+                        Entity ent = client.level.getEntity(z.flags());
+                        if (ent instanceof LivingEntity living && living.isAlive()) {
+                            rx = living.getX();
+                            ry = living.getY();
+                            rz = living.getZ();
+                        }
+                        float thornScale = Math.max(0.85f, Math.min(1.65f, z.radius() * 1.05f));
+                        com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderRimegrassThornCluster(
+                                poseStack, collector, camPos, rx, ry + 0.02, rz,
+                                timeSec * 0.35f, thornScale, false, z.remainingTicks(), Math.max(1, z.maxTicks()), timeSec);
+                        renderHorizontalRing(poseStack, collector, camPos, rx, ry + 0.10, rz,
+                                Math.max(1.05f, z.radius() * 1.15f), 0.22f, 20, -timeSec * 1.4f, 118, 246, 222, (int) (fade * 185.0f));
+                    } else if (z.kind() == com.genshincraft.world.SandstormAndRimegrassManager.ZONE_CORRUPT_SCORCH) {
+                        // Abyss + Pyro (Corrupt): static circular purple scorch area (3x Burning duration)!
+                        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_ABYSS_TEX,
+                                z.x(), z.y() + 0.08, z.z(), z.radius(), timeSec * 0.45f,
+                                178, 72, 255, (int) (fade * 225.0f));
+                        renderHorizontalRing(poseStack, collector, camPos, z.x(), z.y() + 0.13, z.z(),
+                                z.radius(), 0.36f, 32, -timeSec * 1.1f, 225, 76, 172, (int) (fade * 205.0f));
+                    } else if (z.kind() == com.genshincraft.world.SandstormAndRimegrassManager.ZONE_ABSORB_CHAIN) {
+                        // Abyss + Electro (Absorb): crackling violet-electric 3D chain tether connecting two enemies!
+                        Entity entA = client.level.getEntity(Math.round(z.radius()));
+                        Entity entB = client.level.getEntity(z.flags());
+                        if (entA != null && entB != null) {
+                            Vec3 pa = entA.position().add(0, entA.getBbHeight() * 0.55, 0);
+                            Vec3 pb = entB.position().add(0, entB.getBbHeight() * 0.55, 0);
+                            Vec3 diff = pb.subtract(pa);
+                            double len = diff.length();
+                            if (len > 0.1) {
+                                float yaw = (float) Math.atan2(-diff.x, diff.z);
+                                float pitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
+                                renderOrientedTexturedBeam(poseStack, collector, camPos, VFX_LIGHTNING_STRIKE_TEX,
+                                        pa.x, pa.y, pa.z, yaw, pitch, (float) len, 0.24f,
+                                        184, 96, 255, (int) (fade * 235.0f));
+                            }
+                        }
+                    }
+                }
+            }
+            // 12C. Amber Ultimate — Fiery Rain: Big static glowing crimson-red circle + dense deluge of falling blazing arrows!
+            if (pData.amberRainTicks > 0) {
+                float fade = Math.min(1.0f, pData.amberRainTicks / 12.0f);
+                float rainR = pData.amberRainRadius;
+                double rx = pData.amberRainX;
+                double ry = pData.amberRainY;
+                double rz = pData.amberRainZ;
+                // Static glowing crimson-red ground circle + fiery rim ring!
+                renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_PYRO_TEX,
+                        rx, ry + 0.08, rz, rainR, 0.0f, 255, 68, 42, (int) (fade * 225.0f));
+                renderHorizontalRing(poseStack, collector, camPos,
+                        rx, ry + 0.13, rz, rainR, 0.42f, 36, 0.0f, 255, 58, 32, (int) (fade * 215.0f));
+                renderHorizontalRing(poseStack, collector, camPos,
+                        rx, ry + 0.14, rz, rainR * 0.58f, 0.20f, 28, 0.0f, 255, 130, 52, (int) (fade * 145.0f));
+                // 44 dense blazing fiery arrows continuously streaking down from high above across the static circle!
+                poseStack.pushPose();
+                poseStack.translate(rx - camPos.x, ry - camPos.y, rz - camPos.z);
+                collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
+                    int arrowCount = 44;
+                    int coreAlpha = Math.max(8, Math.min(255, (int) (fade * 245.0f)));
+                    int trailAlpha = Math.max(8, Math.min(255, (int) (fade * 195.0f)));
+                    for (int i = 0; i < arrowCount; i++) {
+                        float speed = 3.2f + (i % 5) * 0.35f;
+                        float phase = (timeSec * speed + i * 0.173f) % 1.0f;
+                        double ang = i * 2.3999632 + Math.floor(timeSec * speed + i * 0.173f) * 0.7;
+                        double dist = Math.sqrt(((i * 37 % 100) + 5) / 105.0) * (rainR * 0.94);
+                        float ax = (float) (Math.cos(ang) * dist);
+                        float az = (float) (Math.sin(ang) * dist);
+                        float tipY = (1.0f - phase) * 11.5f;
+                        float tailY = tipY + 1.95f;
+                        float hw = 0.095f;
+                        // Cross-plane blazing arrow shaft falling vertically from above
+                        emitDoubleSidedQuad(vc, pose,
+                                ax - hw, tipY, az, ax + hw, tipY, az,
+                                ax + hw * 0.55f, tailY, az, ax - hw * 0.55f, tailY, az,
+                                255, 115, 38, trailAlpha);
+                        emitDoubleSidedQuad(vc, pose,
+                                ax, tipY, az - hw, ax, tipY, az + hw,
+                                ax, tailY, az + hw * 0.55f, ax, tailY, az - hw * 0.55f,
+                                255, 228, 128, coreAlpha);
+                    }
+                });
+                poseStack.popPose();
+            }
+            // 12D. Kaeya Burst — Glacial Waltz: 3 (or 4 at C6!) spinning 3D Cryo icicles + icy frost trail ribbon!
+            if (pData.kaeyaBurstTicks > 0) {
+                float fade = Math.min(1.0f, pData.kaeyaBurstTicks / 16.0f);
+                int count = Math.max(3, Math.min(4, pData.kaeyaIcicleCount));
+                float orbitR = (float) com.genshincraft.data.PlayerGenshinData.KAEYA_ORBIT_RADIUS;
+                // Luminous frost wind ribbon trailing smoothly around the player at icicle orbit height!
+                renderHorizontalRing(poseStack, collector, camPos, px, py + 1.04, pz,
+                        orbitR + 0.12f, 0.34f, 32, -timeSec * 4.2f, 150, 232, 255, (int) (fade * 155.0f));
+                renderHorizontalRing(poseStack, collector, camPos, px, py + 1.06, pz,
+                        orbitR - 0.05f, 0.12f, 32, timeSec * 5.0f, 230, 250, 255, (int) (fade * 175.0f));
+                for (int i = 0; i < count; i++) {
+                    double angle = (pData.kaeyaBurstAgeTicks + pt) * com.genshincraft.data.PlayerGenshinData.KAEYA_ORBIT_OMEGA
+                            + (Math.PI * 2.0 * i) / count;
+                    double ix = px + Math.cos(angle) * orbitR;
+                    double iy = py + 1.05;
+                    double iz = pz + Math.sin(angle) * orbitR;
+                    com.genshincraft.client.render.Genshin3DSkillObjRenderer.renderKaeyaIcicle(
+                            poseStack, collector, camPos, ix, iy, iz, (float) angle, pData.kaeyaBurstTicks, timeSec);
+                }
+            }
+            // 12E. Active Character / Crystallize 3D Fresnel Shield Model!
+            if (ClientGenshinState.shieldHp > 0.05f && ClientGenshinState.shieldMaxHp > 0.05f) {
+                float hpRatio = Math.max(0.0f, Math.min(1.0f, ClientGenshinState.shieldHp / ClientGenshinState.shieldMaxHp));
+                boolean firstPerson = client.options.getCameraType().isFirstPerson();
+                com.genshincraft.client.render.GenshinShieldRenderer.renderActiveShield(
+                        poseStack, collector, camera, camPos, px, py, pz, playerYawRad, firstPerson,
+                        ClientGenshinState.shieldOwnerCharId, ClientGenshinState.shieldElement, hpRatio, timeSec);
+            }
+            // 12F. Witch's Revelation — Stellar-Conduct Polestar Field ground ring!
+            if (pData.polestarFieldTicks > 0) {
+                float fade = Math.min(1.0f, pData.polestarFieldTicks / 20.0f);
+                renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_CRYO_TEX,
+                        pData.polestarFieldX, pData.polestarFieldY + 0.07, pData.polestarFieldZ,
+                        5.8f, timeSec * 0.55f, 175, 224, 255, (int) (fade * 215.0f));
+                renderHorizontalRing(poseStack, collector, camPos,
+                        pData.polestarFieldX, pData.polestarFieldY + 0.13, pData.polestarFieldZ,
+                        5.8f, 0.34f, 32, -timeSec * 1.15f, 185, 145, 255, (int) (fade * 200.0f));
+            }
+            // 13. Persistent World 3D SkillObj Deployables (Escoffier Cooking Mek, Ineffa single Birgitta, Yae Sakura, etc.)!
+            // Skip characters whose summons are rendered via dedicated WorldZone / static rear handlers to prevent duplicates!
             for (var dep : pData.deployables) {
                 if (dep.remainingTicks <= 0) continue;
-                var depObj = com.genshincraft.model3d.SkillObjRegistry.forDeployable(dep.ownerCharId, dep.kind);
+                String oc = dep.ownerCharId;
+                if ("columbina".equals(oc) || "mavuika".equals(oc) || "kujou_sara".equals(oc)
+                        || "sayu".equals(oc) || "kokomi".equals(oc) || "kuki_shinobu".equals(oc)
+                        || "gorou".equals(oc) || "dori".equals(oc) || "collei".equals(oc)
+                        || "emilie".equals(oc) || "furina".equals(oc) || "xiangling".equals(oc)) {
+                    continue;
+                }
+                var depObj = com.genshincraft.model3d.SkillObjRegistry.forDeployable(oc, dep.kind);
                 if (depObj == null) continue;
                 if (depObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.FOLLOW_SHOULDER
                         || depObj.motion() == com.genshincraft.model3d.SkillObjRegistry.MotionStyle.BEHIND_PLAYER) {
@@ -345,7 +571,11 @@ public final class WorldOverlayRenderer {
             renderGroundGlowPool(poseStack, collector, camPos, flash.x, flash.y - 0.32, flash.z, rad, r, gCol, b, Math.max(0, Math.min(255, (int) (fade * 155))));
         }
 
-        // === 5. FLOATING DAMAGE NUMBERS & REACTION CALLOUTS ===
+        // === 5. NINGGUANG ORE X-RAY, LOCAL SPECIALTY RADAR & ARTIFACT TREE HIGHLIGHTS/LABELS ===
+        WorldSenseOverlay.render(poseStack, collector, camera, camPos, font, now);
+        CharacterVisualsRenderer.renderAll(client, poseStack, collector, font, camera, camPos, now);
+
+        // === 6. FLOATING DAMAGE NUMBERS & REACTION CALLOUTS ===
         for (ClientGenshinState.FloatingPopup popup : ClientGenshinState.POPUPS) {
             float ageSec = (now - popup.createdMs) / 1000.0f;
             double riseY = popup.y + ageSec * 0.95;
@@ -563,6 +793,62 @@ public final class WorldOverlayRenderer {
                 renderTexturedGroundDisc(poseStack, collector, camPos, CRYO_SMALL_BURST_TEX,
                         vfx.x, vfx.y - 0.32, vfx.z, burstR * 0.82f, t * 1.4f, 195, 245, 255, (int) (alpha * 0.80f));
             }
+            case SkillVfxPayload.KAEYA_FROSTGNAW_FAN -> {
+                // Kaeya E (Frostgnaw): short-duration wide forward Cryo fan of billowing frost puffs & darting ice shards!
+                double fx = Math.sin(vfx.yawRad);
+                double fz = Math.cos(vfx.yawRad);
+                double rx = Math.cos(vfx.yawRad);
+                double rz = -Math.sin(vfx.yawRad);
+                float fanR = vfx.radius * (0.35f + 0.72f * easeOut);
+                // 5 billowing layered frost plumes fanned across a wide ~85-degree arc in front!
+                for (int i = -2; i <= 2; i++) {
+                    double ang = i * 0.34;
+                    double dx = fx * Math.cos(ang) + rx * Math.sin(ang);
+                    double dz = fz * Math.cos(ang) + rz * Math.sin(ang);
+                    double dist = fanR * (0.62 + (2 - Math.abs(i)) * 0.14);
+                    renderBillboardSprite(poseStack, collector, camera, camPos, CRYO_SMALL_BURST_TEX,
+                            vfx.x + dx * dist, vfx.y + 0.08 * (i % 2), vfx.z + dz * dist,
+                            (0.85f + 0.35f * easeOut) * (1.0f - Math.abs(i) * 0.08f),
+                            210, 245, 255, (int) (alpha * 0.92f));
+                }
+                // 12 sharp white-cyan darting ice shards fanning rapidly outward!
+                for (int s = 0; s < 12; s++) {
+                    double ang = -0.78 + (1.56 * s) / 11.0;
+                    float shardYaw = vfx.yawRad + (float) ang;
+                    float startD = 0.35f + (s % 3) * 0.45f + easeOut * 1.4f;
+                    double dx = Math.sin(shardYaw);
+                    double dz = Math.cos(shardYaw);
+                    renderOrientedLanceBeam(poseStack, collector, camPos,
+                            vfx.x + dx * startD, vfx.y + ((s % 3) - 1) * 0.24, vfx.z + dz * startD,
+                            shardYaw, ((s % 2 == 0) ? -0.06f : 0.06f),
+                            1.45f + 0.55f * fade, 0.09f, 225, 250, 255, alpha);
+                }
+            }
+            case SkillVfxPayload.ANEMO_PALM_VORTEX -> {
+                // Anemo Traveler Hold-E (Palm Vortex): glowing white-teal energy orb wrapped in swirling wind shells!
+                float orbR = vfx.radius * (vfx.variant == 1 ? (0.75f + 0.75f * easeOut) : (0.78f + 0.28f * easeOut));
+                renderBillboardGlow(poseStack, collector, camera, camPos,
+                        vfx.x, vfx.y, vfx.z, orbR * 0.52f, 220, 255, 248, alpha);
+                renderBillboardSprite(poseStack, collector, camera, camPos, VFX_VORTEX_SPIRAL_TEX,
+                        vfx.x, vfx.y, vfx.z, orbR * 0.85f, Math.min(255, r + 40), Math.min(255, g + 40), Math.min(255, b + 40), alpha);
+                // Concentric spinning turquoise wind rings around the palm orb!
+                float spinT = (System.currentTimeMillis() % 60_000L) / 1000.0f;
+                renderTexturedGroundDisc(poseStack, collector, camPos, TORNADO_WIND_BLADE_TEX,
+                        vfx.x, vfx.y, vfx.z, orbR * 0.95f, spinT * 9.5f,
+                        Math.min(255, r + 55), Math.min(255, g + 55), Math.min(255, b + 55), (int) (alpha * 0.90f));
+                renderHorizontalRing(poseStack, collector, camPos,
+                        vfx.x, vfx.y, vfx.z, orbR * 1.05f, 0.22f, 24, -spinT * 8.0f, r, g, b, (int) (alpha * 0.80f));
+            }
+            case SkillVfxPayload.FLINS_LUNAR_PLUNGE -> {
+                if (vfx.variant == 1) {
+                    // Flins 2nd bigger Lunar-Charged plunge circle: BIG luminous silver-violet Half-Moon texture flat inside the circle!
+                    float discR = vfx.radius * (0.48f + 0.56f * easeOut);
+                    renderTexturedGroundDisc(poseStack, collector, camPos, FLINS_HALF_MOON_TEX,
+                            vfx.x, vfx.y + 0.11, vfx.z, discR, vfx.yawRad, 232, 208, 255, Math.min(255, (int) (alpha * 1.08f)));
+                    renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_ELECTRO_TEX,
+                            vfx.x, vfx.y + 0.08, vfx.z, discR * 1.04f, -t * 0.8f, 185, 138, 255, (int) (alpha * 0.72f));
+                }
+            }
             case SkillVfxPayload.SKILL_OBJ_3D -> {
                 var def = com.genshincraft.model3d.SkillObjRegistry.byIndex(vfx.variant);
                 if (def != null) {
@@ -590,7 +876,7 @@ public final class WorldOverlayRenderer {
 
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             int segs = 12;
             float innerR = Math.max(0.25f, radius - thickness);
             float startAng = -sweepAngle * 0.5f + (progress - 0.5f) * 0.35f;
@@ -644,7 +930,7 @@ public final class WorldOverlayRenderer {
 
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             // Horizontal blade plane
             emitDoubleSidedQuad(vc, pose,
                     (float) -rx, 0f, (float) -rz,
@@ -669,7 +955,7 @@ public final class WorldOverlayRenderer {
                                              int r, int g, int b, int alpha) {
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             float inner = Math.max(0.08f, radius - bandWidth);
             for (int i = 0; i < segments; i++) {
                 double a0 = rotOffset + (Math.PI * 2.0 * i) / segments;
@@ -693,7 +979,7 @@ public final class WorldOverlayRenderer {
                                                    int r, int g, int b, int alpha) {
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             for (int i = 0; i < segments; i++) {
                 double a0 = (Math.PI * 2.0 * i) / segments;
                 double a1 = (Math.PI * 2.0 * (i + 1)) / segments;
@@ -718,7 +1004,7 @@ public final class WorldOverlayRenderer {
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
         poseStack.rotate(camera.orientation);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             // 4 glowing diamond edges framing the locked enemy (authentic Nahida/Charlotte mark!)
             float[][] pts = {{0f, h}, {h, 0f}, {0f, -h}, {-h, 0f}};
             for (int i = 0; i < 4; i++) {
@@ -742,7 +1028,7 @@ public final class WorldOverlayRenderer {
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
         poseStack.rotate(camera.orientation);
         poseStack.translate(cameraRightOffset, 0.0f, 0.0f);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(iconTex), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(iconTex), (pose, vc) -> {
             vc.addVertex(pose, -half, -half, 0f).setColor(255, 255, 255, 255).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose,  half, -half, 0f).setColor(255, 255, 255, 255).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose,  half,  half, 0f).setColor(255, 255, 255, 255).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
@@ -758,7 +1044,7 @@ public final class WorldOverlayRenderer {
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
         poseStack.rotate(camera.orientation);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             vc.addVertex(pose, -half, -half, 0f).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose, half, -half, 0f).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose, half, half, 0f).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
@@ -772,7 +1058,7 @@ public final class WorldOverlayRenderer {
                                              int r, int g, int b, int alpha) {
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             vc.addVertex(pose, -half, 0f, -half).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose, -half, 0f, half).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose, half, 0f, half).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
@@ -787,16 +1073,12 @@ public final class WorldOverlayRenderer {
                                             float x2, float y2, float z2,
                                             float x3, float y3, float z3,
                                             int r, int g, int b, int a) {
-        // Front face (sampled from bright center region of bloom_glow.png for luminous softness)
+        // Single-sided emission: GENSHIN_VFX_VARIANT is already unculled (hasBackFaceCulling = false),
+        // eliminating coplanar Moment-OIT double-overdraw and broken layer sorting!
         vc.addVertex(pose, x0, y0, z0).setColor(r, g, b, a).setUv(0.32f, 0.32f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
         vc.addVertex(pose, x1, y1, z1).setColor(r, g, b, a).setUv(0.68f, 0.32f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
         vc.addVertex(pose, x2, y2, z2).setColor(r, g, b, a).setUv(0.68f, 0.68f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
         vc.addVertex(pose, x3, y3, z3).setColor(r, g, b, a).setUv(0.32f, 0.68f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-        // Back face (visible from both sides!)
-        vc.addVertex(pose, x3, y3, z3).setColor(r, g, b, a).setUv(0.32f, 0.68f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(pose, x2, y2, z2).setColor(r, g, b, a).setUv(0.68f, 0.68f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(pose, x1, y1, z1).setColor(r, g, b, a).setUv(0.68f, 0.32f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(pose, x0, y0, z0).setColor(r, g, b, a).setUv(0.32f, 0.32f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
     }
 
     private static void renderFrozenIceCube(PoseStack poseStack, SubmitNodeCollector collector,
@@ -809,7 +1091,7 @@ public final class WorldOverlayRenderer {
 
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             int r = 125, g = 225, b = 255, a = 115;
             // 4 vertical crystal walls + top & bottom ice caps
             emitDoubleSidedQuad(vc, pose, -hw, 0f, -hw,  hw, 0f, -hw,  hw, h, -hw, -hw, h, -hw, r, g, b, a);
@@ -869,7 +1151,7 @@ public final class WorldOverlayRenderer {
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
 
         // 1. 12 towering translucent Blender 5.2 Sumeru Cathedral Archways around the lower wall
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(NAHIDA_SHRINE_ARCH_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(NAHIDA_SHRINE_ARCH_TEX), (pose, vc) -> {
             for (int i = 0; i < bays; i++) {
                 double a0 = (Math.PI * 2.0 * i) / bays + rotBase;
                 double a1 = (Math.PI * 2.0 * (i + 1)) / bays + rotBase;
@@ -900,7 +1182,7 @@ public final class WorldOverlayRenderer {
             latY[t] = archH + (float) (domeSpanY * Math.pow(Math.sin(phi), 0.86));
         }
 
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(NAHIDA_DOME_CANOPY_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(NAHIDA_DOME_CANOPY_TEX), (pose, vc) -> {
             for (int t = 0; t < latTiers; t++) {
                 float rBot = latRad[t], yBot = latY[t];
                 float rTop = latRad[t + 1], yTop = latY[t + 1];
@@ -929,7 +1211,7 @@ public final class WorldOverlayRenderer {
         });
 
         // 3. 12 sculpted golden meridian structural ribs converging cleanly to the crown spire!
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             for (int i = 0; i < bays; i++) {
                 double ang = (Math.PI * 2.0 * i) / bays + rotBase;
                 float c = (float) Math.cos(ang), s = (float) Math.sin(ang);
@@ -994,7 +1276,7 @@ public final class WorldOverlayRenderer {
         // In arlecchino_red_wing.png: u=1 is shoulder root, u=0 is razor outer wingtip!
         poseStack.pushPose();
         poseStack.translate(rootX - camPos.x, rootY - camPos.y, rootZ - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(ARLECCHINO_RED_WING_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(ARLECCHINO_RED_WING_TEX), (pose, vc) -> {
             // Segment 1 (Root u=1.0 -> Mid-Wing u=0.48)
             float mx = (float) (lx * (wingSpan * 0.50) - fx * 0.42);
             float my = 0.28f + flutter * 0.5f;
@@ -1008,27 +1290,17 @@ public final class WorldOverlayRenderer {
             float hMid = wingHalfH * 1.05f;
             float hTip = wingHalfH * 1.18f;
 
-            // Inner wing panel (double-sided)
+            // Inner wing panel (single-sided: GENSHIN_VFX_VARIANT is already unculled!)
             vc.addVertex(pose, 0f, -hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
             vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
             vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
             vc.addVertex(pose, 0f,  hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
 
-            vc.addVertex(pose, 0f,  hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
-            vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
-            vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
-            vc.addVertex(pose, 0f, -hRoot, 0f).setColor(255, 250, 248, 245).setUv(1.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
-
-            // Outer wing panel (double-sided)
+            // Outer wing panel (single-sided: GENSHIN_VFX_VARIANT is already unculled!)
             vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
             vc.addVertex(pose, tx, ty - hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
             vc.addVertex(pose, tx, ty + hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
             vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) -fx, 0.2f, (float) -fz);
-
-            vc.addVertex(pose, mx, my + hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
-            vc.addVertex(pose, tx, ty + hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 0.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
-            vc.addVertex(pose, tx, ty - hTip, tz).setColor(255, 250, 248, 245).setUv(0.0f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
-            vc.addVertex(pose, mx, my - hMid, mz).setColor(255, 250, 248, 245).setUv(0.48f, 1.0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0.2f, (float) fz);
         });
         poseStack.popPose();
     }
@@ -1056,7 +1328,7 @@ public final class WorldOverlayRenderer {
         if (alpha <= 5) return;
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BARBARA_MELODY_STAFF_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BARBARA_MELODY_STAFF_TEX), (pose, vc) -> {
             int repeats = 3;
             int subSegs = 16; // 48 segments total; strictly [0..1] UVs per repeat (immune to CLAMP_TO_EDGE!)
             int totalSegs = repeats * subSegs;
@@ -1287,7 +1559,7 @@ public final class WorldOverlayRenderer {
         };
         poseStack.pushPose();
         poseStack.translate(vfx.x - camPos.x, vfx.y - camPos.y + 0.20, vfx.z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             int segs = 22;
             for (int b = 0; b < rainbowCols.length; b++) {
                 float rOuter = 1.0f - b * 0.085f;
@@ -1352,7 +1624,7 @@ public final class WorldOverlayRenderer {
                 double baseSpin = t * 11.2;
                 poseStack.pushPose();
                 poseStack.translate(vfx.x - camPos.x, vfx.y - camPos.y, vfx.z - camPos.z);
-                collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BARBARA_WATER_CRESCENT_TEX), (pose, vc) -> {
+                collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BARBARA_WATER_CRESCENT_TEX), (pose, vc) -> {
                     for (int i = 0; i < 3; i++) {
                         double ang = baseSpin + i * (Math.PI * 2.0 / 3.0);
                         // Tangential arc ribbon quad (2:1 aspect, tilted slightly outward for crisp side + top readability!)
@@ -1499,7 +1771,7 @@ public final class WorldOverlayRenderer {
             if (rayAlpha > 5) {
                 poseStack.pushPose();
                 poseStack.translate(vfx.x - camPos.x, vfx.y - camPos.y, vfx.z - camPos.z);
-                collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+                collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
                     int beams = 14;
                     float ringR = vfx.radius * 0.72f;
                     for (int i = 0; i < beams; i++) {
@@ -1556,7 +1828,7 @@ public final class WorldOverlayRenderer {
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
         poseStack.rotate(camera.orientation);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(texId), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(texId), (pose, vc) -> {
             vc.addVertex(pose, -halfSize, -halfSize, 0f).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 0f, 1f);
             vc.addVertex(pose,  halfSize, -halfSize, 0f).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 0f, 1f);
             vc.addVertex(pose,  halfSize,  halfSize, 0f).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 0f, 1f);
@@ -1577,15 +1849,11 @@ public final class WorldOverlayRenderer {
         float x3 = (-radius) * c - ( radius) * s, z3 = (-radius) * s + ( radius) * c;
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(texId), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(texId), (pose, vc) -> {
             vc.addVertex(pose, x0, 0f, z0).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose, x1, 0f, z1).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose, x2, 0f, z2).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
             vc.addVertex(pose, x3, 0f, z3).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-            vc.addVertex(pose, x3, 0f, z3).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
-            vc.addVertex(pose, x2, 0f, z2).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
-            vc.addVertex(pose, x1, 0f, z1).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
-            vc.addVertex(pose, x0, 0f, z0).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, -1f, 0f);
         });
         poseStack.popPose();
     }
@@ -1635,7 +1903,7 @@ public final class WorldOverlayRenderer {
         // Main bounding translucent Blender 5.2 Spectral Stag aligned cleanly along Lauma's facing direction!
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y + 1.38 + bob, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(LAUMA_SPECTRAL_STAG_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(LAUMA_SPECTRAL_STAG_TEX), (pose, vc) -> {
             float halfL = 1.48f;
             float halfH = 1.42f;
             float x0 = (float) (-fx * halfL), z0 = (float) (-fz * halfL);
@@ -1688,7 +1956,7 @@ public final class WorldOverlayRenderer {
         float fullH = 8.60f * scale;
         poseStack.pushPose();
         poseStack.translate(bx - camPos.x, cy - camPos.y, bz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(LAUMA_MOON_ANTLER_ARCH_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(LAUMA_MOON_ANTLER_ARCH_TEX), (pose, vc) -> {
             float x0 = (float) (-rx * halfW), z0 = (float) (-rz * halfW);
             float x1 = (float) ( rx * halfW), z1 = (float) ( rz * halfW);
             vc.addVertex(pose, x0, 0.05f, z0).setColor(235, 255, 248, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, (float) fx, 0f, (float) fz);
@@ -1717,7 +1985,7 @@ public final class WorldOverlayRenderer {
         float depth = radius * 0.62f;
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(texId), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(texId), (pose, vc) -> {
             // Sweeping tilted horizontal crescent wave quad (2:1 aspect matching 512x256 texture!)
             float lx0 = (float) (-rx * halfW - fx * depth * 0.35f), lz0 = (float) (-rz * halfW - fz * depth * 0.35f);
             float rx0 = (float) ( rx * halfW - fx * depth * 0.35f), rz0 = (float) ( rz * halfW - fz * depth * 0.35f);
@@ -1744,7 +2012,7 @@ public final class WorldOverlayRenderer {
                                              int r, int g, int b, int alpha) {
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             int rays = 8;
             for (int i = 0; i < rays; i++) {
                 double ang = (Math.PI * 2.0 * i) / rays;
@@ -1772,7 +2040,7 @@ public final class WorldOverlayRenderer {
         float[][] inner = {{-in, -in}, {in, -in}, {in, in}, {-in, in}};
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             for (int i = 0; i < 4; i++) {
                 int j = (i + 1) & 3;
                 float ox0 = outer[i][0] * c - outer[i][1] * s, oz0 = outer[i][0] * s + outer[i][1] * c;
@@ -1908,6 +2176,8 @@ public final class WorldOverlayRenderer {
             case ANEMO -> SLASH_ANEMO_TEX;
             case GEO -> SLASH_GEO_TEX;
             case DENDRO -> LAUMA_LUNAR_CRESCENT_TEX;
+            case PHOTO -> SLASH_PHOTO_TEX;
+            case ABYSS -> SLASH_ABYSS_TEX;
             case PHYSICAL -> SLASH_PHYSICAL_TEX;
         };
     }
@@ -1921,6 +2191,8 @@ public final class WorldOverlayRenderer {
             case ANEMO -> FIELD_ANEMO_TEX;
             case GEO -> FIELD_GEO_TEX;
             case DENDRO -> FIELD_DENDRO_TEX;
+            case PHOTO -> FIELD_PHOTO_TEX;
+            case ABYSS -> FIELD_ABYSS_TEX;
             case PHYSICAL -> VFX_CLAYMORE_CRACK_TEX;
         };
     }
@@ -1940,7 +2212,7 @@ public final class WorldOverlayRenderer {
 
         poseStack.pushPose();
         poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(texId), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(texId), (pose, vc) -> {
             // Horizontal blade plane (u=0 tail -> u=1 tip)
             float x0 = (float) -rx, z0 = (float) -rz, x1 = (float) rx, z1 = (float) rz;
             vc.addVertex(pose, x0, 0f, z0).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
@@ -1973,7 +2245,7 @@ public final class WorldOverlayRenderer {
         float halfH = 0.96f;
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(VFX_SHIELD_HEX_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(VFX_SHIELD_HEX_TEX), (pose, vc) -> {
             for (int i = 0; i < 6; i++) {
                 double ang = rotY + (Math.PI * 2.0 * i) / 6.0;
                 float nx = (float) Math.cos(ang), nz = (float) Math.sin(ang);
@@ -1999,7 +2271,7 @@ public final class WorldOverlayRenderer {
         if (alpha <= 4) return;
         poseStack.pushPose();
         poseStack.translate(cx - camPos.x, cy - camPos.y, cz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(VFX_LIGHTNING_STRIKE_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(VFX_LIGHTNING_STRIKE_TEX), (pose, vc) -> {
             for (int p = 0; p < 2; p++) {
                 float dx = (p == 0) ? halfWidth : 0f;
                 float dz = (p == 0) ? 0f : halfWidth;
@@ -2032,7 +2304,7 @@ public final class WorldOverlayRenderer {
 
         poseStack.pushPose();
         poseStack.translate(hx - camPos.x, cy - camPos.y, hz - camPos.z);
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(BLOOM_GLOW_TEX), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
             // Glowing celadon-gold spectral charging steed body, arched neck & flowing mane!
             float hw = 0.42f;
             for (float side : new float[]{-hw, hw}) {

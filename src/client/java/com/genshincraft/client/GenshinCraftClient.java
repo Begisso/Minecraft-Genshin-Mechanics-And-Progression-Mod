@@ -6,6 +6,7 @@ import com.genshincraft.character.HoldAttackAndSprintRules;
 import com.genshincraft.character.SkillKitRules;
 import com.genshincraft.client.hud.GenshinHudRenderer;
 import com.genshincraft.client.hud.WorldOverlayRenderer;
+import com.genshincraft.client.render.BaronBunnyRenderer;
 import com.genshincraft.client.render.DendroCoreRenderer;
 import com.genshincraft.client.render.OculusEntityRenderer;
 import com.genshincraft.client.render.SimpleOrbEntityRenderer;
@@ -55,7 +56,10 @@ public class GenshinCraftClient implements ClientModInitializer {
     private boolean wasJumpDown = false;
     private boolean usedMidAirDoubleJump = false;
     private boolean wasShiftDashDown = false;
+    private boolean wasTapSkillDown = false;
+    private boolean wasTapBurstDown = false;
     private boolean plungedThisPress = false;
+    private int waterLeapCooldownTicks = 0;
 
     @Override
     public void onInitializeClient() {
@@ -80,6 +84,10 @@ public class GenshinCraftClient implements ClientModInitializer {
                 OculusEntityRenderer::new);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.TRAINING_DUMMY,
                 TrainingDummyRenderer::new);
+        EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.BARON_BUNNY,
+                BaronBunnyRenderer::new);
+        EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.REPLICA,
+                com.genshincraft.client.render.ReplicaRenderer::new);
 
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "genshin_hud"),
@@ -98,20 +106,54 @@ public class GenshinCraftClient implements ClientModInitializer {
         HoldAttackAndSprintRules.clientFrozenEntityPredicate = ClientGenshinState::isEntityFrozen;
         HoldAttackAndSprintRules.clientStunnedEntityPredicate = ClientGenshinState::isEntityStunned;
         HoldAttackAndSprintRules.clientBurstLockedPredicate = id -> false;
+        HoldAttackAndSprintRules.clientInFlightPredicate = player ->
+                ClientGenshinState.playerData != null && ClientGenshinState.playerData.isInGenshinFlight();
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGenshinState.reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            ClientGenshinState.reset();
+            ClientGenshinState.ARTIFACT_TREES = java.util.List.of();
+            com.genshincraft.client.hud.WorldSenseOverlay.clearCache();
+        });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncPlayerDataPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> {
                 int prevActive = ClientGenshinState.playerData != null ? ClientGenshinState.playerData.activePartyIndex : -1;
+                String prevCharId = ClientGenshinState.lastSyncedActiveCharId;
+                float prevMaxHp = ClientGenshinState.lastSyncedMaxHp;
                 ClientGenshinState.updatePlayer(payload.data(), payload.activeSlot(),
-                        payload.shieldHp(), payload.shieldMaxHp(), payload.shieldEl());
-                if (ctx.client().player != null && payload.activeSlot() != prevActive
-                        && payload.activeSlot() >= 0 && payload.activeSlot() < 4) {
-                    int curSel = ctx.client().player.getInventory().getSelectedSlot();
-                    if (curSel >= 0 && curSel < 4) {
-                        ctx.client().player.getInventory().setSelectedSlot(payload.activeSlot());
-                        lastSelectedHotbarSlot = payload.activeSlot();
+                        payload.shieldHp(), payload.shieldMaxHp(), payload.shieldEl(), payload.shieldOwner());
+                if (ctx.client().player != null) {
+                    // Instant client-side Max HP hearts & health mirror on BOTH character swaps AND team swaps (zero hurt shake!)
+                    if (ClientGenshinState.playerData != null) {
+                        var actCi = ClientGenshinState.playerData.getActiveCharacter();
+                        if (actCi != null && !actCi.ko) {
+                            float targetMaxHp = Math.max(6.0f, (float) ClientGenshinState.playerData.computeStats(actCi).maxHp());
+                            boolean charOrTeamSwapped = payload.activeSlot() != prevActive
+                                    || !actCi.characterId.equals(prevCharId)
+                                    || (prevMaxHp > 0f && Math.abs(targetMaxHp - prevMaxHp) > 0.05f);
+                            if (charOrTeamSwapped) {
+                                ClientGenshinState.suppressHealthShake(500L);
+                            }
+                            var maxAttr = ctx.client().player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+                            if (maxAttr != null && Math.abs(maxAttr.getBaseValue() - targetMaxHp) > 0.01) {
+                                maxAttr.setBaseValue(targetMaxHp);
+                            }
+                            if (charOrTeamSwapped && actCi.currentHp > 0.1f) {
+                                float nextHp = Math.min(targetMaxHp, actCi.currentHp);
+                                ctx.client().player.setHealth(nextHp);
+                                ctx.client().player.hurtTime = 0;
+                                ctx.client().player.hurtDuration = 0;
+                            }
+                            ClientGenshinState.lastSyncedActiveCharId = actCi.characterId;
+                            ClientGenshinState.lastSyncedMaxHp = targetMaxHp;
+                        }
+                    }
+                    if (payload.activeSlot() != prevActive && payload.activeSlot() >= 0 && payload.activeSlot() < 4) {
+                        int curSel = ctx.client().player.getInventory().getSelectedSlot();
+                        if (curSel >= 0 && curSel < 4) {
+                            ctx.client().player.getInventory().setSelectedSlot(payload.activeSlot());
+                            lastSelectedHotbarSlot = payload.activeSlot();
+                        }
                     }
                 }
                 if (ctx.client().gui.screen() instanceof CharacterMenuScreen screen) {
@@ -142,7 +184,19 @@ public class GenshinCraftClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncEntityAuraPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> ClientGenshinState.updateEntityAura(
-                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning(), payload.stunned(), payload.seedMarked()));
+                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning(), payload.stunned(), payload.seedMarked(), payload.statusFlags()));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncWorldZonesPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> ClientGenshinState.updateWorldZones(payload.zones()));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncArtifactTreesPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> ClientGenshinState.ARTIFACT_TREES = payload.trees());
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.UiSoundPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> GenshinClientSounds.playByKey(payload.soundKey()));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.DamagePopupPayload.TYPE, (payload, ctx) -> {
@@ -169,6 +223,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ctx.client().gui.setScreen(new CharacterMenuScreen());
                 } else if ("cook".equals(payload.screenName())) {
                     ctx.client().gui.setScreen(new CookingBookScreen(null));
+                } else if ("guide".equals(payload.screenName())) {
+                    ctx.client().gui.setScreen(new com.genshincraft.client.screen.InstructionsScreen(null));
                 }
             });
         });
@@ -217,10 +273,99 @@ public class GenshinCraftClient implements ClientModInitializer {
                 if (pd.thundercloudTicks > 0) pd.thundercloudTicks--;
                 if (pd.anemoTornadoTicks > 0) {
                     pd.anemoTornadoTicks--;
-                    pd.anemoTornadoX += pd.anemoTornadoDirX * com.genshincraft.data.PlayerGenshinData.ANEMO_TORNADO_SPEED;
-                    pd.anemoTornadoZ += pd.anemoTornadoDirZ * com.genshincraft.data.PlayerGenshinData.ANEMO_TORNADO_SPEED;
+                    if (Math.abs(pd.anemoTornadoDirX) > 1e-4 || Math.abs(pd.anemoTornadoDirZ) > 1e-4) {
+                        double nextX = pd.anemoTornadoX + pd.anemoTornadoDirX * com.genshincraft.data.PlayerGenshinData.ANEMO_TORNADO_SPEED;
+                        double nextZ = pd.anemoTornadoZ + pd.anemoTornadoDirZ * com.genshincraft.data.PlayerGenshinData.ANEMO_TORNADO_SPEED;
+                        if (client.level != null && com.genshincraft.character.AbilityExecutor.isAnemoTornadoObstacle(
+                                client.level, nextX, pd.anemoTornadoY, nextZ, pd.anemoTornadoDirX, pd.anemoTornadoDirZ)) {
+                            pd.anemoTornadoDirX = 0.0;
+                            pd.anemoTornadoDirZ = 0.0;
+                        } else {
+                            pd.anemoTornadoX = nextX;
+                            pd.anemoTornadoZ = nextZ;
+                        }
+                    }
+                }
+                if (pd.amberRainTicks > 0) pd.amberRainTicks--;
+                if (pd.kaeyaBurstTicks > 0) {
+                    pd.kaeyaBurstTicks--;
+                    pd.kaeyaBurstAgeTicks++;
+                }
+                if (pd.dionaBurstTicks > 0) pd.dionaBurstTicks--;
+                if (pd.polestarFieldTicks > 0) pd.polestarFieldTicks--;
+                if (pd.chongyunFieldTicks > 0) pd.chongyunFieldTicks--;
+                if (pd.candaceInfusionTicks > 0) pd.candaceInfusionTicks--;
+                if (pd.electroMcBurstTicks > 0) pd.electroMcBurstTicks--;
+                if (pd.pyroMcRingTicks > 0) pd.pyroMcRingTicks--;
+                if (pd.fischlOzBirdTicks > 0) pd.fischlOzBirdTicks--;
+                if (pd.noelleBurstTicks > 0) pd.noelleBurstTicks--;
+                if (pd.noelleSpinTicks > 0) pd.noelleSpinTicks--;
+                if (pd.razorWolfBurstTicks > 0) pd.razorWolfBurstTicks--;
+                if (pd.eulaLightfallTicks > 0) pd.eulaLightfallTicks--;
+                if (pd.xianglingPyronadoTicks > 0) pd.xianglingPyronadoTicks--;
+                if (pd.xingqiuSkillSwordTicks > 0) pd.xingqiuSkillSwordTicks--;
+                if (pd.xingqiuRaincutterTicks > 0) pd.xingqiuRaincutterTicks--;
+                if (pd.yunjinFlagTicks > 0) pd.yunjinFlagTicks--;
+                if (pd.yunjinHoldFlagTicks > 0) pd.yunjinHoldFlagTicks--;
+                if (pd.qiqiHeraldTicks > 0) pd.qiqiHeraldTicks--;
+                if (pd.qiqiHeraldSpinTicks > 0) pd.qiqiHeraldSpinTicks--;
+                if (pd.lisaHoldAtmosphereTicks > 0) pd.lisaHoldAtmosphereTicks--;
+                if (pd.keqingUltDarkSkyTicks > 0) pd.keqingUltDarkSkyTicks--;
+                if (pd.beidouBurstTicks > 0) pd.beidouBurstTicks--;
+                if (pd.ningguangPassThroughBuffTicks > 0) pd.ningguangPassThroughBuffTicks--;
+                if (pd.yelanDiceTicks > 0) pd.yelanDiceTicks--;
+                if (pd.yelanLifelineTicks > 0) pd.yelanLifelineTicks--;
+                if (pd.sayuRollTicks > 0) pd.sayuRollTicks--;
+                if (pd.saraWingsTicks > 0) pd.saraWingsTicks--;
+                if (pd.gorouQMovingTicks > 0) pd.gorouQMovingTicks--;
+                if (pd.kukiRingTicks > 0) pd.kukiRingTicks--;
+                if (pd.kukiRingPulseTicks > 0) pd.kukiRingPulseTicks--;
+                if (pd.kiraraCatboxTicks > 0) pd.kiraraCatboxTicks--;
+                if (pd.ayakaSprintInvisTicks > 0) pd.ayakaSprintInvisTicks--;
+                if (pd.monaSprintInvisTicks > 0) pd.monaSprintInvisTicks--;
+                if (pd.mizukiFloatTicks > 0) pd.mizukiFloatTicks--;
+                if (pd.candaceHoldShieldTicks > 0) pd.candaceHoldShieldTicks--;
+                if (pd.cynoEndseerTicks > 0) pd.cynoEndseerTicks--;
+                if (pd.dehyaFlurryTicks > 0) pd.dehyaFlurryTicks--;
+                if (pd.lynetteShadowTicks > 0) pd.lynetteShadowTicks--;
+                if (pd.freminetPersTicks > 0) pd.freminetPersTicks--;
+                if (pd.lyneyHatCrawlTicks > 0) pd.lyneyHatCrawlTicks--;
+                if (pd.neuvBeamTicks > 0) pd.neuvBeamTicks--;
+                if (pd.kachinaMountedTicks > 0) pd.kachinaMountedTicks--;
+                if (pd.mualaniSurfTicks > 0) pd.mualaniSurfTicks--;
+                if (pd.chascaFlightTicks > 0) pd.chascaFlightTicks--;
+                if (pd.ifaFlightTicks > 0) pd.ifaFlightTicks--;
+                if (pd.mavuikaBikeTicks > 0) pd.mavuikaBikeTicks--;
+                if (pd.mavuikaSunringTicks > 0) pd.mavuikaSunringTicks--;
+                if (pd.varesaPlungeReadyTicks > 0) pd.varesaPlungeReadyTicks--;
+                if (pd.varesaEnhancedPlungeTicks > 0) pd.varesaEnhancedPlungeTicks--;
+                if (pd.flinsMiniBurstReadyTicks > 0) pd.flinsMiniBurstReadyTicks--;
+                if (pd.anastasyaModeTicks > 0) pd.anastasyaModeTicks--;
+                if (pd.sandroneMechTicks > 0) pd.sandroneMechTicks--;
+                if (pd.vesnaFlightTicks > 0) pd.vesnaFlightTicks--;
+                if (pd.columbinaHaloTicks > 0) pd.columbinaHaloTicks--;
+                if (pd.durinFormWindowTicks > 0) pd.durinFormWindowTicks--;
+                if (pd.bowFastChargeTicks > 0) {
+                    pd.bowFastChargeTicks--;
+                    if (pd.bowFastChargeTicks == 0) {
+                        pd.bowFastChargeCharges = 0;
+                        pd.bowFastChargeCharId = "";
+                    }
+                }
+                // Wanderer E Creative Flight live Shift (speedup = 2x drain) & Space (ascend = 4x drain) sync!
+                if (pd.wandererFlyingActive) {
+                    boolean shiftBoost = client.gui.screen() == null && client.options.keySprint.isDown();
+                    boolean spaceUp = client.gui.screen() == null && client.options.keyJump.isDown();
+                    if (!client.player.isSpectator()) {
+                        client.player.getAbilities().setFlyingSpeed(
+                                com.genshincraft.character.WorldSenseRules.computeWandererFlySpeed(shiftBoost));
+                    }
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                            GenshinNetworking.CastAbilityPayload.WANDERER_FLIGHT_INPUT,
+                            shiftBoost ? 1.0f : 0.0f, spaceUp ? 1.0f : 0.0f));
                 }
             }
+            com.genshincraft.client.hud.WorldSenseOverlay.tickScan(client);
 
             int sel = client.player.getInventory().getSelectedSlot();
             if (sel != lastSelectedHotbarSlot) {
@@ -235,6 +380,7 @@ public class GenshinCraftClient implements ClientModInitializer {
                 ClientGenshinState.clearHoldAndSprintState();
                 if (sel >= 0 && sel < 4 && ClientGenshinState.playerData != null
                         && sel != ClientGenshinState.playerData.activePartyIndex) {
+                    ClientGenshinState.suppressHealthShake(650L);
                     ClientPlayNetworking.send(new GenshinNetworking.SwitchPartyPayload(sel));
                 }
             }
@@ -250,6 +396,9 @@ public class GenshinCraftClient implements ClientModInitializer {
                         ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE));
                         ClientGenshinState.activeHoldAttackChannel = false;
                     }
+                    ClientGenshinState.bowChargeActive = false;
+                    ClientGenshinState.bowChargeTicks = 0;
+                    ClientGenshinState.bowChargeReadySoundPlayed = false;
                     attackHoldTicks = 0;
                     return;
                 }
@@ -260,11 +409,36 @@ public class GenshinCraftClient implements ClientModInitializer {
 
                 if (!hasHold) {
                     if (ClientGenshinState.skillHoldActive) ClientGenshinState.clearSkillHoldState();
-                    while (KEY_SKILL.consumeClick()) {
+                    boolean skillDownNow = KEY_SKILL.isDown();
+                    boolean clicked = false;
+                    while (KEY_SKILL.consumeClick()) clicked = true;
+                    // Rising-edge guard prevents holding [R] from repeatedly firing tap-only skills (like Durin E!)
+                    if ((clicked || skillDownNow) && !wasTapSkillDown) {
                         ClientGenshinState.triggerSkillAnim();
-                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
+                        if ("yae_miko".equals(activeId)) {
+                            // Yae Miko E dashes in live WASD movement direction!
+                            float fwd = (client.options.keyUp.isDown() ? 1.0f : 0.0f) - (client.options.keyDown.isDown() ? 1.0f : 0.0f);
+                            float left = (client.options.keyLeft.isDown() ? 1.0f : 0.0f) - (client.options.keyRight.isDown() ? 1.0f : 0.0f);
+                            float dirX = 0.0f, dirZ = 0.0f;
+                            if (fwd != 0.0f || left != 0.0f) {
+                                double yawRad = Math.toRadians(client.player.getYRot());
+                                double wx = left * Math.cos(yawRad) - fwd * Math.sin(yawRad);
+                                double wz = fwd * Math.cos(yawRad) + left * Math.sin(yawRad);
+                                double len = Math.hypot(wx, wz);
+                                if (len > 1e-4) {
+                                    dirX = (float) (wx / len);
+                                    dirZ = (float) (wz / len);
+                                }
+                            }
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                                    GenshinNetworking.CastAbilityPayload.YAE_DASH_SKILL, dirX, dirZ));
+                        } else {
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL));
+                        }
                     }
+                    wasTapSkillDown = skillDownNow;
                 } else {
+                    wasTapSkillDown = false;
                     while (KEY_SKILL.consumeClick()) {}
                     if (KEY_SKILL.isDown()) {
                         ClientGenshinState.skillHoldActive = true;
@@ -273,6 +447,26 @@ public class GenshinCraftClient implements ClientModInitializer {
                                 && (ClientGenshinState.skillHoldTicks == 1 || ClientGenshinState.skillHoldTicks % 2 == 0)) {
                             ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
                                     GenshinNetworking.CastAbilityPayload.SKILL_HOLD_GUARD));
+                        }
+                        if (SkillKitRules.isChanneledHoldSkill(activeId)
+                                && ClientGenshinState.skillHoldTicks >= SkillKitRules.HOLD_THRESHOLD_TICKS) {
+                            boolean skillOnCd = activeCi != null && (SkillKitRules.maxSkillCharges(activeId, activeCi.constellation) > 1
+                                    ? activeCi.skillCharges <= 0 : activeCi.skillCooldownTicks > 0);
+                            if (!skillOnCd) {
+                                int heldAfter = ClientGenshinState.skillHoldTicks - SkillKitRules.HOLD_THRESHOLD_TICKS;
+                                int tickStep = "traveler_hydro".equals(activeId)
+                                        ? SkillKitRules.HYDRO_MC_DEWDROP_INTERVAL_TICKS : 5;
+                                if (heldAfter % tickStep == 0) {
+                                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                                            GenshinNetworking.CastAbilityPayload.SKILL_HOLD_TICK));
+                                }
+                            }
+                            if (ClientGenshinState.skillHoldTicks >= SkillKitRules.maxChanneledHoldTicks(activeId)) {
+                                ClientGenshinState.triggerSkillAnim();
+                                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                                        GenshinNetworking.CastAbilityPayload.SKILL_HOLD, 1.0f, 0.0f));
+                                ClientGenshinState.clearSkillHoldState();
+                            }
                         }
                         if (SkillKitRules.isViewfinderHoldSkill(activeId)
                                 && ClientGenshinState.skillHoldTicks >= SkillKitRules.HOLD_THRESHOLD_TICKS) {
@@ -314,18 +508,62 @@ public class GenshinCraftClient implements ClientModInitializer {
                             ClientPlayNetworking.send(new GenshinNetworking.ViewfinderSkillPayload(
                                     new ArrayList<>(ClientGenshinState.viewfinderLockedIds)));
                         } else {
-                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SKILL_HOLD));
+                            float holdRatio = SkillKitRules.isVariableHoldThrowSkill(activeId)
+                                    ? SkillKitRules.computeHoldThrowRatio(heldTicks) : 1.0f;
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                                    GenshinNetworking.CastAbilityPayload.SKILL_HOLD, holdRatio, 0.0f));
                         }
                         ClientGenshinState.clearSkillHoldState();
                     }
                 }
 
-                while (KEY_BURST.consumeClick()) {
-                    ClientGenshinState.triggerBurstAnim();
-                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.BURST));
+                boolean hasHoldBurst = SkillKitRules.hasDistinctHoldBurst(activeId);
+                boolean instantMiniBurst = activeCi != null && ClientGenshinState.playerData != null
+                        && (("varesa".equals(activeId) && ClientGenshinState.playerData.varesaPlungeReadyTicks > 0)
+                            || ("flins".equals(activeId) && ClientGenshinState.playerData.flinsMiniBurstReadyTicks > 0))
+                        && activeCi.currentEnergy >= 30.0f
+                        && activeCi.currentEnergy < activeCi.def().burstEnergyCost();
+                if (!hasHoldBurst || instantMiniBurst) {
+                    ClientGenshinState.burstHoldActive = false;
+                    ClientGenshinState.burstHoldTicks = 0;
+                    boolean burstDownNow = KEY_BURST.isDown();
+                    boolean bClicked = false;
+                    while (KEY_BURST.consumeClick()) bClicked = true;
+                    if ((bClicked || burstDownNow) && !wasTapBurstDown) {
+                        ClientGenshinState.triggerBurstAnim();
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.BURST));
+                    }
+                    wasTapBurstDown = burstDownNow;
+                } else {
+                    wasTapBurstDown = false;
+                    while (KEY_BURST.consumeClick()) {}
+                    if (KEY_BURST.isDown()) {
+                        ClientGenshinState.burstHoldActive = true;
+                        ClientGenshinState.burstHoldTicks++;
+                        if (ClientGenshinState.burstHoldTicks == 9) {
+                            ClientGenshinState.triggerBurstAnim();
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.BURST_HOLD));
+                            ClientGenshinState.burstHoldActive = false;
+                            ClientGenshinState.burstHoldTicks = 0;
+                        }
+                    } else if (ClientGenshinState.burstHoldActive) {
+                        ClientGenshinState.triggerBurstAnim();
+                        boolean heldB = ClientGenshinState.burstHoldTicks >= 8;
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                                heldB ? GenshinNetworking.CastAbilityPayload.BURST_HOLD : GenshinNetworking.CastAbilityPayload.BURST));
+                        ClientGenshinState.burstHoldActive = false;
+                        ClientGenshinState.burstHoldTicks = 0;
+                    }
                 }
-            } else if (ClientGenshinState.skillHoldActive) {
+            } else if (ClientGenshinState.skillHoldActive || ClientGenshinState.burstHoldActive) {
                 ClientGenshinState.clearSkillHoldState();
+                ClientGenshinState.burstHoldActive = false;
+                ClientGenshinState.burstHoldTicks = 0;
+                wasTapSkillDown = false;
+                wasTapBurstDown = false;
+            } else {
+                wasTapSkillDown = false;
+                wasTapBurstDown = false;
             }
             while (KEY_CHAR_MENU.consumeClick()) {
                 client.gui.setScreen(new CharacterMenuScreen());
@@ -343,35 +581,104 @@ public class GenshinCraftClient implements ClientModInitializer {
             CharacterInstance curChar = ClientGenshinState.playerData != null
                     ? ClientGenshinState.playerData.getActiveCharacter() : null;
             String curCharId = curChar != null ? curChar.characterId : "";
-            boolean continuousHoldAttack = HoldAttackAndSprintRules.isContinuousHoldAttack(curCharId);
-            boolean oneBurstCatalyst = curChar != null
-                    && HoldAttackAndSprintRules.isOneBurstCatalystCharged(curCharId, curChar.def().weaponType());
-            int chargedRepeatTicks = oneBurstCatalyst ? 40 : 12;
+            var curPd = ClientGenshinState.playerData;
+            boolean isNeuvHold = "neuvillette".equals(curCharId);
+            boolean isChascaAirHold = "chasca".equals(curCharId) && curPd != null && curPd.chascaFlightTicks > 0;
+            boolean isKachinaMounted = "kachina".equals(curCharId) && curPd != null && curPd.kachinaMountedTicks > 0;
+            boolean isAyatoAutoSlash = "ayato".equals(curCharId) && curChar != null && curChar.infusionTicks > 0;
+            boolean continuousHoldAttack = HoldAttackAndSprintRules.isContinuousHoldAttack(curCharId) && !isNeuvHold;
+            boolean usesBowCharge = HoldAttackAndSprintRules.usesBowHoldCharge(curChar) && !isChascaAirHold;
+            boolean usesCatalystHold = curChar != null
+                    && curChar.def().weaponType() == com.genshincraft.character.WeaponType.CATALYST
+                    && !continuousHoldAttack && !isNeuvHold;
 
             if (attackHeld) {
                 attackHoldTicks++;
                 if (attackHoldTicks == 1) {
-                    net.minecraft.core.BlockPos plungeCheckPos = net.minecraft.core.BlockPos.containing(
-                            client.player.getX(), client.player.getY() - 0.85, client.player.getZ());
-                    boolean airbornePlunge = !client.player.onGround()
-                            && !client.player.isInWater()
-                            && !client.player.isInLava()
-                            && !client.player.isFallFlying()
-                            && !client.player.getAbilities().flying
-                            && !client.player.isPassenger()
-                            && !client.player.onClimbable()
-                            && client.level != null
-                            && client.level.getBlockState(plungeCheckPos).getCollisionShape(client.level, plungeCheckPos).isEmpty();
+                    boolean inGenshinFlight = curPd != null && curPd.isInGenshinFlight();
+                    boolean airbornePlunge = !inGenshinFlight
+                            && HoldAttackAndSprintRules.hasPlungeMinHeightClearance(client.level, client.player);
                     if (airbornePlunge) {
                         plungedThisPress = true;
+                        ClientGenshinState.bowChargeActive = false;
+                        ClientGenshinState.bowChargeTicks = 0;
                         ClientGenshinState.triggerAttackAnim(true);
                         client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                         Vec3 curV = client.player.getDeltaMovement();
                         Vec3 lookV = client.player.getLookAngle();
                         client.player.setDeltaMovement(lookV.x * 0.18, Math.min(curV.y, -1.15), lookV.z * 0.18);
                         ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.PLUNGE));
+                    } else if (usesBowCharge) {
+                        // Vanilla-bow-style hold-to-charge: wait for release (quick tap = Normal shot; full hold = Charged shot!)
+                        plungedThisPress = false;
+                        var profile = HoldAttackAndSprintRules.computeBowChargeProfile(ClientGenshinState.playerData, curChar);
+                        ClientGenshinState.bowChargeActive = true;
+                        ClientGenshinState.bowChargeTicks = 1;
+                        ClientGenshinState.bowChargeRequiredTicks = profile.chargeTicks();
+                        ClientGenshinState.bowChargeSpeedupLabel = profile.speedupLabel();
+                        ClientGenshinState.bowChargeReadySoundPlayed = false;
+                        ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
+                    } else if (usesCatalystHold) {
+                        // Authentic Genshin Catalyst Hold Attack: Hold -> delay (8 ticks) -> Charged Attack -> short CD (12 ticks) -> Charged Attack!
+                        // Releasing early (< 8 ticks) fires a crisp Normal Attack on release!
+                        plungedThisPress = false;
+                        ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
                     } else {
                         plungedThisPress = false;
+                        ClientGenshinState.triggerAttackAnim(false);
+                        client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
+                    }
+                } else if (!plungedThisPress && usesBowCharge) {
+                    var profile = HoldAttackAndSprintRules.computeBowChargeProfile(ClientGenshinState.playerData, curChar);
+                    ClientGenshinState.bowChargeActive = true;
+                    ClientGenshinState.bowChargeTicks = attackHoldTicks;
+                    ClientGenshinState.bowChargeRequiredTicks = profile.chargeTicks();
+                    ClientGenshinState.bowChargeSpeedupLabel = profile.speedupLabel();
+                    ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
+                    if (attackHoldTicks == 4) {
+                        GenshinClientSounds.playUi(SoundEvents.CROSSBOW_LOADING_START.value(), 0.35f, 1.25f);
+                    }
+                    if (attackHoldTicks >= ClientGenshinState.bowChargeRequiredTicks && !ClientGenshinState.bowChargeReadySoundPlayed) {
+                        ClientGenshinState.bowChargeReadySoundPlayed = true;
+                        GenshinClientSounds.playUi(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.42f, 1.55f);
+                    }
+                } else if (!plungedThisPress && usesCatalystHold) {
+                    ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
+                    int cDelay = HoldAttackAndSprintRules.CATALYST_HOLD_CHARGE_TICKS;
+                    int cRepeat = HoldAttackAndSprintRules.CATALYST_HOLD_REPEAT_TICKS;
+                    if (attackHoldTicks == cDelay || (attackHoldTicks > cDelay && (attackHoldTicks - cDelay) % cRepeat == 0)) {
+                        ClientGenshinState.triggerAttackAnim(true);
+                        client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED));
+                    }
+                } else if (!plungedThisPress && isNeuvHold) {
+                    // Authentic Neuvillette 4.0s Charge Bar (absorbs Sourcewater Droplets for -1.0s each) -> 3.0s Thick Hydro Beam!
+                    if (attackHoldTicks >= 4) {
+                        ClientGenshinState.activeHoldAttackChannel = true;
+                        ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
+                        if (attackHoldTicks == 4 || (attackHoldTicks - 4) % 4 == 0) {
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NEUVILLETTE_CHARGE_TICK));
+                        }
+                    }
+                } else if (!plungedThisPress && isChascaAirHold) {
+                    // Authentic Chasca Shadow Hunt: progressively loads 6 team-element Shadowhunt Shells -> fires 3+3 on release!
+                    if (attackHoldTicks >= 4) {
+                        ClientGenshinState.activeHoldAttackChannel = true;
+                        ClientGenshinState.lastWeaponDrawnMs = System.currentTimeMillis();
+                        if (attackHoldTicks == 4 || (attackHoldTicks - 4) % 5 == 0) {
+                            ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHASCA_CHARGE_TICK));
+                        }
+                    }
+                } else if (!plungedThisPress && isKachinaMounted) {
+                    // Kachina mounted on Turbo Twirly: periodic Geo bounce-plunge while holding LMB!
+                    if (attackHoldTicks >= 4 && (attackHoldTicks == 4 || (attackHoldTicks - 4) % 12 == 0)) {
+                        ClientGenshinState.triggerAttackAnim(true);
+                        ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.KACHINA_BOUNCE_TICK));
+                    }
+                } else if (!plungedThisPress && isAyatoAutoSlash) {
+                    // Ayato E: holding LMB automatically performs continuous Shunsuiken slashes!
+                    if (attackHoldTicks >= 5 && (attackHoldTicks - 5) % 5 == 0) {
                         ClientGenshinState.triggerAttackAnim(false);
                         client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                         ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
@@ -389,12 +696,33 @@ public class GenshinCraftClient implements ClientModInitializer {
                             ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_HOLD_TICK));
                         }
                     }
-                } else if (!plungedThisPress && (attackHoldTicks == 5 || (attackHoldTicks > 5 && (attackHoldTicks - 5) % chargedRepeatTicks == 0))) {
+                } else if (!plungedThisPress && (attackHoldTicks == 5 || (attackHoldTicks > 5 && (attackHoldTicks - 5) % 9 == 0))) {
                     ClientGenshinState.triggerAttackAnim(true);
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED));
                 }
             } else {
+                if (isChascaAirHold && ClientGenshinState.activeHoldAttackChannel && curPd != null && curPd.chascaBulletsLoaded > 0) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHASCA_FIRE_VOLLEY));
+                }
+                if (usesCatalystHold && !plungedThisPress && attackHoldTicks > 0
+                        && attackHoldTicks < HoldAttackAndSprintRules.CATALYST_HOLD_CHARGE_TICKS
+                        && inCombatSlot && client.gui.screen() == null) {
+                    ClientGenshinState.triggerAttackAnim(false);
+                    client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
+                }
+                if (ClientGenshinState.bowChargeActive && !plungedThisPress && inCombatSlot && client.gui.screen() == null) {
+                    boolean fullyCharged = ClientGenshinState.bowChargeTicks >= ClientGenshinState.bowChargeRequiredTicks;
+                    ClientGenshinState.triggerAttackAnim(fullyCharged);
+                    client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                            fullyCharged ? GenshinNetworking.CastAbilityPayload.CHARGED : GenshinNetworking.CastAbilityPayload.NORMAL));
+                }
+                ClientGenshinState.bowChargeActive = false;
+                ClientGenshinState.bowChargeTicks = 0;
+                ClientGenshinState.bowChargeSpeedupLabel = "";
+                ClientGenshinState.bowChargeReadySoundPlayed = false;
                 if (ClientGenshinState.activeHoldAttackChannel) {
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED_RELEASE));
                     ClientGenshinState.activeHoldAttackChannel = false;
@@ -408,8 +736,9 @@ public class GenshinCraftClient implements ClientModInitializer {
                     && client.options.keySprint.isDown()
                     && !client.player.isSpectator()
                     && !client.player.isPassenger();
+            boolean mizukiCanFloatDash = curPd != null && "mizuki".equals(curCharId) && curPd.mizukiFloatTicks > 0;
             if (shiftDashDown && !wasShiftDashDown
-                    && (client.player.onGround() || client.player.isInWater())
+                    && (client.player.onGround() || client.player.isInWater() || mizukiCanFloatDash)
                     && !ClientGenshinState.isEntityFrozen(client.player.getId())
                     && !ClientGenshinState.isEntityStunned(client.player.getId())) {
                 // Authentic Genshin Dash: launches in active WASD movement direction (or forward if standing still!)
@@ -457,14 +786,56 @@ public class GenshinCraftClient implements ClientModInitializer {
                 ClientGenshinState.activeAlternateSprint = false;
             }
 
-            // Authentic 1x Mid-Air Double Jump (Lauma Spirit Envoy Stag, Ororon/Citlali Night-Wind Leap)!
-            // Never turns into infinite flight — even in Creative mode, the 2nd Space press performs the Double Jump cleanly!
+            // Vesna Shift short-duration Creative Flight sync!
+            if ("vesna".equals(curCharId) && curPd != null && (shiftDashDown || curPd.vesnaFlightTicks > 0)) {
+                boolean spaceUp = client.gui.screen() == null && client.options.keyJump.isDown();
+                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                        GenshinNetworking.CastAbilityPayload.VESNA_FLIGHT_INPUT,
+                        shiftDashDown ? 1.0f : 0.0f, spaceUp ? 1.0f : 0.0f));
+            }
+
+            // Authentic 1x Mid-Air Double Jump (Lauma, Ororon, Citlali, Mavuika Flamestrider)
+            // + Sayu Roll Jump-Cancel + Kirara Catbox Jump Meow + Mavuika Flamestrider Hold-Space Temp Flight
+            // + Fontaine / Kokomi / Vodyanitsa Dolphin High Jump out of water!
+            if (waterLeapCooldownTicks > 0) waterLeapCooldownTicks--;
             boolean jumpDown = client.gui.screen() == null && client.options.keyJump.isDown();
-            if (client.player.onGround() || client.player.isInWater()) {
+            if (jumpDown && !wasJumpDown && curPd != null) {
+                if (curPd.sayuRollTicks > 0) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.SAYU_CANCEL_ROLL));
+                }
+                if (curPd.kiraraCatboxTicks > 0) {
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.KIRARA_CATBOX_JUMP));
+                }
+            }
+            if ("mavuika".equals(curCharId) && curPd != null && curPd.mavuikaBikeTicks > 0
+                    && jumpDown && !client.player.onGround() && usedMidAirDoubleJump) {
+                ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
+                        GenshinNetworking.CastAbilityPayload.MAVUIKA_BIKE_FLIGHT, 1.0f, 0.0f));
+            }
+            boolean inWater = client.player.isInWater() || client.player.isUnderWater();
+            if (inWater && jumpDown && !client.player.isSpectator() && !client.player.isPassenger()
+                    && waterLeapCooldownTicks == 0
+                    && !ClientGenshinState.isEntityFrozen(client.player.getId())
+                    && !ClientGenshinState.isEntityStunned(client.player.getId())
+                    && com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater(curCharId)) {
+                boolean nearSurface = !client.player.isUnderWater()
+                        || (client.level != null && !client.level.getFluidState(client.player.blockPosition().above()).is(net.minecraft.tags.FluidTags.WATER));
+                if (!wasJumpDown || nearSurface) {
+                    waterLeapCooldownTicks = 16;
+                    Vec3 look = client.player.getLookAngle();
+                    Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+                    if (horiz.lengthSqr() > 1e-4) horiz = horiz.normalize();
+                    client.player.setDeltaMovement(horiz.x * 0.36, 0.96, horiz.z * 0.36);
+                    ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.WATER_LEAP));
+                }
+            }
+            boolean canDoubleJumpNow = HoldAttackAndSprintRules.hasMidAirDoubleJump(curCharId)
+                    && (!"mavuika".equals(curCharId) || (curPd != null && curPd.mavuikaBikeTicks > 0));
+            if (client.player.onGround() || inWater) {
                 usedMidAirDoubleJump = false;
             } else if (jumpDown && !wasJumpDown && !usedMidAirDoubleJump
                     && !client.player.isSpectator() && !client.player.isPassenger()
-                    && HoldAttackAndSprintRules.hasMidAirDoubleJump(curCharId)) {
+                    && canDoubleJumpNow) {
                 usedMidAirDoubleJump = true;
                 if (client.player.getAbilities().flying) {
                     // Cancel accidental Creative double-tap flight on this single Double-Jump press!

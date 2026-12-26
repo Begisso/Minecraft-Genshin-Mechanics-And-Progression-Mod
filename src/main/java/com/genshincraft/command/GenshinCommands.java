@@ -65,6 +65,60 @@ public final class GenshinCommands {
                         ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("cook", ""));
                         return 1;
                     }))
+                    .then(Commands.literal("guide").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                        PartyManager.syncToClient(p);
+                        ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("guide", ""));
+                        return 1;
+                    }))
+                    .then(Commands.literal("instructions").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                        PartyManager.syncToClient(p);
+                        ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("guide", ""));
+                        return 1;
+                    }))
+                    .then(Commands.literal("spawnslime")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .then(Commands.argument("element", StringArgument.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        String elArg = StringArgument.getString(ctx, "element").toLowerCase();
+                                        Element parsed = Element.fromId(elArg);
+                                        final Element slimeEl = (parsed == Element.PHYSICAL) ? Element.PHOTO : parsed;
+                                        var look = p.getLookAngle();
+                                        net.minecraft.world.entity.monster.cubemob.Slime slime =
+                                                new net.minecraft.world.entity.monster.cubemob.Slime(
+                                                        net.minecraft.world.entity.EntityTypes.SLIME, p.level());
+                                        slime.snapTo(p.getX() + look.x * 3.0, p.getY() + 0.2, p.getZ() + look.z * 3.0, 0f, 0f);
+                                        slime.setSize(2, true);
+                                        if (slime instanceof com.genshincraft.entity.ElementalSlimeAccess acc) {
+                                            acc.genshincraft$setSlimeElement(slimeEl);
+                                        }
+                                        p.level().addFreshEntity(slime);
+                                        p.sendSystemMessage(Component.literal("✦ Spawned " + slimeEl.displayName() + " Slime!")
+                                                .withStyle(s -> s.withColor(slimeEl.rgbColor())));
+                                        return 1;
+                                    })))
+                    .then(Commands.literal("imbue")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .then(Commands.argument("element", StringArgument.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        String elArg = StringArgument.getString(ctx, "element").toLowerCase();
+                                        PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
+                                        if ("clear".equals(elArg) || "none".equals(elArg)) {
+                                            data.sandboxImbueElement = "";
+                                            p.sendSystemMessage(Component.literal("✦ Cleared sandbox element imbue.").withStyle(s -> s.withColor(0xCCCCCC)));
+                                        } else if ("photo".equals(elArg) || "abyss".equals(elArg)) {
+                                            data.sandboxImbueElement = elArg;
+                                            Element el = Element.fromId(elArg);
+                                            p.sendSystemMessage(Component.literal("✦ Sandbox attacks imbued with " + el.displayName() + "! (/genshin imbue clear to reset)")
+                                                    .withStyle(s -> s.withColor(el.rgbColor())));
+                                        } else {
+                                            p.sendSystemMessage(Component.literal("Usage: /genshin imbue <photo|abyss|clear>").withStyle(s -> s.withColor(0xFFAA66)));
+                                        }
+                                        return 1;
+                                    })))
                     .then(Commands.literal("heal").executes(ctx -> {
                         ServerPlayer p = ctx.getSource().getPlayerOrException();
                         PlayerGenshinData data = GenshinAttachments.getPlayerData(p);

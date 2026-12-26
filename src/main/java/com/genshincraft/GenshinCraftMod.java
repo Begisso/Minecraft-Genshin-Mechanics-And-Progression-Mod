@@ -30,6 +30,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -77,6 +78,7 @@ public class GenshinCraftMod implements ModInitializer {
                 net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
                         new GenshinNetworking.SyncStatuesPayload(
                                 GenshinAttachments.getWorldData(server).toNbt(), "", false));
+                NightEventManager.syncTreesToPlayer(player);
             });
         });
 
@@ -95,6 +97,52 @@ public class GenshinCraftMod implements ModInitializer {
             if (entity instanceof ServerPlayer player && killedEntity instanceof LivingEntity mob) {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
                 com.genshincraft.gcsim.GcsimCombatBridge.onEnemyKilled(data);
+                // Kaeya C2 (Never-Ending Performance): defeating an enemy during Glacial Waltz extends duration +2.5s (max 15s total)!
+                if (data.kaeyaBurstTicks > 0 && data.isInParty("kaeya")) {
+                    CharacterInstance kaeyaCi = data.roster.get("kaeya");
+                    if (kaeyaCi != null && kaeyaCi.constellation >= 2 && data.kaeyaC2ExtendedTicks < 140) {
+                        int ext = Math.min(50, 140 - data.kaeyaC2ExtendedTicks);
+                        data.kaeyaBurstTicks = Math.min(PlayerGenshinData.KAEYA_BURST_MAX_TICKS, data.kaeyaBurstTicks + ext);
+                        data.kaeyaC2ExtendedTicks += ext;
+                    }
+                }
+                // Authentic Tartaglia Riptide Burst: defeating a Riptide-marked enemy triggers Hydro AoE & spreads Riptide!
+                var killedAura = GenshinAttachments.getAuraIfPresent(mob);
+                if (killedAura != null && killedAura.hasRiptide() && data.isInParty("tartaglia")) {
+                    CharacterInstance tart = data.roster.get("tartaglia");
+                    if (tart != null) {
+                        var tSt = data.computeStats(tart);
+                        com.genshincraft.character.AbilityVfxEngine.playShockwave(world, mob.getX(), mob.getY() + 0.5, mob.getZ(), Element.HYDRO, 4.8f, 0.44f);
+                        for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(4.6),
+                                e -> e != mob && ElementalCombatEngine.canAffectEntity(player, e))) {
+                            ElementalCombatEngine.dealElementalHit(world, player, near, tart, tSt, Element.HYDRO,
+                                    tSt.totalAtk(), 1.25, 1.0, 1.0f, "tartaglia_riptide_burst", true, true, false, false);
+                            var na = GenshinAttachments.getAura(near);
+                            na.applyRiptide(360);
+                            na.setTartagliaRiptideOwner(player.getUUID());
+                            ElementalCombatEngine.syncEntityAura(world, near, na);
+                        }
+                        GenshinNetworking.broadcastPopup(world, mob.getX(), mob.getY() + 1.8, mob.getZ(),
+                                "💧 RIPTIDE BURST!", Element.HYDRO.argbColor(), true, true);
+                    }
+                }
+                // Authentic Yoimiya Aurous Blaze transfer to nearest alive enemy on death!
+                if (killedAura != null && killedAura.hasYoimiyaBlaze()) {
+                    LivingEntity nextTarget = world.getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(12.0),
+                            e -> e != mob && ElementalCombatEngine.canAffectEntity(player, e))
+                            .stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(mob))).orElse(null);
+                    if (nextTarget != null) {
+                        var na = GenshinAttachments.getAura(nextTarget);
+                        na.applyYoimiyaBlaze(180, player.getUUID(), killedAura.getYoimiyaBlazeScaling(), killedAura.getYoimiyaBlazeTf());
+                        ElementalCombatEngine.syncEntityAura(world, nextTarget, na);
+                    }
+                }
+                // Authentic Noelle C6 (Must Be Spotless): defeating an enemy during Sweeping Time extends Q by +1s (up to +10s)!
+                CharacterInstance activeKill = data.getActiveCharacter();
+                if (activeKill != null && "noelle".equals(activeKill.characterId)
+                        && activeKill.constellation >= 6 && activeKill.infusionTicks > 0) {
+                    activeKill.infusionTicks = Math.min(500, activeKill.infusionTicks + 20);
+                }
 
                 // Tiered Elemental Ascension Gems (Grains / Shards) + Dust of Azoth Powder + Talent Books from mobs!
                 float maxHp = mob.getMaxHealth();
@@ -161,24 +209,43 @@ public class GenshinCraftMod implements ModInitializer {
             }
         });
 
-        ServerLifecycleEvents.SERVER_STOPPING.register(BloomFlashManager::clearAll);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            BloomFlashManager.clearAll(server);
+            com.genshincraft.world.ElementalConstructAndProjectileManager.clearAll(server);
+            com.genshincraft.world.SandstormAndRimegrassManager.clearAll(server);
+            com.genshincraft.world.WorldGenPlantTracker.clearAll();
+        });
 
-        // Baizhu Special Passive (Herbal Nourishment): collecting flowers/herbs heals active character!
-        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
-            if (player instanceof ServerPlayer sp && world instanceof ServerLevel sw) {
-                PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
-                if (AbilityExecutor.isNahidaHarvestable(state) && data.isInParty("baizhu")) {
-                    PartyManager.healCharacter(sp, data.getActiveCharacter(), 2.5f, false);
-                    sw.sendParticles(ParticleTypes.HEART, sp.getX(), sp.getY() + 1.5, sp.getZ(), 4, 0.4, 0.3, 0.4, 0.02);
-                    PartyManager.syncToClient(sp);
+        // While on Genshin Team hotbar slots 1-4 (indices 0..3), players CANNOT break blocks!
+        // Also records unclaimed natural world-gen plant breaks so Baizhu's Herbal Nourishment triggers ONCE on item pickup!
+        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
+            int sel = player.getInventory().getSelectedSlot();
+            if (sel >= 0 && sel < 4) return false;
+            if (world instanceof ServerLevel sw) {
+                com.genshincraft.world.WorldGenPlantTracker.recordWorldGenPlantHarvest(sw, pos, state);
+            }
+            return true;
+        });
+
+        // Track right-click berry harvesting (Sweet Berry Bushes / Cave Vines) for Baizhu's once-per-world-gen-plant heal!
+        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
+            if (!world.isClientSide() && world instanceof ServerLevel sw) {
+                var pos = hitResult.getBlockPos();
+                var state = sw.getBlockState(pos);
+                if (state.is(net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH)
+                        || state.is(net.minecraft.world.level.block.Blocks.CAVE_VINES)
+                        || state.is(net.minecraft.world.level.block.Blocks.CAVE_VINES_PLANT)) {
+                    com.genshincraft.world.WorldGenPlantTracker.recordWorldGenPlantHarvest(sw, pos, state);
                 }
             }
+            return net.minecraft.world.InteractionResult.PASS;
         });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             DomainChallengeManager.tick(server);
             NightEventManager.tick(server);
             BloomFlashManager.tick(server);
+            com.genshincraft.world.SandstormAndRimegrassManager.tick(server);
             com.genshincraft.world.HyperbloomMissileManager.tick(server);
             OculusWorldManager.tick(server);
 
@@ -194,7 +261,13 @@ public class GenshinCraftMod implements ModInitializer {
 
                 int selected = player.getInventory().getSelectedSlot();
                 if (selected >= 0 && selected < 4 && selected != data.activePartyIndex) {
-                    if (!data.getPartyCharacter(selected).ko && data.swapCooldownTicks == 0) {
+                    if (PartyManager.isBlockedByAnastasyaLock(data, selected)) {
+                        // Snap hotbar back quietly so server tick NEVER spams swap-fail sounds!
+                        player.getInventory().setSelectedSlot(data.activePartyIndex);
+                        if (player.connection != null) {
+                            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(data.activePartyIndex));
+                        }
+                    } else if (!data.getPartyCharacter(selected).ko && data.swapCooldownTicks == 0) {
                         PartyManager.switchActiveSlot(player, selected, false);
                     }
                 }
@@ -203,6 +276,11 @@ public class GenshinCraftMod implements ModInitializer {
                 if (!active.ko && player.isAlive()) {
                     ComputedStats st = data.computeStats(active);
                     active.currentHp = Math.min((float) st.maxHp(), player.getHealth());
+                    // Fontaine characters + Kokomi + Vodyanitsa breathe underwater indefinitely!
+                    if (com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater(active.characterId)
+                            && (player.isInWater() || player.isUnderWater())) {
+                        player.setAirSupply(player.getMaxAirSupply());
+                    }
                 }
 
                 if (time % 5 == 0) {
@@ -221,7 +299,7 @@ public class GenshinCraftMod implements ModInitializer {
                     var pAura = GenshinAttachments.getAura(player);
                     if (pAura.hasShield() && "zhongli".equals(pAura.getShieldOwnerCharId())) {
                         for (LivingEntity nearMob : sw.getEntitiesOfClass(LivingEntity.class,
-                                player.getBoundingBox().inflate(6.5), e -> e.isAlive() && !(e instanceof ServerPlayer))) {
+                                player.getBoundingBox().inflate(6.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                             var mAura = GenshinAttachments.getAura(nearMob);
                             for (Element eType : Element.values()) {
                                 mAura.applyResShred(eType, 0.20, 25);

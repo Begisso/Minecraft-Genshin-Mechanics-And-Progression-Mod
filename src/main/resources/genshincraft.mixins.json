@@ -3,8 +3,18 @@
   "package": "com.genshincraft.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "AbstractCraftingMenuMixin",
     "AbstractFurnaceMenuMixin",
+    "BlockItemMixin",
+    "BundleItemMixin",
+    "ContainerMixin",
+    "DataComponentsMixin",
     "FurnaceBlockEntityMixin",
+    "InventoryMenuMixin",
+    "ItemEntityMixin",
+    "ItemInstanceMixin",
+    "ItemStackMixin",
+    "ItemStackTemplateMixin",
     "LiquidBlockMixin",
     "LivingEntityMixin",
     "MobEquipmentMixin",
@@ -14,7 +24,11 @@
     "PlayerMixin",
     "ScreenHandlerMixin",
     "ServerGamePacketListenerImplMixin",
-    "ServerPlayerMixin"
+    "ServerLevelMixin",
+    "ServerPlayerMixin",
+    "ShulkerFreezeMixin",
+    "SlimeMixin",
+    "SlotMixin"
   ],
   "injectors": {
     "defaultRequire": 1

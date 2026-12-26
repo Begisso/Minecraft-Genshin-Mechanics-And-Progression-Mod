@@ -132,11 +132,16 @@ public final class GcsimBuffEngine {
     public final Map<String, String> stackOwners = new LinkedHashMap<>();
     public final Map<String, Double> accumulators = new LinkedHashMap<>();
 
-    // Synced compact HUD gauge snapshot for active character's unique gcsim resource bar
+    // Synced compact HUD gauge snapshot for active character's unique gcsim resource bar + dedicated Natlan Nightsoul bar!
     public String hudGaugeLabel = "";
     public float hudGaugeValue = 0f;
     public float hudGaugeMax = 100f;
     public int hudGaugeRgb = 0xFFFFFF;
+    public float activeNightsoulValue = 0f;
+    public float activeNightsoulMax = 100f;
+    public boolean activeNightsoulBlessing = false;
+    public int nightsoulBurstCooldownTicks = 0;
+    private int nightsoulDrainSubTick = 0;
 
     // Exact gcsim Moonsign (Nod-Krai) & Hexerei (Witch's Homework) rosters
     private static final Set<String> MOONSIGN_CHARS = Set.of(
@@ -146,7 +151,8 @@ public final class GcsimBuffEngine {
             "durin", "fischl", "mona", "nicole", "razor", "sucrose", "varka", "alice", "albedo", "klee", "venti"
     );
     private static final Set<String> NATLAN_NIGHTSOUL_CHARS = Set.of(
-            "mavuika", "xilonen", "citlali", "mualani", "kinich", "chasca", "ororon", "iansan", "varesa", "ifa", "kachina"
+            "traveler_pyro", "mavuika", "xilonen", "citlali", "mualani", "kinich", "chasca",
+            "ororon", "iansan", "varesa", "ifa", "kachina"
     );
 
     public static boolean isMoonsignChar(String charId) {
@@ -279,20 +285,57 @@ public final class GcsimBuffEngine {
         setStacks("bol_" + charId, charId, val, 200);
     }
 
-    // === Nightsoul Points (0..100 per Natlan char; Mavuika Fighting Spirit 0..200) ===
+    // === Nightsoul Points (0..100 per Natlan char + Pyro Traveler; smooth Nightsoul's Blessing drain!) ===
     public int getNightsoul(String charId) {
         return getStacks("nightsoul_" + charId);
     }
 
+    public boolean isInNightsoulBlessing(String charId) {
+        return isNightsoulChar(charId) && getNightsoul(charId) > 0;
+    }
+
     public int addNightsoul(String charId, int delta, int max) {
-        return addStacks("nightsoul_" + charId, charId, delta, max);
+        int next = addStacks("nightsoul_" + charId, charId, delta, max);
+        if (next > 0 && isNightsoulChar(charId)) {
+            setStatus("nightsoul_blessing_" + charId, charId, Math.max(40, next * 3));
+        } else if (next <= 0) {
+            clearStatus("nightsoul_blessing_" + charId);
+        }
+        return next;
     }
 
     public void setNightsoul(String charId, int val, int max) {
         setStacks("nightsoul_" + charId, charId, val, max);
+        if (val > 0 && isNightsoulChar(charId)) {
+            setStatus("nightsoul_blessing_" + charId, charId, Math.max(60, val * 3));
+        } else {
+            clearStatus("nightsoul_blessing_" + charId);
+        }
+    }
+
+    public boolean tryTriggerNightsoulBurst(PlayerGenshinData data) {
+        if (data == null || nightsoulBurstCooldownTicks > 0) return false;
+        int natlan = countNatlanParty(data);
+        if (natlan <= 0) return false;
+        // Authentic Natlan Nightsoul Burst CD: 18s (1 Natlan), 12s (2 Natlan), 9s (3+ Natlan)!
+        nightsoulBurstCooldownTicks = natlan >= 3 ? 180 : (natlan == 2 ? 240 : 360);
+        return true;
     }
 
     public void tick() {
+        if (nightsoulBurstCooldownTicks > 0) nightsoulBurstCooldownTicks--;
+        nightsoulDrainSubTick++;
+        if (nightsoulDrainSubTick >= 3) { // Drains ~6.67 Nightsoul pts/sec (100 pts ~ 15s, 60 pts ~ 9s!)
+            nightsoulDrainSubTick = 0;
+            for (String nc : NATLAN_NIGHTSOUL_CHARS) {
+                int cur = getNightsoul(nc);
+                if (cur > 0) {
+                    int next = cur - 1;
+                    setStacks("nightsoul_" + nc, nc, next, 100);
+                    if (next <= 0) clearStatus("nightsoul_blessing_" + nc);
+                }
+            }
+        }
         Iterator<Map.Entry<String, TimedMod>> mit = mods.entrySet().iterator();
         while (mit.hasNext()) {
             TimedMod m = mit.next().getValue();
@@ -406,9 +449,22 @@ public final class GcsimBuffEngine {
         if (act == null) {
             hudGaugeLabel = "";
             hudGaugeValue = 0f;
+            activeNightsoulValue = 0f;
+            activeNightsoulBlessing = false;
             return;
         }
         String cid = act.characterId;
+        int nsNow = getNightsoul(cid);
+        activeNightsoulBlessing = isNightsoulChar(cid) && nsNow > 0;
+        activeNightsoulValue = activeNightsoulBlessing ? nsNow : 0f;
+        activeNightsoulMax = 100f;
+        if ("wanderer".equals(cid) && data.wandererFlyingActive && data.wandererFlightPoints > 0f) {
+            hudGaugeLabel = "Kuugoryoku";
+            hudGaugeValue = data.wandererFlightPoints;
+            hudGaugeMax = Math.max(100f, data.wandererFlightMaxPoints);
+            hudGaugeRgb = 0x5EEAFF;
+            return;
+        }
         int bol = getBondOfLife(cid);
         if (bol > 0 && ("arlecchino".equals(cid) || "clorinde".equals(cid) || "sigewinne".equals(cid))) {
             hudGaugeLabel = "Bond of Life";

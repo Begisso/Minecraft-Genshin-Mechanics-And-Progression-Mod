@@ -11,9 +11,13 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.function.Consumer;
 
 /**
  * Craftable Training DPS Dummy item (Pumpkin + 2 Obsidian vertical line).
@@ -54,5 +58,14 @@ public class TrainingDummyItem extends Item {
                     .withStyle(s -> s.withColor(0xFFD740)));
         }
         return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+                                Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.literal("✦ Right-Click ground to place an immortal Training DPS Dummy")
+                .withStyle(s -> s.withColor(0xFFD740)));
+        tooltip.accept(Component.literal("Tracks live Total DMG & DPS · Right-Click: Reset · Sneak+RClick: Pick Up")
+                .withStyle(s -> s.withColor(0xB8C4D8)));
     }
 }

@@ -7,7 +7,9 @@ import com.genshincraft.model3d.Genshin3DAnchorData;
 import com.genshincraft.model3d.Genshin3DModelData;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -65,7 +67,24 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
             false  // additive
     );
 
+    private static final EntityRenderPipelineVariant GENSHIN_VFX_VARIANT = new EntityRenderPipelineVariant(
+            "genshin_vfx",
+            new ColorTargetState(BlendFunction.TRANSLUCENT),
+            new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false),
+            EntityRenderPipelineVariant.Lighting.NONE,
+            true,  // supportsOit (proper MC 26.4.1 Moment-OIT depth ordering with water/glass/particles/shields!)
+            false, // hasOverlay
+            false, // hasAlphaCutout (ZERO harsh 10% alpha cutout edges!)
+            false, // hasBackFaceCulling (naturally double-sided -> emit single-sided quads only!)
+            false, // hasGlint
+            true,  // isEmissive (clean fullbright VFX independent of face normal!)
+            false, // applyTextureMatrix
+            false, // dissolve
+            false  // additive
+    );
+
     private static final Map<Identifier, RenderType> CEL_RENDER_TYPES = new ConcurrentHashMap<>();
+    private static final Map<Identifier, RenderType> VFX_RENDER_TYPES = new ConcurrentHashMap<>();
 
     // Reusable per-frame scratch buffers (single render thread -> zero GC allocations!)
     private final Matrix4f[] boneMats = new Matrix4f[Genshin3DModelData.LIMB_COUNT];
@@ -91,6 +110,23 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
                             .useOverlay()
                             .createRenderSetup());
         });
+    }
+
+    /**
+     * Clean native MC 26.4.1 translucent VFX RenderType:
+     * - Proper Reverse-Z depth test ({@code GREATER_THAN_OR_EQUAL}, {@code writeDepth = false}) so blocks, mobs,
+     *   and 3D characters occlude VFX behind them while translucent layers never cut holes in each other.
+     * - Full Moment-OIT support + back-to-front {@code sortOnUpload()} fallback.
+     * - Zero {@code ALPHA_CUTOUT} clipping, zero {@code PER_FACE} normal darkening, zero outline leakage.
+     * - Unculled ({@code hasBackFaceCulling = false}) so callers emit single-sided quads with zero OIT double-overdraw!
+     */
+    public static RenderType getGenshinVfxRenderType(Identifier textureId) {
+        return VFX_RENDER_TYPES.computeIfAbsent(textureId, id -> RenderType.create("genshin_vfx_" + id.getPath(),
+                RenderSetup.builder(oitStage -> RenderPipelines.entity(
+                                new RenderPipelines.EntityParameters(GENSHIN_VFX_VARIANT, oitStage)))
+                        .withTexture("Sampler0", id)
+                        .sortOnUpload()
+                        .createRenderSetup()));
     }
 
     public static Genshin3DModelLoader.LoadedCharacterModel resolveActiveModelFor(AvatarRenderState state) {
@@ -274,15 +310,25 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         Genshin3DModelLoader.LoadedCharacterModel loaded = resolveActiveModelFor(state);
         if (loaded == null) return;
 
+        // Hide character mesh cleanly when transformed/invisible (Ayaka/Mona sprint, Sayu ball, Kirara Catbox, Lyney Hat crawl, Keqing Ult!)
+        com.genshincraft.data.PlayerGenshinData pd = ClientGenshinState.playerData;
+        if (pd != null && (pd.ayakaSprintInvisTicks > 0 || pd.monaSprintInvisTicks > 0
+                || pd.sayuRollTicks > 0 || pd.kiraraCatboxTicks > 0 || pd.lyneyHatCrawlTicks > 0
+                || pd.keqingUltDarkSkyTicks > 0)) {
+            return;
+        }
+        boolean yelanTranslucent = pd != null && pd.yelanLifelineTicks > 0;
+
         Genshin3DModelData mesh = loaded.mesh();
         Genshin3DAnchorData.CharacterAnchor anchor = Genshin3DWeaponLoader.getAnchor(loaded.key(), mesh);
         PlayerModel parent = this.getParentModel();
         int overlay = LivingEntityRenderer.getOverlayCoords(state, 0.0f);
 
         boolean frozen = (state instanceof FrozenRenderStateAccess f && f.genshincraft$isFrozen());
-        float tintR = frozen ? 0.42f : 1.0f;
-        float tintG = frozen ? 0.85f : 1.0f;
+        float tintR = yelanTranslucent ? 0.25f : (frozen ? 0.42f : 1.0f);
+        float tintG = yelanTranslucent ? 0.78f : (frozen ? 0.85f : 1.0f);
         float tintB = 1.0f;
+        final int charAlpha = yelanTranslucent ? 128 : 255;
 
         // Compute hierarchical 6-bone skinning matrices (shared identically with held item attachment!)
         computeBoneMatrices(state, parent, mesh, anchor, boneMats);
@@ -381,24 +427,28 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         poseStack.scale(AVATAR_SCALE_COMPENSATION, AVATAR_SCALE_COMPENSATION, AVATAR_SCALE_COMPENSATION);
         poseStack.translate(0.0f, -FEET_Y, 0.0f);
 
-        RenderType celType = getGenshinCelRenderType(loaded.textureId());
+        RenderType celType = yelanTranslucent
+                ? getGenshinVfxRenderType(loaded.textureId())
+                : getGenshinCelRenderType(loaded.textureId());
         collector.submitCustomGeometry(poseStack, celType, (pose, vc) -> {
             for (int t = 0; t < triCount; t++) {
                 int tb = t * 3;
                 int i0 = idxArr[tb];
                 int i1 = idxArr[tb + 1];
                 int i2 = idxArr[tb + 2];
-                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i0, overlay, packedLight);
-                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i1, overlay, packedLight);
-                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i2, overlay, packedLight);
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i0, charAlpha, overlay, packedLight);
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i1, charAlpha, overlay, packedLight);
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i2, charAlpha, overlay, packedLight);
                 // Degenerate 4th vertex completes QUADS cleanly!
-                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i2, overlay, packedLight);
+                emitVert(vc, pose, posSnap, uvArr, rSnap, gSnap, bSnap, i2, charAlpha, overlay, packedLight);
             }
         });
 
         // Submit the character's real 3D Genshin Impact weapon in the EXACT same compensated coordinate space!
-        Genshin3DWeaponRenderer.submitThirdPersonWeapon(
-                poseStack, collector, packedLight, overlay, state, mesh, anchor, boneMats, tintR, tintG, tintB);
+        if (!yelanTranslucent) {
+            Genshin3DWeaponRenderer.submitThirdPersonWeapon(
+                    poseStack, collector, packedLight, overlay, state, mesh, anchor, boneMats, tintR, tintG, tintB);
+        }
 
         poseStack.popPose();
     }
@@ -409,11 +459,11 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
 
     private static void emitVert(com.mojang.blaze3d.vertex.VertexConsumer vc, PoseStack.Pose pose,
                                  float[] pos, float[] uv, int[] r, int[] g, int[] b,
-                                 int vi, int overlay, int packedLight) {
+                                 int vi, int alpha, int overlay, int packedLight) {
         int p3 = vi * 3;
         int u2 = vi * 2;
         vc.addVertex(pose, pos[p3], pos[p3 + 1], pos[p3 + 2])
-                .setColor(r[vi], g[vi], b[vi], 255)
+                .setColor(r[vi], g[vi], b[vi], alpha)
                 .setUv(uv[u2], uv[u2 + 1])
                 .setOverlay(overlay)
                 .setLight(packedLight)

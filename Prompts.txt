@@ -1,3 +1,6 @@
-Tamed dogs are not affected by genshin attacks
-Remove dash sound
-Remove ultimate animation and camera, invulnerability too
+Snow weather should apply cryo instead (already done)
+Replica damage - 15% instead of 25% (already done)
+Photo+Hydro - should not affect one who caused reaction (already done)
+Furnace - cooking recipes not showing (already done)
+Hearts not instantly updating when swapping teams and sometimes dmg taking shake appears - bug (already done)
+Freeze attacks freezes one water layer under, around and on contact (already done)

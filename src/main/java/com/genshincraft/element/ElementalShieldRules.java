@@ -48,9 +48,11 @@ public final class ElementalShieldRules {
                 default -> isBlunt ? 1.5 : 1.0;
             };
             case ANEMO -> switch (attackEl) {
-                case PYRO, HYDRO, CRYO, ELECTRO -> 3.0;
+                case PYRO, HYDRO, CRYO, ELECTRO, ABYSS -> 3.0;
                 default -> isBlunt ? 1.5 : 1.0;
             };
+            case PHOTO -> attackEl == Element.ABYSS ? 4.0 : (isBlunt ? 1.5 : 1.0);
+            case ABYSS -> attackEl == Element.PHOTO ? 4.0 : (isBlunt ? 1.5 : 1.0);
             default -> 1.0;
         };
     }

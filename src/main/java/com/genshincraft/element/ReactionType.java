@@ -26,7 +26,31 @@ public enum ReactionType {
 
     // Utility / CC
     FROZEN("Frozen", Category.UTILITY, 0xFF8BE5FF, 0.0, Element.CRYO),
-    CRYSTALLIZE("Crystallize", Category.UTILITY, 0xFFF7C95C, 0.0, Element.GEO);
+    CRYSTALLIZE("Crystallize", Category.UTILITY, 0xFFF7C95C, 0.0, Element.GEO),
+
+    // Custom GenshinCraft Reactions: Sandstorm (Anemo + Geo Crystals), Rimegrass (Cryo + Dendro), Root & Solidify (Geo + Dendro)
+    SANDSTORM("Sandstorm", Category.TRANSFORMATIVE, 0xFFE8B84B, 1.35, Element.GEO),
+    RIMEQUOD("Rimequod", Category.TRANSFORMATIVE, 0xFF74F2DC, 1.80, Element.DENDRO),
+    RIMELINE("Rimeline", Category.TRANSFORMATIVE, 0xFF8BE5FF, 1.25, Element.CRYO),
+    ROOT("Root", Category.TRANSFORMATIVE, 0xFF8C9E54, 0.125, Element.GEO),
+    SOLIDIFY("Solidify", Category.UTILITY, 0xFFFFCC33, 0.0, Element.GEO),
+
+    // Photo Element Reactions
+    DISPERSION("Dispersion", Category.TRANSFORMATIVE, 0xFFFFF4B0, 0.60, Element.PHOTO),
+    INFRARED("Infrared", Category.TRANSFORMATIVE, 0xFFFF5A36, 0.75, Element.PYRO),
+    ULTRAVIOLET("Ultraviolet", Category.TRANSFORMATIVE, 0xFFBB55FF, 0.50, Element.ELECTRO),
+    PHOTOSYNTHESIS("Photosynthesis", Category.TRANSFORMATIVE, 0xFFC8FF62, 0.25, Element.DENDRO),
+    GROWTH("Growth", Category.UTILITY, 0xFFEAFF70, 0.0, Element.DENDRO),
+    LUMINESCENCE("Luminescence", Category.UTILITY, 0xFF9BE6FF, 0.0, Element.CRYO),
+    DIFFRACTION("Diffraction", Category.TRANSFORMATIVE, 0xFFFFF6C2, 1.00, Element.PHOTO),
+    PURIFY("Purify", Category.UTILITY, 0xFFFFEE99, 0.0, Element.PHOTO),
+
+    // Abyss Element Reactions
+    CORRUPT("Corrupt", Category.TRANSFORMATIVE, 0xFF9A44FF, 0.25, Element.PYRO),
+    ABSORB("Absorb", Category.TRANSFORMATIVE, 0xFFA45AFF, 2.00, Element.ELECTRO),
+    WITHER("Wither", Category.TRANSFORMATIVE, 0xFF6B4890, 0.125, Element.ABYSS),
+    DISRUPT("Disrupt", Category.UTILITY, 0xFF8CD6FF, 0.0, Element.CRYO),
+    REPLICA("Replica", Category.UTILITY, 0xFF9C66FF, 0.0, Element.HYDRO);
 
     public enum Category {
         AMPLIFYING,

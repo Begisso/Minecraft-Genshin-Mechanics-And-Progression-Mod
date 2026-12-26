@@ -27,7 +27,10 @@ public final class ModItems {
             CharacterSlotItem::new, new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
 
     public static final Item INTERTWINED_FATE = register("intertwined_fate",
-            Item::new, new Item.Properties().stacksTo(64).rarity(Rarity.RARE));
+            IntertwinedFateItem::new, new Item.Properties().stacksTo(64).rarity(Rarity.RARE));
+
+    public static final OculusItem ELEMENTAL_OCULUS = register("elemental_oculus",
+            OculusItem::new, new Item.Properties().stacksTo(64).rarity(Rarity.RARE).fireResistant());
 
     public static final Item DOMAIN_SEAL = register("domain_seal",
             DomainSealItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
@@ -136,6 +139,9 @@ public final class ModItems {
                     .displayItems((ctx, entries) -> {
                         entries.accept(com.genshincraft.block.ModBlocks.STATUE_OF_THE_SEVEN);
                         entries.accept(OCULI_COMPASS);
+                        for (Element el : Element.sevenElements()) {
+                            entries.accept(OculusItem.createStack(el, 1));
+                        }
                         entries.accept(TRAINING_DUMMY);
                         entries.accept(INTERTWINED_FATE);
                         entries.accept(DOMAIN_SEAL);

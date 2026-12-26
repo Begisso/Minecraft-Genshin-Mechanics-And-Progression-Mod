@@ -105,10 +105,17 @@ public final class GcsimCombatBridge {
     public static void onReaction(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
                                   CharacterInstance actor, ComputedStats stats, AuraState targetAura,
                                   ReactionType reaction, Element triggerEl, Element otherEl, boolean isLunar) {
+        onReaction(world, player, data, actor, stats, null, targetAura, reaction, triggerEl, otherEl, isLunar);
+    }
+
+    public static void onReaction(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                  CharacterInstance actor, ComputedStats stats, LivingEntity target, AuraState targetAura,
+                                  ReactionType reaction, Element triggerEl, Element otherEl, boolean isLunar) {
         GcsimArtifactHooks.onReaction(world, player, data, actor, stats, targetAura, reaction, triggerEl, otherEl, isLunar);
         GcsimWeaponHooks.onReaction(player, data, actor, reaction);
         GcsimKitsModern.onReaction(world, player, data, actor, targetAura, reaction, triggerEl);
-        GcsimKitsClassic.onReaction(data, reaction);
+        GcsimKitsClassic.onReaction(world, player, data, target, reaction, triggerEl);
+        GcsimKitsTraveler.onReaction(data, targetAura, reaction, otherEl);
     }
 
     public static void onCharacterSwap(ServerPlayer player, PlayerGenshinData data, CharacterInstance prev, CharacterInstance next) {

@@ -154,6 +154,20 @@ public final class CharacterSpecialPassives {
         player.getFoodData().eat(hungerPoints, saturation);
     }
 
+    /**
+     * All Fontaine characters + Hydro Traveler + Sangonomiya Kokomi + Vodyanitsa can breathe underwater
+     * indefinitely AND perform a Fontaine Dolphin High Jump out of water!
+     */
+    public static boolean canBreatheAndHighJumpInWater(String charId) {
+        if (charId == null || charId.isEmpty()) return false;
+        if ("kokomi".equals(charId) || "vodyanitsa".equals(charId) || "traveler_hydro".equals(charId)) {
+            return true;
+        }
+        if (!CharacterRegistry.exists(charId)) return false;
+        CharacterDef def = CharacterRegistry.get(charId);
+        return def != null && "Fontaine".equalsIgnoreCase(def.region());
+    }
+
     /** Tartaglia's Master of Weaponry: +1 Normal Attack Talent Level for the entire 4-slot party! */
     public static int bonusPartyNormalTalent(PlayerGenshinData data) {
         return (data != null && data.isInParty("tartaglia")) ? 1 : 0;
@@ -251,12 +265,19 @@ public final class CharacterSpecialPassives {
             player.addEffect(new MobEffectInstance(MobEffects.SPEED, 35, 0, true, false));
         }
 
-        // 2. Swimming & Diving Passives (Beidou, Kokomi, Neuvillette, Freminet, Mualani)
-        boolean inWater = player.isInWater() || world.getFluidState(player.blockPosition()).is(FluidTags.WATER);
-        if (inWater && (party.contains("beidou") || party.contains("kokomi")
-                || party.contains("neuvillette") || party.contains("freminet") || party.contains("mualani"))) {
+        // 2. Swimming & Diving Passives (All Fontaine characters + Kokomi + Vodyanitsa + Beidou + Mualani)
+        CharacterInstance activeChar = data.getActiveCharacter();
+        boolean activeAquatic = activeChar != null && !activeChar.ko && canBreatheAndHighJumpInWater(activeChar.characterId);
+        boolean inWater = player.isInWater() || player.isUnderWater() || world.getFluidState(player.blockPosition()).is(FluidTags.WATER);
+        if (inWater && activeAquatic) {
+            player.setAirSupply(player.getMaxAirSupply());
+            player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 60, 0, true, false));
+            player.addEffect(new MobEffectInstance(MobEffects.DOLPHINS_GRACE, 45, 0, true, false));
+        } else if (inWater && (party.contains("beidou") || party.contains("kokomi")
+                || party.contains("neuvillette") || party.contains("freminet") || party.contains("mualani")
+                || party.contains("vodyanitsa"))) {
             player.addEffect(new MobEffectInstance(MobEffects.DOLPHINS_GRACE, 40, 0, true, false));
-            if (party.contains("freminet") || party.contains("neuvillette") || party.contains("kokomi")) {
+            if (party.contains("freminet") || party.contains("neuvillette") || party.contains("kokomi") || party.contains("vodyanitsa")) {
                 player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 45, 0, true, false));
             }
         }
@@ -311,17 +332,19 @@ public final class CharacterSpecialPassives {
             case "escoffier" -> "Cold Culinary Arts: Hydro+Cryo teams shred -30% Hydro/Cryo RES!";
             case "citlali" -> "Mamaloaco's Rain: Freeze/Melt shreds -20% Pyro & Hydro RES!";
             case "kuki_shinobu" -> "Breaking Free: +15% Healing Bonus when HP <= 50%!";
-            case "baizhu" -> "Herbal Nourishment: Gathering flora heals the active character!";
+            case "baizhu" -> "Herbal Nourishment: Picking up natural world-gen flora heals the active ally (once per plant)!";
+            case "wanderer" -> "Windfavored Flight: Skill grants Creative flight (Shift 2x speed & 2x drain, Space ascend 4x drain)!";
             case "rosaria" -> "Night Walk: Grants party Swiftness during Minecraft night!";
             case "dehya", "gaming" -> "Sunlit Way: Grants party Swiftness during Minecraft daytime!";
             case "chiori" -> "Tailor-Made: Grants party permanent Swiftness!";
             case "beidou", "mualani" -> "Conqueror of Tides: Dolphin's Grace & -20% Swim Hunger Drain!";
             case "freminet" -> "Deepwater Navigation: Dolphin's Grace, Water Breathing & -35% Swim Hunger Drain!";
             case "neuvillette" -> "Deepwater Mastery: Water Breathing, -20% Swim Hunger & 0-Hunger Charged Beam!";
-            case "kokomi" -> "Princess of Watatsumi: +25% Healing, Dolphin's Grace & -20% Swim Hunger Drain!";
+            case "kokomi" -> "Princess of Watatsumi: Breathe Underwater, Dolphin High-Jump from Water & +25% Healing!";
+            case "vodyanitsa" -> "Spirit of the Deep: Breathe Underwater, Dolphin High-Jump from Water & Hydro Mastery!";
             case "kaeya", "razor", "kazuha", "shikanoin_heizou" -> "Sprint Stamina Mastery: -20% Sprint Hunger Drain for the party!";
             case "amber", "venti", "collei", "xianyun", "chasca", "ifa" -> "Gliding Champion: Safe Slow-Falling & -20% Airborne Hunger Drain!";
-            case "ningguang" -> "Backup Plan: Haste I & 0-Hunger Charged Attacks!";
+            case "ningguang" -> "Trove Marvel (Ore X-Ray): Reveals ores through walls; distance & ore tiers grow every Ascension (Asc 6 reveals Netherite & ALL modded ores) + Haste I & 0-Hunger CA!";
             case "zhongli", "itto", "xilonen", "kachina" -> "Trove Marvel: Grants Haste I & Climbing Hunger efficiency!";
             case "xiao", "candace", "kirara", "ororon" -> "Transcension: Jump Boost I & -20% Climbing Hunger Drain!";
             case "barbara" -> "Glorious Season: Melody Loop grants -12% Hunger Drain (+15% bonus cook)!";

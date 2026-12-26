@@ -14,6 +14,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
@@ -55,43 +56,37 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LivingEntityMixin {
 
     @Unique
-    private static Element genshincraft$inferIncomingElement(DamageSource source) {
-        if (source == null) return Element.PHYSICAL;
-        if (source.is(DamageTypes.ON_FIRE) || source.is(DamageTypes.IN_FIRE) || source.is(DamageTypes.LAVA)
-                || source.is(DamageTypes.HOT_FLOOR) || source.is(DamageTypes.FIREBALL)
-                || source.is(DamageTypes.UNATTRIBUTED_FIREBALL)) {
-            return Element.PYRO;
-        }
-        if (source.is(DamageTypes.FREEZE)) return Element.CRYO;
-        if (source.is(DamageTypes.LIGHTNING_BOLT)) return Element.ELECTRO;
-        if (source.is(DamageTypes.DROWN)) return Element.HYDRO;
-        if (source.is(DamageTypes.WIND_CHARGE)) return Element.ANEMO;
-        if (source.is(DamageTypes.SWEET_BERRY_BUSH) || source.is(DamageTypes.CACTUS)) return Element.DENDRO;
-        if (source.is(DamageTypes.FALLING_ANVIL) || source.is(DamageTypes.FALLING_STALACTITE)) return Element.GEO;
-
-        Entity attacker = source.getEntity();
-        if (attacker instanceof LivingEntity le) {
-            Element shieldEl = ElementalShieldItem.elementOf(le.getItemBySlot(EquipmentSlot.OFFHAND));
-            if (shieldEl == null) shieldEl = ElementalShieldItem.elementOf(le.getItemBySlot(EquipmentSlot.MAINHAND));
-            if (shieldEl != null && !(le instanceof Player)) return shieldEl;
-        }
-        if (attacker instanceof Blaze || attacker instanceof MagmaCube || attacker instanceof Ghast) return Element.PYRO;
-        if (attacker instanceof Stray || attacker instanceof SnowGolem) return Element.CRYO;
-        if (attacker instanceof Drowned || attacker instanceof Guardian || attacker instanceof ElderGuardian) return Element.HYDRO;
-        if (attacker instanceof Creeper c && c.isPowered()) return Element.ELECTRO;
-        if (attacker instanceof Breeze || attacker instanceof Phantom) return Element.ANEMO;
-        if (attacker instanceof Bogged || attacker instanceof CaveSpider || attacker instanceof Slime || attacker instanceof Bee) return Element.DENDRO;
-        if (attacker instanceof IronGolem || attacker instanceof Ravager || attacker instanceof Shulker) return Element.GEO;
-        return Element.PHYSICAL;
+    private static com.genshincraft.element.MobElementalDamageRules.MobAttackProfile genshincraft$classifyIncoming(DamageSource source) {
+        return com.genshincraft.element.MobElementalDamageRules.classifyDamageSource(source);
     }
 
     @Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)
     private void genshincraft$counterGuardImmortal(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
+        if (!source.is(DamageTypes.FELL_OUT_OF_WORLD) && !source.is(DamageTypes.GENERIC_KILL)) {
+            // Photo + Cryo (Luminescence): affected entities CANNOT take damage AND CANNOT deal damage!
+            AuraState selfAura = GenshinAttachments.getAuraIfPresent(self);
+            if (selfAura != null && selfAura.isLuminescent()) {
+                cir.setReturnValue(false);
+                return;
+            }
+            if (source.getEntity() instanceof LivingEntity attacker) {
+                AuraState atkAura = GenshinAttachments.getAuraIfPresent(attacker);
+                if (atkAura != null && atkAura.isLuminescent()) {
+                    cir.setReturnValue(false);
+                    return;
+                }
+            }
+        }
         if (self instanceof ServerPlayer sp
                 && !source.is(DamageTypes.FELL_OUT_OF_WORLD)
                 && !source.is(DamageTypes.GENERIC_KILL)) {
             var pData = GenshinAttachments.getPlayerData(sp);
+            if (pData.keqingUltDarkSkyTicks > 0) {
+                // Keqing Q Starward Sword: completely invisible & invulnerable during her slash flurry!
+                cir.setReturnValue(false);
+                return;
+            }
             if (pData.counterHoldImmortalTicks > 0) {
                 // Beidou / Yun Jin / Candace Hold-E counter stance: completely immortal while holding E!
                 GenshinSounds.play(level, sp.getX(), sp.getY() + 1.0, sp.getZ(),
@@ -121,7 +116,17 @@ public abstract class LivingEntityMixin {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
 
-        Element incomingEl = genshincraft$inferIncomingElement(source);
+        var profile = genshincraft$classifyIncoming(source);
+        Element incomingEl = profile.element();
+
+        // Abyss + Cryo (Disrupt) on ATTACKER: deals +100% more damage AND converts ALL damage to Cryo!
+        if (source.getEntity() instanceof LivingEntity attackerEntity && !(attackerEntity instanceof ServerPlayer)) {
+            AuraState atkAura = GenshinAttachments.getAuraIfPresent(attackerEntity);
+            if (atkAura != null && atkAura.isDisrupted()) {
+                amount *= 2.0f;
+                incomingEl = Element.CRYO;
+            }
+        }
 
         // Player blocking with ANY of the 7 Elemental Shields (vanilla Shield = Dendro!):
         // Applies 1U elemental aura onto melee attackers + grants 250% resistance against matching elemental damage!
@@ -140,27 +145,144 @@ public abstract class LivingEntityMixin {
             }
         }
 
-        // Players can get elemental applications too (from elemental mobs, elemental shields, lightning, fire, powder snow, etc.)!
-        if (self instanceof ServerPlayer sp && !blockedByShield && incomingEl != Element.PHYSICAL) {
-            LivingEntity causer = source.getEntity() instanceof LivingEntity le ? le : null;
-            int srcLv = causer != null ? ElementalCombatEngine.estimateMobLevel(causer) : 30;
-            String icdKey = "ext_" + incomingEl.id() + "_" + (causer != null ? causer.getId() : "env");
-            ReactionCalculator.ApplicationResult appRes = ElementalCombatEngine.applyExternalElement(
-                    level, sp, causer, incomingEl, 1.0f, srcLv, icdKey);
-            double amp = appRes.totalAmplifyingMultiplier();
-            if (amp > 1.0) {
-                // Fair Vaporize/Melt amplification against players (capped cleanly so it feels impactful without unfair 1-shots)
-                amount *= (float) Math.min(1.75, 1.0 + (amp - 1.0) * 0.75);
+        // Apply Mob Elemental Damage Types (including Photo, Abyss, Wither Boss/Skeleton Wither reaction, Creeper Overload!)
+        LivingEntity causer = source.getEntity() instanceof LivingEntity le ? le : null;
+        if (!(causer instanceof ServerPlayer) && !blockedByShield) {
+            if (profile.kind() == com.genshincraft.element.MobElementalDamageRules.AttackKind.WITHER_REACTION) {
+                // Wither & Wither Skeleton deal Wither reaction damage directly!
+                AuraState targetAura = GenshinAttachments.getAura(self);
+                int srcLv = causer != null ? ElementalCombatEngine.estimateMobLevel(causer) : 60;
+                targetAura.startWither(ReactionCalculator.WITHER_DURATION_TICKS, srcLv, 0.0, null);
+                com.genshincraft.network.GenshinNetworking.broadcastPopup(level,
+                        self.getX(), self.getY() + self.getBbHeight() + 0.85, self.getZ(),
+                        "WITHER", com.genshincraft.element.ReactionType.WITHER.argbColor(), false, true);
+                ElementalCombatEngine.syncEntityAura(level, self, targetAura);
+            } else if (profile.kind() == com.genshincraft.element.MobElementalDamageRules.AttackKind.OVERLOAD_REACTION) {
+                // Creeper deals Overload damage directly!
+                ElementalCombatEngine.applyOverloadKnockback(level, self, causer,
+                        causer != null ? causer.position() : self.position());
+                com.genshincraft.network.GenshinNetworking.broadcastPopup(level,
+                        self.getX(), self.getY() + self.getBbHeight() + 0.9, self.getZ(),
+                        "OVERLOADED", com.genshincraft.element.ReactionType.OVERLOADED.argbColor(), true, true);
+                GenshinSounds.playReaction(level, self.position(), com.genshincraft.element.ReactionType.OVERLOADED, Element.PYRO);
+            } else if (incomingEl != Element.PHYSICAL) {
+                int srcLv = causer != null ? ElementalCombatEngine.estimateMobLevel(causer) : 30;
+                String icdKey = "ext_" + incomingEl.id() + "_" + (causer != null ? causer.getId() : "env");
+                ReactionCalculator.ApplicationResult appRes = ElementalCombatEngine.applyExternalElement(
+                        level, self, causer, incomingEl, 1.0f, srcLv, icdKey);
+                if (incomingEl == Element.ABYSS || incomingEl == Element.ELECTRO) {
+                    com.genshincraft.world.SandstormAndRimegrassManager.tryPairAbsorbEntities(
+                            level, null, self, srcLv, 0.0, 0.0);
+                }
+                double amp = appRes.totalAmplifyingMultiplier();
+                if (amp > 1.0) {
+                    amount *= (float) Math.min(1.75, 1.0 + (amp - 1.0) * 0.75);
+                }
             }
         }
 
         AuraState aura = GenshinAttachments.getAuraIfPresent(self);
+        // Apply Photo/Abyss vulnerability multipliers & Defender Artifact Elemental RES on non-Genshin vanilla/mob hits too!
+        if (aura != null && !(causer instanceof ServerPlayer)) {
+            amount *= (float) aura.getPurifyDmgMultiplier(incomingEl);
+            amount *= (float) aura.getUltravioletElementalDmgMultiplier(incomingEl);
+            if (aura.isDisrupted()) amount *= 1.60f;
+            if (self instanceof ServerPlayer spDef && incomingEl != Element.PHYSICAL) {
+                double defRes = ElementalCombatEngine.computePlayerDefenseRes(spDef, incomingEl);
+                if (defRes > 0.0) {
+                    amount *= (float) ElementalCombatEngine.computeResMultiplier(defRes, 0.0);
+                }
+            }
+            aura.recordPhotosynthesisDamage(amount);
+        }
         if (aura != null && aura.hasShield()) {
-            float leftover = aura.absorbShieldDamage(amount, incomingEl);
+            String prevShieldOwner = aura.getShieldOwnerCharId();
+            float beforeShield = aura.getShieldHp();
+            double shieldStr = (self instanceof ServerPlayer spDef)
+                    ? ElementalCombatEngine.computePlayerShieldStrength(spDef)
+                    : 0.0;
+            float leftover;
+            if (shieldStr > 0.001) {
+                float scaledIn = (float) (amount / (1.0 + shieldStr));
+                float scaledLeft = aura.absorbShieldDamage(scaledIn, incomingEl);
+                leftover = (float) (scaledLeft * (1.0 + shieldStr));
+            } else {
+                leftover = aura.absorbShieldDamage(amount, incomingEl);
+            }
+            float absorbed = Math.max(0f, beforeShield - aura.getShieldHp());
             if (self instanceof ServerPlayer sp) {
+                var pDataShd = GenshinAttachments.getPlayerData(sp);
+                // Authentic Zhongli A1 (Resonant Waves) + C6 (Chrysos: 40% absorbed damage heals active character)!
+                if ("zhongli".equals(prevShieldOwner) && absorbed > 0.05f && pDataShd.isInParty("zhongli")) {
+                    var zl = pDataShd.roster.get("zhongli");
+                    if (zl != null && zl.constellation >= 6) {
+                        var active = pDataShd.getActiveCharacter();
+                        float healCap = (float) (pDataShd.computeStats(active).maxHp() * 0.08);
+                        PartyManager.healCharacter(sp, active, Math.min(healCap, absorbed * 0.40f), false);
+                    }
+                }
+                // Authentic Noelle C4 (To Be Cleaned): 400% ATK Geo explosion when Breastplate breaks!
+                if (!aura.hasShield() && "noelle".equals(prevShieldOwner) && pDataShd.isInParty("noelle")) {
+                    var noe = pDataShd.roster.get("noelle");
+                    if (noe != null && noe.constellation >= 4) {
+                        var nSt = pDataShd.computeStats(noe);
+                        com.genshincraft.character.AbilityVfxEngine.playShockwave(level, sp.getX(), sp.getY() + 0.3, sp.getZ(), Element.GEO, 5.2f, 0.48f);
+                        for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, sp.getBoundingBox().inflate(5.2, 3.5, 5.2),
+                                e -> ElementalCombatEngine.canAffectEntity(sp, e))) {
+                            ElementalCombatEngine.dealElementalHit(level, sp, near, noe, nSt, Element.GEO,
+                                    nSt.totalAtk(), 3.20, 1.0, 2.0f, "noelle_c4_break", true, false, false, true);
+                        }
+                        com.genshincraft.network.GenshinNetworking.broadcastPopup(level, sp.getX(), sp.getY() + 2.2, sp.getZ(),
+                                "★ NOELLE C4: BREASTPLATE BLAST!", Element.GEO.argbColor(), true, true);
+                    }
+                }
                 PartyManager.syncToClient(sp);
             }
             return leftover;
+        }
+        // Kit Damage Reductions (Xingqiu Rain Swords, Beidou Q, Jean C6, Emilie A1 Burning RES, Dehya Redmane 50% Mitigation, Noelle A1 Auto-Shield)!
+        if (self instanceof ServerPlayer sp && amount > 0f) {
+            var pDataDr = GenshinAttachments.getPlayerData(sp);
+            if (pDataDr.xingqiuSkillSwordTicks > 0 || pDataDr.xingqiuRaincutterTicks > 0) {
+                amount *= 0.70f; // Authentic 30% Rain Sword Damage Reduction!
+            }
+            boolean hasBeidouQ = false;
+            boolean hasDehyaSanctum = false;
+            for (var dep : pDataDr.deployables) {
+                if ("beidou".equals(dep.ownerCharId) && "coordinated".equals(dep.kind) && dep.remainingTicks > 0) hasBeidouQ = true;
+                if ("dehya".equals(dep.ownerCharId) && dep.remainingTicks > 0) hasDehyaSanctum = true;
+            }
+            if (hasBeidouQ) {
+                amount *= 0.75f; // Authentic 25% Stormbreaker Damage Reduction!
+            }
+            if (pDataDr.isInParty("jean") && com.genshincraft.world.ElementalConstructAndProjectileManager.hasActiveFieldNear(
+                    level, sp.getUUID(), com.genshincraft.network.GenshinNetworking.ZONE_JEAN_DANDELION_FIELD, sp.position(), 8.0)) {
+                var jean = pDataDr.roster.get("jean");
+                if (jean != null && jean.constellation >= 6) amount *= 0.65f; // Jean C6 -35% incoming DMG in Dandelion Field!
+            }
+            if (incomingEl == Element.PYRO && (source.is(DamageTypes.ON_FIRE) || source.is(DamageTypes.IN_FIRE))
+                    && pDataDr.isInParty("emilie")) {
+                var emi = pDataDr.roster.get("emilie");
+                if (emi != null && emi.hasA1Passive()) amount *= 0.15f; // Emilie A1 -85% Burning DMG!
+            }
+            if (hasDehyaSanctum && pDataDr.isInParty("dehya")) {
+                float mitigated = amount * 0.50f;
+                amount -= mitigated;
+                pDataDr.dehyaRedmanePool += mitigated; // Deferred Redmane's Blood damage over 10s!
+            }
+            // Authentic Noelle A1 (Devotion): auto-grants 400% DEF Geo shield when active ally drops <30% HP (60s CD)!
+            if (sp.getHealth() - amount <= sp.getMaxHealth() * 0.30f && pDataDr.noelleA1CdTicks <= 0 && pDataDr.isInParty("noelle")) {
+                var noe = pDataDr.roster.get("noelle");
+                if (noe != null && noe.hasA1Passive()) {
+                    pDataDr.noelleA1CdTicks = 1200; // 60s CD
+                    var nSt = pDataDr.computeStats(noe);
+                    float devShd = (float) (10.0 + nSt.totalDef() * 1.45);
+                    GenshinAttachments.getAura(sp).grantShield(Element.GEO, devShd, 400, "noelle");
+                    com.genshincraft.network.GenshinNetworking.broadcastPopup(level, sp.getX(), sp.getY() + 2.2, sp.getZ(),
+                            "✦ NOELLE A1: DEVOTION SHIELD!", Element.GEO.argbColor(), true, true);
+                    PartyManager.syncToClient(sp);
+                }
+            }
         }
         return amount;
     }
@@ -293,6 +415,40 @@ public abstract class LivingEntityMixin {
                 }
                 player.fallDistance = 0f;
             }
+        }
+    }
+
+    @Inject(method = "startUsingItem", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$blockStartUsingItemWhileFrozen(InteractionHand hand, CallbackInfo ci) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (genshincraft$isFrozenStatue(self)) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "updatingUsingItem", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$haltUsingItemWhileFrozen(CallbackInfo ci) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (genshincraft$isFrozenStatue(self)) {
+            if (self.isUsingItem()) {
+                self.stopUsingItem();
+            }
+            ci.cancel();
+        }
+    }
+
+    @Inject(
+            method = "randomTeleport(DDDZLjava/util/function/Predicate;)Z",
+            at = @At("HEAD"),
+            cancellable = true
+    )
+    private void genshincraft$blockRandomTeleportWhileFrozen(
+            double x, double y, double z, boolean showParticles,
+            java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> canTeleportTo,
+            CallbackInfoReturnable<Boolean> cir) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (genshincraft$isFrozenStatue(self)) {
+            cir.setReturnValue(false);
         }
     }
 

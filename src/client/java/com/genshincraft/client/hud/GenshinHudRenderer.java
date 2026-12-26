@@ -44,6 +44,27 @@ public final class GenshinHudRenderer {
         int w = g.guiWidth();
         int h = g.guiHeight();
 
+        // === 0. ATMOSPHERIC SKY & AIM OVERLAYS (Lisa Hold E purple storm sky, Keqing Q dark night sky, Mika Hold E crossbow reticle!) ===
+        if (data.lisaHoldAtmosphereTicks > 0) {
+            g.fill(0, 0, w, h, 0x44320C55);
+            g.fill(0, 0, w, h / 3, 0x38280648);
+        }
+        if (data.keqingUltDarkSkyTicks > 0) {
+            g.fill(0, 0, w, h, 0x62080416);
+        }
+        CharacterInstance curAimCi = data.getActiveCharacter();
+        if (ClientGenshinState.skillHoldActive && ClientGenshinState.skillHoldTicks >= SkillKitRules.HOLD_THRESHOLD_TICKS
+                && curAimCi != null && "mika".equals(curAimCi.characterId)) {
+            int cx = w / 2, cy = h / 2;
+            g.outline(cx - 10, cy - 10, 20, 20, 0xFF88ECFF);
+            g.fill(cx - 14, cy, cx - 5, cy + 1, 0xFFCCF8FF);
+            g.fill(cx + 6, cy, cx + 15, cy + 1, 0xFFCCF8FF);
+            g.fill(cx, cy - 14, cx + 1, cy - 5, 0xFFCCF8FF);
+            g.fill(cx, cy + 6, cx + 1, cy + 15, 0xFFCCF8FF);
+            String mLbl = "✦ Crossbow Aim (Release [R] to Fire!)";
+            g.text(font, mLbl, cx - font.width(mLbl) / 2, cy + 16, 0xFF99F0FF, true);
+        }
+
         // === 1. RIGHT-SIDE 4-CHARACTER PARTY SIDEBAR ===
         int cardW = 114;
         int cardH = 26;
@@ -100,7 +121,10 @@ public final class GenshinHudRenderer {
             int hpColor = ratio > 0.5f ? 0xFF66E070 : (ratio > 0.25f ? 0xFFFFCC44 : 0xFFFF4D4D);
             g.fill(barX, barY, barX + (int) (barW * ratio), barY + barH, hpColor);
 
-            boolean burstReady = !ci.ko && ci.currentEnergy >= def.burstEnergyCost();
+            boolean charShortBurst = ("varesa".equals(ci.characterId) && data.varesaPlungeReadyTicks > 0)
+                    || ("flins".equals(ci.characterId) && data.flinsMiniBurstReadyTicks > 0);
+            float sidebarBurstCost = charShortBurst ? 30.0f : Math.max(1f, def.burstEnergyCost());
+            boolean burstReady = !ci.ko && ci.currentEnergy >= sidebarBurstCost;
             int bX = startX + cardW - 18;
             int bY = y + 5;
             int burstBg = burstReady ? def.element().argbColor() : 0x66222836;
@@ -144,40 +168,69 @@ public final class GenshinHudRenderer {
             int skillX = burstX - boxSize - 8;
             int boxY = h - boxSize - 16;
 
-            // Elemental Skill box [R] (supports Multi-Charge & Multi-Step Recast indicators!)
+            // Elemental Skill box [R] (supports Zibai Horse E, Vesna Special E, Multi-Charge & Multi-Step Recast!)
+            boolean zibaiSpecialActive = "zibai".equals(active.characterId) && data.zibaiPhaseTicks > 0;
+            boolean vesnaSpecialActive = "vesna".equals(active.characterId) && data.vesnaSpecialEReadyTicks > 0;
             int maxCharges = SkillKitRules.maxSkillCharges(active.characterId, active.constellation);
             boolean inRecast = active.skillRecastStep > 0 && active.skillRecastWindowTicks > 0;
-            boolean skillReady = inRecast || (maxCharges > 1 ? active.skillCharges > 0 : active.skillCooldownTicks <= 0);
+            boolean skillReady = zibaiSpecialActive || vesnaSpecialActive || inRecast
+                    || (maxCharges > 1 ? active.skillCharges > 0 : active.skillCooldownTicks <= 0);
             g.fill(skillX, boxY, skillX + boxSize, boxY + boxSize, skillReady ? 0xCC1E2638 : 0xCC10131C);
-            Identifier skillIcon = CharacterSkinManager.getTalentIcon(active.characterId, "skill");
-            if (skillIcon != null) {
-                g.blit(GuiPipeline.TEXTURED, skillIcon, skillX + 3, boxY + 3, 0f, 0f, 24, 24, 24, 24);
-                if (!skillReady) {
-                    g.fill(skillX + 1, boxY + 1, skillX + boxSize - 1, boxY + boxSize - 1, 0xAA0C1018);
+            if (zibaiSpecialActive) {
+                // Smooth celadon-gold Radiance fill behind Zibai's Spirit Steed special skill icon (NO cooldown timer!)
+                float radRatio = Math.min(1f, data.zibaiRadiance / 70.0f);
+                boolean horseReady = data.zibaiRadiance >= 70.0f;
+                int zFillH = (int) (boxSize * radRatio);
+                g.fill(skillX, boxY + boxSize - zFillH, skillX + boxSize, boxY + boxSize,
+                        horseReady ? 0xCC56E8C8 : 0x66D4A848);
+                g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.ZIBAI_SPECIAL_SKILL_ICON,
+                        skillX + 3, boxY + 3, 0f, 0f, 24, 24, 24, 24);
+                g.outline(skillX, boxY, boxSize, boxSize, horseReady ? 0xFF88FFE0 : 0xFFFFD866);
+                if (horseReady) {
+                    String readyTag = "★";
+                    g.fill(skillX + boxSize - 9, boxY - 1, skillX + boxSize + 1, boxY + 8, 0xDD0D2420);
+                    g.text(font, readyTag, skillX + boxSize - 7, boxY, 0xFF88FFE0, true);
                 }
-            }
-            g.outline(skillX, boxY, boxSize, boxSize, inRecast ? 0xFFFFE066 : (skillReady ? el.argbColor() : 0xFF555566));
-            if (!skillReady || skillIcon == null) {
-                String skillCenter = skillReady ? skillKey : String.format("%.1f", active.skillCooldownTicks / 20.0);
-                g.text(font, skillCenter, skillX + (boxSize - font.width(skillCenter)) / 2, boxY + 11,
-                        skillReady ? el.argbColor() : 0xFFFF8866, true);
+            } else {
+                Identifier skillIcon = CharacterSkinManager.getTalentIcon(active.characterId, "skill");
+                if (skillIcon != null) {
+                    g.blit(GuiPipeline.TEXTURED, skillIcon, skillX + 3, boxY + 3, 0f, 0f, 24, 24, 24, 24);
+                    if (!skillReady) {
+                        g.fill(skillX + 1, boxY + 1, skillX + boxSize - 1, boxY + boxSize - 1, 0xAA0C1018);
+                    }
+                }
+                g.outline(skillX, boxY, boxSize, boxSize, inRecast ? 0xFFFFE066 : (skillReady ? el.argbColor() : 0xFF555566));
+                if (!skillReady || skillIcon == null) {
+                    String skillCenter = skillReady ? skillKey : String.format("%.1f", active.skillCooldownTicks / 20.0);
+                    g.text(font, skillCenter, skillX + (boxSize - font.width(skillCenter)) / 2, boxY + 11,
+                            skillReady ? el.argbColor() : 0xFFFF8866, true);
+                }
             }
             if (inRecast) {
                 int maxSteps = SkillKitRules.maxRecastSteps(active.characterId);
                 String stepBadge = active.skillRecastStep + "/" + maxSteps;
                 g.fill(skillX - 2, boxY - 10, skillX + font.width(stepBadge) + 4, boxY - 1, 0xCC102230);
                 g.text(font, stepBadge, skillX + 1, boxY - 9, 0xFF88EEFF, true);
-            } else if (maxCharges > 1) {
+            } else if (vesnaSpecialActive) {
+                String spBadge = "★SP";
+                g.fill(skillX - 2, boxY - 10, skillX + font.width(spBadge) + 4, boxY - 1, 0xDD0C2832);
+                g.text(font, spBadge, skillX + 1, boxY - 9, 0xFF98FFEE, true);
+            } else if (!zibaiSpecialActive && maxCharges > 1) {
                 String chgBadge = "×" + active.skillCharges;
                 g.fill(skillX + boxSize - font.width(chgBadge) - 3, boxY - 1, skillX + boxSize + 1, boxY + 8, 0xDD121822);
                 g.text(font, chgBadge, skillX + boxSize - font.width(chgBadge) - 1, boxY, 0xFFFFE066, true);
             }
-            String skillLbl = SkillKitRules.hasDistinctHoldSkill(active.characterId) ? (skillKey + "/H") : skillKey;
-            g.text(font, skillLbl, skillX + (boxSize - font.width(skillLbl)) / 2, boxY + boxSize + 2, 0xFFCCCCCC, true);
+            String skillLbl = zibaiSpecialActive ? ("★" + skillKey)
+                    : (SkillKitRules.hasDistinctHoldSkill(active.characterId) ? (skillKey + "/H") : skillKey);
+            g.text(font, skillLbl, skillX + (boxSize - font.width(skillLbl)) / 2, boxY + boxSize + 2,
+                    zibaiSpecialActive ? 0xFF88FFE0 : 0xFFCCCCCC, true);
 
-            // Elemental Burst box [G]
-            float energyRatio = Math.min(1f, active.currentEnergy / Math.max(1f, def.burstEnergyCost()));
-            boolean burstReady = active.burstCooldownTicks <= 0 && energyRatio >= 1f;
+            // Elemental Burst box [G] (Varesa & Flins Short Q activates at 30 Energy & shows READY every time E is pressed!)
+            boolean shortBurstMode = ("varesa".equals(active.characterId) && data.varesaPlungeReadyTicks > 0)
+                    || ("flins".equals(active.characterId) && data.flinsMiniBurstReadyTicks > 0);
+            float effectiveBurstCost = shortBurstMode ? 30.0f : Math.max(1f, def.burstEnergyCost());
+            float energyRatio = Math.min(1f, active.currentEnergy / effectiveBurstCost);
+            boolean burstReady = (shortBurstMode ? true : active.burstCooldownTicks <= 0) && energyRatio >= 1f;
             g.fill(burstX, boxY, burstX + boxSize, boxY + boxSize, 0xCC141824);
             int fillH = (int) (boxSize * energyRatio);
             int fillCol = (el.rgbColor() & 0xFFFFFF) | (burstReady ? 0xCC000000 : 0x66000000);
@@ -189,10 +242,17 @@ public final class GenshinHudRenderer {
                     g.fill(burstX + 1, boxY + 1, burstX + boxSize - 1, boxY + boxSize - 1, 0x880C1018);
                 }
             }
-            g.outline(burstX, boxY, boxSize, boxSize, burstReady ? 0xFFFFE066 : 0xFF667088);
+            g.outline(burstX, boxY, boxSize, boxSize,
+                    burstReady ? (shortBurstMode ? 0xFFE5B8FF : 0xFFFFE066) : 0xFF667088);
 
+            if (shortBurstMode && burstReady) {
+                String miniBadge = "⚡30E";
+                int mbw = font.width(miniBadge) + 4;
+                g.fill(burstX + (boxSize - mbw) / 2, boxY - 10, burstX + (boxSize + mbw) / 2, boxY - 1, 0xDD241038);
+                g.text(font, miniBadge, burstX + (boxSize - font.width(miniBadge)) / 2, boxY - 9, 0xFFF0D4FF, true);
+            }
             if (!burstReady || burstIcon == null) {
-                String burstCenter = active.burstCooldownTicks > 0
+                String burstCenter = (!shortBurstMode && active.burstCooldownTicks > 0)
                         ? String.format("%.1f", active.burstCooldownTicks / 20.0)
                         : (burstReady ? "★" + burstKey + "★" : (int) (energyRatio * 100) + "%");
                 g.text(font, burstCenter, burstX + (boxSize - font.width(burstCenter)) / 2, boxY + 11,
@@ -201,8 +261,11 @@ public final class GenshinHudRenderer {
             g.text(font, burstKey, burstX + (boxSize - font.width(burstKey)) / 2, boxY + boxSize + 2, 0xFFFFD966, true);
 
             if (active.infusionTicks > 0) {
-                String infText = "★ " + el.displayName() + " Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")";
-                g.text(font, infText, w - font.width(infText) - 10, boxY - 12, el.argbColor(), true);
+                String infText = ("vesna".equals(active.characterId) && data.vesnaStellarInfusionTicks > 0)
+                        ? "★ Anemo + Stellar Swirl Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")"
+                        : "★ " + el.displayName() + " Infusion (" + String.format("%.1fs", active.infusionTicks / 20.0) + ")";
+                g.text(font, infText, w - font.width(infText) - 10, boxY - 12,
+                        ("vesna".equals(active.characterId) && data.vesnaStellarInfusionTicks > 0) ? 0xFF98FFEE : el.argbColor(), true);
             }
 
             // Authentic Nod-Krai Lunar-Bloom Verdant Dew (3 Crescent Moons), Lauma Pale Hymn,
@@ -229,24 +292,91 @@ public final class GenshinHudRenderer {
                 extraHudY -= 17;
             }
 
-            // Zibai Lunar Phase Shift Radiance Bar (0..100; glows golden-cyan at >=70 for [R] Spirit Steed's Stride!)
-            if ("zibai".equals(active.characterId) && data.zibaiPhaseTicks > 0) {
+            // Zibai Lunar Phase Shift Radiance Bar (70/100 unlocks manual Horse E!)
+            if ("zibai".equals(active.characterId) && (data.zibaiPhaseTicks > 0 || data.zibaiRadiance > 0f)) {
                 boolean readyStride = data.zibaiRadiance >= 70f;
                 int barW = 104;
                 int bx = w - barW - 10;
                 g.fill(bx - 2, extraHudY - 12, bx + barW + 2, extraHudY + 8, 0xCC1B170C);
                 g.outline(bx - 2, extraHudY - 12, barW + 4, 20, readyStride ? 0xFF88FFE0 : 0xFFFFD866);
                 String lbl = readyStride
-                        ? "★ [" + skillKey + "] Spirit Steed! " + (int) data.zibaiRadiance
+                        ? "★ [" + skillKey + "] Horse E! " + (int) data.zibaiRadiance
                         : "Radiance " + (int) data.zibaiRadiance + "/100";
                 g.text(font, lbl, bx + 2, extraHudY - 10, readyStride ? 0xFF98FFEE : 0xFFFFE488, true);
                 g.fill(bx, extraHudY, bx + barW, extraHudY + 5, 0xFF28241C);
                 int fillW = (int) (barW * Math.min(1f, data.zibaiRadiance / 100f));
                 g.fill(bx, extraHudY, bx + fillW, extraHudY + 5, readyStride ? 0xFF7CFFDD : 0xFFFFD458);
-                // 70-Radiance threshold tick mark
                 int markX = bx + (int) (barW * 0.70f);
                 g.fill(markX, extraHudY - 1, markX + 1, extraHudY + 6, 0xFFFFFFFF);
                 extraHudY -= 23;
+            }
+
+            // Mualani Sharky Surfboard Wave Momentum counter (0/3 .. 3/3 unlocks Sharky's Surging Bite!)
+            if ("mualani".equals(active.characterId) && data.mualaniSurfTicks > 0) {
+                boolean biteReady = data.mualaniWaveStacks >= 3;
+                String waveTxt = biteReady
+                        ? "🦈 BITE READY! [LMB] (3/3)"
+                        : "🏄 Wave Stacks: " + "●".repeat(Math.max(0, data.mualaniWaveStacks))
+                                + "○".repeat(Math.max(0, 3 - data.mualaniWaveStacks))
+                                + " (" + data.mualaniWaveStacks + "/3)";
+                int ww = font.width(waveTxt) + 8;
+                int wx2 = w - ww - 10;
+                g.fill(wx2, extraHudY - 2, wx2 + ww, extraHudY + 12, biteReady ? 0xCC0D2E36 : 0xCC0D1C26);
+                g.outline(wx2, extraHudY - 2, ww, 14, biteReady ? 0xFF7CFFEE : 0xFF3CC8FF);
+                g.text(font, waveTxt, wx2 + 4, extraHudY + 1, biteReady ? 0xFF98FFEE : 0xFF8CE6FF, true);
+                extraHudY -= 17;
+            }
+
+            // Varesa Enhanced Manual Plunge prompt after E airborne launch!
+            if ("varesa".equals(active.characterId) && data.varesaEnhancedPlungeTicks > 0) {
+                String epTxt = "⚡ Enhanced Plunge Ready! [LMB] mid-air";
+                int ew = font.width(epTxt) + 8;
+                int ex = w - ew - 10;
+                g.fill(ex, extraHudY - 2, ex + ew, extraHudY + 10, 0xCC1E102C);
+                g.outline(ex, extraHudY - 2, ew, 12, 0xFFFF98EE);
+                g.text(font, epTxt, ex + 4, extraHudY, 0xFFFFCCFF, true);
+                extraHudY -= 15;
+            }
+
+            // Varesa / Flins 30-Energy Tap [G] Special Auto-Plunge Burst Prompt!
+            if (("varesa".equals(active.characterId) && data.varesaPlungeReadyTicks > 0)
+                    || ("flins".equals(active.characterId) && data.flinsMiniBurstReadyTicks > 0)) {
+                String miniTxt = "⚡ Tap [" + burstKey + "] (30E) Auto-Plunge | Hold [" + burstKey + "] Full";
+                int mw = font.width(miniTxt) + 8;
+                int mx = w - mw - 10;
+                g.fill(mx, extraHudY - 2, mx + mw, extraHudY + 10, 0xCC1B1028);
+                g.outline(mx, extraHudY - 2, mw, 12, 0xFFD69BFF);
+                g.text(font, miniTxt, mx + 4, extraHudY, 0xFFEBCCFF, true);
+                extraHudY -= 15;
+            }
+
+            // Anastasya Dual-Mode & Stellar Reaction Swap-Lock Status!
+            if (data.anastasyaMode != 0 && data.anastasyaModeTicks > 0) {
+                String modeStr = data.anastasyaMode == 1 ? "Off-Field Lock" : "On-Field Lock";
+                String lockTxt = data.anastasyaStellarRemaining > 0
+                        ? "❄ Anastasya " + modeStr + " (" + data.anastasyaStellarRemaining + " Stellar to Unlock)"
+                        : "❄ Anastasya " + modeStr + " (Swap Unlocked!)";
+                int aw = font.width(lockTxt) + 8;
+                int ax = w - aw - 10;
+                int aCol = data.anastasyaStellarRemaining > 0 ? 0xFF88E8FF : 0xFF88FFBB;
+                g.fill(ax, extraHudY - 2, ax + aw, extraHudY + 10, 0xCC0D1E2E);
+                g.outline(ax, extraHudY - 2, aw, 12, aCol);
+                g.text(font, lockTxt, ax + 4, extraHudY, aCol, true);
+                extraHudY -= 15;
+            }
+
+            // Durin Dual-Form Stance Selector / Active Form Badge!
+            if ("durin".equals(active.characterId) && data.durinFormWindowTicks > 0) {
+                String dTxt = data.durinForm == 1 ? "🔥 Durin: Dark Abyssal Form (Q: Abyssal Burst)"
+                        : (data.durinForm == 2 ? "☀ Durin: Light Pure Form (Q: Radiant Burst)"
+                        : "🔥 [" + skillKey + "] Dark Form  |  [LMB] Light Form");
+                int dw = font.width(dTxt) + 8;
+                int dx = w - dw - 10;
+                int dCol = data.durinForm == 1 ? 0xFFFF5577 : (data.durinForm == 2 ? 0xFFFFE066 : 0xFFFF9944);
+                g.fill(dx, extraHudY - 2, dx + dw, extraHudY + 10, 0xCC241016);
+                g.outline(dx, extraHudY - 2, dw, 12, dCol);
+                g.text(font, dTxt, dx + 4, extraHudY, dCol, true);
+                extraHudY -= 15;
             }
 
             // Columbina Gravity Bar (0..60) while Gravity Ripple is active!
@@ -278,8 +408,26 @@ public final class GenshinHudRenderer {
                 extraHudY -= 15;
             }
 
-            // Dynamic gcsim Character Gauge Bar (Bond of Life, Nightsoul, Fighting Spirit, Shrapnel, Mirrors, Resolve, Subtlety, Fanfare!)
-            if (data.gcsim.hudGaugeLabel != null && !data.gcsim.hudGaugeLabel.isEmpty() && data.gcsim.hudGaugeValue > 0f) {
+            // Dedicated Natlan Nightsoul's Blessing HUD Bar (ALL Natlan characters + Pyro Traveler!)
+            if (data.gcsim.activeNightsoulBlessing && data.gcsim.activeNightsoulValue > 0f) {
+                int barW = 108;
+                int bx = w - barW - 10;
+                int nsCol = el.argbColor();
+                g.fill(bx - 2, extraHudY - 12, bx + barW + 2, extraHudY + 8, 0xCC1E1018);
+                g.outline(bx - 2, extraHudY - 12, barW + 4, 20, nsCol);
+                String nsLbl = "✦ Nightsoul " + (int) Math.ceil(data.gcsim.activeNightsoulValue) + "/" + (int) data.gcsim.activeNightsoulMax;
+                g.text(font, nsLbl, bx + 2, extraHudY - 10, 0xFFFFEA99, true);
+                g.fill(bx, extraHudY, bx + barW, extraHudY + 5, 0xFF281822);
+                int fillW = (int) (barW * Math.min(1f, data.gcsim.activeNightsoulValue / Math.max(1f, data.gcsim.activeNightsoulMax)));
+                g.fill(bx, extraHudY, bx + fillW, extraHudY + 5, nsCol);
+                // Bright Phlogiston tip highlight
+                if (fillW > 2) g.fill(bx + fillW - 2, extraHudY, bx + fillW, extraHudY + 5, 0xFFFFFFFF);
+                extraHudY -= 23;
+            }
+
+            // Dynamic gcsim Character Gauge Bar (Bond of Life, Fighting Spirit, Shrapnel, Mirrors, Resolve, Subtlety, Fanfare!)
+            if (data.gcsim.hudGaugeLabel != null && !data.gcsim.hudGaugeLabel.isEmpty()
+                    && !"Nightsoul".equals(data.gcsim.hudGaugeLabel) && data.gcsim.hudGaugeValue > 0f) {
                 int barW = 104;
                 int bx = w - barW - 10;
                 int rgb = data.gcsim.hudGaugeRgb & 0xFFFFFF;
@@ -449,15 +597,228 @@ public final class GenshinHudRenderer {
             g.text(font, title, (w - font.width(title)) / 2, fy - 14, frameCol, true);
             g.text(font, sub, (w - font.width(sub)) / 2, fy + fh + 6, 0xFFE8FFE0, true);
         } else if (ClientGenshinState.skillHoldActive && ClientGenshinState.skillHoldTicks >= 2 && active != null) {
-            float prog = Math.min(1.0f, ClientGenshinState.skillHoldTicks / (float) SkillKitRules.HOLD_THRESHOLD_TICKS);
-            int barW = 76;
+            boolean isAmberThrow = SkillKitRules.isVariableHoldThrowSkill(active.characterId);
+            float prog = isAmberThrow
+                    ? SkillKitRules.computeHoldThrowRatio(ClientGenshinState.skillHoldTicks)
+                    : Math.min(1.0f, ClientGenshinState.skillHoldTicks / (float) SkillKitRules.HOLD_THRESHOLD_TICKS);
+            int barW = isAmberThrow ? 96 : 76;
             int bx = (w - barW) / 2;
             int by = h / 2 + 16;
             int col = prog >= 1.0f ? 0xFFFFE066 : active.def().element().argbColor();
             g.fill(bx - 1, by - 1, bx + barW + 1, by + 5, 0xCC10141E);
             g.fill(bx, by, bx + (int) (barW * prog), by + 4, col);
-            String holdTxt = prog >= 1.0f ? "★ HOLD READY!" : "Hold [" + skKey + "]...";
+            String holdTxt;
+            if (isAmberThrow) {
+                holdTxt = prog >= 1.0f
+                        ? "★ MAX THROW! Release [" + skKey + "]"
+                        : (ClientGenshinState.skillHoldTicks < SkillKitRules.HOLD_THRESHOLD_TICKS
+                        ? "Toss Baron Bunny [" + skKey + "]..."
+                        : "Throw Distance " + Math.round(prog * 100f) + "%");
+            } else {
+                holdTxt = prog >= 1.0f ? "★ HOLD READY!" : "Hold [" + skKey + "]...";
+            }
             g.text(font, holdTxt, (w - font.width(holdTxt)) / 2, by + 7, col, true);
+        } else if (ClientGenshinState.bowChargeActive && ClientGenshinState.bowChargeTicks >= 3 && active != null) {
+            float prog = ClientGenshinState.getBowChargeProgress();
+            boolean ready = prog >= 1.0f;
+            int barW = 86;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 16;
+            int col = ready ? 0xFFFFE466 : active.def().element().argbColor();
+            g.fill(bx - 1, by - 1, bx + barW + 1, by + 5, 0xCC10141E);
+            g.fill(bx, by, bx + (int) (barW * prog), by + 4, col);
+            double remSec = Math.max(0.0, (ClientGenshinState.bowChargeRequiredTicks - ClientGenshinState.bowChargeTicks) / 20.0);
+            String bowTxt = ready
+                    ? "★ CHARGED! Release [LMB]"
+                    : String.format("Drawing Bow (%.1fs)", remSec);
+            g.text(font, bowTxt, (w - font.width(bowTxt)) / 2, by + 7, col, true);
+            if (ClientGenshinState.bowChargeSpeedupLabel != null && !ClientGenshinState.bowChargeSpeedupLabel.isEmpty()) {
+                String fastTxt = "⚡ " + ClientGenshinState.bowChargeSpeedupLabel;
+                g.text(font, fastTxt, (w - font.width(fastTxt)) / 2, by + 17, 0xFF99FFEE, true);
+            }
+        }
+
+        // === 5B. SPECIAL CENTER-SCREEN & CENTER-BOTTOM COMBAT GAUGES ===
+        // 1. Zibai Prominent Center-Bottom Phase Shift Radiance Bar (70/100 unlocks manual Horse E!)
+        if (active != null && "zibai".equals(active.characterId)) {
+            int barW = 148;
+            int bx = (w - barW) / 2;
+            int by = h - 66;
+            boolean ready = data.zibaiRadiance >= 70f;
+            g.fill(bx - 3, by - 13, bx + barW + 3, by + 9, 0xCC1B150A);
+            g.outline(bx - 3, by - 13, barW + 6, 22, ready ? 0xFF88FFE0 : 0xFFFFD866);
+            String zLbl = ready
+                    ? "★ PRESS [" + skKey + "] HORSE E (" + (int) data.zibaiRadiance + "/100)!"
+                    : (data.zibaiPhaseTicks > 0
+                    ? "✦ Radiance " + (int) data.zibaiRadiance + "/100 (70+ = [" + skKey + "] Horse E)"
+                    : "✦ Zibai Radiance " + (int) data.zibaiRadiance + "/100 (Press [" + skKey + "] Phase Shift)");
+            g.text(font, zLbl, (w - font.width(zLbl)) / 2, by - 11, ready ? 0xFF98FFEE : 0xFFFFE688, true);
+            g.fill(bx, by, bx + barW, by + 6, 0xFF282218);
+            int fillW = (int) (barW * Math.min(1f, data.zibaiRadiance / 100f));
+            g.fill(bx, by, bx + fillW, by + 6, ready ? 0xFF7CFFDD : 0xFFFFD458);
+            int markX = bx + (int) (barW * 0.70f);
+            g.fill(markX, by - 1, markX + 2, by + 7, 0xFFFFFFFF);
+        }
+
+        // 2. Cyno Q Periodic Golden Translucent Endseer Eye/Circle Warning Overlay (Press E NOW for Duststalker Bolts!)
+        if (active != null && "cyno".equals(active.characterId) && data.cynoEndseerTicks > 0) {
+            float pulse = 0.65f + 0.35f * (float) Math.sin((System.currentTimeMillis() % 600L) / 600.0 * Math.PI * 2.0);
+            int alpha = Math.max(70, Math.min(185, (int) (145 * pulse)));
+            int gold = (alpha << 24) | 0xFFD44A;
+            int bright = (Math.min(245, alpha + 55) << 24) | 0xFFF2AA;
+            int cx = w / 2;
+            int cy = h / 2;
+            int r = 56;
+            // Translucent golden Endseer Eye diamond/circle frame around center of screen!
+            for (int a = 0; a < 36; a++) {
+                double ang = (Math.PI * 2.0 * a) / 36.0;
+                int px = cx + (int) Math.round(Math.cos(ang) * r);
+                int py = cy + (int) Math.round(Math.sin(ang) * r);
+                g.fill(px - 2, py - 2, px + 3, py + 3, gold);
+            }
+            // Inner golden eye almond arcs + pupil diamond
+            g.fill(cx - 34, cy - 1, cx + 34, cy + 2, bright);
+            g.fill(cx - 10, cy - 10, cx + 10, cy + 10, (Math.min(140, alpha) << 24) | 0xFFD030);
+            g.outline(cx - 10, cy - 10, 20, 20, bright);
+            String warn = "⚡ ENDSEER READY — PRESS [" + skKey + "] FOR DUSTSTALKER LIGHTNING! ⚡";
+            g.text(font, warn, (w - font.width(warn)) / 2, cy - r - 14, 0xFFFFE866, true);
+        }
+
+        // 3. Neuvillette Equitable Judgment 4.0s Charge Bar (Droplets shave 1.0s each!) & Active 3.0s Beam Bar
+        if (active != null && "neuvillette".equals(active.characterId) && (data.neuvChargeTicks > 0 || data.neuvBeamTicks > 0)) {
+            int barW = 124;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 18;
+            boolean firing = data.neuvBeamTicks > 0;
+            float prog = firing
+                    ? Math.min(1.0f, data.neuvBeamTicks / 60.0f)
+                    : Math.min(1.0f, data.neuvChargeTicks / 80.0f);
+            int col = firing ? 0xFF70F4FF : 0xFF42C4FF;
+            g.fill(bx - 2, by - 2, bx + barW + 2, by + 7, 0xCC0A1828);
+            g.outline(bx - 2, by - 2, barW + 4, 9, col);
+            g.fill(bx, by, bx + (int) (barW * prog), by + 5, col);
+            String nTxt = firing
+                    ? String.format("💧 EQUITABLE JUDGMENT BEAM (%.1fs)", data.neuvBeamTicks / 20.0)
+                    : String.format("💧 Charging Hydro Pump (%.1fs / 4.0s) · Droplets -1.0s!", data.neuvChargeTicks / 20.0);
+            g.text(font, nTxt, (w - font.width(nTxt)) / 2, by + 10, col, true);
+        }
+
+        // 4. Chasca 6 Elemental Shadowhunt Bullets Gauge while in Shadow Hunt Flight!
+        if (active != null && "chasca".equals(active.characterId) && data.chascaFlightTicks > 0) {
+            int pipW = 16;
+            int gap = 4;
+            int totalW2 = 6 * pipW + 5 * gap;
+            int bx = (w - totalW2) / 2;
+            int by = h / 2 + 20;
+            g.fill(bx - 4, by - 4, bx + totalW2 + 4, by + 18, 0xCC0E1822);
+            g.outline(bx - 4, by - 4, totalW2 + 8, 22, 0xFF66FFCC);
+            for (int i = 0; i < 6; i++) {
+                int px = bx + i * (pipW + gap);
+                boolean loaded = i < data.chascaBulletsLoaded;
+                int ord = (data.chascaBulletElements >>> (i * 4)) & 0xF;
+                Element bEl = (ord >= 0 && ord < Element.values().length) ? Element.values()[ord] : Element.ANEMO;
+                int bCol = loaded ? bEl.argbColor() : 0xFF2A3442;
+                g.fill(px, by, px + pipW, by + 12, bCol);
+                g.outline(px, by, pipW, 12, loaded ? 0xFFFFFFFF : 0xFF4A5868);
+                if (loaded) {
+                    String s = bEl.displayName().substring(0, 1);
+                    g.text(font, s, px + (pipW - font.width(s)) / 2, by + 2, 0xFF101820, false);
+                }
+            }
+            String cTxt = data.chascaBulletsLoaded > 0
+                    ? "✦ Loaded " + data.chascaBulletsLoaded + "/6 Shells · Release [LMB] -> 3+3 Volley!"
+                    : "✦ Hold [LMB] to Load 6 Random Team-Element Shadowhunt Shells!";
+            g.text(font, cTxt, (w - font.width(cTxt)) / 2, by + 22, 0xFF98FFEE, true);
+        }
+
+        // 5. Chevreuse Hold-E Overcharged Musket Aim Crosshair Reticle!
+        if (active != null && "chevreuse".equals(active.characterId) && ClientGenshinState.skillHoldActive
+                && ClientGenshinState.skillHoldTicks >= SkillKitRules.HOLD_THRESHOLD_TICKS) {
+            int cx = w / 2;
+            int cy = h / 2;
+            int col = 0xEEFF5538;
+            g.outline(cx - 18, cy - 18, 36, 36, col);
+            g.fill(cx - 26, cy, cx - 8, cy + 1, col);
+            g.fill(cx + 8, cy, cx + 26, cy + 1, col);
+            g.fill(cx, cy - 26, cx + 1, cy - 8, col);
+            g.fill(cx, cy + 8, cx + 1, cy + 26, col);
+            String aimTxt = "🎯 OVERCHARGED MUSKET AIM — Release [" + skKey + "] to Fire Hitscan!";
+            g.text(font, aimTxt, (w - font.width(aimTxt)) / 2, cy - 34, 0xFFFF8866, true);
+        }
+
+        // 5B. Freminet Pers Pressure Timer Gauge (Lv.0..4!)
+        if (active != null && "freminet".equals(active.characterId) && data.freminetPersTimerTicks > 0) {
+            int barW = 128;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 22;
+            int lv = Math.max(0, Math.min(4, data.freminetPersLevel));
+            int col = lv >= 4 ? 0xFFFFFFFF : 0xFF8BE8FF;
+            g.fill(bx - 2, by - 2, bx + barW + 2, by + 8, 0xCC0A1828);
+            g.outline(bx - 2, by - 2, barW + 4, 10, col);
+            g.fill(bx, by, bx + (barW * lv) / 4, by + 6, col);
+            String fTxt = "🐧 PERS PRESSURE LV." + lv + "/4 · [" + skKey + "] SHATTER!";
+            g.text(font, fTxt, (w - font.width(fTxt)) / 2, by + 11, col, true);
+        }
+
+        // 5C. Skirk Void Rifts (0..3) & Seven-Phase Stance Gauge!
+        if (active != null && "skirk".equals(active.characterId) && (data.skirkVoidRifts > 0 || data.skirkStanceTicks > 0)) {
+            int barW = 132;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 22;
+            int rifts = Math.max(0, Math.min(3, data.skirkVoidRifts));
+            int col = 0xFF99CCFF;
+            g.fill(bx - 2, by - 2, bx + barW + 2, by + 8, 0xCC0D1024);
+            g.outline(bx - 2, by - 2, barW + 4, 10, col);
+            g.fill(bx, by, bx + (barW * rifts) / 3, by + 6, 0xFFB888FF);
+            String sTxt = "❄ VOID RIFTS " + "◆".repeat(rifts) + "◇".repeat(3 - rifts)
+                    + (data.skirkStanceTicks > 0 ? " · [Q] EXTINCTION / Hold [Q] RUIN" : " · Hold [" + skKey + "] Absorb!");
+            g.text(font, sTxt, (w - font.width(sTxt)) / 2, by + 11, col, true);
+        }
+
+        // 5D. Iansan Q Dynamic Kinetic Energy Scale (0..100%)!
+        if (data.iansanBurstTicks > 0 && data.isInParty("iansan")) {
+            int barW = 128;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 44;
+            float prog = Math.max(0f, Math.min(1f, data.iansanKineticScore / 100f));
+            int col = prog >= 0.75f ? 0xFFD28CFF : 0xFF9868D8;
+            g.fill(bx - 2, by - 2, bx + barW + 2, by + 7, 0xCC180E26);
+            g.outline(bx - 2, by - 2, barW + 4, 9, col);
+            g.fill(bx, by, bx + (int) (barW * prog), by + 5, col);
+            String iTxt = String.format("⚡ KINETIC SCALE %d%% (Move to Keep Max ATK!)", Math.round(data.iansanKineticScore));
+            g.text(font, iTxt, (w - font.width(iTxt)) / 2, by + 10, col, true);
+        }
+
+        // 5E. Tartaglia Foul Legacy Melee Stance Timer & Proportional CD Indicator!
+        if (active != null && "tartaglia".equals(active.characterId) && active.infusionTicks > 0 && data.tartagliaMeleeTicks > 0) {
+            int barW = 124;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 22;
+            float elapsedSec = data.tartagliaMeleeTicks / 20.0f;
+            float prog = Math.min(1.0f, elapsedSec / 30.0f);
+            int col = elapsedSec > 18f ? 0xFFFF8866 : 0xFF44CCFF;
+            g.fill(bx - 2, by - 2, bx + barW + 2, by + 7, 0xCC0A1828);
+            g.outline(bx - 2, by - 2, barW + 4, 9, col);
+            g.fill(bx, by, bx + (int) (barW * prog), by + 5, col);
+            String tTxt = String.format("💧 MELEE STANCE %.1fs · Press [%s] to End (CD ~%.0fs)", elapsedSec, skKey, Math.min(36f, 6f + elapsedSec));
+            g.text(font, tTxt, (w - font.width(tTxt)) / 2, by + 10, col, true);
+        }
+
+        // 5F. Kinich Grapple-Orbit Scalespiker Cannon Gauge (0..20)!
+        if (active != null && "kinich".equals(active.characterId) && data.kinichGrappleTicks > 0) {
+            int barW = 124;
+            int bx = (w - barW) / 2;
+            int by = h / 2 + 22;
+            int pts = Math.max(0, Math.min(20, data.kinichNightsoulCannonPts));
+            boolean ready = pts >= 10;
+            int col = ready ? 0xFF8CFF48 : 0xFF48CC62;
+            g.fill(bx - 2, by - 2, bx + barW + 2, by + 7, 0xCC0C2012);
+            g.outline(bx - 2, by - 2, barW + 4, 9, col);
+            g.fill(bx, by, bx + (barW * pts) / 20, by + 5, col);
+            String kTxt = ready
+                    ? "🌿 SCALESPIKER READY (" + pts + "/20) — Press [" + skKey + "] to Fire!"
+                    : "🌿 LOOP SHOTS " + pts + "/20 (Build to Fire Scalespiker Cannon)";
+            g.text(font, kTxt, (w - font.width(kTxt)) / 2, by + 10, col, true);
         }
 
         // === 6. LIVE OCULI COMPASS DIRECTIONAL BEACON (top-center!) ===

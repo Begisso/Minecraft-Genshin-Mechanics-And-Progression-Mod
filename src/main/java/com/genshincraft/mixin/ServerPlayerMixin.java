@@ -6,12 +6,14 @@ import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.food.FurnaceCookingAccess;
 import com.genshincraft.food.RecipeDeduplicator;
+import com.genshincraft.inventory.ExpandedMenuAccess;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.progression.StatueKeepInventoryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.gamerules.GameRules;
 import org.spongepowered.asm.mixin.Mixin;
@@ -76,6 +78,13 @@ public abstract class ServerPlayerMixin implements StatueKeepInventoryAccess {
             }
             self.sendSystemMessage(Component.literal("✦ Statue of the Seven (" + acc.genshincraft$getProtectingStatueName()
                     + ") blessed your fall — Inventory & XP kept!").withStyle(s -> s.withColor(0x66EEFF)));
+        }
+    }
+
+    @Inject(method = "initMenu", at = @At("HEAD"))
+    private void genshincraft$attachExpandedSlotsOnServerInitMenu(AbstractContainerMenu menu, CallbackInfo ci) {
+        if (menu instanceof ExpandedMenuAccess acc) {
+            acc.genshincraft$attachExpandedSlots(((ServerPlayer) (Object) this).getInventory());
         }
     }
 

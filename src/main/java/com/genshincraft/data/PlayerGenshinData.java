@@ -46,6 +46,8 @@ public class PlayerGenshinData {
     public int combatSwapLockTicks = 0;
     public int barbaraC6CooldownTicks = 0;
     public int burstAnimTicks = 0;
+    /** Optional OP sandbox element imbue ("photo", "abyss", or "") for testing Photo/Abyss reactions directly. */
+    public String sandboxImbueElement = "";
 
     public final Map<UUID, WeaponInstance> weapons = new LinkedHashMap<>();
     public final Map<UUID, ArtifactInstance> artifacts = new LinkedHashMap<>();
@@ -222,6 +224,227 @@ public class PlayerGenshinData {
     public int activeChannelTicks = 0;
     public int activeSprintTicks = 0;
     public int noelleDevotionCooldownTicks = 0;
+
+    // Bow hold-to-charge speedup states (Tighnari E, Ganyu C6, Lyney E, Kujou Sara A1, Faruzan A1, Yelan Breakthrough, Diona Burst!)
+    public int bowFastChargeTicks = 0;
+    public int bowFastChargeCharges = 0;
+    public String bowFastChargeCharId = "";
+    public int dionaBurstTicks = 0;
+
+    // Party-wide elemental infusion fields (Chongyun E Cryo field, Candace Q Hydro infusion) + Mika Q NA heal
+    public int chongyunFieldTicks = 0;
+    public int candaceInfusionTicks = 0;
+    public int mikaBurstHealTicks = 0;
+
+    // Wanderer E Creative Flight Kuugoryoku state (1x base, 2x Shift speedup, 4x ascending!)
+    public boolean wandererFlyingActive = false;
+    public float wandererFlightPoints = 0f;
+    public float wandererFlightMaxPoints = 100f;
+    public boolean wandererFlightBoost = false;
+    public boolean wandererFlightAscend = false;
+
+    // Witch's Revelation: Stellar-Conduct Polestar Field (12s = 240 ticks!)
+    public int polestarFieldTicks = 0;
+    public double polestarFieldX = 0.0;
+    public double polestarFieldY = 0.0;
+    public double polestarFieldZ = 0.0;
+    public String polestarOwnerCharId = "";
+
+    // Amber Ultimate: Fiery Rain static red arrow-rain circle (3.0s = 60 ticks!)
+    public static final int AMBER_RAIN_DURATION_TICKS = 60;
+    public static final int AMBER_RAIN_WAVE_INTERVAL = 3; // 20 rapid fiery arrow waves across 3 seconds!
+    public int amberRainTicks = 0;
+    public double amberRainX = 0.0;
+    public double amberRainY = 0.0;
+    public double amberRainZ = 0.0;
+    public float amberRainRadius = 5.4f;
+    public int amberRainWaveCd = 0;
+
+    // Kaeya Burst: Glacial Waltz spinning Cryo icicles (3 icicles; 4 icicles at C6!)
+    public static final int KAEYA_BURST_BASE_TICKS = 160;   // 8.0s base duration
+    public static final int KAEYA_BURST_MAX_TICKS = 300;    // 15.0s max with C2 Never-Ending Performance
+    public static final double KAEYA_ORBIT_RADIUS = 2.15;
+    public static final double KAEYA_ORBIT_OMEGA = 0.21;    // rad/tick (~1 full revolution every ~1.5s)
+    public int kaeyaBurstTicks = 0;
+    public int kaeyaBurstAgeTicks = 0;
+    public int kaeyaIcicleCount = 3;
+    public int kaeyaC2ExtendedTicks = 0;
+
+    // Player-attached visual & mechanical combat timers (synced cleanly for 60 FPS 3D rendering!)
+    public int electroMcBurstTicks = 0;       // 3 orbiting violet sigils (off-field too!) + chain lightning coordinated attacks
+    public int pyroMcRingTicks = 0;           // Natlan-style spiked Pyro ring around Traveler during E!
+    public int fischlOzBirdTicks = 0;         // Fischl Q Oz-bird form: 2x move speed forced forward!
+    public int noelleBurstTicks = 0;          // Sweeping Time: translucent prolonged golden Geo claymore + huge AoE!
+    public int noelleSpinTicks = 0;           // Claymore spin visual timer
+    public int razorWolfBurstTicks = 0;       // Lightning Fang: spectral Electro wolf behind Razor!
+    public int eulaLightfallTicks = 0;        // Glacial Illumination Lightfall Sword timer (140 ticks = 7s)
+    public int eulaLightfallStacks = 0;       // 0..14 visual reconstruction stacks (handle -> full blade!)
+    public double eulaLightfallScaling = 0.0; // Snapshotted scaling stat for Lightfall boom
+    public double eulaLightfallTalent = 1.0;
+    public int xianglingPyronadoTicks = 0;    // Spinning fiery polearm disk around player (NO Guoba under her!)
+    public int xingqiuSkillSwordTicks = 0;    // Orbiting Rain Swords during E (thicker/brighter during Q!)
+    public int xingqiuBurstWaveCount = 0;     // Alternates 3 / 5 (or 2 / 3 / 5 at C6) homing rain swords!
+    public int yanfeiSealCount = 0;           // 0..4 Scarlet Seals floating BEHIND Yanfei!
+    public int yanfeiSealTicks = 0;
+    public int yunjinHoldFlagTicks = 0;       // Static 4 opera flags behind Yun Jin ONLY while holding E (and during Q via yunjinFlagTicks)!
+    public int qiqiHeraldTicks = 0;           // Static orbiting Cryo frost ball around Qiqi
+    public int qiqiHeraldSpinTicks = 0;       // Spins fast ONLY during each heal/cryo tick!
+    public int lisaHoldAtmosphereTicks = 0;   // Purple sky & atmosphere while holding Lisa E!
+    public int keqingUltDarkSkyTicks = 0;     // Darkened violet-night atmosphere during Keqing Q!
+    public int beidouBurstTicks = 0;          // Stormbreaker bouncing chain-lightning timer!
+    public int ningguangPassThroughBuffTicks = 0; // +15% Geo DMG bonus after walking through Jade Screen!
+    public int xiaoC6FreeSkillTicks = 0;      // Xiao C6 1s free E spam window after hitting >=2 foes!
+    public int jeanHoldTargetEntityId = -1;   // Enemy lifted in front of Jean's sword while holding E!
+    public int monaSprintPhantomCdTicks = 0;  // Periodically summons 2s short-duration phantom while Mona sprints!
+
+    // Stage 2-4 Extended Inazuma, Sumeru, Fontaine, Natlan, Snezhnaya & Nod-Krai Live States
+    public int yelanLifelineTicks = 0;        // Yelan translucent blue high-speed Lifeline run!
+    public int yelanDiceTicks = 0;            // Yelan self-spinning Depth-Clarion Dice behind player!
+    public int sayuRollTicks = 0;             // Sayu Fuufuu Windwheel spinning Anemo ball (up to 200t, jump cancels!)
+    public Element sayuRollElement = Element.ANEMO;
+    public int saraWingsTicks = 0;            // Static Kujou Sara crow wings behind her during E and Q!
+    public int gorouQMovingTicks = 0;         // Gorou Q moving Geo buff circle centered on player!
+    public int kukiRingTicks = 0;             // Kuki Shinobu E chain of 6 bright knives orbiting & pulsing outward!
+    public int kukiRingPulseTicks = 0;        // Brief radial outward expansion timer on each Kuki E tick!
+    public int kukiC6CdTicks = 0;             // Kuki Shinobu C6 Immortal Totem 60s CD (1200 ticks)!
+    public int kiraraCatboxTicks = 0;         // Kirara Hold-E Catbox SkillObj form + wall crawling!
+    public int ayakaSprintInvisTicks = 0;     // Ayaka invisible Senho special sprint!
+    public int monaSprintInvisTicks = 0;      // Mona invisible Illusory Torrent special sprint!
+    public int candaceHoldShieldTicks = 0;    // Candace static front shield ONLY while holding E!
+    public int laylaStarCount = 0;            // Layla E Night Stars (0..4, firing all 4 homing Cryo bolts at 4!)
+    public int laylaStarAccumTicks = 0;       // Progressive 1.5s star buildup (accelerated by teammate E hits!)
+    public int cynoEndseerTicks = 0;          // Cyno Q golden Endseer Eye screen overlay active window!
+    public int cynoEndseerCdTicks = 0;        // 4.0s interval between Endseer Eye windows during Cyno Q!
+    public int alhaithamMirrorCount = 0;      // Synced 0..3 glowing green Chisel-Light Mirrors behind Alhaitham!
+    public int dehyaFlurryTicks = 0;          // Dehya Q forced punch flurry duration!
+    public int dehyaFlurryHitsLeft = 0;       // Remaining forced fiery punches before final kick & E recast!
+    public int dehyaFlurryCdTicks = 0;
+    public int lynetteShadowTicks = 0;        // Lynette Hold-E high-speed Pilfering Shadow dash!
+    public int freminetPersTicks = 0;         // Freminet Q Pers penguin model beside him!
+    public int freminetPressureHits = 0;      // Freminet NA pressure counter resetting E!
+    public int lyneyHatCrawlTicks = 0;        // Lyney Q transformed into crawling Grin-Malkin Cat Hat!
+    public int neuvChargeTicks = 0;           // Neuvillette 80-tick (4.0s) Equitable Judgment charge bar (-20t per droplet!)
+    public int neuvBeamTicks = 0;             // Neuvillette 60-tick (3.0s) thick long Hydro Pump beam!
+    public int kachinaMountedTicks = 0;       // Kachina mounted on Turbo Twirly drill (hold LMB bounces & plunges!)
+    public int mualaniSurfTicks = 0;          // Mualani riding Sharky Surfboard during E!
+    public int mualaniWaveStacks = 0;         // Mualani 0..3 Wave Momentum stacks built by surfing into foes!
+    public int chascaFlightTicks = 0;         // Chasca forced temporary Creative flight during E!
+    public int chascaBulletsLoaded = 0;       // 0..6 progressively loaded Shadowhunt Shells!
+    public int chascaBulletElements = 0;      // Packed 6x4-bit element indices for loaded shells!
+    public int chascaChargeAccumTicks = 0;
+    public int chascaPendingVolleyTicks = 0;  // 2nd half of 3+3 salvo!
+    public int chascaPendingVolleyElems = 0;
+    public int ifaFlightTicks = 0;            // Ifa temporary Creative flight during E!
+    public int mavuikaSunringTicks = 0;       // Static spikey sunring BEHIND Mavuika (never spins!)
+    public int mavuikaBikeTicks = 0;          // Flamestrider bike form (temp flight + double jump + water ride!)
+    public float mavuikaFlyFuel = 40f;
+    public int varesaPlungeReadyTicks = 0;    // Post-E window allowing 30-Energy Tap Q auto Electro plunge!
+    public int varesaEnhancedPlungeTicks = 0; // Post-E airborne Enhanced Manual Electro Plunge buff!
+    public int varesaAutoPlungeDelayTicks = 0;// Short apex hang before Varesa Short Q auto-plunges down!
+    public boolean varesaAutoPlungeActive = false;
+    public int flinsMiniBurstReadyTicks = 0;  // Post-E window allowing 30-Energy Tap Q circular lunar plunge!
+    public int flinsAutoPlungeDelayTicks = 0; // Short apex hang before Flins Short Q auto-plunges down!
+    public boolean flinsAutoPlungeActive = false;
+    public int anastasyaMode = 0;             // 0=none, 1=Off-Field (can't swap back in), 2=On-Field (can't swap out!)
+    public int anastasyaStellarRemaining = 0; // Stellar reactions needed to unlock Anastasya swap-lock!
+    public int anastasyaModeTicks = 0;
+    public int sandroneMechTicks = 0;         // Sandrone E flying + Maid Automaton Robot behind her + Cryo lasers!
+    public int sandroneLaserStellarCd = 0;
+    public int vesnaFlightTicks = 0;          // Vesna short Shift Creative flight active!
+    public float vesnaFlightFuel = 60f;       // Recharges when grounded (3.0s max flight!)
+    public int vesnaStellarInfusionTicks = 0; // Vesna Anemo + Stellar Swirl weapon infusion timer!
+    public int vesnaSpecialEReadyTicks = 0;   // Vesna Special E (Stellar Gale Waltz) ready window!
+    public int jahodaRunDotCdTicks = 0;       // Jahoda periodic Anemo DoT while running!
+    public int neferStrikeCharges = 0;        // 0..3 triple Lunar-Bloom strikes per E!
+    public int durinForm = 0;                 // 0=none, 1=Dark/Abyssal (E->E), 2=Light/Pure (E->NA)
+    public int durinFormWindowTicks = 0;
+    public int columbinaHaloTicks = 0;        // Single non-spinning SkillObj flying serenely behind Columbina!
+    public int mizukiFloatTicks = 0;          // Mizuki E horizontal floating state (cannot NA/CA while floating!)
+    public double mizukiFloatY = 0.0;
+
+    // Extended Full-Roster Kit States (Tartaglia toggleable Melee, Freminet Pers Lv0..4, Skirk Void Rifts, Kinich Grapple, Iansan Kinetic, Dehya Redmane, Citlali Itzpapa, Chiori Tailor, Mavuika Sunring, Alhaitham Projection, Wanderer A1/A4, Hu Tao C6)
+    public int tartagliaMeleeTicks = 0;       // Elapsed ticks spent in Tartaglia Foul Legacy Melee stance (scales proportional CD 6s..45s!)
+    public int freminetPersLevel = 0;         // Freminet Pers Timer Pressure Level (0..4; Lv.4 = massive Physical Shattering Pressure!)
+    public int freminetPersTimerTicks = 0;    // Active Pers Timer duration (10s = 200t)
+    public int skirkVoidRifts = 0;            // 0..3 Void Rifts generated by Cryo reactions (vacuumed by Hold-E or Extinction Q!)
+    public int skirkStanceTicks = 0;          // Skirk Seven-Phase Flash Cryo NA stance timer
+    public int kinichGrappleTicks = 0;        // Kinich E grapple-orbit Loop Shot state (builds Nightsoul -> Scalespiker Cannon!)
+    public int kinichTargetEntityId = -1;
+    public int kinichNightsoulCannonPts = 0;  // 0..20 points -> fires huge Scalespiker Cannon at 20!
+    public float iansanKineticScore = 0f;     // 0..100 kinetic momentum built by moving/dashing/plunging (scales Iansan Q ATK buff!)
+    public int iansanBurstTicks = 0;          // Iansan 12s Kinetic Energy Scale Q timer
+    public double iansanLastX = Double.NaN;
+    public double iansanLastZ = Double.NaN;
+    public float dehyaRedmanePool = 0f;       // Damage mitigated by Fiery Sanctum (50%) bled safely over 10s
+    public int dehyaA4CdTicks = 0;            // Dehya A4 Stalwart and True auto-heal <40% HP (20s CD)
+    public int citlaliItzpapaTicks = 0;       // Citlali 3D orbiting Itzpapa spirit visual & Cryo AoE timer
+    public int chioriTailorWindowTicks = 0;   // Pressing E twice quickly auto-switches to next party member!
+    public int mavuikaSunringDotCd = 0;       // Off-field Ring of Searing Radiance periodic Pyro strike cadence
+    public int huTaoC6CdTicks = 0;            // Hu Tao C6 Butterfly's Embrace 60s CD
+    public int alhaithamProjIcdTicks = 0;     // Alhaitham 1.6s (32t) Chisel-Light Mirror Projection Attack ICD
+    public int wandererA1Mask = 0;            // Bitmask of PECH elements absorbed on Wanderer E (1=Pyro,2=Hydro,4=Cryo,8=Electro)
+    public boolean wandererA4DescentReady = false; // Gales of Reverie free mid-air Wind Arrow burst on dash/NA!
+    public int faruzanC6IcdTicks = 0;         // Faruzan C6 automatic off-field Pressurized Collapse 3s (60t) ICD
+    public int emilieScentCount = 0;          // Burning Scents collected -> upgrades Case Lv1->Lv2 & triggers A1 Cleardew Cologne!
+    public int travelerPyroHoldTicks = 0;     // Pyro MC Hold-E Scorching Threshold off-field coordinated Pyro timer!
+    public int travelerPyroHoldIcd = 0;
+    public int xiaoQDrainAccum = 0;           // Xiao Q continuous 2% HP/s drain tick accumulator!
+    public int dionaA1BuffTicks = 0;          // Diona A1 speed buff while shielded
+    public int beidouA4Ticks = 0;             // Beidou A4 +15% NA/CA after perfect/max Tidecaller
+    public int kleeSparkCharges = 0;          // Klee A1 Explosive Spark (+50% free CA!)
+    public int noelleA1CdTicks = 0;           // Noelle A1 Devotion emergency shield 60s CD
+    public int noelleA4HitCount = 0;          // Noelle A4 every 4 NA/CA hits -> -1s E CD!
+    public int baizhuC2IcdTicks = 0;          // Baizhu C2 off-field Gossamer Sprite every 5s!
+    public int kiraraC4IcdTicks = 0;          // Kirara C4 off-field mini-catbox every 3.8s!
+    public int candaceC6IcdTicks = 0;         // Candace C6 off-field Hydro wave every 2.3s!
+    public int candaceSwapWavesLeft = 0;      // Candace Q up to 3 Hydro AoE waves on character swap!
+    public int kavehC6IcdTicks = 0;           // Kaveh C6 Pairidaeza's Dreams extra AoE every 3s!
+    public int razorC6IcdTicks = 0;           // Razor C6 10s lightning sword strike ICD!
+    public int mikaDetectorStacks = 0;        // Mika 0..3 (4 at C6) Detector stacks (+10% Phys DMG each!)
+    public int mikaSoulwindTicks = 0;         // Mika E Soulwind timer
+    public int dahliaBenisonStacks = 0;       // Dahlia Q Benison stacks auto-refreshing Shield of Sacred Favor!
+    public int dahliaQNaHits = 0;             // 4 NAs -> +1 Benison stack!
+    public int xilonenSampleHits = 0;         // Xilonen 2 NAs in Rollerblade stance activate Source Samples!
+    public int xilonenBurstTicks = 0;         // Xilonen Q timer
+    public int chevreuseHotTicks = 0;         // Chevreuse E 12s active-ally HoT timer!
+    public int escoffierHotTicks = 0;         // Escoffier Q A1 9s active-ally HoT timer!
+    public int gamingA1HotTicks = 0;          // Gaming A1 post-plunge HoT!
+    public int varesaPassionPlunges = 0;      // Varesa 2 plunges -> Fiery Passion overdrive!
+    public int sethosDuskBoltTicks = 0;       // Sethos Q Dusk Bolt piercing EM-scaled NA stance!
+    public int heizouHoldChargeTicks = 0;     // Heizou Hold-E manual Declension stack charging!
+
+    public boolean isInGenshinFlight() {
+        return wandererFlyingActive || chascaFlightTicks > 0 || ifaFlightTicks > 0
+                || sandroneMechTicks > 0 || vesnaFlightTicks > 0 || mizukiFloatTicks > 0;
+    }
+
+    public static int kaeyaIcicleCountForConstellation(int constellation) {
+        return constellation >= 6 ? 4 : 3;
+    }
+
+    public static net.minecraft.world.phys.Vec3 kaeyaIcicleOffset(int ageTicks, int index, int count) {
+        int n = Math.max(1, count);
+        double angle = ageTicks * KAEYA_ORBIT_OMEGA + (2.0 * Math.PI * index) / n;
+        return new net.minecraft.world.phys.Vec3(Math.cos(angle) * KAEYA_ORBIT_RADIUS, 1.05, Math.sin(angle) * KAEYA_ORBIT_RADIUS);
+    }
+
+    public void grantBowFastCharge(String charId, int charges, int durationTicks) {
+        if (charId == null || charId.isEmpty() || charges <= 0 || durationTicks <= 0) return;
+        this.bowFastChargeCharId = charId;
+        this.bowFastChargeCharges = charges;
+        this.bowFastChargeTicks = durationTicks;
+    }
+
+    public boolean consumeBowFastCharge(String charId) {
+        if (charId == null || !charId.equals(this.bowFastChargeCharId)) return false;
+        if (this.bowFastChargeTicks <= 0 || this.bowFastChargeCharges <= 0) return false;
+        this.bowFastChargeCharges--;
+        if (this.bowFastChargeCharges <= 0) {
+            this.bowFastChargeTicks = 0;
+            this.bowFastChargeCharId = "";
+        }
+        return true;
+    }
 
     public static final class ActiveDeployable {
         public final String kind;         // "oz", "kaeya_icicles", "collei_zone", "barbara_ring", "mavuika_ring", "furina_salon", "bennett_field", "xilonen_heal"
@@ -480,8 +703,10 @@ public class PlayerGenshinData {
                 + (travelerEmBuffTicks > 0 ? 80.0 : 0.0)
                 + (sucroseEmShareTicks > 0 ? sucroseEmShare : 0.0)
                 + (ineffaA4EmTicks > 0 ? ineffaA4EmBonus : 0.0);
+        CharacterInstance fInst = roster.get("furina");
+        double fDmgCap = (fInst != null && fInst.constellation >= 3) ? 1.00 : 0.75;
         double furinaFanfareDmg = furinaBurstTicks > 0
-                ? Math.min(0.45, (furinaHasC1 ? 0.25 : 0.15) + furinaFanfareStacks * 0.0025)
+                ? Math.min(fDmgCap, (furinaHasC1 ? 0.25 : 0.0) + furinaFanfareStacks * 0.0025)
                 : 0.0;
         double allDmg = furinaFanfareDmg
                 + (mavuikaBuffTicks > 0 ? 0.20 : 0.0)
@@ -490,7 +715,7 @@ public class PlayerGenshinData {
         double critRate = (foodAtkBuffTicks > 0 ? foodCritRate : 0.0)
                 + (columbinaA1Ticks > 0 ? columbinaA1Stacks * 0.05 : 0.0);
         double defPct = foodDefBuffTicks > 0 ? foodDefPct : 0.0;
-        double heal = furinaBurstTicks > 0 ? Math.min(0.30, 0.12 + furinaFanfareStacks * 0.0015) : 0.0;
+        double heal = furinaBurstTicks > 0 ? Math.min(0.40, (furinaHasC1 ? 0.12 : 0.0) + furinaFanfareStacks * 0.0012) : 0.0;
         return new StatCalculator.ActiveTeamBuffs(atkPct, flatAtk, em, allDmg, critRate, defPct, heal);
     }
 
@@ -769,6 +994,50 @@ public class PlayerGenshinData {
         if (anemoTornadoTicks > 0 && !inParty.contains("traveler_anemo")) {
             anemoTornadoTicks = 0;
             anemoTornadoElement = Element.ANEMO;
+            cleared++;
+        }
+        if (amberRainTicks > 0 && !inParty.contains("amber")) {
+            amberRainTicks = 0;
+            cleared++;
+        }
+        if (kaeyaBurstTicks > 0 && !inParty.contains("kaeya")) {
+            kaeyaBurstTicks = 0;
+            kaeyaBurstAgeTicks = 0;
+            kaeyaC2ExtendedTicks = 0;
+            cleared++;
+        }
+        if (dionaBurstTicks > 0 && !inParty.contains("diona")) {
+            dionaBurstTicks = 0;
+            cleared++;
+        }
+        if (chongyunFieldTicks > 0 && !inParty.contains("chongyun")) {
+            chongyunFieldTicks = 0;
+            cleared++;
+        }
+        if (candaceInfusionTicks > 0 && !inParty.contains("candace")) {
+            candaceInfusionTicks = 0;
+            cleared++;
+        }
+        if (mikaBurstHealTicks > 0 && !inParty.contains("mika")) {
+            mikaBurstHealTicks = 0;
+            cleared++;
+        }
+        if (wandererFlyingActive && !inParty.contains("wanderer")) {
+            wandererFlyingActive = false;
+            wandererFlightPoints = 0f;
+            wandererFlightBoost = false;
+            wandererFlightAscend = false;
+            cleared++;
+        }
+        if (polestarFieldTicks > 0 && !com.genshincraft.character.SpecialQuestBuffs.hasStellarConductEnabler(this)) {
+            polestarFieldTicks = 0;
+            polestarOwnerCharId = "";
+            cleared++;
+        }
+        if (bowFastChargeTicks > 0 && !bowFastChargeCharId.isEmpty() && !inParty.contains(bowFastChargeCharId)) {
+            bowFastChargeTicks = 0;
+            bowFastChargeCharges = 0;
+            bowFastChargeCharId = "";
             cleared++;
         }
         if (travelerEmBuffTicks > 0) {
@@ -1210,6 +1479,123 @@ public class PlayerGenshinData {
         if (xingqiuRaincutterTicks > 0) xingqiuRaincutterTicks--;
         if (raidenEyeTicks > 0) raidenEyeTicks--;
         if (travelerEmBuffTicks > 0) travelerEmBuffTicks--;
+        if (dionaBurstTicks > 0) dionaBurstTicks--;
+        if (chongyunFieldTicks > 0) chongyunFieldTicks--;
+        if (candaceInfusionTicks > 0) candaceInfusionTicks--;
+        if (mikaBurstHealTicks > 0) mikaBurstHealTicks--;
+        if (varesaEnhancedPlungeTicks > 0) varesaEnhancedPlungeTicks--;
+        if (electroMcBurstTicks > 0) electroMcBurstTicks--;
+        if (pyroMcRingTicks > 0) pyroMcRingTicks--;
+        if (fischlOzBirdTicks > 0) fischlOzBirdTicks--;
+        if (noelleBurstTicks > 0) noelleBurstTicks--;
+        if (noelleSpinTicks > 0) noelleSpinTicks--;
+        if (razorWolfBurstTicks > 0) razorWolfBurstTicks--;
+        if (xianglingPyronadoTicks > 0) xianglingPyronadoTicks--;
+        if (xingqiuSkillSwordTicks > 0) xingqiuSkillSwordTicks--;
+        if (yanfeiSealTicks > 0) {
+            yanfeiSealTicks--;
+            if (yanfeiSealTicks == 0) yanfeiSealCount = 0;
+        }
+        if (yunjinHoldFlagTicks > 0) yunjinHoldFlagTicks--;
+        if (qiqiHeraldTicks > 0) qiqiHeraldTicks--;
+        if (qiqiHeraldSpinTicks > 0) qiqiHeraldSpinTicks--;
+        if (lisaHoldAtmosphereTicks > 0) lisaHoldAtmosphereTicks--;
+        if (keqingUltDarkSkyTicks > 0) keqingUltDarkSkyTicks--;
+        if (beidouBurstTicks > 0) beidouBurstTicks--;
+        if (ningguangPassThroughBuffTicks > 0) ningguangPassThroughBuffTicks--;
+        if (xiaoC6FreeSkillTicks > 0) xiaoC6FreeSkillTicks--;
+        if (monaSprintPhantomCdTicks > 0) monaSprintPhantomCdTicks--;
+        if (yelanLifelineTicks > 0) yelanLifelineTicks--;
+        if (yelanDiceTicks > 0) yelanDiceTicks--;
+        if (saraWingsTicks > 0) saraWingsTicks--;
+        if (gorouQMovingTicks > 0) gorouQMovingTicks--;
+        if (kukiRingTicks > 0) kukiRingTicks--;
+        if (kukiRingPulseTicks > 0) kukiRingPulseTicks--;
+        if (kukiC6CdTicks > 0) kukiC6CdTicks--;
+        if (kiraraCatboxTicks > 0) kiraraCatboxTicks--;
+        if (ayakaSprintInvisTicks > 0) ayakaSprintInvisTicks--;
+        if (monaSprintInvisTicks > 0) monaSprintInvisTicks--;
+        if (candaceHoldShieldTicks > 0) candaceHoldShieldTicks--;
+        if (cynoEndseerTicks > 0) cynoEndseerTicks--;
+        if (cynoEndseerCdTicks > 0) cynoEndseerCdTicks--;
+        if (lynetteShadowTicks > 0) lynetteShadowTicks--;
+        if (freminetPersTicks > 0) freminetPersTicks--;
+        if (mualaniSurfTicks > 0) {
+            mualaniSurfTicks--;
+            if (mualaniSurfTicks == 0) mualaniWaveStacks = 0;
+        }
+        if (mavuikaSunringTicks > 0) mavuikaSunringTicks--;
+        if (mavuikaBikeTicks > 0) mavuikaBikeTicks--;
+        if (varesaPlungeReadyTicks > 0) varesaPlungeReadyTicks--;
+        if (flinsMiniBurstReadyTicks > 0) flinsMiniBurstReadyTicks--;
+        if (anastasyaModeTicks > 0) {
+            anastasyaModeTicks--;
+            if (anastasyaModeTicks == 0) {
+                anastasyaMode = 0;
+                anastasyaStellarRemaining = 0;
+            }
+        }
+        if (sandroneLaserStellarCd > 0) sandroneLaserStellarCd--;
+        if (vesnaStellarInfusionTicks > 0) vesnaStellarInfusionTicks--;
+        if (vesnaSpecialEReadyTicks > 0) vesnaSpecialEReadyTicks--;
+        if (jahodaRunDotCdTicks > 0) jahodaRunDotCdTicks--;
+        if (durinFormWindowTicks > 0) {
+            durinFormWindowTicks--;
+            if (durinFormWindowTicks == 0) durinForm = 0;
+        }
+        if (columbinaHaloTicks > 0) columbinaHaloTicks--;
+        if (freminetPersTimerTicks > 0) {
+            freminetPersTimerTicks--;
+            if (freminetPersTimerTicks == 0) freminetPersLevel = 0;
+        }
+        if (skirkStanceTicks > 0) skirkStanceTicks--;
+        if (kinichGrappleTicks > 0) {
+            kinichGrappleTicks--;
+            if (kinichGrappleTicks == 0) { kinichTargetEntityId = -1; kinichNightsoulCannonPts = 0; }
+        }
+        if (iansanBurstTicks > 0) {
+            iansanBurstTicks--;
+            if (iansanBurstTicks == 0) iansanKineticScore = 0f;
+        }
+        if (dehyaA4CdTicks > 0) dehyaA4CdTicks--;
+        if (citlaliItzpapaTicks > 0) citlaliItzpapaTicks--;
+        if (chioriTailorWindowTicks > 0) chioriTailorWindowTicks--;
+        if (mavuikaSunringDotCd > 0) mavuikaSunringDotCd--;
+        if (huTaoC6CdTicks > 0) huTaoC6CdTicks--;
+        if (alhaithamProjIcdTicks > 0) alhaithamProjIcdTicks--;
+        if (faruzanC6IcdTicks > 0) faruzanC6IcdTicks--;
+        if (travelerPyroHoldTicks > 0) travelerPyroHoldTicks--;
+        if (travelerPyroHoldIcd > 0) travelerPyroHoldIcd--;
+        if (dionaA1BuffTicks > 0) dionaA1BuffTicks--;
+        if (beidouA4Ticks > 0) beidouA4Ticks--;
+        if (noelleA1CdTicks > 0) noelleA1CdTicks--;
+        if (baizhuC2IcdTicks > 0) baizhuC2IcdTicks--;
+        if (kiraraC4IcdTicks > 0) kiraraC4IcdTicks--;
+        if (candaceC6IcdTicks > 0) candaceC6IcdTicks--;
+        if (kavehC6IcdTicks > 0) kavehC6IcdTicks--;
+        if (razorC6IcdTicks > 0) razorC6IcdTicks--;
+        if (mikaSoulwindTicks > 0) {
+            mikaSoulwindTicks--;
+            if (mikaSoulwindTicks == 0) mikaDetectorStacks = 0;
+        }
+        if (xilonenBurstTicks > 0) xilonenBurstTicks--;
+        if (chevreuseHotTicks > 0) chevreuseHotTicks--;
+        if (escoffierHotTicks > 0) escoffierHotTicks--;
+        if (gamingA1HotTicks > 0) gamingA1HotTicks--;
+        if (sethosDuskBoltTicks > 0) sethosDuskBoltTicks--;
+        if (candaceInfusionTicks == 0) candaceSwapWavesLeft = 0;
+        alhaithamMirrorCount = gcsim.getStacks("alhaitham_mirrors");
+        if (polestarFieldTicks > 0) {
+            polestarFieldTicks--;
+            if (polestarFieldTicks == 0) polestarOwnerCharId = "";
+        }
+        if (bowFastChargeTicks > 0) {
+            bowFastChargeTicks--;
+            if (bowFastChargeTicks == 0) {
+                bowFastChargeCharges = 0;
+                bowFastChargeCharId = "";
+            }
+        }
         if (foodAtkBuffTicks > 0) {
             foodAtkBuffTicks--;
             if (foodAtkBuffTicks == 0) { foodAtkPct = 0.0; foodCritRate = 0.0; }
@@ -1317,6 +1703,35 @@ public class PlayerGenshinData {
             nbt.putDouble("aTDZ", anemoTornadoDirZ);
             nbt.putString("aTEl", anemoTornadoElement == null ? "ANEMO" : anemoTornadoElement.name());
         }
+        nbt.putInt("bowFcT", bowFastChargeTicks);
+        nbt.putInt("bowFcC", bowFastChargeCharges);
+        if (bowFastChargeTicks > 0 && bowFastChargeCharId != null && !bowFastChargeCharId.isEmpty()) {
+            nbt.putString("bowFcId", bowFastChargeCharId);
+        }
+        nbt.putInt("dionaBT", dionaBurstTicks);
+        nbt.putInt("chongFld", chongyunFieldTicks);
+        nbt.putInt("candInf", candaceInfusionTicks);
+        nbt.putBoolean("wandFly", wandererFlyingActive);
+        nbt.putFloat("wandPts", wandererFlightPoints);
+        nbt.putFloat("wandMax", wandererFlightMaxPoints);
+        nbt.putInt("poleT", polestarFieldTicks);
+        if (polestarFieldTicks > 0) {
+            nbt.putDouble("poleX", polestarFieldX);
+            nbt.putDouble("poleY", polestarFieldY);
+            nbt.putDouble("poleZ", polestarFieldZ);
+        }
+        nbt.putInt("ambRainT", amberRainTicks);
+        if (amberRainTicks > 0) {
+            nbt.putDouble("ambRX", amberRainX);
+            nbt.putDouble("ambRY", amberRainY);
+            nbt.putDouble("ambRZ", amberRainZ);
+            nbt.putFloat("ambRR", amberRainRadius);
+        }
+        nbt.putInt("kaeyaBT", kaeyaBurstTicks);
+        if (kaeyaBurstTicks > 0) {
+            nbt.putInt("kaeyaBA", kaeyaBurstAgeTicks);
+            nbt.putInt("kaeyaIC", kaeyaIcicleCount);
+        }
         // Sync Nod-Krai Lunar HUD & 3D World Construct state (Zibai / Columbina / Ineffa / Moondrift / Thundercloud)
         nbt.putInt("zibaiPhase", zibaiPhaseTicks);
         nbt.putFloat("zibaiRad", zibaiRadiance);
@@ -1347,6 +1762,105 @@ public class PlayerGenshinData {
             nbt.putFloat("gHudM", gcsim.hudGaugeMax);
             nbt.putInt("gHudC", gcsim.hudGaugeRgb);
         }
+        if (gcsim.activeNightsoulBlessing && gcsim.activeNightsoulValue > 0f) {
+            nbt.putFloat("nsVal", gcsim.activeNightsoulValue);
+            nbt.putFloat("nsMax", gcsim.activeNightsoulMax);
+        }
+        if (electroMcBurstTicks > 0) nbt.putInt("emcQ", electroMcBurstTicks);
+        if (pyroMcRingTicks > 0) nbt.putInt("pmcE", pyroMcRingTicks);
+        if (fischlOzBirdTicks > 0) nbt.putInt("fischlBird", fischlOzBirdTicks);
+        if (noelleBurstTicks > 0) nbt.putInt("noelleQ", noelleBurstTicks);
+        if (noelleSpinTicks > 0) nbt.putInt("noelleSpin", noelleSpinTicks);
+        if (razorWolfBurstTicks > 0) nbt.putInt("razorQ", razorWolfBurstTicks);
+        if (eulaLightfallTicks > 0) {
+            nbt.putInt("eulaQT", eulaLightfallTicks);
+            nbt.putInt("eulaQS", eulaLightfallStacks);
+        }
+        if (xianglingPyronadoTicks > 0) nbt.putInt("xlQ", xianglingPyronadoTicks);
+        if (xingqiuSkillSwordTicks > 0) nbt.putInt("xqE", xingqiuSkillSwordTicks);
+        if (xingqiuRaincutterTicks > 0) nbt.putInt("xqQ", xingqiuRaincutterTicks);
+        if (yanfeiSealCount > 0 && yanfeiSealTicks > 0) nbt.putInt("yfSeals", yanfeiSealCount);
+        if (yunjinFlagTicks > 0) nbt.putInt("yjQ", yunjinFlagTicks);
+        if (yunjinHoldFlagTicks > 0) nbt.putInt("yjHold", yunjinHoldFlagTicks);
+        if (qiqiHeraldTicks > 0) nbt.putInt("qiqiE", qiqiHeraldTicks);
+        if (qiqiHeraldSpinTicks > 0) nbt.putInt("qiqiSpin", qiqiHeraldSpinTicks);
+        if (lisaHoldAtmosphereTicks > 0) nbt.putInt("lisaSky", lisaHoldAtmosphereTicks);
+        if (keqingUltDarkSkyTicks > 0) nbt.putInt("kqSky", keqingUltDarkSkyTicks);
+        if (beidouBurstTicks > 0) nbt.putInt("beidouQ", beidouBurstTicks);
+        if (ningguangPassThroughBuffTicks > 0) nbt.putInt("ningGeo", ningguangPassThroughBuffTicks);
+        if (yelanLifelineTicks > 0) nbt.putInt("yelanE", yelanLifelineTicks);
+        if (yelanDiceTicks > 0) nbt.putInt("yelanQ", yelanDiceTicks);
+        if (sayuRollTicks > 0) {
+            nbt.putInt("sayuRoll", sayuRollTicks);
+            nbt.putString("sayuEl", sayuRollElement != null ? sayuRollElement.id() : "anemo");
+        }
+        if (saraWingsTicks > 0) nbt.putInt("saraW", saraWingsTicks);
+        if (gorouQMovingTicks > 0) nbt.putInt("gorouQ", gorouQMovingTicks);
+        if (kukiRingTicks > 0) {
+            nbt.putInt("kukiE", kukiRingTicks);
+            nbt.putInt("kukiP", kukiRingPulseTicks);
+        }
+        if (kiraraCatboxTicks > 0) nbt.putInt("kiraraBox", kiraraCatboxTicks);
+        if (ayakaSprintInvisTicks > 0) nbt.putInt("ayakaInv", ayakaSprintInvisTicks);
+        if (monaSprintInvisTicks > 0) nbt.putInt("monaInv", monaSprintInvisTicks);
+        if (candaceHoldShieldTicks > 0) nbt.putInt("candShd", candaceHoldShieldTicks);
+        if (laylaStarCount > 0) nbt.putInt("laylaSt", laylaStarCount);
+        if (cynoEndseerTicks > 0) nbt.putInt("cynoEye", cynoEndseerTicks);
+        if (alhaithamMirrorCount > 0) nbt.putInt("alhMir", alhaithamMirrorCount);
+        if (dehyaFlurryTicks > 0) nbt.putInt("dehyaQ", dehyaFlurryTicks);
+        if (lynetteShadowTicks > 0) nbt.putInt("lynE", lynetteShadowTicks);
+        if (freminetPersTicks > 0) nbt.putInt("fremQ", freminetPersTicks);
+        if (lyneyHatCrawlTicks > 0) nbt.putInt("lyneyQ", lyneyHatCrawlTicks);
+        if (neuvChargeTicks > 0) nbt.putInt("neuvCh", neuvChargeTicks);
+        if (neuvBeamTicks > 0) nbt.putInt("neuvBm", neuvBeamTicks);
+        if (kachinaMountedTicks > 0) nbt.putInt("kachMnt", kachinaMountedTicks);
+        if (mualaniSurfTicks > 0) {
+            nbt.putInt("mualSurf", mualaniSurfTicks);
+            nbt.putInt("mualWave", mualaniWaveStacks);
+        }
+        if (chascaFlightTicks > 0) nbt.putInt("chascFly", chascaFlightTicks);
+        if (chascaBulletsLoaded > 0) {
+            nbt.putInt("chascB", chascaBulletsLoaded);
+            nbt.putInt("chascBE", chascaBulletElements);
+        }
+        if (ifaFlightTicks > 0) nbt.putInt("ifaFly", ifaFlightTicks);
+        if (mavuikaSunringTicks > 0) nbt.putInt("mavSun", mavuikaSunringTicks);
+        if (mavuikaBikeTicks > 0) nbt.putInt("mavBike", mavuikaBikeTicks);
+        if (varesaPlungeReadyTicks > 0) nbt.putInt("varRdy", varesaPlungeReadyTicks);
+        if (flinsMiniBurstReadyTicks > 0) nbt.putInt("flinRdy", flinsMiniBurstReadyTicks);
+        if (anastasyaMode > 0) {
+            nbt.putInt("anasM", anastasyaMode);
+            nbt.putInt("anasSt", anastasyaStellarRemaining);
+            nbt.putInt("anasT", anastasyaModeTicks);
+        }
+        if (sandroneMechTicks > 0) nbt.putInt("sandM", sandroneMechTicks);
+        if (vesnaFlightTicks > 0) nbt.putInt("vesnFly", vesnaFlightTicks);
+        if (vesnaStellarInfusionTicks > 0) nbt.putInt("vesnInf", vesnaStellarInfusionTicks);
+        if (vesnaSpecialEReadyTicks > 0) nbt.putInt("vesnSpE", vesnaSpecialEReadyTicks);
+        if (neferStrikeCharges > 0) nbt.putInt("neferCh", neferStrikeCharges);
+        if (durinForm > 0) {
+            nbt.putInt("durinF", durinForm);
+            nbt.putInt("durinFT", durinFormWindowTicks);
+        }
+        if (columbinaHaloTicks > 0) nbt.putInt("colHalo", columbinaHaloTicks);
+        if (mizukiFloatTicks > 0) nbt.putInt("mizFlt", mizukiFloatTicks);
+        if (tartagliaMeleeTicks > 0) nbt.putInt("tartMel", tartagliaMeleeTicks);
+        if (freminetPersTimerTicks > 0) {
+            nbt.putInt("fremPT", freminetPersTimerTicks);
+            nbt.putInt("fremPL", freminetPersLevel);
+        }
+        if (skirkVoidRifts > 0) nbt.putInt("skirkVR", skirkVoidRifts);
+        if (skirkStanceTicks > 0) nbt.putInt("skirkSt", skirkStanceTicks);
+        if (iansanBurstTicks > 0) {
+            nbt.putInt("ianQT", iansanBurstTicks);
+            nbt.putFloat("ianKin", iansanKineticScore);
+        }
+        if (citlaliItzpapaTicks > 0) nbt.putInt("citItz", citlaliItzpapaTicks);
+        if (kinichGrappleTicks > 0) {
+            nbt.putInt("kinGr", kinichGrappleTicks);
+            nbt.putInt("kinPts", kinichNightsoulCannonPts);
+        }
+        if (mikaDetectorStacks > 0 && mikaSoulwindTicks > 0) nbt.putInt("mikaDet", mikaDetectorStacks);
         if (!deployables.isEmpty()) {
             ListTag depList = new ListTag();
             for (ActiveDeployable dep : deployables) {
@@ -1488,6 +2002,36 @@ public class PlayerGenshinData {
         } else {
             data.anemoTornadoElement = Element.ANEMO;
         }
+        data.bowFastChargeTicks = Math.max(0, nbt.getIntOr("bowFcT", 0));
+        data.bowFastChargeCharges = Math.max(0, nbt.getIntOr("bowFcC", 0));
+        data.bowFastChargeCharId = data.bowFastChargeTicks > 0 ? nbt.getStringOr("bowFcId", "") : "";
+        data.dionaBurstTicks = Math.max(0, nbt.getIntOr("dionaBT", 0));
+        data.chongyunFieldTicks = Math.max(0, nbt.getIntOr("chongFld", 0));
+        data.candaceInfusionTicks = Math.max(0, nbt.getIntOr("candInf", 0));
+        data.wandererFlyingActive = nbt.getBooleanOr("wandFly", false);
+        data.wandererFlightPoints = Math.max(0f, nbt.getFloatOr("wandPts", 0f));
+        data.wandererFlightMaxPoints = Math.max(100f, nbt.getFloatOr("wandMax", 100f));
+        data.polestarFieldTicks = Math.max(0, nbt.getIntOr("poleT", 0));
+        if (data.polestarFieldTicks > 0) {
+            data.polestarFieldX = nbt.getDoubleOr("poleX", 0.0);
+            data.polestarFieldY = nbt.getDoubleOr("poleY", 0.0);
+            data.polestarFieldZ = nbt.getDoubleOr("poleZ", 0.0);
+        }
+        data.amberRainTicks = Math.max(0, nbt.getIntOr("ambRainT", 0));
+        if (data.amberRainTicks > 0) {
+            data.amberRainX = nbt.getDoubleOr("ambRX", 0.0);
+            data.amberRainY = nbt.getDoubleOr("ambRY", 0.0);
+            data.amberRainZ = nbt.getDoubleOr("ambRZ", 0.0);
+            data.amberRainRadius = Math.max(2.5f, nbt.getFloatOr("ambRR", 5.4f));
+        }
+        data.kaeyaBurstTicks = Math.max(0, nbt.getIntOr("kaeyaBT", 0));
+        if (data.kaeyaBurstTicks > 0) {
+            data.kaeyaBurstAgeTicks = Math.max(0, nbt.getIntOr("kaeyaBA", 0));
+            data.kaeyaIcicleCount = Math.max(3, Math.min(4, nbt.getIntOr("kaeyaIC", 3)));
+        } else {
+            data.kaeyaBurstAgeTicks = 0;
+            data.kaeyaIcicleCount = 3;
+        }
         data.zibaiPhaseTicks = Math.max(0, nbt.getIntOr("zibaiPhase", 0));
         data.zibaiRadiance = Math.max(0f, Math.min(100f, nbt.getFloatOr("zibaiRad", 0f)));
         data.zibaiStridesUsed = Math.max(0, nbt.getIntOr("zibaiStrides", 0));
@@ -1515,6 +2059,85 @@ public class PlayerGenshinData {
         data.gcsim.hudGaugeValue = Math.max(0f, nbt.getFloatOr("gHudV", 0f));
         data.gcsim.hudGaugeMax = Math.max(1f, nbt.getFloatOr("gHudM", 100f));
         data.gcsim.hudGaugeRgb = nbt.getIntOr("gHudC", 0xFFFFFF);
+        data.gcsim.activeNightsoulValue = Math.max(0f, nbt.getFloatOr("nsVal", 0f));
+        data.gcsim.activeNightsoulMax = Math.max(1f, nbt.getFloatOr("nsMax", 100f));
+        data.gcsim.activeNightsoulBlessing = data.gcsim.activeNightsoulValue > 0f;
+        data.electroMcBurstTicks = Math.max(0, nbt.getIntOr("emcQ", 0));
+        data.pyroMcRingTicks = Math.max(0, nbt.getIntOr("pmcE", 0));
+        data.fischlOzBirdTicks = Math.max(0, nbt.getIntOr("fischlBird", 0));
+        data.noelleBurstTicks = Math.max(0, nbt.getIntOr("noelleQ", 0));
+        data.noelleSpinTicks = Math.max(0, nbt.getIntOr("noelleSpin", 0));
+        data.razorWolfBurstTicks = Math.max(0, nbt.getIntOr("razorQ", 0));
+        data.eulaLightfallTicks = Math.max(0, nbt.getIntOr("eulaQT", 0));
+        data.eulaLightfallStacks = Math.max(0, nbt.getIntOr("eulaQS", 0));
+        data.xianglingPyronadoTicks = Math.max(0, nbt.getIntOr("xlQ", 0));
+        data.xingqiuSkillSwordTicks = Math.max(0, nbt.getIntOr("xqE", 0));
+        data.xingqiuRaincutterTicks = Math.max(0, nbt.getIntOr("xqQ", 0));
+        data.yanfeiSealCount = Math.max(0, nbt.getIntOr("yfSeals", 0));
+        data.yanfeiSealTicks = data.yanfeiSealCount > 0 ? 120 : 0;
+        data.yunjinFlagTicks = Math.max(0, nbt.getIntOr("yjQ", 0));
+        data.yunjinHoldFlagTicks = Math.max(0, nbt.getIntOr("yjHold", 0));
+        data.qiqiHeraldTicks = Math.max(0, nbt.getIntOr("qiqiE", 0));
+        data.qiqiHeraldSpinTicks = Math.max(0, nbt.getIntOr("qiqiSpin", 0));
+        data.lisaHoldAtmosphereTicks = Math.max(0, nbt.getIntOr("lisaSky", 0));
+        data.keqingUltDarkSkyTicks = Math.max(0, nbt.getIntOr("kqSky", 0));
+        data.beidouBurstTicks = Math.max(0, nbt.getIntOr("beidouQ", 0));
+        data.ningguangPassThroughBuffTicks = Math.max(0, nbt.getIntOr("ningGeo", 0));
+        data.yelanLifelineTicks = Math.max(0, nbt.getIntOr("yelanE", 0));
+        data.yelanDiceTicks = Math.max(0, nbt.getIntOr("yelanQ", 0));
+        data.sayuRollTicks = Math.max(0, nbt.getIntOr("sayuRoll", 0));
+        data.sayuRollElement = data.sayuRollTicks > 0 ? Element.fromId(nbt.getStringOr("sayuEl", "anemo")) : Element.ANEMO;
+        data.saraWingsTicks = Math.max(0, nbt.getIntOr("saraW", 0));
+        data.gorouQMovingTicks = Math.max(0, nbt.getIntOr("gorouQ", 0));
+        data.kukiRingTicks = Math.max(0, nbt.getIntOr("kukiE", 0));
+        data.kukiRingPulseTicks = Math.max(0, nbt.getIntOr("kukiP", 0));
+        data.kiraraCatboxTicks = Math.max(0, nbt.getIntOr("kiraraBox", 0));
+        data.ayakaSprintInvisTicks = Math.max(0, nbt.getIntOr("ayakaInv", 0));
+        data.monaSprintInvisTicks = Math.max(0, nbt.getIntOr("monaInv", 0));
+        data.candaceHoldShieldTicks = Math.max(0, nbt.getIntOr("candShd", 0));
+        data.laylaStarCount = Math.max(0, Math.min(4, nbt.getIntOr("laylaSt", 0)));
+        data.cynoEndseerTicks = Math.max(0, nbt.getIntOr("cynoEye", 0));
+        data.alhaithamMirrorCount = Math.max(0, Math.min(3, nbt.getIntOr("alhMir", 0)));
+        data.dehyaFlurryTicks = Math.max(0, nbt.getIntOr("dehyaQ", 0));
+        data.lynetteShadowTicks = Math.max(0, nbt.getIntOr("lynE", 0));
+        data.freminetPersTicks = Math.max(0, nbt.getIntOr("fremQ", 0));
+        data.lyneyHatCrawlTicks = Math.max(0, nbt.getIntOr("lyneyQ", 0));
+        data.neuvChargeTicks = Math.max(0, nbt.getIntOr("neuvCh", 0));
+        data.neuvBeamTicks = Math.max(0, nbt.getIntOr("neuvBm", 0));
+        data.kachinaMountedTicks = Math.max(0, nbt.getIntOr("kachMnt", 0));
+        data.mualaniSurfTicks = Math.max(0, nbt.getIntOr("mualSurf", 0));
+        data.mualaniWaveStacks = data.mualaniSurfTicks > 0 ? Math.max(0, Math.min(3, nbt.getIntOr("mualWave", 0))) : 0;
+        data.chascaFlightTicks = Math.max(0, nbt.getIntOr("chascFly", 0));
+        data.chascaBulletsLoaded = Math.max(0, Math.min(6, nbt.getIntOr("chascB", 0)));
+        data.chascaBulletElements = nbt.getIntOr("chascBE", 0);
+        data.ifaFlightTicks = Math.max(0, nbt.getIntOr("ifaFly", 0));
+        data.mavuikaSunringTicks = Math.max(0, nbt.getIntOr("mavSun", 0));
+        data.mavuikaBikeTicks = Math.max(0, nbt.getIntOr("mavBike", 0));
+        data.varesaPlungeReadyTicks = Math.max(0, nbt.getIntOr("varRdy", 0));
+        data.flinsMiniBurstReadyTicks = Math.max(0, nbt.getIntOr("flinRdy", 0));
+        data.anastasyaMode = Math.max(0, Math.min(2, nbt.getIntOr("anasM", 0)));
+        data.anastasyaStellarRemaining = Math.max(0, nbt.getIntOr("anasSt", 0));
+        data.anastasyaModeTicks = Math.max(0, nbt.getIntOr("anasT", 0));
+        data.sandroneMechTicks = Math.max(0, nbt.getIntOr("sandM", 0));
+        data.vesnaFlightTicks = Math.max(0, nbt.getIntOr("vesnFly", 0));
+        data.vesnaStellarInfusionTicks = Math.max(0, nbt.getIntOr("vesnInf", 0));
+        data.vesnaSpecialEReadyTicks = Math.max(0, nbt.getIntOr("vesnSpE", 0));
+        data.neferStrikeCharges = Math.max(0, Math.min(3, nbt.getIntOr("neferCh", 0)));
+        data.durinForm = Math.max(0, Math.min(2, nbt.getIntOr("durinF", 0)));
+        data.durinFormWindowTicks = Math.max(0, nbt.getIntOr("durinFT", 0));
+        data.columbinaHaloTicks = Math.max(0, nbt.getIntOr("colHalo", 0));
+        data.mizukiFloatTicks = Math.max(0, nbt.getIntOr("mizFlt", 0));
+        data.tartagliaMeleeTicks = Math.max(0, nbt.getIntOr("tartMel", 0));
+        data.freminetPersTimerTicks = Math.max(0, nbt.getIntOr("fremPT", 0));
+        data.freminetPersLevel = data.freminetPersTimerTicks > 0 ? Math.max(0, Math.min(4, nbt.getIntOr("fremPL", 0))) : 0;
+        data.skirkVoidRifts = Math.max(0, Math.min(3, nbt.getIntOr("skirkVR", 0)));
+        data.skirkStanceTicks = Math.max(0, nbt.getIntOr("skirkSt", 0));
+        data.iansanBurstTicks = Math.max(0, nbt.getIntOr("ianQT", 0));
+        data.iansanKineticScore = data.iansanBurstTicks > 0 ? Math.max(0f, Math.min(100f, nbt.getFloatOr("ianKin", 0f))) : 0f;
+        data.citlaliItzpapaTicks = Math.max(0, nbt.getIntOr("citItz", 0));
+        data.kinichGrappleTicks = Math.max(0, nbt.getIntOr("kinGr", 0));
+        data.kinichNightsoulCannonPts = data.kinichGrappleTicks > 0 ? Math.max(0, Math.min(20, nbt.getIntOr("kinPts", 0))) : 0;
+        data.mikaDetectorStacks = Math.max(0, Math.min(4, nbt.getIntOr("mikaDet", 0)));
         data.deployables.clear();
         if (nbt.contains("deps")) {
             ListTag depList = nbt.getListOrEmpty("deps");

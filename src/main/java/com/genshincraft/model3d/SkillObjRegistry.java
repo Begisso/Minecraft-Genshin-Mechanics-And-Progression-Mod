@@ -65,11 +65,11 @@ public final class SkillObjRegistry {
             new SkillObjDef(26, "mona_phantom",         "mona",            MotionStyle.FLOAT_SPIN,      false, 0xA8DCFF,  5.5f, 1.05f, 1.00f),
             new SkillObjDef(27, "mona_planetarium",     "mona",            MotionStyle.FLOAT_SPIN,      false, 0xCCE8FF,  3.2f, 1.95f, 1.20f),
             new SkillObjDef(28, "nahida_swing",         "nahida",          MotionStyle.FLOAT_SPIN,      true,  0xB6FF8C,  3.5f, 2.30f, 1.15f),
-            new SkillObjDef(29, "ningguang_screen",     "ningguang",       MotionStyle.GROUNDED_STATIC, false, 0xFFF3CC, 14.0f, 0.02f, 1.15f),
+            new SkillObjDef(29, "ningguang_screen",     "ningguang",       MotionStyle.GROUNDED_STATIC, true,  0xFFFFFF, 14.0f, 0.02f, 1.15f),
             new SkillObjDef(30, "traveler_dendro_lamp", "traveler_dendro", MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 12.0f, 0.02f, 1.05f),
             new SkillObjDef(31, "qiqi_talisman",        "qiqi",            MotionStyle.ORBIT_PLAYER,    true,  0xB8F4FF,  3.0f, 1.35f, 1.00f),
             new SkillObjDef(32, "razor_wolf",           "razor",           MotionStyle.SKY_RISE,        false, 0xDFB8FF,  3.2f, 0.25f, 1.20f),
-            new SkillObjDef(33, "sara_wings",           "kujou_sara",      MotionStyle.ORBIT_PLAYER,    false, 0xFFFFFF,  2.4f, 1.35f, 1.10f),
+            new SkillObjDef(33, "sara_wings",           "kujou_sara",      MotionStyle.BEHIND_PLAYER,   false, 0xFFFFFF,  2.4f, 1.35f, 1.10f),
             new SkillObjDef(34, "sayu_daruma",          "sayu",            MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 12.0f, 0.02f, 1.00f),
             new SkillObjDef(35, "shenhe_spirit",        "shenhe",          MotionStyle.SKY_RISE,        false, 0xD4F6FF,  3.2f, 0.15f, 1.10f),
             new SkillObjDef(36, "shinobu_ring",         "kuki_shinobu",    MotionStyle.FLOAT_SPIN,      false, 0xE6C8FF,  3.0f, 0.95f, 1.05f),
@@ -90,7 +90,7 @@ public final class SkillObjRegistry {
             new SkillObjDef(50, "venti_stormeye",       "venti",           MotionStyle.FLOAT_SPIN,      false, 0xDCFFF5,  8.0f, 1.75f, 1.15f),
             new SkillObjDef(51, "raiden_chakra",        "raiden",          MotionStyle.BEHIND_PLAYER,   false, 0xF2E0FF, 25.0f, 1.32f, 0.96f),
             new SkillObjDef(52, "furina_salon",         "furina",          MotionStyle.FLOAT_BOB,       false, 0xFFFFFF, 14.0f, 1.35f, 1.00f),
-            new SkillObjDef(53, "mavuika_sunring",      "mavuika",         MotionStyle.ORBIT_PLAYER,    false, 0xFFF0D4, 12.0f, 1.65f, 1.05f),
+            new SkillObjDef(53, "mavuika_sunring",      "mavuika",         MotionStyle.BEHIND_PLAYER,   false, 0xFFF0D4, 12.0f, 1.48f, 1.05f),
             new SkillObjDef(54, "arlecchino_balemoon",  "arlecchino",      MotionStyle.SKY_RISE,        false, 0xFFE2E2,  3.0f, 1.25f, 1.25f),
             new SkillObjDef(55, "neuvillette_droplet",  "neuvillette",     MotionStyle.FLOAT_BOB,       false, 0xE8F8FF,  4.0f, 1.05f, 0.95f),
             new SkillObjDef(56, "kazuha_maple",         "kazuha",          MotionStyle.FLOAT_SPIN,      false, 0xFFFFFF,  6.0f, 1.35f, 1.10f),
@@ -101,12 +101,16 @@ public final class SkillObjRegistry {
             new SkillObjDef(61, "chiori_tamoto",        "chiori",          MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 14.0f, 0.02f, 1.00f),
             new SkillObjDef(62, "emilie_lumidouce",     "emilie",          MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF, 14.0f, 0.02f, 1.05f),
             new SkillObjDef(63, "xianyun_starwicker",   "xianyun",         MotionStyle.ORBIT_PLAYER,    false, 0xFFFFFF, 12.0f, 1.65f, 1.00f),
-            new SkillObjDef(64, "columbina_seraph_halo","columbina",       MotionStyle.FLOAT_SPIN,      false, 0xF5FCFF, 12.0f, 1.85f, 1.10f),
+            new SkillObjDef(64, "columbina_seraph_halo","columbina",       MotionStyle.BEHIND_PLAYER,   false, 0xF5FCFF, 12.0f, 1.52f, 1.08f),
             new SkillObjDef(65, "ineffa_birgitta",      "ineffa",          MotionStyle.FLOAT_BOB,       false, 0xFFFFFF, 14.0f, 1.45f, 1.00f),
             new SkillObjDef(66, "zibai_moondrift",      "zibai",           MotionStyle.GROUNDED_STATIC, false, 0xFFF7E0, 12.0f, 0.02f, 1.05f),
             new SkillObjDef(67, "skirk_void_rift",      "skirk",           MotionStyle.FLOAT_SPIN,      false, 0xF4E8FF,  3.2f, 1.45f, 1.15f),
             new SkillObjDef(68, "escoffier_mek",        "escoffier",       MotionStyle.FOLLOW_SHOULDER, false, 0xFFFFFF, 20.0f, 1.52f, 0.92f),
-            new SkillObjDef(69, "anemo_mc_tornado",     "traveler_anemo",  MotionStyle.GROUNDED_SPIN,   true,  0xFFFFFF,  6.0f, 0.00f, 1.00f)
+            new SkillObjDef(69, "anemo_mc_tornado",     "traveler_anemo",  MotionStyle.GROUNDED_SPIN,   true,  0xFFFFFF,  6.0f, 0.00f, 1.00f),
+            new SkillObjDef(70, "amber_baron_bunny",    "amber",           MotionStyle.GROUNDED_STATIC, false, 0xFFFFFF,  8.0f, 0.00f, 1.00f),
+            new SkillObjDef(71, "kaeya_icicle",         "kaeya",           MotionStyle.ORBIT_PLAYER,    false, 0xE8F8FF,  8.0f, 1.05f, 1.00f),
+            new SkillObjDef(72, "rimegrass_thorn",      "rimegrass",       MotionStyle.GROUNDED_STATIC, true,  0xFFFFFF,  6.0f, 0.00f, 1.00f),
+            new SkillObjDef(73, "mualani_shark",        "mualani",         MotionStyle.FORWARD_LUNGE,   false, 0xFFFFFF,  4.0f, 0.00f, 1.00f)
     );
 
     private static final Map<String, SkillObjDef> BY_ID = new HashMap<>();

@@ -58,7 +58,7 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
 | `B` / `E` | Inventory / Bag |
 
 ## Commands
-- `/genshin menu` / `/genshin wish` / `/genshin recipes` — Open Genshin menus
+- `/genshin menu` / `/genshin wish` / `/genshin recipes` / `/genshin guide` *(visual 3×3 Crafting Grid & Instructions)* — Open Genshin menus
 - `/genshin heal` — Full party heal & revive
 - `/genshin domain` — Start a 3-Wave Artifact Domain challenge
 - `/maxall` or `/genshin maxall` *(OP)* — Unlock & max ALL 130 characters (Lv.100, C6, 10/10/10 talents, signature Lv.90 R5 weapons, 5★ Lv.20 BiS artifacts, 140 Oculi/element, all banners & recipes)

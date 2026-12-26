@@ -48,7 +48,7 @@ public final class GenshinNetworking {
         }
     }
 
-    public record SyncPlayerDataPayload(CompoundTag data, int activeSlot, float shieldHp, float shieldMaxHp, String shieldEl)
+    public record SyncPlayerDataPayload(CompoundTag data, int activeSlot, float shieldHp, float shieldMaxHp, String shieldEl, String shieldOwner)
             implements CustomPacketPayload {
         public static final Type<SyncPlayerDataPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_player"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SyncPlayerDataPayload> CODEC = StreamCodec.of(
@@ -59,6 +59,7 @@ public final class GenshinNetworking {
                     buf.writeFloat(p.shieldHp);
                     buf.writeFloat(p.shieldMaxHp);
                     buf.writeUtf(p.shieldEl == null ? "" : p.shieldEl);
+                    buf.writeUtf(p.shieldOwner == null ? "" : p.shieldOwner);
                 },
                 buf -> {
                     byte[] gz = buf.readByteArray(8 * 1024 * 1024);
@@ -68,6 +69,7 @@ public final class GenshinNetworking {
                             buf.readVarInt(),
                             buf.readFloat(),
                             buf.readFloat(),
+                            buf.readUtf(),
                             buf.readUtf()
                     );
                 }
@@ -77,7 +79,114 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked)
+    public static final int AURA_FLAG_ROOTED = 1 << 0;
+    public static final int AURA_FLAG_ULTRAVIOLET = 1 << 1;
+    public static final int AURA_FLAG_LUMINESCENT = 1 << 2;
+    public static final int AURA_FLAG_DISRUPTED = 1 << 3;
+    public static final int AURA_FLAG_WITHERING = 1 << 4;
+    public static final int AURA_FLAG_PURIFIED = 1 << 5;
+    public static final int AURA_FLAG_INFRARED = 1 << 6;
+    public static final int AURA_FLAG_PHOTOSYNTHESIS = 1 << 7;
+    public static final int AURA_FLAG_LISA_STACK_SHIFT = 8; // 2 bits (8..9): 0..3 Conductive stacks!
+    public static final int AURA_FLAG_LISA_STACK_MASK = 0x3 << AURA_FLAG_LISA_STACK_SHIFT;
+    public static final int AURA_FLAG_RIPTIDE = 1 << 10;
+    public static final int AURA_FLAG_HU_TAO_BLOOM = 1 << 11;
+    public static final int AURA_FLAG_YOIMIYA_BLAZE = 1 << 12;
+    public static final int AURA_FLAG_YELAN_MARKED = 1 << 13;
+
+    // Extended WorldZoneSnapshot kinds (0..4 = Sandstorm/Rimeline/Rimequod/Corrupt/Absorb)
+    public static final int ZONE_GEO_CONSTRUCT_RUNES = 10;
+    public static final int ZONE_GEO_MC_SPIKE_RING = 11;
+    public static final int ZONE_ELECTRO_MC_SIGIL = 12;
+    public static final int ZONE_DENDRO_MC_BURST = 13;
+    public static final int ZONE_HYDRO_MC_VORTEX = 14;
+    public static final int ZONE_SOURCEWATER_DROPLET = 15;
+    public static final int ZONE_LISA_ULT_FIELD = 16;
+    public static final int ZONE_FISCHL_OZ = 17;
+    public static final int ZONE_SUCROSE_BUTTERFLY = 18;
+    public static final int ZONE_DIONA_CRYO_FIELD = 19;
+    public static final int ZONE_ROSARIA_SPEAR_FIELD = 20;
+    public static final int ZONE_JEAN_DANDELION_FIELD = 21;
+    public static final int ZONE_MONA_PHANTOM = 22;
+    public static final int ZONE_VENTI_BLACK_HOLE = 23;
+    public static final int ZONE_VENTI_UPDRAFT = 24;
+    public static final int ZONE_KLEE_MINE = 25;
+    public static final int ZONE_ALBEDO_ISOTOMA = 26;
+    public static final int ZONE_XIANGLING_GUOBA = 27;
+    public static final int ZONE_GUOBA_CHILI = 28;
+    public static final int ZONE_NINGGUANG_JADE_SCREEN = 29;
+    public static final int ZONE_CHONGYUN_FROST_FIELD = 30;
+    public static final int ZONE_YAOYAO_YUEGUI = 31;
+    public static final int ZONE_KEQING_ULT_ARENA = 32;
+    public static final int ZONE_ZHONGLI_STELE = 33;
+    public static final int ZONE_ZHONGLI_METEOR_WARN = 34;
+    public static final int ZONE_GANYU_CRYO_DOMAIN = 35;
+    public static final int ZONE_HOMING_PROJECTILE = 36;
+    public static final int ZONE_DILUC_PHOENIX = 37;
+    public static final int ZONE_LISA_HOLD_CIRCLES = 38;
+    public static final int ZONE_CHONGYUN_GIANT_SWORD = 39;
+    public static final int ZONE_GANYU_ICICLE_DROP = 40;
+    public static final int ZONE_ZHONGLI_METEOR_FALL = 41;
+    // Stage 2-4 Extended Zones (Inazuma, Sumeru, Fontaine, Natlan, Snezhnaya, Nod-Krai!)
+    public static final int ZONE_SHENHE_BURST = 42;
+    public static final int ZONE_SAYU_DARUMA = 43;
+    public static final int ZONE_SARA_FEATHER_ORB = 44;
+    public static final int ZONE_GOROU_BANNER = 45;
+    public static final int ZONE_KUKI_ULT_KNIVES = 46;
+    public static final int ZONE_KIRARA_MINE = 47;
+    public static final int ZONE_KAZUHA_ULT_WALL = 48;
+    public static final int ZONE_KOKOMI_MEDUSA = 49;
+    public static final int ZONE_AYATO_BURST = 50;
+    public static final int ZONE_MIZUKI_CLOUD = 51;
+    public static final int ZONE_COLLEI_BURST = 52;
+    public static final int ZONE_DORI_TEAPOT = 53;
+    public static final int ZONE_LAYLA_BURST = 54;
+    public static final int ZONE_TIGHNARI_CHAOS = 55;
+    public static final int ZONE_ALHAITHAM_OCTAGON = 56;
+    public static final int ZONE_DEHYA_SANCTUM = 57;
+    public static final int ZONE_LYNETTE_HAT = 58;
+    public static final int ZONE_CHARLOTTE_BURST = 59;
+    public static final int ZONE_FURINA_SALON = 60;
+    public static final int ZONE_EMILIE_CASE = 61;
+    public static final int ZONE_KACHINA_TURRET = 62;
+    public static final int ZONE_ORORON_ULT = 63;
+    public static final int ZONE_KINICH_AJAW = 64;
+    public static final int ZONE_STELLAR_STAR = 65;
+    public static final int ZONE_ANASTASYA_SPIRE = 66;
+    public static final int ZONE_MITYA_CUBE = 67;
+    public static final int ZONE_ODETTE_CLONE = 68;
+    public static final int ZONE_VODYANITSA_INSTRUMENT = 69;
+    public static final int ZONE_AINO_BURST = 70;
+    public static final int ZONE_LINNEA_LUMI = 71;
+    public static final int ZONE_DAHLIA_PLATFORM = 72;
+    public static final int ZONE_MUALANI_SHARK = 73;
+    public static final int ZONE_COLLEI_BOOMERANG = 74;
+    public static final int ZONE_BAIZHU_SNAKE = 75;
+    public static final int ZONE_THOMA_WAVE = 76;
+    public static final int ZONE_SIGEWINNE_BUBBLE = 77;
+    public static final int ZONE_HEIZOU_VACUUM = 78;
+    public static final int ZONE_AYAKA_SOUMETSU = 79;
+    public static final int ZONE_DURIN_ULT_LIGHT = 80;
+    public static final int ZONE_DURIN_ULT_DARK = 81;
+    public static final int ZONE_VESNA_STORM = 82;
+    public static final int ZONE_ITTO_USHI = 83;
+    public static final int ZONE_NAVIA_CANNON_SALUTE = 84;
+    public static final int ZONE_FARUZAN_POLYHEDRON = 85;
+    public static final int ZONE_CITLALI_SKULL = 86;
+    public static final int ZONE_CHEVREUSE_SHELLS = 87;
+    public static final int ZONE_TRAVELER_CRYO_HAIL = 88;
+    public static final int ZONE_ALYOSHA_TEMPEST = 89;
+    public static final int ZONE_MITYA_SINGULARITY = 90;
+    public static final int ZONE_LINNEA_STARSTONE = 91;
+    public static final int ZONE_KACHINA_DRILL_FIELD = 92;
+    public static final int ZONE_AYATO_ILLUSION = 93;
+    public static final int ZONE_MONA_BUBBLE = 94;
+    public static final int ZONE_VALERIY_BEACON = 95;
+    public static final int ZONE_ILLUGA_TREMOR = 96;
+    public static final int ZONE_JAHODA_ZEPHYR = 97;
+    public static final int ZONE_NICOLE_SIGIL = 98;
+
+    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags)
             implements CustomPacketPayload {
         public static final Type<SyncEntityAuraPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_aura"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SyncEntityAuraPayload> CODEC = StreamCodec.of(
@@ -90,6 +199,7 @@ public final class GenshinNetworking {
                     buf.writeBoolean(p.burning);
                     buf.writeBoolean(p.stunned);
                     buf.writeBoolean(p.seedMarked);
+                    buf.writeVarInt(p.statusFlags);
                 },
                 buf -> {
                     int eid = buf.readVarInt();
@@ -97,8 +207,55 @@ public final class GenshinNetworking {
                     java.util.List<String> list = new java.util.ArrayList<>(n);
                     for (int i = 0; i < n; i++) list.add(buf.readUtf());
                     return new SyncEntityAuraPayload(eid, list, buf.readBoolean(), buf.readBoolean(),
-                            buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+                            buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readVarInt());
                 }
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public record WorldZoneSnapshot(int kind, double x, double y, double z, float radius, int remainingTicks, int maxTicks, int flags) {}
+
+    public record SyncWorldZonesPayload(List<WorldZoneSnapshot> zones) implements CustomPacketPayload {
+        public static final Type<SyncWorldZonesPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_world_zones"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncWorldZonesPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeVarInt(p.zones.size());
+                    for (WorldZoneSnapshot z : p.zones) {
+                        buf.writeVarInt(z.kind);
+                        buf.writeDouble(z.x);
+                        buf.writeDouble(z.y);
+                        buf.writeDouble(z.z);
+                        buf.writeFloat(z.radius);
+                        buf.writeVarInt(z.remainingTicks);
+                        buf.writeVarInt(z.maxTicks);
+                        buf.writeVarInt(z.flags);
+                    }
+                },
+                buf -> {
+                    int n = buf.readVarInt();
+                    java.util.List<WorldZoneSnapshot> list = new java.util.ArrayList<>(n);
+                    for (int i = 0; i < n; i++) {
+                        list.add(new WorldZoneSnapshot(
+                                buf.readVarInt(),
+                                buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                                buf.readFloat(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()
+                        ));
+                    }
+                    return new SyncWorldZonesPayload(list);
+                }
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public record UiSoundPayload(String soundKey) implements CustomPacketPayload {
+        public static final Type<UiSoundPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "ui_sound"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, UiSoundPayload> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, UiSoundPayload::soundKey,
+                UiSoundPayload::new
         );
 
         @Override
@@ -203,6 +360,46 @@ public final class GenshinNetworking {
         public static final int HYPERBLOOM_TRACE = 25;
         public static final int CRYO_HOMING_TRACE = 26;
         public static final int CRYO_SMALL_BURST = 27;
+        public static final int KAEYA_FROSTGNAW_FAN = 28;
+        public static final int ANEMO_PALM_VORTEX = 29;
+        public static final int CHAIN_LIGHTNING_ARC = 30;
+        public static final int DENDRO_FAN_SLASH = 31;
+        public static final int DENDRO_LOTUS_BLOOM_HIT = 32;
+        public static final int DENDRO_SKY_STRIKE = 33;
+        public static final int NATLAN_SPIKED_BURST = 34;
+        public static final int MONA_ASTROLABE_CA = 35;
+        public static final int KLEE_LASER_FLOWER = 36;
+        public static final int ALBEDO_FLOWER_BOOM = 37;
+        public static final int XINYAN_ROCK_FLAMES = 38;
+        public static final int YANFEI_SEAL_STAMP = 39;
+        public static final int KEQING_CLONE_SLASH = 40;
+        public static final int KEQING_FINAL_SLASH = 41;
+        public static final int XIAO_PLUNGE_SPEARS = 42;
+        public static final int TARTAGLIA_MELEE_SLASH = 43;
+        public static final int QIQI_ULT_CIRCLE = 44;
+        public static final int EULA_LIGHTFALL_BOOM = 45;
+        public static final int SUCROSE_WIND_UP = 46;
+        public static final int YELAN_ULT_THREADS = 47;
+        public static final int AYAKA_CRYO_E_SIGIL = 48;
+        public static final int AYAKA_CA_SLASHES = 49;
+        public static final int RAIDEN_Q_SLASHES = 50;
+        public static final int KOKOMI_RIPPLE = 51;
+        public static final int AYATO_LOTUS_HIT = 52;
+        public static final int AYATO_HYDRO_SLASH = 53;
+        public static final int ALHAITHAM_LASER_SLASH = 54;
+        public static final int NAVIA_GEO_FAN = 55;
+        public static final int SIGEWINNE_HEART_RINGS = 56;
+        public static final int EMILIE_SKY_STRIKE = 57;
+        public static final int SKIRK_RAPID_SLASHES = 58;
+        public static final int NEUVILLETTE_HYDRO_BEAM = 59;
+        public static final int SANDRONE_CRYO_LASER = 60;
+        public static final int NICOLE_HEX_PHANTOM = 61;
+        public static final int FLINS_LUNAR_PLUNGE = 62;
+        public static final int FLINS_HOLD_LIGHTNING = 63;
+        public static final int SARA_LIGHTNING_PILLAR = 64;
+        public static final int KINICH_AJAW_BREATH = 65;
+        public static final int KAZUHA_MAPLE_PULSE = 66;
+        public static final int VARKA_DUAL_SLASH = 67;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(
@@ -245,6 +442,19 @@ public final class GenshinNetworking {
         public static final int DASH = 10;
         public static final int PLUNGE = 11;
         public static final int SKILL_HOLD_GUARD = 12;
+        public static final int SKILL_HOLD_TICK = 13;
+        public static final int WATER_LEAP = 14;
+        public static final int WANDERER_FLIGHT_INPUT = 15;
+        public static final int BURST_HOLD = 17;
+        public static final int SAYU_CANCEL_ROLL = 18;
+        public static final int KIRARA_CATBOX_JUMP = 19;
+        public static final int NEUVILLETTE_CHARGE_TICK = 20;
+        public static final int CHASCA_CHARGE_TICK = 21;
+        public static final int CHASCA_FIRE_VOLLEY = 22;
+        public static final int KACHINA_BOUNCE_TICK = 23;
+        public static final int YAE_DASH_SKILL = 24;
+        public static final int VESNA_FLIGHT_INPUT = 25;
+        public static final int MAVUIKA_BIKE_FLIGHT = 26;
 
         public CastAbilityPayload(int action) {
             this(action, 0f, 0f);
@@ -346,6 +556,40 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    public record ArtifactTreeSnapshot(int x, int y, int z, String setId, boolean activated, int wave, int mobsLeft) {}
+
+    public record SyncArtifactTreesPayload(List<ArtifactTreeSnapshot> trees) implements CustomPacketPayload {
+        public static final Type<SyncArtifactTreesPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_trees"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncArtifactTreesPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeVarInt(p.trees.size());
+                    for (ArtifactTreeSnapshot t : p.trees) {
+                        buf.writeInt(t.x);
+                        buf.writeInt(t.y);
+                        buf.writeInt(t.z);
+                        buf.writeUtf(t.setId == null ? "" : t.setId);
+                        buf.writeBoolean(t.activated);
+                        buf.writeVarInt(t.wave);
+                        buf.writeVarInt(t.mobsLeft);
+                    }
+                },
+                buf -> {
+                    int n = buf.readVarInt();
+                    java.util.List<ArtifactTreeSnapshot> list = new java.util.ArrayList<>(n);
+                    for (int i = 0; i < n; i++) {
+                        list.add(new ArtifactTreeSnapshot(
+                                buf.readInt(), buf.readInt(), buf.readInt(),
+                                buf.readUtf(), buf.readBoolean(), buf.readVarInt(), buf.readVarInt()
+                        ));
+                    }
+                    return new SyncArtifactTreesPayload(list);
+                }
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public static void registerPayloadTypes() {
         PayloadTypeRegistry.clientboundPlay().register(SyncPlayerDataPayload.TYPE, SyncPlayerDataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncEntityAuraPayload.TYPE, SyncEntityAuraPayload.CODEC);
@@ -356,6 +600,9 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(SkillVfxPayload.TYPE, SkillVfxPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncStatuesPayload.TYPE, SyncStatuesPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OculusCompassTargetPayload.TYPE, OculusCompassTargetPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SyncWorldZonesPayload.TYPE, SyncWorldZonesPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SyncArtifactTreesPayload.TYPE, SyncArtifactTreesPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(UiSoundPayload.TYPE, UiSoundPayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ViewfinderSkillPayload.TYPE, ViewfinderSkillPayload.CODEC);
@@ -397,8 +644,8 @@ public final class GenshinNetworking {
     }
 
     public static void broadcastAura(ServerLevel world, int entityId, double x, double y, double z,
-                                     List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked) {
-        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning, stunned, seedMarked);
+                                     List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags) {
+        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning, stunned, seedMarked, statusFlags);
         for (ServerPlayer p : world.players()) {
             if (p.distanceToSqr(x, y, z) <= 48.0 * 48.0) {
                 ServerPlayNetworking.send(p, payload);

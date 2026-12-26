@@ -51,6 +51,18 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             state.showRightSleeve = true;
             state.showLeftPants = true;
             state.showRightPants = true;
+            // Keqing Elemental Burst: completely invisible while flashing across Starward Sword arena!
+            if (ClientGenshinState.playerData.keqingUltDarkSkyTicks > 0) {
+                state.isInvisible = true;
+                state.rightHandItemState.clear();
+                state.leftHandItemState.clear();
+                state.headEquipment = ItemStack.EMPTY;
+                state.chestEquipment = ItemStack.EMPTY;
+                state.legsEquipment = ItemStack.EMPTY;
+                state.feetEquipment = ItemStack.EMPTY;
+                state.showCape = false;
+                return;
+            }
             // Hide blocky vanilla armor boxes & cape on the render snapshot when rendering a real 3D Genshin FBX model
             // (keep Elytra visible when worn, and never touch actual server armor protection!)
             if (Genshin3DCharacterLayer.hasActive3DModelFor(state)) {
@@ -62,13 +74,17 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
                 state.feetEquipment = ItemStack.EMPTY;
                 state.showCape = false;
                 // Hide flat 2D CharacterSlotItem portrait cards from the player's hands so the real 3D Genshin weapon shines!
+                boolean aimingBow = ClientGenshinState.bowChargeActive && ClientGenshinState.bowChargeTicks >= 3;
                 if (state.rightHandItemStack != null && state.rightHandItemStack.getItem() instanceof CharacterSlotItem) {
                     state.rightHandItemState.clear();
-                    state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+                    state.rightArmPose = aimingBow ? HumanoidModel.ArmPose.BOW_AND_ARROW : HumanoidModel.ArmPose.EMPTY;
                 }
                 if (state.leftHandItemStack != null && state.leftHandItemStack.getItem() instanceof CharacterSlotItem) {
                     state.leftHandItemState.clear();
-                    state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+                    state.leftArmPose = aimingBow ? HumanoidModel.ArmPose.BOW_AND_ARROW : HumanoidModel.ArmPose.EMPTY;
+                }
+                if (aimingBow && state.leftArmPose == HumanoidModel.ArmPose.EMPTY) {
+                    state.leftArmPose = HumanoidModel.ArmPose.BOW_AND_ARROW;
                 }
             }
         }

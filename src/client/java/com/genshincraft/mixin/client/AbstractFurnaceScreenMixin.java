@@ -1,6 +1,7 @@
 package com.genshincraft.mixin.client;
 
 import com.genshincraft.client.ClientGenshinState;
+import com.genshincraft.client.inventory.ExpandedClientBridges;
 import com.genshincraft.client.screen.CookingBookScreen;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.data.PlayerGenshinData;
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -25,13 +27,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Enhances the vanilla Furnace / Smoker GUI cleanly:
- * - Draws crisp recessed vanilla-style slot boxes for our 3 extra culinary ingredient slots (37,17), (18,17), (37,36)
- * - Moves the vanilla Recipe Book button cleanly to (leftPos + 10, topPos + 52) so nothing overlaps
- * - Adds a compact [Cook] button opening the searchable Genshin Cooking Recipe Book
- * - Shows a live Genshin Dish preview icon when ingredients match a recipe!
+ * - Draws recessed vanilla-style slot boxes for our 3 extra culinary ingredient slots (37,17), (18,17), (37,36)
+ * - Moves vanilla Recipe Book button to (leftPos + 10, topPos + 52)
+ * - Adds a prominent golden [★ Recipes] button (kept aligned with leftPos even when Recipe Book toggles!)
+ *   AND a quick Genshin Cooking header button when the vanilla Recipe Book is open so Genshin Cooking recipes are
+ *   always one click away and impossible to miss!
+ * - Shows a live Genshin Dish match preview icon + name/effect when ingredients match a recipe!
  */
 @Mixin(AbstractFurnaceScreen.class)
 public abstract class AbstractFurnaceScreenMixin<T extends AbstractFurnaceMenu> extends AbstractRecipeBookScreen<T> {
+    @Unique
+    private Button genshincraft$cookButton;
+
+    @Unique
+    private Button genshincraft$recipeBookGenshinBtn;
+
     protected AbstractFurnaceScreenMixin(T menu, RecipeBookComponent<?> recipeBook, Inventory inv, Component title) {
         super(menu, recipeBook, inv, title);
     }
@@ -43,15 +53,37 @@ public abstract class AbstractFurnaceScreenMixin<T extends AbstractFurnaceMenu> 
 
     @Inject(method = "init", at = @At("TAIL"))
     private void genshincraft$addCookingBookButton(CallbackInfo ci) {
-        this.addRenderableWidget(Button.builder(Component.literal("Cook"), b -> {
+        this.genshincraft$cookButton = Button.builder(Component.literal("★ Recipes"), b -> {
             if (this.minecraft != null) {
                 this.minecraft.gui.setScreen(new CookingBookScreen(this));
             }
-        }).bounds(this.leftPos + 141, this.topPos + 53, 30, 18).build());
+        }).bounds(this.leftPos + 114, this.topPos + 56, 56, 17).build();
+        this.addRenderableWidget(this.genshincraft$cookButton);
+
+        this.genshincraft$recipeBookGenshinBtn = Button.builder(Component.literal("★ Genshin Cooking Recipes"), b -> {
+            if (this.minecraft != null) {
+                this.minecraft.gui.setScreen(new CookingBookScreen(this));
+            }
+        }).bounds(this.leftPos - 148, this.topPos - 20, 146, 18).build();
+        this.genshincraft$recipeBookGenshinBtn.setVisible(false);
+        this.addRenderableWidget(this.genshincraft$recipeBookGenshinBtn);
     }
 
     @Inject(method = "extractBackground", at = @At("TAIL"))
     private void genshincraft$drawExtraFurnaceSlotsAndPreview(GuiGraphicsExtractor g, CallbackInfo ci) {
+        // Keep buttons perfectly anchored to leftPos / topPos even when vanilla Recipe Book toggles!
+        if (this.genshincraft$cookButton != null) {
+            this.genshincraft$cookButton.setPosition(this.leftPos + 114, this.topPos + 56);
+        }
+        boolean rbOpen = (this instanceof ExpandedClientBridges.RecipeBookScreenBridge rb)
+                && rb.genshincraft$isRecipeBookVisible();
+        if (this.genshincraft$recipeBookGenshinBtn != null) {
+            this.genshincraft$recipeBookGenshinBtn.setVisible(rbOpen);
+            if (rbOpen) {
+                this.genshincraft$recipeBookGenshinBtn.setPosition(Math.max(4, this.leftPos - 150), Math.max(4, this.topPos - 20));
+            }
+        }
+
         // Draw vanilla-style recessed 18x18 slot backgrounds for extra ingredient slots 3, 4, 5!
         drawRecessedSlot(g, this.leftPos + 36, this.topPos + 16);
         drawRecessedSlot(g, this.leftPos + 17, this.topPos + 16);
@@ -74,14 +106,14 @@ public abstract class AbstractFurnaceScreenMixin<T extends AbstractFurnaceMenu> 
                     g.fill(px - 2, py - 2, px + 18, py + 18, unlocked ? 0xCC1B2820 : 0xCC2A1418);
                     g.outline(px - 2, py - 2, 20, 20, unlocked ? 0xFF70F088 : 0xFFFF5555);
                     g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getFoodIcon(match.id()), px, py, 0f, 0f, 16, 16, 16, 16);
-                    if (!unlocked) {
-                        g.text(this.font, "Lock", px - 2, py + 20, 0xFFFF6666, true);
-                    }
+                    String tag = unlocked ? "Ready" : "Lock";
+                    g.text(this.font, tag, px - 4, py + 19, unlocked ? 0xFF70F088 : 0xFFFF6666, true);
                 }
             }
         }
     }
 
+    @Unique
     private static void drawRecessedSlot(GuiGraphicsExtractor g, int x, int y) {
         g.fill(x, y, x + 18, y + 18, 0xFF8B8B8B);
         g.fill(x, y, x + 17, y + 1, 0xFF373737);

@@ -207,6 +207,10 @@ public final class Genshin3DSkillObjRenderer {
     private static final Identifier TORNADO_PYRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_pyro.png");
     private static final Identifier TORNADO_HYDRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_hydro.png");
     private static final Identifier TORNADO_ELECTRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_electro.png");
+    private static final Identifier TORNADO_GEO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_geo.png");
+    private static final Identifier TORNADO_ABYSS_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/anemo_mc_tornado_abyss.png");
+    private static final Identifier RIMEGRASS_THORN_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/rimegrass_thorn.png");
+    private static final Identifier RIMEGRASS_THORN_ELECTRO_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/models3d/skillobjs/rimegrass_thorn_electro.png");
 
     /**
      * Renders Anemo Traveler's towering 3D Blender-sculpted Gust Surge Tornado funnel
@@ -231,6 +235,8 @@ public final class Genshin3DSkillObjRenderer {
             case PYRO -> TORNADO_PYRO_TEX;
             case HYDRO -> TORNADO_HYDRO_TEX;
             case ELECTRO -> TORNADO_ELECTRO_TEX;
+            case GEO -> TORNADO_GEO_TEX;
+            case ABYSS -> TORNADO_ABYSS_TEX;
             default -> TORNADO_ANEMO_TEX;
         };
 
@@ -246,7 +252,7 @@ public final class Genshin3DSkillObjRenderer {
         poseStack.mulPose(rotMat);
         poseStack.scale(scaleXZ, scaleY, scaleXZ);
 
-        RenderType rt = RenderTypes.entityTranslucentEmissive(tex);
+        RenderType rt = Genshin3DCharacterLayer.getGenshinVfxRenderType(tex);
         final float[] posArr = mesh.pos;
         final float[] normArr = mesh.norm;
         final float[] uvArr = mesh.uv;
@@ -265,6 +271,135 @@ public final class Genshin3DSkillObjRenderer {
             }
         });
         poseStack.popPose();
+    }
+
+    /**
+     * Renders our Blender-sculpted 3D Rimegrass curling frost-thorn vine cluster
+     * (in Frost Cyan-Mint for Rimequod/Rimeline, or Electro-Violet when Galvanized!).
+     */
+    public static void renderRimegrassThornCluster(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                                   double x, double y, double z,
+                                                   float rotY, float scaleMul, boolean galvanized,
+                                                   int remainingTicks, int maxTicks, float timeSec) {
+        if (remainingTicks <= 0) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get("rimegrass_thorn");
+        if (loaded == null) return;
+
+        float elapsed = Math.max(0.0f, maxTicks - remainingTicks);
+        float grow = Math.min(1.0f, elapsed / 8.0f);
+        float ease = 1.0f - (1.0f - grow) * (1.0f - grow);
+        float fade = Math.min(1.0f, remainingTicks / 16.0f);
+        float env = ease * fade;
+        if (env <= 0.02f) return;
+
+        float pulse = 1.0f + (float) Math.sin(timeSec * 3.8f + rotY) * 0.045f;
+        float scale = scaleMul * (0.35f + 0.65f * ease) * (0.72f + 0.28f * fade) * pulse;
+        int alpha = clampByte(env * 242.0f);
+
+        Identifier tex = galvanized ? RIMEGRASS_THORN_ELECTRO_TEX : RIMEGRASS_THORN_TEX;
+        Genshin3DWeaponData mesh = loaded.mesh();
+
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        Matrix4f rotMat = new Matrix4f().rotateY(rotY);
+        poseStack.mulPose(rotMat);
+        poseStack.scale(scale, scale, scale);
+
+        RenderType rt = Genshin3DCharacterLayer.getGenshinVfxRenderType(tex);
+        final float[] posArr = mesh.pos;
+        final float[] normArr = mesh.norm;
+        final float[] uvArr = mesh.uv;
+        final int[] idxArr = mesh.indices;
+        final int triCount = mesh.triCount;
+        final int fullBright = 0x00F000F0;
+        final int overlay = OverlayTexture.NO_OVERLAY;
+
+        collector.submitCustomGeometry(poseStack, rt, (pose, consumer) -> {
+            for (int t = 0; t < triCount; t++) {
+                int tb = t * 3;
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb], 1f, 1f, 1f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 1], 1f, 1f, 1f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 2], 1f, 1f, 1f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 2], 1f, 1f, 1f, alpha, overlay, fullBright);
+            }
+        });
+        poseStack.popPose();
+    }
+
+    /**
+     * Renders one of Kaeya's Blender-sculpted 3D Glacial Waltz Cryo kite icicles oriented cleanly along its orbit tangent!
+     */
+    public static void renderKaeyaIcicle(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                         double x, double y, double z,
+                                         float orbitAngleRad, int remainingTicks, float timeSec) {
+        if (remainingTicks <= 0) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get("kaeya_icicle");
+        if (loaded == null) return;
+
+        float fade = Math.min(1.0f, remainingTicks / 16.0f);
+        float scale = 0.92f * (0.65f + 0.35f * fade);
+        float bob = (float) Math.sin(timeSec * 5.2f + orbitAngleRad * 2.0f) * 0.06f;
+        int alpha = clampByte(fade * 245.0f);
+        if (alpha <= 6) return;
+
+        Genshin3DWeaponData mesh = loaded.mesh();
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y + bob - camPos.y, z - camPos.z);
+        // Align icicle leading tip tangentially forward along orbit direction with subtle crystalline bank tilt!
+        Matrix4f rotMat = new Matrix4f()
+                .rotateY(-orbitAngleRad)
+                .rotateZ(0.16f * (float) Math.sin(timeSec * 4.0f + orbitAngleRad))
+                .rotateX(0.10f);
+        poseStack.mulPose(rotMat);
+        poseStack.scale(scale, scale, scale);
+
+        RenderType rt = alpha < 240
+                ? Genshin3DCharacterLayer.getGenshinVfxRenderType(loaded.textureId())
+                : Genshin3DCharacterLayer.getGenshinCelRenderType(loaded.textureId());
+
+        final float[] posArr = mesh.pos;
+        final float[] normArr = mesh.norm;
+        final float[] uvArr = mesh.uv;
+        final int[] idxArr = mesh.indices;
+        final int triCount = mesh.triCount;
+        final int fullBright = 0x00F000F0;
+        final int overlay = OverlayTexture.NO_OVERLAY;
+
+        collector.submitCustomGeometry(poseStack, rt, (pose, consumer) -> {
+            for (int t = 0; t < triCount; t++) {
+                int tb = t * 3;
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb], 0.94f, 0.99f, 1.0f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 1], 0.94f, 0.99f, 1.0f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 2], 0.94f, 0.99f, 1.0f, alpha, overlay, fullBright);
+                emit(consumer, pose, posArr, normArr, uvArr, idxArr[tb + 2], 0.94f, 0.99f, 1.0f, alpha, overlay, fullBright);
+            }
+        });
+        poseStack.popPose();
+    }
+
+    /** Renders any registered 3D SkillObj by ID at an explicit world position with rotation, tilt, scale, and alpha! */
+    public static void renderNamedAt(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                     String objId, double x, double y, double z,
+                                     float rotY, float tiltX, float scaleMul, int alpha) {
+        SkillObjRegistry.SkillObjDef def = SkillObjRegistry.byId(objId);
+        if (def == null) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get(objId);
+        if (loaded == null) return;
+        renderMeshAt(poseStack, collector, camPos, loaded, def, x, y, z, rotY, tiltX, def.scaleMul() * scaleMul, alpha);
+    }
+
+    /** Renders any registered 3D SkillObj by ID with explicit custom RGB tint (e.g., fully blue translucent Kokomi Medusa!). */
+    public static void renderNamedTintedAt(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                           String objId, double x, double y, double z,
+                                           float rotY, float tiltX, float scaleMul, int tintRgb, int alpha) {
+        SkillObjRegistry.SkillObjDef def = SkillObjRegistry.byId(objId);
+        if (def == null) return;
+        Genshin3DSkillObjLoader.LoadedSkillObj loaded = Genshin3DSkillObjLoader.get(objId);
+        if (loaded == null) return;
+        SkillObjRegistry.SkillObjDef custom = new SkillObjRegistry.SkillObjDef(
+                def.index(), def.id(), def.characterId(), def.motion(), alpha < 245,
+                tintRgb, def.defaultDurationSec(), def.heightOffset(), def.scaleMul());
+        renderMeshAt(poseStack, collector, camPos, loaded, custom, x, y, z, rotY, tiltX, def.scaleMul() * scaleMul, alpha);
     }
 
     private static void renderMeshAt(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
@@ -291,7 +426,7 @@ public final class Genshin3DSkillObjRenderer {
         }
 
         RenderType rt = (def.translucentGlow() || alpha < 250)
-                ? RenderTypes.entityTranslucentEmissive(loaded.textureId())
+                ? Genshin3DCharacterLayer.getGenshinVfxRenderType(loaded.textureId())
                 : Genshin3DCharacterLayer.getGenshinCelRenderType(loaded.textureId());
 
         final float[] posArr = mesh.pos;

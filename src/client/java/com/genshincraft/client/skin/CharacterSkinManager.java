@@ -32,6 +32,7 @@ public final class CharacterSkinManager {
     public static final Identifier DUST_OF_AZOTH_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/dust_of_azoth.png");
     public static final Identifier STATUE_OF_THE_SEVEN_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/statue_of_the_seven.png");
     public static final Identifier OCULI_COMPASS_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/oculi_compass.png");
+    public static final Identifier ZIBAI_SPECIAL_SKILL_ICON = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/talents/zibai_skill_special.png");
 
     private CharacterSkinManager() {}
 
@@ -56,6 +57,8 @@ public final class CharacterSkinManager {
             case ANEMO -> "anemo";
             case GEO -> "geo";
             case DENDRO -> "dendro";
+            case PHOTO -> "photo";
+            case ABYSS -> "abyss";
             default -> "pyro";
         };
         return Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/ui/element_" + key + ".png");

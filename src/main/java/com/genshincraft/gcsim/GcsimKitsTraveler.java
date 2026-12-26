@@ -29,7 +29,15 @@ public final class GcsimKitsTraveler {
         if (data == null || actor == null || stats == null || !actor.characterId.startsWith("traveler_")) {
             return GcsimBuffEngine.HitBonuses.NONE;
         }
-        double dmg = 0, cr = 0, cd = 0;
+        double dmg = 0, cr = 0, cd = 0, react = 0;
+        // Nod-Krai ("Song of the Welkin Moon: Act VIII — True Moon"): Enhanced Elemental Charged Attack (+25% CA DMG for ALL 7 Travelers!)
+        if (kind == GcsimBuffEngine.AttackKind.CHARGED) {
+            dmg += 0.25;
+        }
+        // Snezhnaya Granted Passive: Superconduct/Stellar-Conduct & Cryo/Stellar Swirl Base DMG scaled by Traveler ATK!
+        if (com.genshincraft.character.SpecialQuestBuffs.computeTravelerResonance(data).hasSnezhnayaPassive()) {
+            react += com.genshincraft.character.SpecialQuestBuffs.computeSnezhnayaStellarBaseBonus(stats.totalAtk());
+        }
         switch (actor.characterId) {
             case "traveler_dendro" -> {
                 if (actor.hasA4Passive()) {
@@ -49,7 +57,7 @@ public final class GcsimKitsTraveler {
             }
             default -> {}
         }
-        return new GcsimBuffEngine.HitBonuses(dmg, cr, cd, 0, 0, 0, 0);
+        return new GcsimBuffEngine.HitBonuses(dmg, cr, cd, 0, 0, react, 0);
     }
 
     public static void onSkillCast(ServerPlayer player, PlayerGenshinData data, CharacterInstance actor, ComputedStats stats) {
@@ -127,6 +135,32 @@ public final class GcsimKitsTraveler {
             targetAura.applyNamedResShred("trav_elec_c2", Element.ELECTRO, 0.15, 160);
         } else if ("traveler_cryo".equals(actor.characterId) && actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.BURST) {
             targetAura.applyNamedResShred("trav_cryo_c2", Element.CRYO, 0.15, 160);
+        }
+    }
+
+    public static void onReaction(PlayerGenshinData data, AuraState targetAura, ReactionType reaction, Element otherEl) {
+        if (data == null) return;
+        var g = data.gcsim;
+        // Traveler (Cryo) A1: Frozen or Melt grants +15% Cryo DMG for 10s!
+        if (data.isInParty("traveler_cryo") && (reaction == ReactionType.FROZEN || reaction == ReactionType.MELT)) {
+            g.putMod(new GcsimBuffEngine.TimedMod("trav_cryo_a1", "traveler_cryo", false, false, Element.CRYO,
+                    GcsimBuffEngine.AttackKind.ANY, 200).dmgBonus(0.15));
+        }
+        // Traveler (Pyro) A4: Pyro reactions restore +5 Energy (12s CD)!
+        if (data.isInParty("traveler_pyro") && !g.hasStatus("trav_pyro_a4_cd")
+                && (reaction == ReactionType.VAPORIZE || reaction == ReactionType.MELT
+                || reaction == ReactionType.OVERLOADED || reaction == ReactionType.BURNING || reaction == ReactionType.BURGEON)) {
+            g.setStatus("trav_pyro_a4_cd", "traveler_pyro", 240);
+            CharacterInstance pmc = data.roster.get("traveler_pyro");
+            if (pmc != null) pmc.addEnergy(5.0f, 1.0);
+        }
+        // Traveler (Anemo) C6: also shreds -20% RES of the Swirled/absorbed element!
+        if (data.isInParty("traveler_anemo") && reaction == ReactionType.SWIRL && targetAura != null
+                && otherEl != null && otherEl != Element.ANEMO && otherEl != Element.PHYSICAL) {
+            CharacterInstance amc = data.roster.get("traveler_anemo");
+            if (amc != null && amc.constellation >= 6) {
+                targetAura.applyNamedResShred("trav_anemo_c6_abs", otherEl, 0.20, 200);
+            }
         }
     }
 }

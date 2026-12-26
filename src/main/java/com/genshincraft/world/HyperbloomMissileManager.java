@@ -230,7 +230,7 @@ public final class HyperbloomMissileManager {
                 ComputedStats stats = pData.computeStats(esc);
                 AABB smallBurst = AABB.ofSize(new Vec3(tx, ty, tz), 5.2, 4.0, 5.2);
                 List<LivingEntity> victims = sw.getEntitiesOfClass(LivingEntity.class, smallBurst,
-                        e -> e.isAlive() && !(e instanceof ServerPlayer) && (e == primary || ElementalCombatEngine.canAffectEntity(owner, e)));
+                        e -> e.isAlive() && (e == primary || ElementalCombatEngine.canAffectEntity(owner, e)));
                 for (LivingEntity v : victims) {
                     ElementalCombatEngine.dealElementalHit(sw, owner, v, esc, stats,
                             Element.CRYO, m.damageOrScaling, m.multiplier, 1.0, 1.0f,
@@ -263,14 +263,14 @@ public final class HyperbloomMissileManager {
     public static LivingEntity findClosestEnemy(ServerLevel sw, ServerPlayer owner, Vec3 origin, double radius) {
         AABB search = AABB.ofSize(origin, radius * 2.0, radius * 1.4, radius * 2.0);
         List<LivingEntity> candidates = sw.getEntitiesOfClass(LivingEntity.class, search,
-                e -> e.isAlive() && !(e instanceof ServerPlayer) && ElementalCombatEngine.canAffectEntity(owner, e));
+                e -> ElementalCombatEngine.canAffectEntity(owner, e));
         LivingEntity bestPriority = null;
         double bestPriorityD = Double.MAX_VALUE;
         LivingEntity bestAny = null;
         double bestAnyD = Double.MAX_VALUE;
         for (LivingEntity c : candidates) {
             double d = c.position().distanceToSqr(origin);
-            if ((c instanceof Monster || c instanceof TrainingDummyEntity) && d < bestPriorityD) {
+            if ((c instanceof Monster || c instanceof TrainingDummyEntity || c instanceof ServerPlayer) && d < bestPriorityD) {
                 bestPriorityD = d;
                 bestPriority = c;
             }

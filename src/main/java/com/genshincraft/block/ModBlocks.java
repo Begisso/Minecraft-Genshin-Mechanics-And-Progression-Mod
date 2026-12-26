@@ -52,6 +52,15 @@ public final class ModBlocks {
                     .lightLevel(s -> 9)
                     .noOcclusion());
 
+    public static final Block GEO_CONSTRUCT = registerBlockOnly("geo_construct",
+            GeoConstructBlock::new,
+            BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.GOLD)
+                    .strength(3.0f, 3.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(BlockSoundSets.STONE)
+                    .lightLevel(s -> 10));
+
     private static Block registerStatueOfSeven() {
         Identifier id = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "statue_of_the_seven");
         ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, id);
@@ -84,6 +93,15 @@ public final class ModBlocks {
         Registry.register(BuiltInRegistries.BLOCK, blockKey, block);
         Registry.register(BuiltInRegistries.ITEM, itemKey,
                 new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix()));
+        return block;
+    }
+
+    private static <T extends Block> T registerBlockOnly(String path, Function<BlockBehaviour.Properties, T> factory,
+                                                       BlockBehaviour.Properties props) {
+        Identifier id = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, path);
+        ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, id);
+        T block = factory.apply(props.setId(blockKey));
+        Registry.register(BuiltInRegistries.BLOCK, blockKey, block);
         return block;
     }
 

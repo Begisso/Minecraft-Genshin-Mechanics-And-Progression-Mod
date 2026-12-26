@@ -107,6 +107,40 @@ public final class GenshinWorldData {
 
     private final List<StatueRecord> statues = new ArrayList<>();
     private final List<OculusRecord> oculi = new ArrayList<>();
+    private final java.util.LinkedHashSet<String> playerPlacedPlants = new java.util.LinkedHashSet<>();
+    private final java.util.LinkedHashSet<String> claimedWorldGenPlants = new java.util.LinkedHashSet<>();
+
+    public static String plantKey(String dimensionId, BlockPos pos) {
+        return (dimensionId == null ? "minecraft:overworld" : dimensionId) + "|" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
+    }
+
+    public void markPlayerPlacedPlant(String dimensionId, BlockPos pos) {
+        String key = plantKey(dimensionId, pos);
+        playerPlacedPlants.add(key);
+        if (playerPlacedPlants.size() > 8000) {
+            Iterator<String> it = playerPlacedPlants.iterator();
+            if (it.hasNext()) { it.next(); it.remove(); }
+        }
+    }
+
+    public boolean isPlayerPlacedPlant(String dimensionId, BlockPos pos) {
+        return playerPlacedPlants.contains(plantKey(dimensionId, pos));
+    }
+
+    public boolean isWorldGenPlantClaimed(String key) {
+        return key != null && claimedWorldGenPlants.contains(key);
+    }
+
+    /** Atomically marks a world-gen plant as already healed by Baizhu; returns true ONLY the very first time! */
+    public boolean claimWorldGenPlant(String key) {
+        if (key == null || key.isEmpty() || playerPlacedPlants.contains(key)) return false;
+        if (!claimedWorldGenPlants.add(key)) return false;
+        if (claimedWorldGenPlants.size() > 12000) {
+            Iterator<String> it = claimedWorldGenPlants.iterator();
+            if (it.hasNext()) { it.next(); it.remove(); }
+        }
+        return true;
+    }
 
     public List<StatueRecord> getStatues() {
         return Collections.unmodifiableList(statues);
@@ -229,6 +263,14 @@ public final class GenshinWorldData {
         ListTag oList = new ListTag();
         for (OculusRecord o : oculi) oList.add(o.toNbt());
         nbt.put("oculi", oList);
+
+        ListTag placedList = new ListTag();
+        for (String pk : playerPlacedPlants) placedList.add(net.minecraft.nbt.StringTag.valueOf(pk));
+        nbt.put("placedPlants", placedList);
+
+        ListTag claimedList = new ListTag();
+        for (String ck : claimedWorldGenPlants) claimedList.add(net.minecraft.nbt.StringTag.valueOf(ck));
+        nbt.put("claimedPlants", claimedList);
         return nbt;
     }
 
@@ -241,6 +283,16 @@ public final class GenshinWorldData {
         ListTag oList = nbt.getListOrEmpty("oculi");
         for (int i = 0; i < oList.size(); i++) {
             data.oculi.add(OculusRecord.fromNbt(oList.getCompoundOrEmpty(i)));
+        }
+        ListTag placedList = nbt.getListOrEmpty("placedPlants");
+        for (int i = 0; i < placedList.size(); i++) {
+            String s = placedList.getStringOr(i, "");
+            if (!s.isEmpty()) data.playerPlacedPlants.add(s);
+        }
+        ListTag claimedList = nbt.getListOrEmpty("claimedPlants");
+        for (int i = 0; i < claimedList.size(); i++) {
+            String s = claimedList.getStringOr(i, "");
+            if (!s.isEmpty()) data.claimedWorldGenPlants.add(s);
         }
         return data;
     }

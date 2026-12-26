@@ -24,6 +24,12 @@ public final class ModEntities {
     public static final ResourceKey<EntityType<?>> TRAINING_DUMMY_KEY = ResourceKey.create(
             Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "training_dummy"));
 
+    public static final ResourceKey<EntityType<?>> BARON_BUNNY_KEY = ResourceKey.create(
+            Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "baron_bunny"));
+
+    public static final ResourceKey<EntityType<?>> REPLICA_KEY = ResourceKey.create(
+            Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "replica"));
+
     public static final EntityType<DendroCoreEntity> DENDRO_CORE = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,
             DENDRO_CORE_KEY,
@@ -64,8 +70,32 @@ public final class ModEntities {
                     .build(TRAINING_DUMMY_KEY)
     );
 
+    public static final EntityType<BaronBunnyEntity> BARON_BUNNY = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            BARON_BUNNY_KEY,
+            EntityType.Builder.of(BaronBunnyEntity::new, MobCategory.MISC)
+                    .sized(0.65f, 0.95f)
+                    .clientTrackingRange(64)
+                    .updateInterval(2)
+                    .build(BARON_BUNNY_KEY)
+    );
+
+    public static final EntityType<ReplicaEntity> REPLICA = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            REPLICA_KEY,
+            EntityType.Builder.of(ReplicaEntity::new, MobCategory.MISC)
+                    .sized(0.70f, 1.85f)
+                    .clientTrackingRange(64)
+                    .updateInterval(2)
+                    .build(REPLICA_KEY)
+    );
+
     public static void init() {
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
                 TRAINING_DUMMY, TrainingDummyEntity.createAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                BARON_BUNNY, BaronBunnyEntity.createAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                REPLICA, ReplicaEntity.createAttributes());
     }
 }

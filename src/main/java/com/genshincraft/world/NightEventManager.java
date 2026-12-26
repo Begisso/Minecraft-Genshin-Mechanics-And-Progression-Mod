@@ -341,6 +341,7 @@ public final class NightEventManager {
         }
 
         // 2. Tick existing trees (rich ambient particles, daytime despawn, 3-wave combat progression)
+        boolean treesChanged = false;
         Iterator<ArtifactTreeSite> it = SITES.iterator();
         while (it.hasNext()) {
             ArtifactTreeSite site = it.next();
@@ -348,6 +349,7 @@ public final class NightEventManager {
             if (!site.activated && !isNight) {
                 clearPlacedBlocks(overworld, site);
                 it.remove();
+                treesChanged = true;
                 continue;
             }
 
@@ -373,6 +375,7 @@ public final class NightEventManager {
             if (site.timeoutTicks <= 0 || owner == null || !owner.isAlive()) {
                 clearPlacedBlocks(overworld, site);
                 it.remove();
+                treesChanged = true;
                 continue;
             }
 
@@ -382,6 +385,7 @@ public final class NightEventManager {
             double treeZ = site.corePos.getZ() + 0.5;
             double maxDistSq = GUARDIAN_AGGRO_RANGE * GUARDIAN_AGGRO_RANGE;
             boolean playerWithinRange = owner.distanceToSqr(treeX, treeY, treeZ) <= maxDistSq;
+            int beforeMobs = site.waveMobs.size();
 
             site.waveMobs.removeIf(id -> {
                 var e = overworld.getEntity(id);
@@ -394,17 +398,48 @@ public final class NightEventManager {
                 }
                 return false;
             });
+            if (site.waveMobs.size() != beforeMobs) treesChanged = true;
 
             if (site.waveMobs.isEmpty()) {
                 if (site.wave < TOTAL_WAVES) {
                     site.timeoutTicks = WAVE_TIMEOUT_TICKS;
                     spawnWave(overworld, site, owner);
+                    treesChanged = true;
                 } else {
                     grantTreeRewards(overworld, site, owner);
                     clearPlacedBlocks(overworld, site);
                     it.remove();
+                    treesChanged = true;
                 }
             }
+        }
+        if (treesChanged || overworld.getGameTime() % 40 == 0) {
+            broadcastTrees(overworld);
+        }
+    }
+
+    public static List<com.genshincraft.network.GenshinNetworking.ArtifactTreeSnapshot> buildTreeSnapshots() {
+        List<com.genshincraft.network.GenshinNetworking.ArtifactTreeSnapshot> out = new ArrayList<>(SITES.size());
+        for (ArtifactTreeSite s : SITES) {
+            out.add(new com.genshincraft.network.GenshinNetworking.ArtifactTreeSnapshot(
+                    s.corePos.getX(), s.corePos.getY(), s.corePos.getZ(),
+                    s.treeSet.id(), s.activated, s.wave, s.waveMobs.size()
+            ));
+        }
+        return out;
+    }
+
+    public static void syncTreesToPlayer(ServerPlayer player) {
+        if (player == null) return;
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                new com.genshincraft.network.GenshinNetworking.SyncArtifactTreesPayload(buildTreeSnapshots()));
+    }
+
+    public static void broadcastTrees(ServerLevel world) {
+        if (world == null || world.players().isEmpty()) return;
+        var payload = new com.genshincraft.network.GenshinNetworking.SyncArtifactTreesPayload(buildTreeSnapshots());
+        for (ServerPlayer p : world.players()) {
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, payload);
         }
     }
 
@@ -457,13 +492,15 @@ public final class NightEventManager {
         }
 
         if (notifyPlayer != null) {
-            notifyPlayer.sendSystemMessage(Component.literal("✦ A Monumental Artifact Ley Line Tree (" + set.displayName()
+            // Leading spaces reserve clean room for the inline Artifact Set icon rendered directly in chat!
+            notifyPlayer.sendSystemMessage(Component.literal("   ✦ Artifact Tree (" + set.displayName()
                     + ") sprouted at [" + corePos.getX() + ", " + corePos.getY() + ", " + corePos.getZ()
                     + "]! (Right-click Core with " + COPPER_NUGGET_COST + " Copper Nuggets — 3 Waves / 30 Guardians!)")
                     .withStyle(s -> s.withColor(0xFFD740)));
         }
 
         SITES.add(site);
+        broadcastTrees(world);
         return true;
     }
 
@@ -508,8 +545,8 @@ public final class NightEventManager {
 
     private static void activateSite(ServerPlayer player, ArtifactTreeSite site) {
         if (site.activated) {
-            player.sendOverlayMessage(Component.literal("Artifact Tree challenge active (Wave " + site.wave + "/"
-                    + TOTAL_WAVES + ", " + site.waveMobs.size() + " guardians left)!")
+            player.sendOverlayMessage(Component.literal("Artifact Tree (" + site.treeSet.displayName() + ") active — Wave " + site.wave + "/"
+                    + TOTAL_WAVES + ", " + site.waveMobs.size() + " guardians left!")
                     .withStyle(s -> s.withColor(0xFFCC66)));
             return;
         }
@@ -517,8 +554,9 @@ public final class NightEventManager {
         if (!player.isCreative()) {
             int nuggets = GenshinServerHandler.countItem(player.getInventory(), Items.COPPER_NUGGET);
             if (nuggets < COPPER_NUGGET_COST) {
-                player.sendOverlayMessage(Component.literal("Need " + COPPER_NUGGET_COST + " Copper Nuggets to open (have "
-                        + nuggets + ")!").withStyle(s -> s.withColor(0xFF7766)));
+                player.sendOverlayMessage(Component.literal("Artifact Tree (" + site.treeSet.displayName()
+                        + "): Need " + COPPER_NUGGET_COST + " Copper Nuggets to open (have " + nuggets + ")!")
+                        .withStyle(s -> s.withColor(0xFF7766)));
                 return;
             }
             GenshinServerHandler.consumeItem(player.getInventory(), Items.COPPER_NUGGET, COPPER_NUGGET_COST);
@@ -528,10 +566,11 @@ public final class NightEventManager {
         site.activePlayerUuid = player.getUUID();
         site.timeoutTicks = WAVE_TIMEOUT_TICKS;
 
-        player.sendSystemMessage(Component.literal("✦ Monumental Artifact Tree Awakened (-" + COPPER_NUGGET_COST
+        player.sendSystemMessage(Component.literal("   ✦ Artifact Tree Awakened (-" + COPPER_NUGGET_COST
                 + " Copper Nuggets)! Survive " + TOTAL_WAVES + " escalating waves for "
                 + site.treeSet.displayName() + " Artifacts!").withStyle(s -> s.withColor(0xFFD740)));
         spawnWave(player.level(), site, player);
+        broadcastTrees(player.level());
     }
 
     private static void spawnWave(ServerLevel world, ArtifactTreeSite site, ServerPlayer player) {
@@ -646,6 +685,8 @@ public final class NightEventManager {
             case DENDRO -> TeamColor.GREEN;
             case GEO -> TeamColor.GOLD;
             case ANEMO -> TeamColor.DARK_AQUA;
+            case PHOTO -> TeamColor.YELLOW;
+            case ABYSS -> TeamColor.DARK_PURPLE;
             case PHYSICAL -> TeamColor.WHITE;
         };
         String teamName = "gc_glow_" + (bossWarden ? "warden" : element.id());

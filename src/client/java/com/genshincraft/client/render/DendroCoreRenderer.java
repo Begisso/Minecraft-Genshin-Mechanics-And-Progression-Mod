@@ -63,6 +63,7 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
     public static class DendroCoreRenderState extends EntityRenderState {
         public float ageTicks = 0f;
         public int maxAgeTicks = 120;
+        public int growthUnits = 0;
         public DendroCoreEntity.BloomVariant variant = DendroCoreEntity.BloomVariant.STANDARD;
     }
 
@@ -80,6 +81,7 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
         super.extractRenderState(entity, state, partialTick);
         state.ageTicks = entity.tickCount + partialTick;
         state.maxAgeTicks = entity.getSyncedMaxAgeTicks();
+        state.growthUnits = entity.getGrowthUnits();
         state.variant = entity.getVariant();
     }
 
@@ -101,21 +103,30 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
 
         poseStack.pushPose();
 
-        float bob = (float) Math.sin(t * 0.14f) * 0.08f;
-        poseStack.translate(0.0, 0.54 + bob, 0.0);
+        float bob = (float) Math.sin(t * 0.14f) * (variant == DendroCoreEntity.BloomVariant.SOLIDIFIED_MINE ? 0.025f : 0.08f);
+        poseStack.translate(0.0, (variant == DendroCoreEntity.BloomVariant.SOLIDIFIED_MINE ? 0.34 : 0.54) + bob, 0.0);
 
         float baseScale = switch (variant) {
             case BOUNTIFUL -> 1.28f + (float) Math.sin(t * 0.8f) * 0.10f + lifeFrac * 0.22f;
             case KAVEH_RUPTURE -> 1.08f + (float) Math.sin(t * 0.45f) * 0.06f;
             case LUNAR_BLOOM -> 1.12f + (float) Math.sin(t * 0.22f) * 0.05f;
             case SEED_OF_DECEIT -> 1.14f + (float) Math.sin(t * 0.16f) * 0.04f;
+            case SOLIDIFIED_MINE -> 1.16f + (float) Math.sin(t * 0.30f) * 0.04f;
             default -> 1.05f + (lifeFrac > 0.72f ? (float) Math.sin(t * 0.9f) * 0.08f : 0f);
         };
-        poseStack.scale(baseScale, baseScale, baseScale);
+        // Photo + Bloom Growth: visibly enlarge Bloom by cbrt(1 + 0.5*u) and increase radiant glow brightness!
+        float growthScale = (float) Math.cbrt(1.0 + 0.5 * Math.max(0, state.growthUnits));
+        baseScale *= growthScale;
+        if (variant == DendroCoreEntity.BloomVariant.SOLIDIFIED_MINE) {
+            poseStack.scale(baseScale * 1.10f, baseScale * 0.76f, baseScale * 1.10f);
+        } else {
+            poseStack.scale(baseScale, baseScale, baseScale);
+        }
 
-        float rotSpeed = variant == DendroCoreEntity.BloomVariant.BOUNTIFUL ? 4.8f : 1.5f;
+        float rotSpeed = variant == DendroCoreEntity.BloomVariant.BOUNTIFUL ? 4.8f
+                : (variant == DendroCoreEntity.BloomVariant.SOLIDIFIED_MINE ? 0.85f : 1.5f);
         poseStack.rotateDegrees(Axis.YP, t * rotSpeed);
-        poseStack.rotateDegrees(Axis.ZP, (float) Math.sin(t * 0.09f) * 4.0f);
+        poseStack.rotateDegrees(Axis.ZP, (float) Math.sin(t * 0.09f) * (variant == DendroCoreEntity.BloomVariant.SOLIDIFIED_MINE ? 1.5f : 4.0f));
 
         Identifier huskTex = textureFor(variant);
 
@@ -125,18 +136,28 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
             case KAVEH_RUPTURE -> new int[]{255, 236, 96};
             case LUNAR_BLOOM -> new int[]{220, 255, 255};
             case SEED_OF_DECEIT -> new int[]{225, 255, 80};
+            case SOLIDIFIED_MINE -> new int[]{255, 212, 64};
             default -> new int[]{225, 255, 95};
         };
-        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(huskTex), (pose, vc) -> {
+        collector.submitCustomGeometry(poseStack, Genshin3DCharacterLayer.getGenshinVfxRenderType(huskTex), (pose, vc) -> {
             float pulse = (variant == DendroCoreEntity.BloomVariant.SEED_OF_DECEIT ? 0.085f : 0.115f)
                     + (float) Math.sin(t * 0.35f) * 0.015f;
-            drawOctahedron(pose, vc, 0f, 0.0f, 0f, pulse, coreRgb[0], coreRgb[1], coreRgb[2], 240);
+            int gUnits = Math.max(0, state.growthUnits);
+            int gr = Math.min(255, coreRgb[0] + gUnits * 14);
+            int gg = Math.min(255, coreRgb[1] + gUnits * 10);
+            int gb = Math.min(255, coreRgb[2] + gUnits * 24);
+            drawOctahedron(pose, vc, 0f, 0.0f, 0f, pulse * (1.0f + gUnits * 0.16f), gr, gg, gb, 250);
+            if (gUnits > 0) {
+                // Increased luminous Photo-Growth radiance shell around the enlarged Bloom!
+                drawOctahedron(pose, vc, 0f, 0.0f, 0f, 0.36f + gUnits * 0.04f, 255, 250, 155, Math.min(220, 75 + gUnits * 26));
+            }
         });
 
         // === 2. TRUE 3D 5-LOBED PHYSALIS CALYX HUSK + UPRIGHT DIAMOND LEAF CRYSTAL BUD ===
         float podScale = variant == DendroCoreEntity.BloomVariant.SEED_OF_DECEIT ? 0.68f : 1.0f;
+        final boolean goldenMine = variant == DendroCoreEntity.BloomVariant.SOLIDIFIED_MINE;
         collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(huskTex), (pose, vc) -> {
-            drawPhysalisHusk(pose, vc, podScale);
+            drawPhysalisHusk(pose, vc, podScale, goldenMine);
             drawDiamondCrownBud(pose, vc, variant, podScale);
         });
 
@@ -147,7 +168,7 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
                 drawNeferSpiralBlades(pose, vc, t);
             });
         } else if (variant != DendroCoreEntity.BloomVariant.STANDARD) {
-            collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(huskTex), (pose, vc) -> {
+            collector.submitCustomGeometry(poseStack, Genshin3DCharacterLayer.getGenshinVfxRenderType(huskTex), (pose, vc) -> {
                 switch (variant) {
                     case BOUNTIFUL -> {
                         drawBountifulOuterCage(pose, vc);
@@ -155,6 +176,10 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
                     }
                     case KAVEH_RUPTURE -> drawKavehHexRing(pose, vc, t);
                     case LUNAR_BLOOM -> drawLaumaCrescentHalo(pose, vc, t);
+                    case SOLIDIFIED_MINE -> {
+                        drawBountifulOuterCage(pose, vc);
+                        drawKavehHexRing(pose, vc, t * 0.8f);
+                    }
                     default -> {}
                 }
             });
@@ -165,7 +190,7 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
     }
 
     /** 5-lobed heart-shaped Physalis lantern husk with crisp glowing ribs. */
-    private static void drawPhysalisHusk(PoseStack.Pose pose, VertexConsumer vc, float scale) {
+    private static void drawPhysalisHusk(PoseStack.Pose pose, VertexConsumer vc, float scale, boolean goldenMine) {
         final int segs = 10;
         for (int r = 0; r < RING_Y.length - 1; r++) {
             float y0 = RING_Y[r] * scale;
@@ -197,12 +222,15 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
                 float nz = (float) Math.sin((a0 + a1) * 0.5f);
 
                 int shade = isRib0 ? 255 : 240;
+                int cr = goldenMine ? 255 : shade;
+                int cg = goldenMine ? (isRib0 ? 210 : 185) : shade;
+                int cb = goldenMine ? (isRib0 ? 68 : 42) : shade;
                 quadDoubleSided(pose, vc,
                         x00, y0, z00, u0, v0,
                         x10, y0, z10, u1, v0,
                         x11, y1, z11, u1, v1,
                         x01, y1, z01, u0, v1,
-                        shade, shade, shade, 236, nx, 0.25f, nz);
+                        cr, cg, cb, goldenMine ? 252 : 236, nx, 0.25f, nz);
             }
         }
     }
@@ -217,6 +245,7 @@ public class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity, DendroC
             case KAVEH_RUPTURE -> new int[]{255, 228, 92};
             case LUNAR_BLOOM -> new int[]{218, 255, 252};
             case SEED_OF_DECEIT -> new int[]{185, 255, 78};
+            case SOLIDIFIED_MINE -> new int[]{255, 218, 62};
             default -> new int[]{210, 252, 68};
         };
 

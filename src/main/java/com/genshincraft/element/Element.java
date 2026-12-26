@@ -16,6 +16,8 @@ public enum Element {
     ANEMO("anemo", "Anemo", 0xFF64E2B7, ChatFormatting.GREEN, false),
     GEO("geo", "Geo", 0xFFF3BA44, ChatFormatting.GOLD, false),
     DENDRO("dendro", "Dendro", 0xFFA5DE45, ChatFormatting.DARK_GREEN, true),
+    PHOTO("photo", "Photo", 0xFFFFF2A6, ChatFormatting.YELLOW, false),
+    ABYSS("abyss", "Abyss", 0xFF8C52FF, ChatFormatting.DARK_PURPLE, true),
     PHYSICAL("physical", "Physical", 0xFFE6E6E6, ChatFormatting.GRAY, false);
 
     private final String id;
@@ -38,8 +40,8 @@ public enum Element {
     public int rgbColor() { return argbColor & 0xFFFFFF; }
     public ChatFormatting formatting() { return formatting; }
     public boolean canPersistAsAura() { return canPersistAsAura; }
-    public boolean isSwirlable() { return this == PYRO || this == HYDRO || this == CRYO || this == ELECTRO; }
-    public boolean isCrystallizable() { return this == PYRO || this == HYDRO || this == CRYO || this == ELECTRO; }
+    public boolean isSwirlable() { return this == PYRO || this == HYDRO || this == CRYO || this == ELECTRO || this == ABYSS; }
+    public boolean isCrystallizable() { return this == PYRO || this == HYDRO || this == CRYO || this == ELECTRO || this == ABYSS; }
 
     public Component styledName() {
         return Component.literal(displayName).withStyle(s -> s.withColor(rgbColor()));
@@ -56,5 +58,9 @@ public enum Element {
 
     public static Element[] sevenElements() {
         return new Element[]{PYRO, HYDRO, CRYO, ELECTRO, ANEMO, GEO, DENDRO};
+    }
+
+    public static Element[] nineElements() {
+        return new Element[]{PYRO, HYDRO, CRYO, ELECTRO, ANEMO, GEO, DENDRO, PHOTO, ABYSS};
     }
 }

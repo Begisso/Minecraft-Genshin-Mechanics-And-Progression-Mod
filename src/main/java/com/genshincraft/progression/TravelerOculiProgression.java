@@ -46,6 +46,8 @@ public final class TravelerOculiProgression {
             case HYDRO -> "Hydroculus";
             case PYRO -> "Pyroculus";
             case CRYO -> "Cryoculus";
+            case PHOTO -> "Photoculus";
+            case ABYSS -> "Abyssoculus";
             case PHYSICAL -> "Oculus";
         };
     }

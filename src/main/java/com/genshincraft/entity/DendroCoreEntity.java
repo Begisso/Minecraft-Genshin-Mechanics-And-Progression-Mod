@@ -48,7 +48,11 @@ public class DendroCoreEntity extends Entity {
         BOUNTIFUL(1, "bountiful", "Bountiful Core", 12, 6.5, 0xFF44FFD2, false),
         KAVEH_RUPTURE(2, "kaveh", "Rupture Core", 100, 5.2, 0xFFC6FF66, true),
         LUNAR_BLOOM(3, "lunar", "Lunar-Bloom Core", 120, 5.0, 0xFFA8FFF4, true),
-        SEED_OF_DECEIT(4, "deceit", "Seed of Deceit", 200, 5.0, 0xFFEBC04E, false);
+        SEED_OF_DECEIT(4, "deceit", "Seed of Deceit", 200, 5.0, 0xFFEBC04E, false),
+        SOLIDIFIED_MINE(5, "solidified", "Golden Bloom Mine", 240, 2.25, 0xFFFFCC33, false);
+
+        public static final int MAX_STANDARD_CORES = 5;
+        public static final int MAX_SOLIDIFIED_MINES = 10; // Double the cap of standard Bloom cores!
 
         public final int id;
         public final String key;
@@ -89,6 +93,8 @@ public class DendroCoreEntity extends Entity {
     private static final EntityDataAccessor<Integer> VARIANT_ID =
             SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> MAX_AGE_TICKS =
+            SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> GROWTH_UNITS =
             SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.INT);
 
     private static final Random RNG = new Random();
@@ -135,10 +141,34 @@ public class DendroCoreEntity extends Entity {
         return Math.max(1, this.entityData.get(MAX_AGE_TICKS));
     }
 
+    public int getGrowthUnits() {
+        return Math.max(0, this.entityData.get(GROWTH_UNITS));
+    }
+
+    /**
+     * Photo + Bloom (Growth): every 1U Photo applied onto an existing Bloom core increases its
+     * explosion hit radius by +50% VOLUME (r * cbrt(1 + 0.5*u)) and base Bloom DMG by +50%!
+     */
+    public boolean applyPhotoGrowth(ServerLevel sw, float photoGaugeUnits) {
+        if (!isAlive() || photoGaugeUnits <= 0.05f) return false;
+        int add = Math.max(1, Math.round(photoGaugeUnits));
+        int prev = getGrowthUnits();
+        int next = Math.min(6, prev + add);
+        if (next == prev) return false;
+        this.entityData.set(GROWTH_UNITS, next);
+        sw.sendParticles(new DustParticleOptions(0xFFF499, 1.75f), getX(), getY() + 0.45, getZ(), 18, 0.45, 0.35, 0.45, 0.05);
+        sw.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.5, getZ(), 8, 0.35, 0.3, 0.35, 0.04);
+        GenshinSounds.playReaction(sw, position(), ReactionType.GROWTH, Element.PHOTO);
+        GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.1, getZ(),
+                "✦ GROWTH ×" + next + "!", ReactionType.GROWTH.argbColor(), true, true);
+        return true;
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(VARIANT_ID, BloomVariant.STANDARD.id);
         builder.define(MAX_AGE_TICKS, 120);
+        builder.define(GROWTH_UNITS, 0);
     }
 
     @Override
@@ -171,6 +201,23 @@ public class DendroCoreEntity extends Entity {
                         sw.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 0.36, getZ(), 1, 0.18, 0.15, 0.18, 0.01);
                         sw.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 0.45, getZ(), 2, 0.24, 0.2, 0.24, 0.02);
                     }
+                    case SOLIDIFIED_MINE -> {
+                        sw.sendParticles(new DustParticleOptions(0xFFCC33, 1.25f), getX(), getY() + 0.25, getZ(), 2, 0.22, 0.12, 0.22, 0.01);
+                        sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.32, getZ(), 1, 0.18, 0.12, 0.18, 0.01);
+                    }
+                }
+            }
+            // Solidified Golden Mine: explodes immediately when ANY enemy (including PvP enemy player!) steps on it!
+            if (variant == BloomVariant.SOLIDIFIED_MINE && !showcaseOnly && ageTicks >= 6) {
+                ServerPlayer mineOwner = ownerUuid == null ? null : sw.getServer().getPlayerList().getPlayer(ownerUuid);
+                AABB stepBox = getBoundingBox().inflate(1.15);
+                List<LivingEntity> steppers = sw.getEntitiesOfClass(LivingEntity.class, stepBox,
+                        e -> mineOwner != null
+                                ? ElementalCombatEngine.canAffectEntity(mineOwner, e)
+                                : (e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e)));
+                if (!steppers.isEmpty()) {
+                    explodeBloom(sw, false);
+                    return;
                 }
             }
             if (ageTicks >= maxAgeTicks) {
@@ -187,8 +234,17 @@ public class DendroCoreEntity extends Entity {
 
     private void explodeBloom(ServerLevel sw, boolean forcedByKaveh) {
         BloomVariant variant = getVariant();
+        int growth = getGrowthUnits();
         double bonus = bloomDmgBonus + (forcedByKaveh ? 0.45 : 0.0);
         double dmg = ReactionCalculator.computeTransformativeDamage(ReactionType.BLOOM, ownerLevel, ownerEm, bonus);
+        // Solidified Golden Mine deals DOUBLE base Bloom explosion damage in HALF the radius!
+        if (variant == BloomVariant.SOLIDIFIED_MINE) {
+            dmg *= 2.0;
+        }
+        // Photo + Bloom Growth: every 1U Photo adds +50% base Bloom DMG & +50% explosion volume!
+        if (growth > 0) {
+            dmg *= ReactionCalculator.computeGrowthDmgMultiplier(growth);
+        }
 
         ServerPlayer owner = ownerUuid == null ? null : sw.getServer().getPlayerList().getPlayer(ownerUuid);
         PlayerGenshinData ownerData = owner != null ? GenshinAttachments.getPlayerData(owner) : null;
@@ -206,9 +262,15 @@ public class DendroCoreEntity extends Entity {
             didCrit = true;
         }
 
-        AABB area = getBoundingBox().inflate(variant.explosionRadius);
-        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
-            ElementalCombatEngine.dealRawReactionDamage(sw, owner, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
+        double effectiveRadius = ReactionCalculator.computeGrowthRadius(variant.explosionRadius, growth);
+        AABB area = getBoundingBox().inflate(effectiveRadius);
+        Element dmgEl = variant == BloomVariant.SOLIDIFIED_MINE ? Element.GEO : Element.DENDRO;
+        ReactionType rxType = variant == BloomVariant.SOLIDIFIED_MINE ? ReactionType.SOLIDIFY : ReactionType.BLOOM;
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area,
+                e -> owner != null
+                        ? ElementalCombatEngine.canAffectEntity(owner, e)
+                        : (e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e)))) {
+            ElementalCombatEngine.dealRawReactionDamage(sw, owner, mob, dmg, dmgEl, rxType);
         }
 
         // Kaveh's A1 Passive: Bloom explosions heal Kaveh based on EM!
@@ -247,6 +309,18 @@ public class DendroCoreEntity extends Entity {
                 GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(),
                         didCrit ? "★ RUPTURE CRIT! ★" : "RUPTURE!", variant.argbColor, forcedByKaveh || didCrit, true);
                 GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.88f, 1.12f);
+            }
+            case SOLIDIFIED_MINE -> {
+                coreRgb = 0xFFE866;
+                ringRgb = 0xE6A828;
+                flashRadius = 2.6f;
+                sw.sendParticles(new DustParticleOptions(0xFFD848, 1.9f), getX(), getY() + 0.35, getZ(), 28, 1.15, 0.45, 1.15, 0.08);
+                sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.35, getZ(), 2, 0.3, 0.2, 0.3, 0.02);
+                GenshinNetworking.broadcastSkillVfx(sw, GenshinNetworking.SkillVfxPayload.BLOOM_STAR_BURST,
+                        getX(), getY() + 0.35, getZ(), 0f, 0f, 2.35f, 0.42f, 0xFFD240, didCrit ? 1 : 0);
+                GenshinNetworking.broadcastPopup(sw, getX(), getY() + 1.0, getZ(),
+                        didCrit ? "★ GOLDEN MINE CRIT! ★" : "✦ GOLDEN MINE!", 0xFFFFD852, true, true);
+                GenshinSounds.play(sw, getX(), getY() + 0.4, getZ(), GenshinSounds.REACTION_BLOOM_EXPLODE, SoundSource.PLAYERS, 0.96f, 0.85f);
             }
             default -> {
                 coreRgb = 0xD8FF58;
@@ -291,6 +365,33 @@ public class DendroCoreEntity extends Entity {
         sw.sendParticles(ParticleTypes.HAPPY_VILLAGER, cx, cy + 0.15, cz, 22, radius * 0.65, 0.55, radius * 0.65, 0.10);
     }
 
+    /** Geo applied onto a Bloom core Solidifies it into a Golden Mine (2x lifetime, 2x cap, 0.5x radius, 2x DMG)! */
+    public boolean triggerSolidify(ServerLevel sw, ServerPlayer geoPlayer, int geoLevel, double geoEm, double reactionBonus) {
+        BloomVariant cur = getVariant();
+        if (cur == BloomVariant.SOLIDIFIED_MINE || cur == BloomVariant.SEED_OF_DECEIT) return false;
+        // Enforce cap of 10 (2x standard 5) Solidified Golden Mines!
+        List<DendroCoreEntity> existingMines = sw.getEntitiesOfClass(DendroCoreEntity.class,
+                getBoundingBox().inflate(24.0),
+                e -> e.isAlive() && e != this && e.getVariant() == BloomVariant.SOLIDIFIED_MINE);
+        if (existingMines.size() >= BloomVariant.MAX_SOLIDIFIED_MINES) {
+            existingMines.get(0).discard();
+        }
+        this.ownerUuid = geoPlayer != null ? geoPlayer.getUUID() : this.ownerUuid;
+        this.ownerLevel = Math.max(this.ownerLevel, geoLevel);
+        this.ownerEm = Math.max(this.ownerEm, geoEm);
+        this.bloomDmgBonus = Math.max(this.bloomDmgBonus, reactionBonus);
+        this.ageTicks = 0;
+        this.maxAgeTicks = BloomVariant.SOLIDIFIED_MINE.defaultLifetimeTicks; // 240 ticks = 2x standard 120!
+        this.entityData.set(VARIANT_ID, BloomVariant.SOLIDIFIED_MINE.id);
+        this.entityData.set(MAX_AGE_TICKS, this.maxAgeTicks);
+
+        sw.sendParticles(new DustParticleOptions(0xFFD244, 1.65f), getX(), getY() + 0.35, getZ(), 18, 0.45, 0.25, 0.45, 0.05);
+        sw.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 0.4, getZ(), 10, 0.35, 0.25, 0.35, 0.04);
+        GenshinNetworking.broadcastPopup(sw, getX(), getY() + 0.95, getZ(), "✦ SOLIDIFY!", 0xFFFFCC33, false, true);
+        GenshinSounds.playReaction(sw, position(), ReactionType.SOLIDIFY, Element.GEO);
+        return true;
+    }
+
     /** Kaveh's Elemental Skill / Burst immediately scans and ruptures eligible Dendro Cores! */
     public void triggerKavehRupture(ServerLevel sw, ServerPlayer kavehPlayer, int kavehLevel, double kavehEm) {
         BloomVariant variant = getVariant();
@@ -312,7 +413,10 @@ public class DendroCoreEntity extends Entity {
         if (crit) dmg *= (1.0 + Math.max(1.0, lunarCritDmg));
 
         AABB area = getBoundingBox().inflate(5.5);
-        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area,
+                e -> neferPlayer != null
+                        ? ElementalCombatEngine.canAffectEntity(neferPlayer, e)
+                        : (e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e)))) {
             ElementalCombatEngine.dealRawReactionDamage(sw, neferPlayer, mob, dmg, Element.DENDRO, ReactionType.BLOOM);
         }
         spawnGreenExplosionParticles(sw, getX(), getY() + 0.45, getZ(), 0xC8FF55, 0x38D868, 1.9, 32);
@@ -336,7 +440,10 @@ public class DendroCoreEntity extends Entity {
         if (bloomCrit) dmg *= (1.0 + lunarCritDmg);
 
         AABB area = getBoundingBox().inflate(5.5);
-        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area, e -> e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e))) {
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, area,
+                e -> triggerPlayer != null
+                        ? ElementalCombatEngine.canAffectEntity(triggerPlayer, e)
+                        : (e.isAlive() && !(e instanceof ServerPlayer) && !ElementalCombatEngine.isProtectedTamedDog(e)))) {
             ElementalCombatEngine.dealRawReactionDamage(sw, triggerPlayer, mob, dmg, Element.DENDRO, ReactionType.BURGEON);
         }
         sw.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 0.4, getZ(), 4, 0.8, 0.5, 0.8, 0.05);
@@ -382,6 +489,7 @@ public class DendroCoreEntity extends Entity {
         int vid = input.getIntOr("variant", 0);
         this.entityData.set(VARIANT_ID, BloomVariant.byId(vid).id);
         this.entityData.set(MAX_AGE_TICKS, maxAgeTicks);
+        this.entityData.set(GROWTH_UNITS, Math.max(0, Math.min(6, input.getIntOr("growth", 0))));
         String ownerStr = input.getStringOr("owner", "");
         if (!ownerStr.isEmpty()) {
             try { ownerUuid = UUID.fromString(ownerStr); } catch (IllegalArgumentException ignored) {}
@@ -399,6 +507,7 @@ public class DendroCoreEntity extends Entity {
         output.putDouble("lcd", lunarCritDmg);
         output.putBoolean("showcase", showcaseOnly);
         output.putInt("variant", getVariant().id);
+        output.putInt("growth", getGrowthUnits());
         if (ownerUuid != null) output.putString("owner", ownerUuid.toString());
     }
 }

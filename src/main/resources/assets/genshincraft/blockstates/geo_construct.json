@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=up":    { "model": "genshincraft:block/geo_construct" },
+    "facing=down":  { "model": "genshincraft:block/geo_construct", "x": 180 },
+    "facing=north": { "model": "genshincraft:block/geo_construct", "x": 90 },
+    "facing=south": { "model": "genshincraft:block/geo_construct", "x": 90, "y": 180 },
+    "facing=east":  { "model": "genshincraft:block/geo_construct", "x": 90, "y": 90 },
+    "facing=west":  { "model": "genshincraft:block/geo_construct", "x": 90, "y": 270 }
+  }
+}

@@ -33,9 +33,27 @@ public final class GcsimKitsClassic {
         var g = data.gcsim;
         double dmg = 0, cr = 0, cd = 0, flat = 0, defIg = 0, react = 0, lunar = 0;
 
-        // Global target-debuff bonuses (Mona Omen +60% DMG taken!, Yelan A4 ramping +1%->50% active DMG!)
+        // Global target-debuff bonuses (Mona Omen +60% DMG taken + Hexerei +20% CD!)
         if (targetAura != null && targetAura.hasMark("mona_omen")) {
             dmg += 0.60;
+            if (data.isInParty("mona") && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                cd += 0.20;
+            }
+        }
+        // Hexerei: Albedo Silver Isotoma party DMG buff (+12% All DMG; +30% for Hexerei allies!)
+        if (g.hasStatus("albedo_hex_buff") && data.isInParty("albedo")) {
+            CharacterInstance alb = data.roster.get("albedo");
+            if (alb != null) {
+                boolean targetHex = com.genshincraft.character.SpecialQuestBuffs.isHexerei(cid);
+                double defScale = Math.min(1.0, data.computeStats(alb).totalDef() / 22.0);
+                dmg += (targetHex ? 0.30 : 0.12) * Math.max(0.5, defScale);
+            }
+        }
+        // Hexerei: Sucrose Secret Rite doubled party DMG buff (+5.7%/+7.1% normal, +11.4%/+14.2% Hexerei!)
+        if (data.isInParty("sucrose") && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+            boolean targetHex = com.genshincraft.character.SpecialQuestBuffs.isHexerei(cid);
+            if (g.hasStatus("sucrose_hex_e")) dmg += targetHex ? 0.114 : 0.057;
+            if (g.hasStatus("sucrose_hex_q")) dmg += targetHex ? 0.142 : 0.071;
         }
 
         switch (cid) {
@@ -66,6 +84,10 @@ public final class GcsimKitsClassic {
                         dmg += 0.35; // A1 Featherfall Judgment Endseer!
                         flat += stats.em() * 0.012;
                     }
+                }
+                // Witch's Revelation — Radiance: Stellar-Conduct inside Polestar Field!
+                if (data.polestarFieldTicks > 0 && (kind == GcsimBuffEngine.AttackKind.SKILL || kind == GcsimBuffEngine.AttackKind.NORMAL)) {
+                    dmg += 0.45;
                 }
             }
             case "tighnari" -> {
@@ -124,6 +146,18 @@ public final class GcsimKitsClassic {
                 if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.SKILL) {
                     defIg += 0.60; // Authentic Yae C6: Sakura attacks ignore 60% DEF!
                 }
+                // Witch's Revelation (Stellar-Conduct): Kitsune Revelation buffs inside Polestar Field or after Stellar-Conduct!
+                boolean polestar = data.polestarFieldTicks > 0 || g.hasStatus("yae_stellar_revelation");
+                if (polestar) {
+                    if (kind == GcsimBuffEngine.AttackKind.SKILL || kind == GcsimBuffEngine.AttackKind.BURST) {
+                        dmg += 0.35;
+                        cr += 0.15;
+                        cd += 0.25;
+                    } else {
+                        dmg += 0.18;
+                        cr += 0.10;
+                    }
+                }
             }
             case "arataki_itto", "itto" -> {
                 if (kind == GcsimBuffEngine.AttackKind.CHARGED) {
@@ -170,6 +204,11 @@ public final class GcsimKitsClassic {
                 if (actor.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.NORMAL) {
                     flat += stats.totalAtk() * 0.20;
                 }
+                // Witch's Revelation — Stormbreaker inside Polestar Field!
+                if (data.polestarFieldTicks > 0 && (kind == GcsimBuffEngine.AttackKind.BURST || kind == GcsimBuffEngine.AttackKind.SKILL)) {
+                    dmg += 0.35;
+                    cr += 0.15;
+                }
             }
             case "yanfei" -> {
                 if (kind == GcsimBuffEngine.AttackKind.CHARGED) {
@@ -192,10 +231,20 @@ public final class GcsimKitsClassic {
                         && target != null && target.getHealth() < target.getMaxHealth() * 0.50f) {
                     dmg += 0.25;
                 }
+                // Hexerei Secret Rite: Silver Isotoma +25% DEF scaling on Skill/Blossoms!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
+                        && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    flat += stats.totalDef() * 0.25;
+                }
             }
             case "mona" -> {
                 if (actor.hasA4Passive() && hitElement == Element.HYDRO) {
                     dmg += stats.er() * 0.20; // +20% ER as Hydro DMG!
+                }
+                // Hexerei Secret Rite: Astral Glow of Mercury stacks (+15% Vaporize/Hydro reaction DMG per stack, max +45%)!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    int glow = g.getStacks("mona_astral_glow");
+                    if (glow > 0) react += glow * 0.15;
                 }
             }
             case "diluc" -> {
@@ -206,7 +255,30 @@ public final class GcsimKitsClassic {
             case "klee" -> {
                 if (actor.hasA1Passive() && kind == GcsimBuffEngine.AttackKind.CHARGED && g.hasStatus("klee_spark")) {
                     dmg += 0.50;
+                    // Hexerei Secret Rite: Boom-Boom Enhancement stacks (1/2/3 -> +15%/+30%/+50% extra Spark CA DMG!)
+                    if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                        int bb = g.getStacks("klee_boom_boom");
+                        dmg += bb >= 3 ? 0.50 : (bb == 2 ? 0.30 : (bb == 1 ? 0.15 : 0.0));
+                        g.setStacks("klee_boom_boom", "klee", 0, 3);
+                    }
                     g.clearStatus("klee_spark");
+                }
+            }
+            case "venti" -> {
+                // Hexerei Secret Rite: Stormeye deals 135% (+35%) DMG during Swirl buff, and C6 grants +100% CRIT DMG!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
+                        && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    if (g.hasStatus("venti_hex_swirl")) dmg += 0.35;
+                    if (actor.constellation >= 6) cd += 1.00;
+                }
+            }
+            case "razor" -> {
+                // Hexerei Secret Rite: +15% CRIT Rate, +45% CRIT DMG & +35% Electro DMG during Burst!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
+                        && actor.infusionTicks > 0) {
+                    cr += 0.15;
+                    cd += 0.45;
+                    if (hitElement == Element.ELECTRO) dmg += 0.35;
                 }
             }
             case "eula" -> {
@@ -216,7 +288,7 @@ public final class GcsimKitsClassic {
                 }
             }
             case "amber" -> {
-                if (actor.hasA1Passive() && kind == GcsimBuffEngine.AttackKind.BURST) cr += 0.10;
+                if (actor.hasA1Passive() && kind == GcsimBuffEngine.AttackKind.BURST) cr += 0.20;
             }
             case "kaeya" -> {
                 if (actor.constellation >= 1 && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.CHARGED)
@@ -228,6 +300,34 @@ public final class GcsimKitsClassic {
                 if (actor.constellation >= 2 && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.CHARGED)
                         && targetAura != null && (targetAura.hasAura(Element.CRYO) || targetAura.isFrozen())) {
                     dmg += 0.15;
+                }
+            }
+            case "noelle" -> {
+                if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.CHARGED) dmg += 0.15;
+            }
+            case "kuki_shinobu" -> {
+                // Authentic A4 Heart's Repose: +25% EM added as flat Skill DMG!
+                if (actor.hasA4Passive() && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    flat += stats.em() * 0.008;
+                }
+            }
+            case "kirara" -> {
+                // Authentic A4 Pupillary Variance: Max HP boosts Skill & Burst DMG!
+                if (actor.hasA4Passive()) {
+                    if (kind == GcsimBuffEngine.AttackKind.SKILL) dmg += Math.min(0.40, (stats.maxHp() * 2.0) * 0.004);
+                    else if (kind == GcsimBuffEngine.AttackKind.BURST) dmg += Math.min(0.30, (stats.maxHp() * 2.0) * 0.003);
+                }
+            }
+            case "xingqiu" -> {
+                if (actor.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.SKILL && data.xingqiuRaincutterTicks > 0) {
+                    dmg += 0.50; // Evilsoother: +50% E DMG during Raincutter!
+                }
+            }
+            case "chongyun" -> {
+                if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.BURST && target != null) {
+                    float selfPct = actor.currentHp / Math.max(1f, (float) stats.maxHp());
+                    float mobPct = target.getHealth() / Math.max(1f, target.getMaxHealth());
+                    if (mobPct < selfPct) dmg += 0.15;
                 }
             }
             default -> {}
@@ -260,8 +360,22 @@ public final class GcsimKitsClassic {
                 g.setStacks("alhaitham_mirrors", "alhaitham", 2, 3);
                 actor.infusionTicks = Math.max(actor.infusionTicks, 240);
             }
-            case "tighnari" -> g.putMod(new GcsimBuffEngine.TimedMod("tighnari_a1_em", "tighnari", false, false, null,
-                    GcsimBuffEngine.AttackKind.ANY, 100).em(50.0));
+            case "tighnari" -> {
+                g.putMod(new GcsimBuffEngine.TimedMod("tighnari_a1_em", "tighnari", false, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 100).em(50.0));
+                data.grantBowFastCharge("tighnari", 3, 240); // Vijnana Suffusion: 3 fast Wreath Arrows (12s)!
+            }
+            case "ganyu" -> {
+                if (actor.constellation >= 6) {
+                    data.grantBowFastCharge("ganyu", 1, 600); // C6 The Clement: instant Frostflake Arrow (30s)!
+                }
+            }
+            case "faruzan" -> {
+                if (actor.hasA1Passive()) {
+                    data.grantBowFastCharge("faruzan", actor.constellation >= 1 ? 2 : 1, 360); // A1 Impetuous Flow (-60%)!
+                }
+            }
+            case "yelan" -> data.grantBowFastCharge("yelan", 1, 300); // Breakthrough Barb (-80%)!
             case "wanderer" -> {
                 // Authentic A1 Jade-Claimed Flower element buffs based on party elements!
                 for (Element pe : data.getPartyElements()) {
@@ -294,6 +408,9 @@ public final class GcsimKitsClassic {
                 double flatAtk = stats.baseAtk() * 0.75;
                 g.putMod(new GcsimBuffEngine.TimedMod("sara_atk", cid, true, true, null,
                         GcsimBuffEngine.AttackKind.ANY, 120).flatAtk(flatAtk));
+                if (actor.hasA1Passive()) {
+                    data.grantBowFastCharge("kujou_sara", 1, 360); // A1 Immovable Will: -60% Bow charge time!
+                }
                 if (actor.constellation >= 6) {
                     g.putMod(new GcsimBuffEngine.TimedMod("sara_c6_cd", cid, true, false, Element.ELECTRO,
                             GcsimBuffEngine.AttackKind.ANY, 120).critDmg(0.60));
@@ -366,8 +483,41 @@ public final class GcsimKitsClassic {
                 }
             }
             case "mika" -> {
+                int det = Math.max(1, data.mikaDetectorStacks);
                 g.putMod(new GcsimBuffEngine.TimedMod("mika_phys", "mika", true, true, Element.PHYSICAL,
-                        GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.30).critDmg(actor.constellation >= 6 ? 0.60 : 0.0));
+                        GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.10 * det).critDmg(actor.constellation >= 6 ? 0.60 : 0.0));
+            }
+            case "kirara" -> {
+                if (actor.constellation >= 6) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("kirara_c6_dmg", "kirara", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 300).dmgBonus(0.12));
+                }
+            }
+            case "yaoyao" -> {
+                if (actor.constellation >= 1) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("yaoyao_c1_dendro", "yaoyao", true, true, Element.DENDRO,
+                            GcsimBuffEngine.AttackKind.ANY, 160).dmgBonus(0.15));
+                }
+            }
+            case "beidou" -> {
+                if (actor.hasA4Passive() && held) {
+                    data.beidouA4Ticks = 200;
+                    g.putMod(new GcsimBuffEngine.TimedMod("beidou_a4_na", "beidou", false, false, null,
+                            GcsimBuffEngine.AttackKind.NORMAL, 200).dmgBonus(0.15));
+                    g.putMod(new GcsimBuffEngine.TimedMod("beidou_a4_ca", "beidou", false, false, null,
+                            GcsimBuffEngine.AttackKind.CHARGED, 200).dmgBonus(0.15));
+                }
+            }
+            case "eula" -> {
+                if (actor.constellation >= 1 && held) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("eula_c1_phys", "eula", false, false, Element.PHYSICAL,
+                            GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.30));
+                }
+            }
+            case "dori" -> {
+                if (actor.hasA4Passive()) {
+                    actor.addEnergy((float) Math.min(15.0, 5.0 * stats.er()), 1.0);
+                }
             }
             case "xinyan" -> {
                 if (actor.hasA4Passive()) {
@@ -383,8 +533,47 @@ public final class GcsimKitsClassic {
             }
             case "arataki_itto", "itto" -> g.addStacks("itto_superstrength", cid, 2, 5);
             case "tartaglia" -> actor.infusionTicks = Math.max(actor.infusionTicks, 240);
-            case "razor" -> g.putMod(new GcsimBuffEngine.TimedMod("razor_sigil_er", "razor", false, false, null,
-                    GcsimBuffEngine.AttackKind.ANY, 360).erPct(0.40));
+            case "razor" -> {
+                g.putMod(new GcsimBuffEngine.TimedMod("razor_sigil_er", "razor", false, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 360).erPct(0.40));
+                // Hexerei Secret Rite: consuming Sigils refunds +7 Energy!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    actor.addEnergy(7.0f, 1.0);
+                }
+            }
+            case "albedo" -> {
+                // Hexerei Secret Rite: Silver Isotoma grants 20s party DMG buff!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.setStatus("albedo_hex_buff", "albedo", 400);
+                }
+            }
+            case "sucrose" -> {
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.setStatus("sucrose_hex_e", "sucrose", 300); // 15s +5.7%/+11.4% party DMG!
+                }
+            }
+            case "klee" -> {
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.addStacks("klee_boom_boom", "klee", 1, 3);
+                }
+            }
+            case "mona" -> {
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.addStacks("mona_astral_glow", "mona", 1, 3);
+                }
+            }
+            case "cyno" -> {
+                // Witch's Revelation: Skill grants 5s Electro infusion even outside Burst!
+                actor.infusionTicks = Math.max(actor.infusionTicks, 100);
+                if (data.polestarFieldTicks > 0) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("cyno_rev_em", "cyno", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 200).em(120.0));
+                }
+            }
+            case "qiqi" -> {
+                // Witch's Revelation: reduces Qiqi's Skill CD to a flat 15 seconds (300 ticks)!
+                actor.skillCooldownTicks = Math.min(actor.skillCooldownTicks, 300);
+            }
             case "barbara" -> {
                 if (actor.constellation >= 2) {
                     g.putMod(new GcsimBuffEngine.TimedMod("barbara_c2_hydro", "barbara", true, true, Element.HYDRO,
@@ -529,6 +718,7 @@ public final class GcsimKitsClassic {
                 }
             }
             case "diona" -> {
+                data.dionaBurstTicks = 240; // 12s Signature Mix field (C4 Wine Industry Slayer -60% Bow Charge Time!)
                 if (actor.constellation >= 6) {
                     g.putMod(new GcsimBuffEngine.TimedMod("diona_c6_em", "diona", true, true, null,
                             GcsimBuffEngine.AttackKind.ANY, 240).em(200.0));
@@ -543,11 +733,22 @@ public final class GcsimKitsClassic {
                     g.putMod(new GcsimBuffEngine.TimedMod("mona_c4_cr", "mona", true, false, null,
                             GcsimBuffEngine.AttackKind.ANY, 160).critRate(0.15));
                 }
+                // Hexerei Secret Rite: grants party +80 EM & stacks Astral Glow of Mercury!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.addStacks("mona_astral_glow", "mona", 2, 3);
+                    g.putMod(new GcsimBuffEngine.TimedMod("mona_hex_em", "mona", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 160).em(80.0));
+                }
             }
             case "sucrose" -> {
                 if (actor.constellation >= 6) {
                     g.putMod(new GcsimBuffEngine.TimedMod("sucrose_c6_dmg", "sucrose", true, false, null,
                             GcsimBuffEngine.AttackKind.ANY, 200).dmgBonus(0.20));
+                }
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.setStatus("sucrose_hex_q", "sucrose", 400); // 20s +7.1%/+14.2% party DMG!
+                    g.putMod(new GcsimBuffEngine.TimedMod("sucrose_hex_swirl", "sucrose", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 400).reactionDmgBonus(0.20));
                 }
             }
             case "amber" -> {
@@ -560,6 +761,9 @@ public final class GcsimKitsClassic {
                 if (actor.constellation >= 6) {
                     g.putMod(new GcsimBuffEngine.TimedMod("klee_c6_pyro", "klee", true, false, Element.PYRO,
                             GcsimBuffEngine.AttackKind.ANY, 500).dmgBonus(0.10));
+                }
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.addStacks("klee_boom_boom", "klee", 2, 3);
                 }
             }
             case "dori" -> {
@@ -575,6 +779,61 @@ public final class GcsimKitsClassic {
                         CharacterInstance ally = data.getPartyCharacter(i);
                         if (ally != null) ally.addEnergy(15.0f, 1.0);
                     }
+                }
+                // Hexerei Secret Rite: Wind's Hurricane Arrows (Anemo-infused NAs during Burst) + C2 resets Skill CD!
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    actor.infusionTicks = Math.max(actor.infusionTicks, 180);
+                    g.setStatus("venti_stormeye_up", "venti", 200);
+                    g.setStacks("venti_hex_ext", "venti", 0, 2);
+                    if (actor.constellation >= 2) {
+                        actor.skillCooldownTicks = 0;
+                    }
+                }
+            }
+            case "gorou" -> {
+                // Authentic A1 Heedless of the Wind and Weather: +25% party DEF for 12s after Q!
+                if (actor.hasA1Passive()) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("gorou_a1_def", "gorou", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 240).defPct(0.25));
+                }
+            }
+            case "yunjin" -> {
+                // Authentic A4 Breaking Conventions (1/2/3/4 unique elements -> +2.5/5/7.5/11.5% DEF added to Q bonus) + C2 +15% NA DMG!
+                if (actor.hasA4Passive()) {
+                    java.util.EnumSet<Element> uniq = java.util.EnumSet.noneOf(Element.class);
+                    for (int i = 0; i < 4; i++) {
+                        CharacterInstance m = data.getPartyCharacter(i);
+                        if (m != null) uniq.add(m.def().element());
+                    }
+                    double extraScale = switch (uniq.size()) {
+                        case 1 -> 0.025;
+                        case 2 -> 0.050;
+                        case 3 -> 0.075;
+                        default -> uniq.size() >= 4 ? 0.115 : 0.0;
+                    };
+                    data.yunjinFlagBonus += stats.totalDef() * extraScale * 1.4;
+                }
+                if (actor.constellation >= 2) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("yunjin_c2_na", "yunjin", true, false, null,
+                            GcsimBuffEngine.AttackKind.NORMAL, 240).dmgBonus(0.15));
+                }
+            }
+            case "collei" -> {
+                if (actor.constellation >= 4) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("collei_c4_em", "collei", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 240).em(60.0));
+                }
+            }
+            case "kokomi" -> {
+                if (actor.constellation >= 6) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("kokomi_c6_hydro", "kokomi", false, false, Element.HYDRO,
+                            GcsimBuffEngine.AttackKind.ANY, 200).dmgBonus(0.40));
+                }
+            }
+            case "kirara" -> {
+                if (actor.constellation >= 6) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("kirara_c6_dmg", "kirara", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 300).dmgBonus(0.12));
                 }
             }
             default -> {}
@@ -621,8 +880,18 @@ public final class GcsimKitsClassic {
                 if (actor.hasA1Passive() && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.SKILL)) {
                     g.setStatus("klee_spark", "klee", 200);
                 }
+                if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
+                        && kind == GcsimBuffEngine.AttackKind.NORMAL) {
+                    g.addStacks("klee_boom_boom", "klee", 1, 3);
+                }
                 if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.SKILL) {
                     targetAura.applyDefShred("klee_c2", 0.23, 200);
+                }
+            }
+            case "amber" -> {
+                if (actor.hasA4Passive() && kind == GcsimBuffEngine.AttackKind.CHARGED) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("amber_a4_atk", "amber", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 200).atkPct(0.20));
                 }
             }
             case "ayaka" -> {
@@ -632,7 +901,11 @@ public final class GcsimKitsClassic {
             }
             case "mona" -> {
                 if (kind == GcsimBuffEngine.AttackKind.BURST) {
-                    targetAura.applyMark("mona_omen", 120); // 6s Omen (+60% DMG taken!)
+                    int omenTicks = com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data) ? 160 : 120;
+                    targetAura.applyMark("mona_omen", omenTicks); // 6s (8s Hexerei!) Omen (+60% DMG taken!)
+                } else if (kind == GcsimBuffEngine.AttackKind.NORMAL
+                        && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
+                    g.addStacks("mona_astral_glow", "mona", 1, 3);
                 }
             }
             case "tartaglia" -> {
@@ -646,12 +919,22 @@ public final class GcsimKitsClassic {
                 }
             }
             case "venti" -> {
+                boolean hex = com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data);
                 if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.SKILL) {
-                    targetAura.applyNamedResShred("venti_c2", Element.ANEMO, 0.12, 200);
-                    targetAura.applyNamedResShred("venti_c2", Element.PHYSICAL, 0.12, 200);
+                    double shred = hex ? 0.24 : 0.12;
+                    targetAura.applyNamedResShred("venti_c2", Element.ANEMO, shred, 200);
+                    targetAura.applyNamedResShred("venti_c2", Element.PHYSICAL, shred, 200);
                 }
                 if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.BURST) {
                     targetAura.applyNamedResShred("venti_c6", Element.ANEMO, 0.20, 200);
+                }
+                // Hexerei Secret Rite: Hurricane Arrows extend Stormeye by +1s (max 2x per Burst)!
+                if (hex && kind == GcsimBuffEngine.AttackKind.NORMAL && g.hasStatus("venti_stormeye_up")
+                        && g.getStacks("venti_hex_ext") < 2) {
+                    g.addStacks("venti_hex_ext", "venti", 1, 2);
+                    for (PlayerGenshinData.ActiveDeployable dep : data.deployables) {
+                        if ("zone_venti".equals(dep.kind)) dep.remainingTicks += 20;
+                    }
                 }
             }
             case "rosaria" -> {
@@ -710,6 +993,16 @@ public final class GcsimKitsClassic {
                     targetAura.applyMark("blood_blossom", 160);
                 }
             }
+            case "kaveh" -> {
+                // Authentic A4 Architect's Undertaking: +25 EM per NA/CA/Plunge during Q (up to +100 EM)!
+                if (actor.hasA4Passive() && actor.infusionTicks > 0
+                        && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.CHARGED
+                        || kind == GcsimBuffEngine.AttackKind.PLUNGE)) {
+                    g.addStacks("kaveh_a4_em", "kaveh", 1, 4);
+                    g.putMod(new GcsimBuffEngine.TimedMod("kaveh_a4_em_mod", "kaveh", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 200).em(g.getStacks("kaveh_a4_em") * 25.0));
+                }
+            }
             default -> {}
         }
 
@@ -724,13 +1017,116 @@ public final class GcsimKitsClassic {
                         Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
             }
         }
+        // Albedo Solar/Silver Isotoma Transient Blossom coordinated Geo strike on enemy hit (2s ICD)!
+        if (data.isInParty("albedo") && !"albedo".equals(cid) && !g.hasStatus("albedo_blossom_icd")) {
+            boolean isoUp = data.deployables.stream().anyMatch(d -> "turret_albedo".equals(d.kind));
+            if (isoUp) {
+                CharacterInstance alb = data.roster.get("albedo");
+                if (alb != null) {
+                    g.setStatus("albedo_blossom_icd", "albedo", 40);
+                    ComputedStats aSt = data.computeStats(alb);
+                    double mult = com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data) ? 1.50 : 1.15;
+                    ElementalCombatEngine.dealRawReactionDamage(world, player, target, aSt.totalDef() * 0.42 * mult,
+                            Element.GEO, ReactionType.CRYSTALLIZE);
+                }
+            }
+        }
+        // Qiqi Witch's Revelation: coordinated off-field Cryo strike while Herald of Frost is active (1.5s ICD)!
+        if (data.isInParty("qiqi") && !g.hasStatus("qiqi_rev_coord_icd")) {
+            boolean frostUp = data.deployables.stream().anyMatch(d -> "heal_ring_qiqi".equals(d.kind));
+            if (frostUp) {
+                CharacterInstance qiqi = data.roster.get("qiqi");
+                if (qiqi != null) {
+                    g.setStatus("qiqi_rev_coord_icd", "qiqi", 30);
+                    ComputedStats qSt = data.computeStats(qiqi);
+                    ElementalCombatEngine.dealRawReactionDamage(world, player, target, qSt.totalAtk() * 0.36,
+                            Element.CRYO, ReactionType.SUPERCONDUCT);
+                }
+            }
+        }
+        // Dehya Fiery Sanctum coordinated Pyro blast on hit (2.5s ICD)!
+        if (data.isInParty("dehya") && !"dehya".equals(cid) && !g.hasStatus("dehya_sanctum_icd")) {
+            boolean sanctumUp = data.deployables.stream().anyMatch(d -> "zone_dehya".equals(d.kind));
+            if (sanctumUp) {
+                CharacterInstance dehya = data.roster.get("dehya");
+                if (dehya != null) {
+                    g.setStatus("dehya_sanctum_icd", "dehya", 50);
+                    ComputedStats dSt = data.computeStats(dehya);
+                    ElementalCombatEngine.dealRawReactionDamage(world, player, target, (dSt.totalAtk() * 0.35 + dSt.maxHp() * 0.14),
+                            Element.PYRO, ReactionType.BURNING);
+                }
+            }
+        }
     }
 
-    /** Called on Elemental Reactions for classic reaction-triggered passives (Heizou Declension, etc.)! */
-    public static void onReaction(PlayerGenshinData data, ReactionType reaction) {
+    /** Called on Elemental Reactions for classic + Hexerei Secret Rite + Witch's Revelation reaction passives! */
+    public static void onReaction(ServerLevel world, ServerPlayer player, PlayerGenshinData data,
+                                  LivingEntity target, ReactionType reaction, Element triggerEl) {
         if (data == null) return;
+        var g = data.gcsim;
         if (reaction == ReactionType.SWIRL && data.isInParty("shikanoin_heizou")) {
-            data.gcsim.addStacks("heizou_declension", "shikanoin_heizou", 1, 4);
+            g.addStacks("heizou_declension", "shikanoin_heizou", 1, 4);
+        }
+        // Authentic Sayu A1 (Someone More Capable): triggering Swirl heals entire party scaled by Sayu's EM (2s ICD)!
+        if (reaction == ReactionType.SWIRL && player != null && data.isInParty("sayu") && !g.hasStatus("sayu_a1_icd")) {
+            CharacterInstance sayu = data.roster.get("sayu");
+            if (sayu != null && sayu.hasA1Passive()) {
+                g.setStatus("sayu_a1_icd", "sayu", 40);
+                ComputedStats sSt = data.computeStats(sayu);
+                float heal = (float) Math.max(1.2, (1.0 + sSt.em() * 0.008) * (1.0 + sSt.healingBonus()));
+                PartyManager.healEntireParty(player, heal, false);
+            }
+        }
+        // Fischl A4 Undone Be Thy Sinful Hex: Electro reaction while Oz is deployed fires extra Electro lightning!
+        if (data.isInParty("fischl") && world != null && target != null && target.isAlive()
+                && (reaction == ReactionType.OVERLOADED || reaction == ReactionType.ELECTRO_CHARGED
+                || reaction == ReactionType.SUPERCONDUCT || reaction == ReactionType.QUICKEN
+                || reaction == ReactionType.AGGRAVATE || reaction == ReactionType.HYPERBLOOM)) {
+            boolean ozUp = data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
+            CharacterInstance fischl = data.roster.get("fischl");
+            if (ozUp && fischl != null && fischl.hasA4Passive() && !g.hasStatus("fischl_a4_icd")) {
+                g.setStatus("fischl_a4_icd", "fischl", 12);
+                ComputedStats fSt = data.computeStats(fischl);
+                ElementalCombatEngine.dealRawReactionDamage(world, player, target, fSt.totalAtk() * 0.38,
+                        Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+            }
+        }
+        // Hexerei Secret Rite: Venti Stormeye + Swirl -> +50% Active DMG for 4s & 135% Stormeye DMG!
+        if (reaction == ReactionType.SWIRL && data.isInParty("venti")
+                && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
+                && (g.hasStatus("venti_stormeye_up") || data.deployables.stream().anyMatch(d -> "zone_venti".equals(d.kind)))) {
+            g.setStatus("venti_hex_swirl", "venti", 80);
+            g.putMod(new GcsimBuffEngine.TimedMod("venti_hex_active_dmg", "venti", true, true, null,
+                    GcsimBuffEngine.AttackKind.ANY, 80).dmgBonus(0.50));
+        }
+        // Hexerei Secret Rite: Fischl Oz reaction buffs (Overloaded -> +22.5%/+45% ATK; Electro-Charged -> +90/+180 EM!)
+        if (data.isInParty("fischl") && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
+                && data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind))) {
+            CharacterInstance fischl = data.roster.get("fischl");
+            boolean c6 = fischl != null && fischl.constellation >= 6;
+            if (reaction == ReactionType.OVERLOADED) {
+                g.putMod(new GcsimBuffEngine.TimedMod("fischl_hex_ol_atk", "fischl", true, true, null,
+                        GcsimBuffEngine.AttackKind.ANY, 200).atkPct(c6 ? 0.45 : 0.225));
+            } else if (reaction == ReactionType.ELECTRO_CHARGED) {
+                g.putMod(new GcsimBuffEngine.TimedMod("fischl_hex_ec_em", "fischl", true, true, null,
+                        GcsimBuffEngine.AttackKind.ANY, 200).em(c6 ? 180.0 : 90.0));
+            }
+        }
+        // Witch's Revelation: Diona automatic off-field Icy Paws on Superconduct or Cryo Swirl (3.5s = 70 ticks CD)!
+        if (data.isInParty("diona") && world != null && target != null && target.isAlive()
+                && (reaction == ReactionType.SUPERCONDUCT || (reaction == ReactionType.SWIRL && triggerEl == Element.CRYO))
+                && !g.hasStatus("diona_rev_paws_cd")) {
+            CharacterInstance diona = data.roster.get("diona");
+            if (diona != null) {
+                g.setStatus("diona_rev_paws_cd", "diona", 70); // Fixed 3.5s CD!
+                ComputedStats dSt = data.computeStats(diona);
+                ElementalCombatEngine.dealRawReactionDamage(world, player, target, dSt.totalAtk() * 0.42,
+                        Element.CRYO, ReactionType.SUPERCONDUCT);
+                com.genshincraft.data.GenshinAttachments.getAura(target)
+                        .setAura(Element.CRYO, 1.0f, com.genshincraft.element.ReactionCalculator.decayRateForGauge(1.0f));
+                com.genshincraft.character.AbilityVfxEngine.playShockwave(world,
+                        target.getX(), target.getY() + 0.5, target.getZ(), Element.CRYO, 2.4f, 0.30f);
+            }
         }
     }
 
