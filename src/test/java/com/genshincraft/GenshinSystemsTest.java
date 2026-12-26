@@ -2610,6 +2610,25 @@ public class GenshinSystemsTest {
         assertEquals(160, ReactionCalculator.computeReplicaDurationTicks(200));
         assertEquals(0.15, ReactionCalculator.computeReplicaDamageRatio(0), 0.0001);
         assertEquals(0.35, ReactionCalculator.computeReplicaDamageRatio(1000), 0.0001);
+        // Replicas cannot trigger Replica (suppressReplica = true blocks both Hydro->Abyss and Abyss->Hydro Replica!)
+        AuraState noRep1 = new AuraState();
+        noRep1.setAura(Element.ABYSS, 1.0f, 0.04f);
+        var sup1 = ReactionCalculator.applyElement(noRep1, Element.HYDRO, 1.0f, 50, 0, 0, false, false, true);
+        assertTrue(sup1.reactions().stream().noneMatch(r -> r.type() == ReactionType.REPLICA),
+                "Replica-caused Hydro onto Abyss must NOT trigger Replica!");
+        assertTrue(noRep1.hasAura(Element.ABYSS), "Suppressed Replica must not consume the target's Abyss aura!");
+
+        AuraState noRep2 = new AuraState();
+        noRep2.setAura(Element.HYDRO, 1.0f, 0.08f);
+        var sup2 = ReactionCalculator.applyElement(noRep2, Element.ABYSS, 1.0f, 50, 0, 0, false, false, true);
+        assertTrue(sup2.reactions().stream().noneMatch(r -> r.type() == ReactionType.REPLICA),
+                "Abyss hitting a Replica (suppressReplica=true) must NOT trigger Replica!");
+
+        AuraState normalRep = new AuraState();
+        normalRep.setAura(Element.ABYSS, 1.0f, 0.04f);
+        var okRep = ReactionCalculator.applyElement(normalRep, Element.HYDRO, 1.0f, 50, 0, 0, false, false, false);
+        assertTrue(okRep.reactions().stream().anyMatch(r -> r.type() == ReactionType.REPLICA),
+                "Normal Hydro onto Abyss must still trigger Replica!");
 
         // 10. All Minecraft 26.4.1 Mob Elemental Damage Classifications!
         for (String abyssMob : List.of("ender_dragon", "enderman", "warden", "endermite", "evoker")) {

@@ -347,8 +347,9 @@ public final class ElementalCombatEngine {
         }
 
         boolean hadInfraredBefore = aura.getInfraredCharges() > 0;
+        boolean suppressReplica = target instanceof com.genshincraft.entity.ReplicaEntity;
         ReactionCalculator.ApplicationResult appResult = passesIcd
-                ? ReactionCalculator.applyElement(aura, element, gaugeUnits, charInst.level, stats.em(), reactionDmgBonus, isBlunt, target instanceof Player)
+                ? ReactionCalculator.applyElement(aura, element, gaugeUnits, charInst.level, stats.em(), reactionDmgBonus, isBlunt, target instanceof Player, suppressReplica)
                 : new ReactionCalculator.ApplicationResult(false, List.of());
 
         int targetLevel = computeEffectiveTargetLevel(target, estimateMobLevel(target));
@@ -1527,8 +1528,10 @@ public final class ElementalCombatEngine {
         }
 
         boolean isPlayerTarget = target instanceof Player;
+        boolean suppressReplica = (target instanceof com.genshincraft.entity.ReplicaEntity)
+                || (causer instanceof com.genshincraft.entity.ReplicaEntity);
         ReactionCalculator.ApplicationResult res = ReactionCalculator.applyElement(
-                aura, element, gaugeUnits, Math.max(1, sourceLevel), 0.0, 0.0, false, isPlayerTarget);
+                aura, element, gaugeUnits, Math.max(1, sourceLevel), 0.0, 0.0, false, isPlayerTarget, suppressReplica);
 
         if (res.auraApplied() || !res.reactions().isEmpty()) {
             spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), element, 6);
@@ -1710,7 +1713,12 @@ public final class ElementalCombatEngine {
                 targetAura.startWither(ReactionCalculator.WITHER_DURATION_TICKS, 25, 0.0, spCauser != null ? spCauser.getUUID() : null);
                 dealRawReactionDamage(world, spCauser, target, rxDmg, Element.ABYSS, ReactionType.WITHER);
             }
-            case REPLICA -> com.genshincraft.world.SandstormAndRimegrassManager.spawnReplicaClone(world, spCauser, target, 0.0);
+            case REPLICA -> {
+                if (!(causer instanceof com.genshincraft.entity.ReplicaEntity)
+                        && !(target instanceof com.genshincraft.entity.ReplicaEntity)) {
+                    com.genshincraft.world.SandstormAndRimegrassManager.spawnReplicaClone(world, spCauser, target, 0.0);
+                }
+            }
             default -> {}
         }
     }

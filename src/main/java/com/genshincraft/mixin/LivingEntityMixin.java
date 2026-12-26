@@ -146,8 +146,9 @@ public abstract class LivingEntityMixin {
         }
 
         // Apply Mob Elemental Damage Types (including Photo, Abyss, Wither Boss/Skeleton Wither reaction, Creeper Overload!)
+        // Skip ReplicaEntity here because ReplicaEntity.dealReplicaHit applies its own exact character/Hydro element cleanly (and never triggers Replica!)
         LivingEntity causer = source.getEntity() instanceof LivingEntity le ? le : null;
-        if (!(causer instanceof ServerPlayer) && !blockedByShield) {
+        if (!(causer instanceof ServerPlayer) && !(causer instanceof com.genshincraft.entity.ReplicaEntity) && !blockedByShield) {
             if (profile.kind() == com.genshincraft.element.MobElementalDamageRules.AttackKind.WITHER_REACTION) {
                 // Wither & Wither Skeleton deal Wither reaction damage directly!
                 AuraState targetAura = GenshinAttachments.getAura(self);

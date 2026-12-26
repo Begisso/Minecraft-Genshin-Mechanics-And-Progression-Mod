@@ -230,6 +230,26 @@ public final class ReactionCalculator {
             boolean isBluntAttack,
             boolean targetIsPlayer
     ) {
+        return applyElement(target, trigger, gaugeUnits, attackerLevel, attackerEm,
+                reactionDmgBonus, isBluntAttack, targetIsPlayer, false);
+    }
+
+    /**
+     * Applies an elemental trigger onto {@code target} following Genshin Gauge Unit Theory.
+     * When {@code targetIsPlayer} is true, Frozen duration is quartered (0.25x).
+     * When {@code suppressReplica} is true (e.g., causer or target is a ReplicaEntity), Abyss+Hydro will not trigger Replica.
+     */
+    public static ApplicationResult applyElement(
+            AuraState target,
+            Element trigger,
+            float gaugeUnits,
+            int attackerLevel,
+            double attackerEm,
+            double reactionDmgBonus,
+            boolean isBluntAttack,
+            boolean targetIsPlayer,
+            boolean suppressReplica
+    ) {
         List<ReactionOutcome> reactions = new ArrayList<>();
 
         // Shatter check on Frozen target with blunt/Geo/Claymore attacks
@@ -388,7 +408,7 @@ public final class ReactionCalculator {
                         ReactionType.BLOOM, Element.DENDRO, 1.0, 0.0, 0.0, 0f, true, false, false));
                 reacted = true;
             }
-            if (target.hasAura(Element.ABYSS)) {
+            if (!suppressReplica && target.hasAura(Element.ABYSS)) {
                 // Replica (Abyss + Hydro -> purple Hydro-elemental clone!)
                 target.consumeAura(Element.ABYSS, 1.0f * gaugeUnits);
                 reactions.add(new ReactionOutcome(
@@ -621,7 +641,7 @@ public final class ReactionCalculator {
                         ReactionType.CORRUPT, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;
             }
-            if (target.hasAura(Element.HYDRO)) {
+            if (!suppressReplica && target.hasAura(Element.HYDRO)) {
                 target.consumeAura(Element.HYDRO, 1.0f * gaugeUnits);
                 reactions.add(new ReactionOutcome(
                         ReactionType.REPLICA, Element.HYDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
