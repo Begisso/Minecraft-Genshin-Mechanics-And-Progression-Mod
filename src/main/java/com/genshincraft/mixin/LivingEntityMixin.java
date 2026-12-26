@@ -247,7 +247,7 @@ public abstract class LivingEntityMixin extends Entity {
                                 "★ NOELLE C4: BREASTPLATE BLAST!", Element.GEO.argbColor(), true, true);
                     }
                 }
-                PartyManager.syncToClient(sp);
+                PartyManager.syncToClientThrottled(sp, 5);
             }
             return leftover;
         }

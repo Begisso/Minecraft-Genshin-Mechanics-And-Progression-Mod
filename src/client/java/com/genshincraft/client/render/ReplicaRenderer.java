@@ -9,21 +9,27 @@ import com.genshincraft.model3d.Genshin3DModelData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.monster.dragon.EnderDragonModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.state.EnderDragonRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.DragonFlightHistory;
 import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 
@@ -33,19 +39,32 @@ import java.util.Optional;
 
 /**
  * Renders Abyss + Hydro (Replica) clones using the ACTUAL cloned enemy's 3D Minecraft model
- * (or the cloned Genshin 3D character mesh for Player Replicas!), tinted translucent cosmic purple,
- * above a swirling purple Hydro-Abyss ground aura ring!
+ * (including a dedicated animated translucent-purple {@link EnderDragonModel} for Ender Dragon Replicas,
+ * and the cloned Genshin 3D character mesh for Player Replicas!), tinted translucent cosmic purple!
  */
 public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRenderer.ReplicaRenderState> {
     private static final Identifier SOLID_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/shield_solid.png");
     private static final Identifier FIELD_ABYSS_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/field_abyss.png");
+    private static final Identifier DRAGON_TEXTURE_LOCATION = Identifier.withDefaultNamespace("textures/entity/enderdragon/dragon.png");
+    private static final Identifier DRAGON_EYES_LOCATION = Identifier.withDefaultNamespace("textures/entity/enderdragon/dragon_eyes.png");
+
+    // Dedicated baked EnderDragonModel for clean, animated, translucent-purple Dragon Replicas!
+    private final EnderDragonModel dragonModel;
 
     // Client-side reusable dummy entity instances per EntityType (zero per-frame allocation, cleared on level change!)
     private Level cachedLevel = null;
     private final Map<String, Entity> dummyEntityCache = new HashMap<>();
 
+    // Per-Replica DragonFlightHistory state so each Dragon Replica has smooth animated neck/tail curves!
+    private final Map<Integer, DragonHistoryTracker> dragonHistories = new HashMap<>();
+
     // Reusable 6-bone scratch buffers for Player Replica 3D Genshin mesh rendering
     private final Matrix4f[] boneMats = new Matrix4f[Genshin3DModelData.LIMB_COUNT];
+
+    private static final class DragonHistoryTracker {
+        final DragonFlightHistory history = new DragonFlightHistory();
+        int lastTickRecorded = Integer.MIN_VALUE;
+    }
 
     public static class ReplicaRenderState extends EntityRenderState {
         public float yRotDeg = 0f;
@@ -54,14 +73,17 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         public float walkPos = 0f;
         public float cloneScale = 1.0f;
         public boolean playerReplica = false;
+        public boolean flyingReplica = false;
         public String characterId = "";
         public String originalEntityTypeId = "";
         public EntityRenderState delegatedEnemyState = null;
+        public EnderDragonRenderState dragonState = null;
     }
 
     public ReplicaRenderer(EntityRendererProvider.Context ctx) {
         super(ctx);
         this.shadowRadius = 0.45f;
+        this.dragonModel = new EnderDragonModel(ctx.bakeLayer(ModelLayers.ENDER_DRAGON));
         for (int i = 0; i < boneMats.length; i++) {
             boneMats[i] = new Matrix4f();
         }
@@ -72,10 +94,17 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         return new ReplicaRenderState();
     }
 
+    @Override
+    protected boolean affectedByCulling(ReplicaEntity entity) {
+        // Prevent giant flying Ender Dragon Replica wings from culling early near screen edges!
+        return !entity.isDragonReplica();
+    }
+
     private Entity getOrCreateDummyEnemy(Level level, String typeIdStr) {
         if (level == null || typeIdStr == null || typeIdStr.isEmpty()) return null;
         if (this.cachedLevel != level) {
             this.dummyEntityCache.clear();
+            this.dragonHistories.clear();
             this.cachedLevel = level;
         }
         if (this.dummyEntityCache.containsKey(typeIdStr)) {
@@ -88,7 +117,7 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
                 Optional<EntityType<?>> opt = BuiltInRegistries.ENTITY_TYPE.getOptional(id);
                 if (opt.isPresent()) {
                     EntityType<?> type = opt.get();
-                    if (type != ModEntities.REPLICA) {
+                    if (type != ModEntities.REPLICA && !"minecraft:ender_dragon".equals(typeIdStr)) {
                         created = type.create(level, EntitySpawnReason.COMMAND);
                     }
                 }
@@ -100,6 +129,34 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         return created;
     }
 
+    private DragonFlightHistory updateDragonFlightHistory(ReplicaEntity entity, float partialTick) {
+        if (this.cachedLevel != entity.level()) {
+            this.dummyEntityCache.clear();
+            this.dragonHistories.clear();
+            this.cachedLevel = entity.level();
+        }
+        if (this.dragonHistories.size() > 32) {
+            this.dragonHistories.clear();
+        }
+        // EnderDragonModel faces backwards (+Z), so add 180 deg to align its head cleanly toward its target!
+        float dragonYaw = Mth.wrapDegrees(Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot()) + 180.0f);
+        double curY = Mth.lerp(partialTick, entity.yo, entity.getY());
+        DragonHistoryTracker tracker = this.dragonHistories.get(entity.getId());
+        if (tracker == null) {
+            tracker = new DragonHistoryTracker();
+            // Seed entire ring buffer cleanly on first frame so neck/tail never twist or collapse!
+            for (int i = 0; i < DragonFlightHistory.LENGTH; i++) {
+                tracker.history.record(curY, dragonYaw);
+            }
+            tracker.lastTickRecorded = entity.tickCount;
+            this.dragonHistories.put(entity.getId(), tracker);
+        } else if (entity.tickCount != tracker.lastTickRecorded) {
+            tracker.history.record(entity.getY(), Mth.wrapDegrees(entity.getYRot() + 180.0f));
+            tracker.lastTickRecorded = entity.tickCount;
+        }
+        return tracker.history;
+    }
+
     @Override
     public void extractRenderState(ReplicaEntity entity, ReplicaRenderState state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
@@ -109,40 +166,80 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         state.walkPos = entity.walkAnimation.position(partialTick);
         state.cloneScale = entity.getCloneScale();
         state.playerReplica = entity.isPlayerReplica();
+        state.flyingReplica = entity.isFlyingReplica();
         state.characterId = entity.getCharacterId();
         state.originalEntityTypeId = entity.getOriginalEntityTypeId();
         state.delegatedEnemyState = null;
+        state.dragonState = null;
 
-        // Extract the real cloned enemy's EntityRenderState and flag it translucent cosmic purple!
+        // Special dedicated path for Ender Dragon Replicas (since EnderDragonRenderer is NOT a LivingEntityRenderer!)
+        if (!state.playerReplica && "minecraft:ender_dragon".equals(state.originalEntityTypeId)) {
+            EnderDragonRenderState ds = new EnderDragonRenderState();
+            ds.x = state.x;
+            ds.y = state.y;
+            ds.z = state.z;
+            ds.distanceToCameraSq = state.distanceToCameraSq;
+            ds.lightCoords = state.lightCoords;
+            ds.ageInTicks = state.ageTicks;
+            ds.partialTicks = partialTick;
+            ds.flapTime = (state.ageTicks * 0.045f) % 1.0f;
+            ds.deathTime = 0.0f;
+            ds.hasRedOverlay = entity.hurtTime > 0;
+            ds.isLandingOrTakingOff = false;
+            ds.isSitting = false;
+            ds.distanceToEgg = 12.0;
+            ds.flightHistory.copyFrom(updateDragonFlightHistory(entity, partialTick));
+            state.dragonState = ds;
+            return;
+        }
+
+        // Standard enemy Replicas -> prefer extracting directly from the REAL live original mob so variants,
+        // sizes (Slimes/Magma Cubes/Phantoms), wool colors, villager professions, Enderman carried blocks,
+        // armor, held items, and custom modded models match 100% EXACTLY!
         if (!state.playerReplica && state.originalEntityTypeId != null && !state.originalEntityTypeId.isEmpty()) {
-            Entity dummy = getOrCreateDummyEnemy(entity.level(), state.originalEntityTypeId);
-            if (dummy != null && !(dummy instanceof ReplicaEntity)) {
+            Entity sourceMob = null;
+            int origId = entity.getOriginalEntityId();
+            if (origId >= 0 && entity.level() != null) {
+                Entity liveOrig = entity.level().getEntity(origId);
+                if (liveOrig instanceof LivingEntity
+                        && !(liveOrig instanceof ReplicaEntity)
+                        && !(liveOrig instanceof net.minecraft.world.entity.player.Player)
+                        && !(liveOrig instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon)) {
+                    sourceMob = liveOrig;
+                }
+            }
+            boolean usingDummy = (sourceMob == null);
+            if (usingDummy) {
+                sourceMob = getOrCreateDummyEnemy(entity.level(), state.originalEntityTypeId);
+            }
+            if (sourceMob != null && !(sourceMob instanceof ReplicaEntity)) {
                 try {
-                    dummy.setPosRaw(entity.getX(), entity.getY(), entity.getZ());
-                    dummy.xo = entity.xo;
-                    dummy.yo = entity.yo;
-                    dummy.zo = entity.zo;
-                    dummy.setYRot(entity.getYRot());
-                    dummy.yRotO = entity.yRotO;
-                    dummy.setXRot(entity.getXRot());
-                    dummy.xRotO = entity.xRotO;
-                    dummy.tickCount = entity.tickCount;
-                    dummy.setPose(entity.getPose());
-
-                    if (dummy instanceof LivingEntity dummyLiving) {
-                        dummyLiving.yBodyRot = entity.yBodyRot;
-                        dummyLiving.yBodyRotO = entity.yBodyRotO;
-                        dummyLiving.yHeadRot = entity.yHeadRot;
-                        dummyLiving.yHeadRotO = entity.yHeadRotO;
-                        dummyLiving.hurtTime = entity.hurtTime;
-                        dummyLiving.deathTime = entity.deathTime;
-                        for (EquipmentSlot slot : EquipmentSlot.values()) {
-                            dummyLiving.setItemSlot(slot, entity.getItemBySlot(slot));
+                    if (usingDummy) {
+                        sourceMob.setPosRaw(entity.getX(), entity.getY(), entity.getZ());
+                        sourceMob.xo = entity.xo;
+                        sourceMob.yo = entity.yo;
+                        sourceMob.zo = entity.zo;
+                        sourceMob.setYRot(entity.getYRot());
+                        sourceMob.yRotO = entity.yRotO;
+                        sourceMob.setXRot(entity.getXRot());
+                        sourceMob.xRotO = entity.xRotO;
+                        sourceMob.tickCount = entity.tickCount;
+                        sourceMob.setPose(entity.getPose());
+                        if (sourceMob instanceof LivingEntity dummyLiving) {
+                            dummyLiving.yBodyRot = entity.yBodyRot;
+                            dummyLiving.yBodyRotO = entity.yBodyRotO;
+                            dummyLiving.yHeadRot = entity.yHeadRot;
+                            dummyLiving.yHeadRotO = entity.yHeadRotO;
+                            dummyLiving.hurtTime = entity.hurtTime;
+                            dummyLiving.deathTime = entity.deathTime;
+                            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                                dummyLiving.setItemSlot(slot, entity.getItemBySlot(slot));
+                            }
                         }
                     }
 
                     EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-                    EntityRenderState delegated = dispatcher.extractEntity(dummy, partialTick);
+                    EntityRenderState delegated = dispatcher.extractEntity(sourceMob, partialTick);
                     if (delegated != null) {
                         delegated.x = state.x;
                         delegated.y = state.y;
@@ -155,10 +252,19 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
                         delegated.shadowPieces.clear();
 
                         if (delegated instanceof LivingEntityRenderState livingState) {
+                            float headRot = Mth.rotLerp(partialTick, entity.yHeadRotO, entity.yHeadRot);
+                            float bodyRot = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+                            livingState.bodyRot = bodyRot;
+                            livingState.yRot = Mth.wrapDegrees(headRot - bodyRot);
+                            livingState.xRot = entity.getXRot(partialTick);
                             livingState.walkAnimationPos = state.walkPos;
                             livingState.walkAnimationSpeed = state.walkSpeed;
                             livingState.ageInTicks = state.ageTicks;
-                            livingState.isBaby = entity.isClonedBaby();
+                            livingState.hasRedOverlay = entity.hurtTime > 0;
+                            livingState.deathTime = 0.0f;
+                            if (usingDummy) {
+                                livingState.isBaby = entity.isClonedBaby();
+                            }
                             livingState.isInvisibleToPlayer = false;
                         }
                         if (delegated instanceof FrozenRenderStateAccess access) {
@@ -179,20 +285,29 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         float t = state.ageTicks;
         float swing = (float) Math.sin(state.walkPos * 0.6662f) * Math.min(1.0f, state.walkSpeed) * 0.65f;
 
-        // 1. Translucent purple swirling Hydro-Abyss ground ring under Replica
-        poseStack.pushPose();
-        Matrix4f ringMat = new Matrix4f().rotateY(t * 0.08f);
-        poseStack.mulPose(ringMat);
-        float ringR = 0.72f * sc;
-        collector.submitCustomGeometry(poseStack, Genshin3DCharacterLayer.getGenshinVfxRenderType(FIELD_ABYSS_TEX), (pose, vc) -> {
-            vc.addVertex(pose, -ringR, 0.05f, -ringR).setColor(175, 108, 255, 190).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-            vc.addVertex(pose,  ringR, 0.05f, -ringR).setColor(175, 108, 255, 190).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-            vc.addVertex(pose,  ringR, 0.05f,  ringR).setColor(175, 108, 255, 190).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-            vc.addVertex(pose, -ringR, 0.05f,  ringR).setColor(175, 108, 255, 190).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
-        });
-        poseStack.popPose();
+        // 1. Translucent purple swirling Hydro-Abyss ground ring under grounded Replicas
+        if (!state.flyingReplica && state.dragonState == null) {
+            poseStack.pushPose();
+            Matrix4f ringMat = new Matrix4f().rotateY(t * 0.08f);
+            poseStack.mulPose(ringMat);
+            float ringR = 0.72f * sc;
+            collector.submitCustomGeometry(poseStack, Genshin3DCharacterLayer.getGenshinVfxRenderType(FIELD_ABYSS_TEX), (pose, vc) -> {
+                vc.addVertex(pose, -ringR, 0.05f, -ringR).setColor(175, 108, 255, 190).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose,  ringR, 0.05f, -ringR).setColor(175, 108, 255, 190).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose,  ringR, 0.05f,  ringR).setColor(175, 108, 255, 190).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, -ringR, 0.05f,  ringR).setColor(175, 108, 255, 190).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            });
+            poseStack.popPose();
+        }
 
-        // 2a. Enemy Replica -> render the ACTUAL cloned enemy's real 3D model tinted translucent purple!
+        // 2a. Ender Dragon Replica -> animated translucent cosmic-purple EnderDragonModel!
+        if (state.dragonState != null) {
+            submitPurpleDragonModel(state.dragonState, poseStack, collector);
+            super.submit(state, poseStack, collector, camera);
+            return;
+        }
+
+        // 2b. Standard Enemy Replica -> render the ACTUAL cloned enemy's real 3D model tinted translucent purple!
         if (!state.playerReplica && state.delegatedEnemyState != null) {
             try {
                 Minecraft.getInstance().getEntityRenderDispatcher().submit(
@@ -204,7 +319,7 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
             }
         }
 
-        // 2b. Player Replica -> render the cloned Genshin character's real 3D .gcmodel tinted translucent purple!
+        // 2c. Player Replica -> render the cloned Genshin character's real 3D .gcmodel tinted translucent purple!
         if (state.playerReplica && state.characterId != null && !state.characterId.isEmpty()) {
             Genshin3DModelLoader.LoadedCharacterModel loaded = Genshin3DModelLoader.get(state.characterId, false);
             if (loaded != null) {
@@ -214,7 +329,7 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
             }
         }
 
-        // 2c. Graceful fallback: translucent cosmic-purple humanoid figure
+        // 2d. Graceful fallback: translucent cosmic-purple humanoid figure
         Identifier bodyTex = SOLID_TEX;
         if (state.playerReplica && state.characterId != null && !state.characterId.isEmpty()) {
             var skin = CharacterSkinManager.getSkinForCharacter(state.characterId, false);
@@ -243,13 +358,42 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         super.submit(state, poseStack, collector, camera);
     }
 
+    private void submitPurpleDragonModel(EnderDragonRenderState dragonState,
+                                         PoseStack poseStack, SubmitNodeCollector collector) {
+        poseStack.pushPose();
+        poseStack.translate(0.0f, 1.6f, 0.0f);
+        float dragonScale = 0.72f;
+        poseStack.scale(dragonScale, dragonScale, dragonScale);
+
+        float histYRot = dragonState.getHistoricalPos(7).yRot();
+        float pitchDelta = (float) (dragonState.getHistoricalPos(5).y() - dragonState.getHistoricalPos(10).y());
+        poseStack.mulPose(new Matrix4f()
+                .rotateY((float) Math.toRadians(-histYRot))
+                .rotateX((float) Math.toRadians(Math.max(-30.0f, Math.min(30.0f, pitchDelta * 10.0f)))));
+        poseStack.translate(0.0f, 0.0f, 1.0f);
+        poseStack.scale(-1.0f, -1.0f, 1.0f);
+        poseStack.translate(0.0f, -1.501f, 0.0f);
+
+        int overlay = OverlayTexture.pack(0.0f, dragonState.hasRedOverlay);
+        collector.submitModel(this.dragonModel, dragonState, poseStack,
+                RenderTypes.entityTranslucent(DRAGON_TEXTURE_LOCATION),
+                dragonState.lightCoords, overlay, 0xD8D48AFF, null, 0);
+        // Luminous purple hologram wash so the dark dragon scales glow clearly cosmic purple!
+        collector.submitModel(this.dragonModel, dragonState, poseStack,
+                RenderTypes.entityTranslucentEmissive(SOLID_TEX),
+                0x00F000F0, OverlayTexture.NO_OVERLAY, 0x5CB054FF, null, 0);
+        collector.submitModel(this.dragonModel, dragonState, poseStack,
+                RenderTypes.eyes(DRAGON_EYES_LOCATION),
+                0x00F000F0, OverlayTexture.NO_OVERLAY, 0xFFEE99FF, null, 0);
+        poseStack.popPose();
+    }
+
     private void submitPurple3DCharacterModel(Genshin3DModelLoader.LoadedCharacterModel loaded,
                                               ReplicaRenderState state, float swing,
                                               PoseStack poseStack, SubmitNodeCollector collector) {
         Genshin3DModelData mesh = loaded.mesh();
         for (Matrix4f m : boneMats) m.identity();
 
-        // Animate walking legs and swinging arms in PlayerModel space (+Y down)
         buildPivotX(boneMats[Genshin3DModelData.LIMB_RIGHT_ARM], mesh, Genshin3DModelData.LIMB_RIGHT_ARM, -swing * 0.75f);
         buildPivotX(boneMats[Genshin3DModelData.LIMB_LEFT_ARM], mesh, Genshin3DModelData.LIMB_LEFT_ARM, swing * 0.75f);
         buildPivotX(boneMats[Genshin3DModelData.LIMB_RIGHT_LEG], mesh, Genshin3DModelData.LIMB_RIGHT_LEG, swing * 0.85f);

@@ -129,12 +129,25 @@ public class PlayerGenshinData {
         return null;
     }
 
+    public static final double NAHIDA_SHRINE_RADIUS = 20.4;
+    public static final double NAHIDA_SHRINE_Y_BELOW = 4.0;
+    public static final double NAHIDA_SHRINE_Y_ABOVE = 18.0;
+
     public int nahidaShrineTicks = 0;
     public double nahidaEmShare = 0.0;
     public double nahidaShrineX = 0.0;
     public double nahidaShrineY = 0.0;
     public double nahidaShrineZ = 0.0;
     public int nahidaTriKarmaCooldownTicks = 0;
+
+    /** True if the given world position lies inside Nahida's active Shrine of Maya dome area. */
+    public boolean isInsideNahidaShrine(double x, double y, double z) {
+        if (nahidaShrineTicks <= 0) return false;
+        double dx = x - nahidaShrineX;
+        double dz = z - nahidaShrineZ;
+        if (dx * dx + dz * dz > NAHIDA_SHRINE_RADIUS * NAHIDA_SHRINE_RADIUS) return false;
+        return y >= (nahidaShrineY - NAHIDA_SHRINE_Y_BELOW) && y <= (nahidaShrineY + NAHIDA_SHRINE_Y_ABOVE);
+    }
     public int nilouBountyTicks = 0;
     public int nilouWaterRingTicks = 0;
     // Authentic Nod-Krai Lunar-Bloom Verdant Dew (0..3 crescent moons) & Lauma Frostgrove / Pale Hymn!

@@ -491,7 +491,20 @@ public final class PartyManager {
         }
     }
 
+    private static final java.util.Map<java.util.UUID, Long> LAST_SYNC_TICK = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Throttled sync for high-frequency events (e.g. Dragon Breath / DoT ticks on shields) to avoid NBT serialization spam. */
+    public static void syncToClientThrottled(ServerPlayer player, int minIntervalTicks) {
+        if (player == null) return;
+        long now = player.level().getGameTime();
+        Long last = LAST_SYNC_TICK.get(player.getUUID());
+        if (last != null && (now - last) < minIntervalTicks) return;
+        syncToClient(player);
+    }
+
     public static void syncToClient(ServerPlayer player) {
+        if (player == null) return;
+        LAST_SYNC_TICK.put(player.getUUID(), player.level().getGameTime());
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance active = data.getActiveCharacter();
         if (!active.ko && player.isAlive()) {

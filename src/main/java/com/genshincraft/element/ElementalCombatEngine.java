@@ -572,13 +572,16 @@ public final class ElementalCombatEngine {
                 ComputedStats nStats = pData.computeStats(nahida);
                 double shrinePyroMult = pyroAllies >= 2 ? 1.45 : (pyroAllies == 1 ? 1.25 : 1.0);
                 double triKarma = (nStats.totalAtk() * 1.40 + nStats.em() * 0.022) * 0.35 * shrinePyroMult;
-                // Seed of Skandha links ALL marked enemies within 16 blocks to receive simultaneous Tri-Karma Purification + glowing green tethers!
-                AABB linkBox = target.getBoundingBox().inflate(16.0, 6.0, 16.0);
+                // Seed of Skandha links marked enemies (16 blocks normally, or full 22-block Shrine dome while Shrine is active!)
+                double linkRad = pData.nahidaShrineTicks > 0 ? 22.0 : 16.0;
+                AABB linkBox = target.getBoundingBox().inflate(linkRad, 8.0, linkRad);
                 List<LivingEntity> linkedMobs = world.getEntitiesOfClass(LivingEntity.class, linkBox,
                         e -> canAffectEntity(attacker, e) && GenshinAttachments.getAura(e).hasSeedOfSkandha());
+                int triKarmaHits = 0;
                 for (LivingEntity linked : linkedMobs) {
+                    if (triKarmaHits++ >= 16) break;
                     dealRawReactionDamage(world, attacker, linked, triKarma, Element.DENDRO, ReactionType.SPREAD);
-                    spawnElementParticles(world, linked.getX(), linked.getY() + 1.0, linked.getZ(), Element.DENDRO, 10);
+                    spawnElementParticles(world, linked.getX(), linked.getY() + 1.0, linked.getZ(), Element.DENDRO, 8);
                     if (linked != target) {
                         Vec3 from = target.position().add(0, target.getBbHeight() * 0.55, 0);
                         Vec3 diff = linked.position().add(0, linked.getBbHeight() * 0.55, 0).subtract(from);
@@ -1785,6 +1788,7 @@ public final class ElementalCombatEngine {
             aura.clearFrozen();
             envChanged = true;
         }
+        boolean hadVisibleClientState = aura.hasVisibleClientState();
         boolean wasFrozen = aura.isFrozen();
         boolean wasStunned = aura.isElectroStunned();
         boolean wasRooted = aura.isRooted();
@@ -1795,7 +1799,9 @@ public final class ElementalCombatEngine {
         boolean wasWither = aura.isWithering();
 
         AuraState.TickEvents events = aura.tick();
-        if (wasFrozen != aura.isFrozen() || wasStunned != aura.isElectroStunned()
+        boolean hasVisibleClientState = aura.hasVisibleClientState();
+        if (hadVisibleClientState != hasVisibleClientState
+                || wasFrozen != aura.isFrozen() || wasStunned != aura.isElectroStunned()
                 || wasRooted != aura.isRooted() || wasRimequod != aura.isRimequodActive()
                 || wasUv != aura.isUltraviolet() || wasLum != aura.isLuminescent()
                 || wasDisrupt != aura.isDisrupted() || wasWither != aura.isWithering()) {
@@ -1920,8 +1926,8 @@ public final class ElementalCombatEngine {
             dealRawReactionDamage(world, owner, entity, dmg, Element.ABYSS, ReactionType.WITHER);
             world.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0x5A3278, 1.45f),
                     entity.getX(), entity.getY() + 0.75, entity.getZ(), 5, 0.45, 0.45, 0.45, 0.02);
-            // Infectious spread: anyone within 4.5 blocks who also has Dendro gets Wither too!
-            if (world.getGameTime() % 10 == 0) {
+            // Infectious spread: staggered per-mob every 20 ticks so large groups never spike on one tick!
+            if ((world.getGameTime() + entity.getId()) % 20 == 0) {
                 AABB spreadBox = entity.getBoundingBox().inflate(4.5);
                 for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class, spreadBox,
                         e -> e != entity && e.isAlive() && !isProtectedTamedDog(e))) {
@@ -2008,7 +2014,9 @@ public final class ElementalCombatEngine {
             }
         }
 
-        if (envChanged || world.getGameTime() % 10 == 0) {
+        // Only sync on state transitions, or staggered every 20 ticks while an aura/status is actually active!
+        // Idle mobs with empty AuraState emit ZERO network packets.
+        if (envChanged || (hasVisibleClientState && (world.getGameTime() + entity.getId()) % 20 == 0)) {
             syncEntityAura(world, entity, aura);
         }
     }

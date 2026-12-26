@@ -54,6 +54,10 @@ public class ReplicaEntity extends PathfinderMob {
             SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> IS_BABY =
             SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> IS_FLYING_REPLICA =
+            SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> ORIGINAL_ENTITY_ID =
+            SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.INT);
 
     private UUID originalEntityUuid = null;
     private UUID creatorPlayerUuid = null;
@@ -86,6 +90,8 @@ public class ReplicaEntity extends PathfinderMob {
         builder.define(CLONE_SCALE, 1.0f);
         builder.define(ORIGINAL_ENTITY_TYPE, "");
         builder.define(IS_BABY, false);
+        builder.define(IS_FLYING_REPLICA, false);
+        builder.define(ORIGINAL_ENTITY_ID, -1);
     }
 
     public boolean isPlayerReplica() {
@@ -108,6 +114,34 @@ public class ReplicaEntity extends PathfinderMob {
         return this.entityData.get(IS_BABY);
     }
 
+    public boolean isFlyingReplica() {
+        return this.entityData.get(IS_FLYING_REPLICA);
+    }
+
+    public boolean isDragonReplica() {
+        return "minecraft:ender_dragon".equals(getOriginalEntityTypeId());
+    }
+
+    public int getOriginalEntityId() {
+        return this.entityData.get(ORIGINAL_ENTITY_ID);
+    }
+
+    public static boolean shouldFlyLikeTarget(LivingEntity original) {
+        if (original == null) return false;
+        return original instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
+                || original instanceof net.minecraft.world.entity.boss.wither.WitherBoss
+                || original instanceof net.minecraft.world.entity.monster.Ghast
+                || original instanceof net.minecraft.world.entity.monster.Phantom
+                || original instanceof net.minecraft.world.entity.monster.Blaze
+                || original instanceof net.minecraft.world.entity.monster.breeze.Breeze
+                || original instanceof net.minecraft.world.entity.monster.Vex
+                || original instanceof net.minecraft.world.entity.animal.bee.Bee
+                || original instanceof net.minecraft.world.entity.animal.allay.Allay
+                || original instanceof net.minecraft.world.entity.ambient.Bat
+                || original instanceof net.minecraft.world.entity.animal.parrot.Parrot
+                || original.isNoGravity();
+    }
+
     public void configureFromTarget(LivingEntity original, ServerPlayer creator, double creatorEm) {
         this.originalEntityUuid = original.getUUID();
         this.creatorPlayerUuid = creator != null ? creator.getUUID() : null;
@@ -122,6 +156,10 @@ public class ReplicaEntity extends PathfinderMob {
         float scale = Math.max(0.65f, Math.min(1.85f, original.getBbHeight() / 1.85f));
         this.entityData.set(CLONE_SCALE, scale);
         this.entityData.set(IS_BABY, original.isBaby());
+        this.entityData.set(ORIGINAL_ENTITY_ID, original.getId());
+        boolean flying = shouldFlyLikeTarget(original);
+        this.entityData.set(IS_FLYING_REPLICA, flying);
+        this.setNoGravity(flying);
 
         if (original instanceof ServerPlayer sp) {
             this.entityData.set(IS_PLAYER_REPLICA, true);
@@ -164,6 +202,10 @@ public class ReplicaEntity extends PathfinderMob {
 
     @Override
     public void tick() {
+        if (isFlyingReplica()) {
+            this.setNoGravity(true);
+            this.fallDistance = 0f;
+        }
         super.tick();
         ageTicks++;
         if (!(this.level() instanceof ServerLevel sw)) return;
@@ -171,7 +213,9 @@ public class ReplicaEntity extends PathfinderMob {
         // Replica is Hydro-elemental and continuously holds Hydro aura (NOT immune to Hydro!)
         if (ageTicks % 6 == 0) {
             GenshinAttachments.getAura(this).setAura(Element.HYDRO, 0.8f, 0.08f);
-            sw.sendParticles(new DustParticleOptions(0xA45AFF, 1.35f), getX(), getY() + getBbHeight() * 0.5, getZ(), 2, 0.3, 0.45, 0.3, 0.02);
+            float pSpread = isDragonReplica() ? 1.8f : 0.3f;
+            sw.sendParticles(new DustParticleOptions(0xA45AFF, isDragonReplica() ? 2.0f : 1.35f),
+                    getX(), getY() + getBbHeight() * 0.5, getZ(), isDragonReplica() ? 5 : 2, pSpread, 0.55, pSpread, 0.02);
             sw.sendParticles(ParticleTypes.SPLASH, getX(), getY() + 0.5, getZ(), 2, 0.25, 0.25, 0.25, 0.03);
         }
 
@@ -187,23 +231,55 @@ public class ReplicaEntity extends PathfinderMob {
         if (!(targetEnt instanceof LivingEntity target) || !target.isAlive()) {
             return;
         }
+        if (target instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon ed && ed.dragonDeathTime > 0) {
+            return;
+        }
         // Respect Luminescence (cannot deal damage while Luminescent!)
         if (GenshinAttachments.getAura(this).isLuminescent()) {
             return;
         }
 
-        this.getLookControl().setLookAt(target, 30.0f, 30.0f);
-        double distSq = this.distanceToSqr(target);
-        if (distSq > 5.0) {
-            this.getNavigation().moveTo(target, 1.28);
-            // Smooth dash-step if stuck far away
-            if (ageTicks % 20 == 0 && distSq > 42.0 && distSq < 256.0) {
-                Vec3 dir = target.position().subtract(this.position()).normalize();
-                this.setDeltaMovement(dir.x * 0.55, 0.25, dir.z * 0.55);
+        boolean dragonTarget = target instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+        Vec3 aimPoint = new Vec3(target.getX(), target.getY() + target.getBbHeight() * 0.45, target.getZ());
+        Vec3 toTarget = aimPoint.subtract(this.position());
+        double dist = toTarget.length();
+        double distSq = dist * dist;
+
+        if (isFlyingReplica()) {
+            this.getNavigation().stop();
+            if (dist > 0.1) {
+                float yaw = (float) (Math.toDegrees(Math.atan2(toTarget.z, toTarget.x)) - 90.0);
+                this.setYRot(yaw);
+                this.yBodyRot = yaw;
+                this.yHeadRot = yaw;
+                double desiredDist = dragonTarget ? 6.0 : 2.2;
+                double flySpeed = dragonTarget ? 0.72 : 0.44;
+                if (dist > desiredDist) {
+                    Vec3 dir = toTarget.scale(1.0 / dist);
+                    Vec3 curVel = this.getDeltaMovement();
+                    Vec3 targetVel = dir.scale(flySpeed);
+                    this.setDeltaMovement(curVel.lerp(targetVel, 0.35));
+                } else {
+                    // Orbit smoothly at clash distance without clipping through the dragon!
+                    Vec3 dir = toTarget.scale(1.0 / dist);
+                    Vec3 tangent = new Vec3(-dir.z, Math.sin(ageTicks * 0.12) * 0.15, dir.x).normalize();
+                    this.setDeltaMovement(this.getDeltaMovement().lerp(tangent.scale(flySpeed * 0.55), 0.25));
+                }
                 this.syncVelocity = true;
             }
         } else {
-            this.getNavigation().stop();
+            this.getLookControl().setLookAt(target, 30.0f, 30.0f);
+            if (distSq > 5.0) {
+                this.getNavigation().moveTo(target, 1.28);
+                // Smooth dash-step if stuck far away
+                if (ageTicks % 20 == 0 && distSq > 42.0 && distSq < 256.0) {
+                    Vec3 dir = target.position().subtract(this.position()).normalize();
+                    this.setDeltaMovement(dir.x * 0.55, 0.25, dir.z * 0.55);
+                    this.syncVelocity = true;
+                }
+            } else {
+                this.getNavigation().stop();
+            }
         }
 
         if (attackCooldown > 0) attackCooldown--;
@@ -254,10 +330,13 @@ public class ReplicaEntity extends PathfinderMob {
             }
         } else {
             // Enemy Replica attacks its original mob relentlessly with Hydro-infused strikes!
-            if (attackCooldown <= 0 && distSq <= 9.0) {
+            double reach = Math.max(3.0, (target.getBbWidth() * 0.5) + (dragonTarget ? 4.0 : 1.6));
+            if (attackCooldown <= 0 && dist <= reach) {
                 attackCooldown = 18;
                 this.swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
-                sw.playSound(null, getX(), getY() + 0.8, getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.NEUTRAL, 0.65f, 1.2f);
+                sw.playSound(null, getX(), getY() + 0.8, getZ(),
+                        dragonTarget ? SoundEvents.ENDER_DRAGON_GROWL : SoundEvents.PLAYER_ATTACK_SWEEP,
+                        SoundSource.NEUTRAL, dragonTarget ? 0.45f : 0.65f, 1.25f);
                 dealReplicaHit(sw, target, hitDmg, Element.HYDRO);
             }
         }
@@ -268,10 +347,21 @@ public class ReplicaEntity extends PathfinderMob {
         ServerPlayer creator = creatorPlayerUuid == null ? null : sw.getServer().getPlayerList().getPlayer(creatorPlayerUuid);
         target.setInvulnerableTime(0);
         DamageSource src = sw.damageSources().mobAttack(this);
-        target.hurtServer(sw, src, (float) dmg);
+        double fxX = target.getX();
+        double fxY = target.getY() + target.getBbHeight() * 0.55;
+        double fxZ = target.getZ();
+        if (target instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+            // Route hits to dragon.head so EnderDragon takes full 100% Replica damage (instead of 25% body reduction)!
+            dragon.hurt(sw, dragon.head, src, (float) dmg);
+            fxX = dragon.head.getX();
+            fxY = dragon.head.getY() + 0.6;
+            fxZ = dragon.head.getZ();
+        } else {
+            target.hurtServer(sw, src, (float) dmg);
+        }
         ElementalCombatEngine.applyExternalElement(sw, target, this, el, 1.0f, 50, "replica_" + getId());
-        ElementalCombatEngine.spawnElementParticles(sw, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), el, 8);
-        GenshinNetworking.broadcastPopup(sw, target.getX(), target.getY() + target.getBbHeight() + 0.45, target.getZ(),
+        ElementalCombatEngine.spawnElementParticles(sw, fxX, fxY, fxZ, el, 8);
+        GenshinNetworking.broadcastPopup(sw, fxX, fxY + 0.75, fxZ,
                 String.format("%.1f", dmg), 0xFFB288FF, false, false);
         if (creator != null && !creator.isCreative()) {
             GenshinAttachments.getPlayerData(creator).triggerCombatSwapLock();
@@ -289,6 +379,9 @@ public class ReplicaEntity extends PathfinderMob {
         this.entityData.set(CLONE_SCALE, input.getFloatOr("scale", 1.0f));
         this.entityData.set(ORIGINAL_ENTITY_TYPE, input.getStringOr("origType", ""));
         this.entityData.set(IS_BABY, input.getBooleanOr("isBaby", false));
+        boolean flying = input.getBooleanOr("isFlying", false);
+        this.entityData.set(IS_FLYING_REPLICA, flying);
+        this.setNoGravity(flying);
         String orig = input.getStringOr("origUuid", "");
         if (!orig.isEmpty()) {
             try { originalEntityUuid = UUID.fromString(orig); } catch (Exception ignored) {}
@@ -306,6 +399,7 @@ public class ReplicaEntity extends PathfinderMob {
         output.putFloat("scale", getCloneScale());
         output.putString("origType", getOriginalEntityTypeId());
         output.putBoolean("isBaby", isClonedBaby());
+        output.putBoolean("isFlying", isFlyingReplica());
         if (originalEntityUuid != null) output.putString("origUuid", originalEntityUuid.toString());
     }
 }

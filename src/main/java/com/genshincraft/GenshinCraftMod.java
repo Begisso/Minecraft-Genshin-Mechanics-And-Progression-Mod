@@ -289,6 +289,9 @@ public class GenshinCraftMod implements ModInitializer {
 
                 if (time % 5 == 0) {
                     PartyManager.enforceHotbarSlots(player);
+                    if (data.nahidaShrineTicks > 0 && data.isInParty("nahida")) {
+                        applyNahidaShrineMarks(player, data);
+                    }
                 }
                 if (time % 20 == 0) {
                     com.genshincraft.character.CharacterSpecialPassives.tickPartyUtilityPassives(player, data);
@@ -327,6 +330,32 @@ public class GenshinCraftMod implements ModInitializer {
                 }
             }
         });
+    }
+
+    /**
+     * Nahida Buff: While Shrine of Maya is active, every enemy inside the Shrine dome area
+     * automatically receives and maintains Nahida's E mark (Seed of Skandha)!
+     */
+    public static void applyNahidaShrineMarks(ServerPlayer player, PlayerGenshinData data) {
+        if (player == null || data == null || data.nahidaShrineTicks <= 0 || !data.isInParty("nahida")) return;
+        ServerLevel sw = player.level();
+        double r = PlayerGenshinData.NAHIDA_SHRINE_RADIUS;
+        AABB shrineBox = new AABB(
+                data.nahidaShrineX - r, data.nahidaShrineY - PlayerGenshinData.NAHIDA_SHRINE_Y_BELOW, data.nahidaShrineZ - r,
+                data.nahidaShrineX + r, data.nahidaShrineY + PlayerGenshinData.NAHIDA_SHRINE_Y_ABOVE, data.nahidaShrineZ + r
+        );
+        int markDuration = Math.max(40, data.nahidaShrineTicks);
+        for (LivingEntity mob : sw.getEntitiesOfClass(LivingEntity.class, shrineBox,
+                e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+            if (!data.isInsideNahidaShrine(mob.getX(), mob.getY(), mob.getZ())) continue;
+            var mobAura = GenshinAttachments.getAura(mob);
+            boolean newlyMarked = !mobAura.hasSeedOfSkandha();
+            mobAura.applySeedOfSkandha(markDuration);
+            if (newlyMarked) {
+                com.genshincraft.character.AbilityVfxEngine.playCameraLockMark(sw, mob, Element.DENDRO);
+                ElementalCombatEngine.syncEntityAura(sw, mob, mobAura);
+            }
+        }
     }
 
     /**

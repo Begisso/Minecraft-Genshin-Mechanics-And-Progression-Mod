@@ -3576,9 +3576,18 @@ public class GenshinSystemsTest {
         assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isElytraItem(net.minecraft.world.item.ItemStack.EMPTY));
         assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isUsableElytra(net.minecraft.world.item.ItemStack.EMPTY));
 
-        // 5. ReplicaEntity exposes original entity type + baby metadata for purple enemy model replication
+        // 5. ReplicaEntity exposes original entity type, baby, flying, and dragon helpers + AuraState idle-sync guard
         assertNotNull(com.genshincraft.entity.ReplicaEntity.class.getMethod("getOriginalEntityTypeId"));
         assertNotNull(com.genshincraft.entity.ReplicaEntity.class.getMethod("isClonedBaby"));
+        assertNotNull(com.genshincraft.entity.ReplicaEntity.class.getMethod("isFlyingReplica"));
+        assertNotNull(com.genshincraft.entity.ReplicaEntity.class.getMethod("isDragonReplica"));
+
+        AuraState idleAura = new AuraState();
+        assertFalse(idleAura.hasVisibleClientState(), "Fresh empty AuraState must report idle (zero packet spam)!");
+        idleAura.setAura(Element.HYDRO, 1.0f, 0.08f);
+        assertTrue(idleAura.hasVisibleClientState());
+        idleAura.clearElementalApplications();
+        assertFalse(idleAura.hasVisibleClientState(), "Cleared AuraState must return to idle immediately!");
 
         // 3. Stone (Geo) Shield recipe accepts deepslate & cobbled_deepslate in addition to cobblestone
         String geoRecipeJson = java.nio.file.Files.readString(
@@ -3587,7 +3596,7 @@ public class GenshinSystemsTest {
         assertTrue(geoRecipeJson.contains("minecraft:cobbled_deepslate"), "Geo Shield must accept cobbled_deepslate!");
         assertTrue(geoRecipeJson.contains("minecraft:deepslate"), "Geo Shield must accept deepslate!");
 
-        // 4. Enderman does NOT carry permanent innate Abyss aura (while its attacks still classify as Abyss!)
+        // 4. Enderman & Ender Dragon do NOT carry permanent innate Abyss aura (while their attacks still classify as Abyss!)
         String mobRulesSrc = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/main/java/com/genshincraft/element/MobElementalDamageRules.java"));
         int innateIdx = mobRulesSrc.indexOf("innateAuraOf(");
@@ -3595,7 +3604,24 @@ public class GenshinSystemsTest {
         String innateBody = mobRulesSrc.substring(innateIdx);
         assertFalse(innateBody.contains("instanceof Enderman"),
                 "Enderman must NOT have a permanent innate Abyss aura in innateAuraOf!");
+        assertFalse(innateBody.contains("instanceof EnderDragon"),
+                "EnderDragon must NOT have a permanent innate Abyss aura in innateAuraOf!");
         assertEquals(Element.ABYSS, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("enderman", false).element(),
                 "Enderman attacks should still deal Abyss element!");
+        assertEquals(Element.ABYSS, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("ender_dragon", false).element(),
+                "Ender Dragon attacks should still deal Abyss element!");
+
+        // 6. Nahida Shrine area helper matches the full 20.4-block Shrine of Maya dome
+        PlayerGenshinData nahidaData = new PlayerGenshinData();
+        nahidaData.nahidaShrineX = 100.0;
+        nahidaData.nahidaShrineY = 64.0;
+        nahidaData.nahidaShrineZ = -50.0;
+        nahidaData.nahidaShrineTicks = 0;
+        assertFalse(nahidaData.isInsideNahidaShrine(100.0, 64.0, -50.0), "Inactive Shrine must not mark enemies!");
+        nahidaData.nahidaShrineTicks = 300;
+        assertTrue(nahidaData.isInsideNahidaShrine(100.0, 64.0, -50.0));
+        assertTrue(nahidaData.isInsideNahidaShrine(119.5, 72.0, -50.0), "Enemy inside 20.4m Shrine dome must receive E mark!");
+        assertFalse(nahidaData.isInsideNahidaShrine(122.0, 64.0, -50.0), "Enemy outside 20.4m Shrine radius must not be marked!");
+        assertFalse(nahidaData.isInsideNahidaShrine(100.0, 90.0, -50.0), "Enemy high above Shrine dome must not be marked!");
     }
 }

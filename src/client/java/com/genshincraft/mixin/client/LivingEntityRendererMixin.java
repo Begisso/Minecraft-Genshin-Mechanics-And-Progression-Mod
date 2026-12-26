@@ -1,21 +1,28 @@
 package com.genshincraft.mixin.client;
 
+import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.FrozenRenderStateAccess;
 import com.genshincraft.client.render.Genshin3DCharacterLayer;
 import com.genshincraft.entity.ElementalSlimeAccess;
 import com.genshincraft.network.GenshinNetworking;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.cubemob.MagmaCube;
 import net.minecraft.world.entity.monster.cubemob.Slime;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -24,11 +31,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * 1) Suppresses vanilla blocky Steve/Alex base geometry when rendering a real 3D Genshin FBX character model.
  * 2) Turns Luminescent (Photo+Cryo) mobs light-blue semi-transparent (entityTranslucent + 0x78A8ECFF)!
- * 3) Applies distinctive status tints: Frozen (ice blue), Ultraviolet (glowing UV violet), Disrupt (icy-violet),
+ * 3) Renders Abyss+Hydro Replica enemy clones using the cloned mob's exact model tinted glowing translucent cosmic purple!
+ * 4) Applies distinctive status tints: Frozen (ice blue), Ultraviolet (glowing UV violet), Disrupt (icy-violet),
  *    Wither (dark decay violet), Root (green-brown earthy tan), and all 9 Elemental Slime colors!
  */
 @Mixin(LivingEntityRenderer.class)
-public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extends LivingEntityRenderState> {
+public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extends LivingEntityRenderState, M extends EntityModel<? super S>> {
+    @Unique
+    private static final Identifier REPLICA_GLOW_WHITE_TEX =
+            Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/shield_solid.png");
+
+    @Shadow
+    protected M model;
 
     @Shadow
     public abstract Identifier getTextureLocation(S state);
@@ -71,6 +85,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             access.genshincraft$setStatusFlags(statusFlags);
             access.genshincraft$setSlimeTintRgb(slimeRgb);
             access.genshincraft$setSlimeElementId(slimeElId);
+            access.genshincraft$setReplicaPurple(false);
         }
         if (frozen) {
             state.walkAnimationSpeed = 0.0f;
@@ -81,7 +96,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     private void genshincraft$applyFrozenIceTint(S state, CallbackInfoReturnable<Integer> cir) {
         if (state instanceof FrozenRenderStateAccess access) {
             if (access.genshincraft$isReplicaPurple()) {
-                cir.setReturnValue(0xCCB268FF); // Abyss + Hydro Replica: glowing translucent cosmic purple!
+                cir.setReturnValue(0xD8D48AFF); // Abyss + Hydro Replica: glowing translucent cosmic purple!
                 return;
             }
             int flags = access.genshincraft$getStatusFlags();
@@ -100,6 +115,28 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             } else if (access.genshincraft$getSlimeTintRgb() != 0) {
                 cir.setReturnValue(0xFF000000 | access.genshincraft$getSlimeTintRgb());
             }
+        }
+    }
+
+    /**
+     * Adds a luminous translucent cosmic-purple hologram wash over the exact cloned mob model
+     * so even dark-textured mobs (Enderman, Wither, Spider, Warden) glow clearly purple while keeping
+     * 100% of their exact mob geometry & details!
+     */
+    @Inject(
+            method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V",
+                    shift = At.Shift.AFTER
+            )
+    )
+    private void genshincraft$addReplicaPurpleHologramWash(S state, PoseStack poseStack, SubmitNodeCollector collector,
+                                                           CameraRenderState camera, CallbackInfo ci) {
+        if (state instanceof FrozenRenderStateAccess access && access.genshincraft$isReplicaPurple() && this.model != null) {
+            collector.submitModel(this.model, state, poseStack,
+                    RenderTypes.entityTranslucentEmissive(REPLICA_GLOW_WHITE_TEX),
+                    0x00F000F0, OverlayTexture.NO_OVERLAY, 0x5CB054FF, null, 0);
         }
     }
 }

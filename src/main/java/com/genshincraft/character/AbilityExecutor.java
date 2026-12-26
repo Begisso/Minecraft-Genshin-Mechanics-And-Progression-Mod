@@ -3358,6 +3358,7 @@ public final class AbilityExecutor {
                     long elecCnt = data.getPartyElements().stream().filter(e -> e == Element.ELECTRO).count();
                     long hydroCnt = data.getPartyElements().stream().filter(e -> e == Element.HYDRO).count();
                     int shrineDur = 300 + (hydroCnt >= 2 ? 120 : (hydroCnt == 1 ? 67 : 0));
+                    data.nahidaShrineTicks = shrineDur;
                     if (pyroCnt > 0) {
                         data.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod("nahida_shrine_pyro", "nahida", false, false, Element.DENDRO,
                                 com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL, shrineDur).dmgBonus(pyroCnt >= 2 ? 0.38 : 0.25));
@@ -3365,6 +3366,8 @@ public final class AbilityExecutor {
                     if (elecCnt > 0) {
                         data.gcsim.setStatus("nahida_shrine_electro", "nahida", shrineDur);
                     }
+                    // Immediately apply Nahida's E mark (Seed of Skandha) to every enemy inside the Shrine dome!
+                    com.genshincraft.GenshinCraftMod.applyNahidaShrineMarks(player, data);
                 }
                 float burstHeal = (float) (4.5 + stats.maxHp() * 0.32 * talentFactor) * (float) (1.0 + stats.healingBonus());
                 if (def.role() == CharacterRole.HEALER_SUPPORT || "bennett".equals(ci.characterId) || "xilonen".equals(ci.characterId)) {

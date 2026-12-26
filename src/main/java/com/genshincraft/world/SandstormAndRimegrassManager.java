@@ -380,6 +380,7 @@ public final class SandstormAndRimegrassManager {
 
         String key = dimKey(world);
         List<AbsorbChain> chains = ABSORB_CHAINS.computeIfAbsent(key, k -> new ArrayList<>());
+        if (chains.size() >= 6) return; // Cap active Absorb chains per dimension to prevent crowd-scan lag spikes!
         // Skip if source is already chained
         for (AbsorbChain c : chains) {
             if (c.entityAId == source.getId() || c.entityBId == source.getId()) return;
@@ -432,7 +433,10 @@ public final class SandstormAndRimegrassManager {
 
         ReplicaEntity replica = new ReplicaEntity(ModEntities.REPLICA, world);
         double ang = world.getRandom().nextDouble() * Math.PI * 2.0;
-        replica.snapTo(original.getX() + Math.cos(ang) * 1.8, original.getY() + 0.1, original.getZ() + Math.sin(ang) * 1.8,
+        boolean isDragon = original instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+        double spawnDist = isDragon ? 7.0 : 1.8;
+        double spawnYOffset = isDragon ? 1.5 : 0.1;
+        replica.snapTo(original.getX() + Math.cos(ang) * spawnDist, original.getY() + spawnYOffset, original.getZ() + Math.sin(ang) * spawnDist,
                 original.getYRot(), 0f);
         replica.configureFromTarget(original, creator, em);
         world.addFreshEntity(replica);
@@ -633,21 +637,24 @@ public final class SandstormAndRimegrassManager {
                     CorruptScorchZone z = it.next();
                     z.remainingTicks--;
                     z.tickAccum++;
-                    if (z.remainingTicks % 4 == 0) {
-                        world.sendParticles(new DustParticleOptions(0x9838FF, 1.55f), z.x, z.y + 0.25, z.z, 7, 2.2, 0.25, 2.2, 0.02);
-                        world.sendParticles(ParticleTypes.WITCH, z.x, z.y + 0.35, z.z, 4, 2.0, 0.3, 2.0, 0.02);
-                        world.sendParticles(ParticleTypes.FLAME, z.x, z.y + 0.2, z.z, 3, 1.9, 0.2, 1.9, 0.01);
+                    if (z.remainingTicks % 6 == 0) {
+                        world.sendParticles(new DustParticleOptions(0x9838FF, 1.55f), z.x, z.y + 0.25, z.z, 4, 2.2, 0.25, 2.2, 0.02);
+                        world.sendParticles(ParticleTypes.WITCH, z.x, z.y + 0.35, z.z, 2, 2.0, 0.3, 2.0, 0.02);
+                        world.sendParticles(ParticleTypes.FLAME, z.x, z.y + 0.2, z.z, 2, 1.9, 0.2, 1.9, 0.01);
                     }
-                    if (z.tickAccum >= 5) {
+                    if (z.tickAccum >= 10) {
                         z.tickAccum = 0;
                         ServerPlayer owner = z.ownerUuid == null ? null : server.getPlayerList().getPlayer(z.ownerUuid);
                         double burnDmg = ReactionCalculator.computeTransformativeDamage(
                                 ReactionType.BURNING, z.level, z.em, z.reactionBonus);
                         AABB box = AABB.ofSize(new Vec3(z.x, z.y + 0.8, z.z), CORRUPT_SCORCH_RADIUS * 2.0, 4.0, CORRUPT_SCORCH_RADIUS * 2.0);
+                        int hitCount = 0;
                         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box,
                                 e -> e.isAlive() && (owner == null ? true : ElementalCombatEngine.canAffectEntity(owner, e)))) {
+                            if (hitCount >= 12) break;
                             double dx = mob.getX() - z.x, dz = mob.getZ() - z.z;
                             if (dx * dx + dz * dz > CORRUPT_SCORCH_RADIUS * CORRUPT_SCORCH_RADIUS) continue;
+                            hitCount++;
                             // Continuously apply Pyro + Abyss auras while standing inside Corrupt Scorch!
                             AuraState ma = GenshinAttachments.getAura(mob);
                             ma.setAura(Element.PYRO, Math.max(ma.getGauge(Element.PYRO), 0.8f), 0.12f);

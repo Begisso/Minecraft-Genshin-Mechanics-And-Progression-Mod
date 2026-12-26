@@ -415,6 +415,34 @@ public class AuraState {
         return quickenGauge > 0.001f;
     }
 
+    /** True if any client-visible aura, debuff halo, or character mark is currently active on this entity. */
+    public boolean hasVisibleClientState() {
+        if (!auras.isEmpty()) {
+            for (GaugeEntry e : auras.values()) {
+                if (e.gauge > 0.001f) return true;
+            }
+        }
+        return frozenGauge > 0.001f
+                || quickenGauge > 0.001f
+                || burningTicks > 0
+                || electroStunTicks > 0
+                || seedOfSkandhaTicks > 0
+                || rootTicks > 0
+                || ultravioletTicks > 0
+                || luminescenceTicks > 0
+                || disruptTicks > 0
+                || witherTicks > 0
+                || purifyPhotoTicks > 0
+                || purifyAbyssTicks > 0
+                || infraredCharges > 0
+                || photosynthesisTicks > 0
+                || lisaConductiveStacks > 0
+                || tartagliaRiptideTicks > 0
+                || huTaoBloomTicks > 0
+                || yoimiyaBlazeTicks > 0
+                || yelanMarkedTicks > 0;
+    }
+
     public float getQuickenGauge() {
         return quickenGauge;
     }
