@@ -53,6 +53,14 @@ public final class ModItems {
             p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.ARTIFACT_ESSENCE, p),
             new Item.Properties().stacksTo(64).rarity(Rarity.UNCOMMON));
 
+    public static final SanctifyingElixirItem SANCTIFYING_ELIXIR = register("sanctifying_elixir",
+            SanctifyingElixirItem::new,
+            new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+
+    public static final DustOfEnlightenmentItem DUST_OF_ENLIGHTENMENT = register("dust_of_enlightenment",
+            DustOfEnlightenmentItem::new,
+            new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+
     public static final Item WEAPON_ORE = register("weapon_ore",
             p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.WEAPON_ORE, p),
             new Item.Properties().stacksTo(64).rarity(Rarity.UNCOMMON));
@@ -101,6 +109,10 @@ public final class ModItems {
             p -> new ElementalShieldItem(Element.ELECTRO, "Redstone", p), ElementalShieldItem.shieldProperties(Items.REDSTONE));
     public static final ElementalShieldItem ANEMO_SHIELD = register("anemo_shield",
             p -> new ElementalShieldItem(Element.ANEMO, "Feathers", p), ElementalShieldItem.shieldProperties(Items.FEATHER));
+    public static final ElementalShieldItem ABYSSAL_SHIELD = register("abyssal_shield",
+            p -> new ElementalShieldItem(Element.ABYSS, "Ender Pearls", p), ElementalShieldItem.shieldProperties(Items.ENDER_PEARL));
+    public static final ElementalShieldItem PHOTO_SHIELD = register("photo_shield",
+            p -> new ElementalShieldItem(Element.PHOTO, "Glowstone", p), ElementalShieldItem.shieldProperties(Items.GLOWSTONE));
 
     // === GENSHIN COOKING & FOOD (239 Base + Character Specialty Dishes & Collectible Recipe Scrolls!) ===
     public static final GenshinFoodItem GENSHIN_DISH = register("genshin_dish",
@@ -147,6 +159,8 @@ public final class ModItems {
                         entries.accept(DOMAIN_SEAL);
                         entries.accept(TALENT_BOOK);
                         entries.accept(CROWN_OF_INSIGHT);
+                        entries.accept(SANCTIFYING_ELIXIR);
+                        entries.accept(DUST_OF_ENLIGHTENMENT);
                         entries.accept(ARTIFACT_ESSENCE);
                         entries.accept(WEAPON_ORE);
                         entries.accept(ELEMENTAL_GEM_BUNDLE);
@@ -162,6 +176,8 @@ public final class ModItems {
                         entries.accept(GEO_SHIELD);
                         entries.accept(ELECTRO_SHIELD);
                         entries.accept(ANEMO_SHIELD);
+                        entries.accept(ABYSSAL_SHIELD);
+                        entries.accept(PHOTO_SHIELD);
                         entries.accept(RECIPE_SCROLL);
                         entries.accept(GenshinFoodItem.createStack("sweet_madame", 1));
                         entries.accept(GenshinFoodItem.createStack("adeptus_temptation", 1));

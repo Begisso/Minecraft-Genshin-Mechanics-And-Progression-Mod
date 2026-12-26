@@ -2438,7 +2438,7 @@ public class GenshinSystemsTest {
 
         // 7. Visual Craftable Recipes Catalog completeness + JSON recipe backing + Item hover descriptions!
         var recipeMetas = com.genshincraft.item.CraftableRecipeCatalog.allRecipeMeta();
-        assertEquals(13, recipeMetas.size(), "All 13 visual craftable recipe cards must be present in InstructionsScreen!");
+        assertEquals(15, recipeMetas.size(), "All 15 visual craftable recipe cards must be present in InstructionsScreen!");
         java.nio.file.Path recipeDir = java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe");
         for (var meta : recipeMetas) {
             assertTrue(java.nio.file.Files.exists(recipeDir.resolve(meta.id() + ".json")),
@@ -3623,5 +3623,103 @@ public class GenshinSystemsTest {
         assertTrue(nahidaData.isInsideNahidaShrine(119.5, 72.0, -50.0), "Enemy inside 20.4m Shrine dome must receive E mark!");
         assertFalse(nahidaData.isInsideNahidaShrine(122.0, 64.0, -50.0), "Enemy outside 20.4m Shrine radius must not be marked!");
         assertFalse(nahidaData.isInsideNahidaShrine(100.0, 90.0, -50.0), "Enemy high above Shrine dome must not be marked!");
+    }
+
+    @Test
+    void testIllugaPathlightEnchantmentsShieldsLocalLegendsFeatherAndAbyssalDomain() throws Exception {
+        // 1. Illuga Hold-E Pathlight QoL ability (max light 15, 1 energy/s, NBT roundtrip)
+        assertTrue(com.genshincraft.character.SkillKitRules.hasDistinctHoldSkill("illuga"),
+                "Illuga must register Hold-E for Pathlight toggle!");
+        assertEquals(1.0f, com.genshincraft.world.IllugaPathlightManager.ENERGY_PER_SECOND, 0.0001f);
+        assertEquals(0.05f, com.genshincraft.world.IllugaPathlightManager.ENERGY_PER_TICK, 0.0001f);
+        assertEquals(15, com.genshincraft.world.IllugaPathlightManager.PATHLIGHT_LEVEL);
+
+        PlayerGenshinData pd = new PlayerGenshinData();
+        pd.illugaPathlightActive = true;
+        pd.sanctifyingElixirs = 3;
+        PlayerGenshinData pdReload = PlayerGenshinData.fromNbt(pd.toNbt());
+        assertTrue(pdReload.illugaPathlightActive);
+        assertEquals(3, pdReload.sanctifyingElixirs);
+
+        // 2. All 16 Elemental Enchantments (8 Aspect + 8 Arrow) exist as JSONs & share mutual-exclusion tags
+        assertEquals(8, com.genshincraft.enchantment.ElementalEnchantments.ALL_ASPECT_IDS.size());
+        assertEquals(8, com.genshincraft.enchantment.ElementalEnchantments.ALL_ARROW_IDS.size());
+        String aspectExcl = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/genshincraft/tags/enchantment/exclusive_set/elemental_aspect.json"));
+        String arrowExcl = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/genshincraft/tags/enchantment/exclusive_set/elemental_arrow.json"));
+        assertTrue(aspectExcl.contains("minecraft:fire_aspect"));
+        assertTrue(arrowExcl.contains("minecraft:flame"));
+
+        for (String aId : com.genshincraft.enchantment.ElementalEnchantments.ALL_ASPECT_IDS) {
+            java.nio.file.Path jp = java.nio.file.Path.of("src/main/resources/data/genshincraft/enchantment/" + aId + ".json");
+            assertTrue(java.nio.file.Files.exists(jp), "Missing enchantment JSON: " + aId);
+            String txt = java.nio.file.Files.readString(jp);
+            assertTrue(txt.contains("#genshincraft:exclusive_set/elemental_aspect"), aId + " must conflict with other Aspects!");
+            assertTrue(aspectExcl.contains("genshincraft:" + aId), "exclusive_set/elemental_aspect must include " + aId);
+            assertNotNull(com.genshincraft.enchantment.ElementalEnchantments.elementForEnchantmentPath(aId, true));
+        }
+        for (String bId : com.genshincraft.enchantment.ElementalEnchantments.ALL_ARROW_IDS) {
+            java.nio.file.Path jp = java.nio.file.Path.of("src/main/resources/data/genshincraft/enchantment/" + bId + ".json");
+            assertTrue(java.nio.file.Files.exists(jp), "Missing bow enchantment JSON: " + bId);
+            String txt = java.nio.file.Files.readString(jp);
+            assertTrue(txt.contains("#genshincraft:exclusive_set/elemental_arrow"), bId + " must conflict with other Arrows!");
+            assertTrue(arrowExcl.contains("genshincraft:" + bId), "exclusive_set/elemental_arrow must include " + bId);
+            assertNotNull(com.genshincraft.enchantment.ElementalEnchantments.elementForEnchantmentPath(bId, false));
+        }
+
+        // 3. Abyssal Shield (Ender Pearls) & Photo Shield (Glowstone) recipes & assets
+        String abyssShieldJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/abyssal_shield.json"));
+        assertTrue(abyssShieldJson.contains("minecraft:ender_pearl"));
+        assertTrue(abyssShieldJson.contains("genshincraft:abyssal_shield"));
+        String photoShieldJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/photo_shield.json"));
+        assertTrue(photoShieldJson.contains("minecraft:glowstone"));
+        assertTrue(photoShieldJson.contains("genshincraft:photo_shield"));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/abyssal_shield.png")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/photo_shield.png")));
+
+        // 4. Local Legends (2,500 HP, 10 archetypes, 3x 5* artifacts, Dust of Enlightenment substat-correcting feather)
+        assertEquals(2500.0, com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_MAX_HP, 0.001);
+        assertEquals(3, com.genshincraft.world.LocalLegendManager.GUARANTEED_FIVE_STAR_ARTIFACTS);
+        assertEquals(10, com.genshincraft.world.LocalLegendManager.LegendType.values().length);
+        assertEquals(99, com.genshincraft.network.GenshinNetworking.ZONE_LOCAL_LEGEND);
+
+        // Dust of Enlightenment reshapes a 5* artifact with guaranteed priority CRIT rolls
+        java.util.Map<com.genshincraft.character.StatType, Double> badSubs = new java.util.LinkedHashMap<>();
+        badSubs.put(com.genshincraft.character.StatType.DEF_FLAT, 120.0);
+        badSubs.put(com.genshincraft.character.StatType.HP_FLAT, 900.0);
+        badSubs.put(com.genshincraft.character.StatType.CRIT_RATE, 0.031);
+        badSubs.put(com.genshincraft.character.StatType.CRIT_DMG, 0.062);
+        ArtifactInstance badArt = new ArtifactInstance(java.util.UUID.randomUUID(),
+                ArtifactSet.EMBLEM_OF_SEVERED_FATE, com.genshincraft.artifact.ArtifactSlot.FLOWER,
+                5, 20, com.genshincraft.character.StatType.HP_FLAT);
+        badArt.substats.putAll(badSubs);
+        ArtifactInstance reshaped = com.genshincraft.item.DustOfEnlightenmentItem.reshapeArtifactSubstats(
+                badArt, new java.util.Random(42L));
+        assertTrue(reshaped.substats.get(com.genshincraft.character.StatType.CRIT_RATE)
+                        + reshaped.substats.get(com.genshincraft.character.StatType.CRIT_DMG)
+                        > badSubs.get(com.genshincraft.character.StatType.CRIT_RATE)
+                        + badSubs.get(com.genshincraft.character.StatType.CRIT_DMG),
+                "Dust of Enlightenment must guarantee upgraded CRIT substat value!");
+
+        // 5. Abyssal Domain constants, dimension JSONs, and 3-night global cooldown persistence
+        assertEquals(200, com.genshincraft.world.AbyssalDomainManager.GRACE_TIMER_TICKS);
+        assertEquals(200, com.genshincraft.world.AbyssalDomainManager.GOAL_KILLS);
+        assertEquals(20, com.genshincraft.world.AbyssalDomainManager.MAX_CONCURRENT_MOBS);
+        assertEquals(10.0, com.genshincraft.world.AbyssalDomainManager.MOB_STAT_MULTIPLIER, 0.001);
+        assertEquals(72_000L, com.genshincraft.world.AbyssalDomainManager.THREE_NIGHTS_TICKS);
+        assertEquals(100, com.genshincraft.network.GenshinNetworking.ZONE_ABYSSAL_GATE);
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/dimension/abyssal_domain.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/dimension_type/abyssal_domain.json")));
+
+        com.genshincraft.data.GenshinWorldData wd = new com.genshincraft.data.GenshinWorldData();
+        assertTrue(wd.isAbyssalDomainOffCooldown(10_000L));
+        wd.setAbyssalDomainCooldownUntilDayTime(10_000L + com.genshincraft.world.AbyssalDomainManager.THREE_NIGHTS_TICKS);
+        assertFalse(wd.isAbyssalDomainOffCooldown(50_000L));
+        assertTrue(wd.isAbyssalDomainOffCooldown(82_000L));
+        com.genshincraft.data.GenshinWorldData wdReload = com.genshincraft.data.GenshinWorldData.fromNbt(wd.toNbt());
+        assertEquals(82_000L, wdReload.getAbyssalDomainCooldownUntilDayTime());
     }
 }

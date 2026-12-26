@@ -97,6 +97,8 @@ public class ElementalShieldItem extends ShieldItem {
             case GEO -> ModItems.GEO_SHIELD;
             case ELECTRO -> ModItems.ELECTRO_SHIELD;
             case ANEMO -> ModItems.ANEMO_SHIELD;
+            case ABYSS -> ModItems.ABYSSAL_SHIELD;
+            case PHOTO -> ModItems.PHOTO_SHIELD;
             default -> Items.SHIELD; // Dendro = Vanilla Shield!
         };
     }

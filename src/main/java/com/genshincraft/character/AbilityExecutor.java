@@ -189,6 +189,9 @@ public final class AbilityExecutor {
         }
 
         Element attackElement = resolveAttackElement(data, ci, charged);
+        if (attackElement == Element.CRYO) {
+            freezeWaterUnderCryoAttack(world, player, def.weaponType().isRanged() ? 12.0 : 4.5, charged ? 3 : 2);
+        }
         if ("chasca".equals(ci.characterId) && ci.infusionTicks > 0) {
             List<Element> pech = data.getPartyElements().stream()
                     .filter(e -> e == Element.PYRO || e == Element.HYDRO || e == Element.CRYO || e == Element.ELECTRO)
@@ -563,6 +566,11 @@ public final class AbilityExecutor {
             PartyManager.syncToClient(player);
             return;
         }
+        // === 0C. ILLUGA PATHLIGHT QOL TOGGLE (HOLD E -> DYNAMIC MAX-POWER LIGHT EMITTER, 1 ENERGY/S) ===
+        if ("illuga".equals(ci.characterId) && held) {
+            com.genshincraft.world.IllugaPathlightManager.togglePathlight(player, data);
+            return;
+        }
 
         boolean bypassCdForToggle = ("kachina".equals(ci.characterId) && data.kachinaMountedTicks > 0)
                 || ("chasca".equals(ci.characterId) && data.chascaFlightTicks > 0)
@@ -595,6 +603,9 @@ public final class AbilityExecutor {
         Element el = def.element();
         Vec3 pos = player.position();
         Vec3 look = player.getLookAngle();
+        if (el == Element.CRYO) {
+            freezeWaterUnderCryoAttack(world, player, 8.0, 3);
+        }
         float yaw = (float) Math.toRadians(-player.getYRot());
         float pitch = (float) Math.toRadians(player.getXRot());
 
@@ -2798,6 +2809,23 @@ public final class AbilityExecutor {
         PartyManager.syncToClient(player);
     }
 
+    /**
+     * Freezes the top water layer beneath any Cryo attack path & impact point (including empty-water swings,
+     * ranged Cryo catalysts/bows, Cryo skills, and Cryo bursts!).
+     */
+    private static void freezeWaterUnderCryoAttack(ServerLevel world, ServerPlayer player, double maxRange, int radius) {
+        if (world == null || player == null) return;
+        ElementalCombatEngine.freezeWaterLayerAround(world, player.getX(), player.getY(), player.getZ(), Math.min(2, radius));
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        double step = 1.5;
+        for (double d = 1.5; d <= maxRange; d += step) {
+            Vec3 sample = eye.add(look.scale(d));
+            int frozen = ElementalCombatEngine.freezeWaterLayerAround(world, sample.x, sample.y, sample.z, d >= maxRange - 1.5 ? radius : 1);
+            if (frozen > 0 && d > 4.0) break;
+        }
+    }
+
     public static void castElementalBurst(ServerPlayer player) {
         castElementalBurst(player, false);
     }
@@ -2868,6 +2896,9 @@ public final class AbilityExecutor {
         Element el = def.element();
         Vec3 pos = player.position();
         Vec3 look = player.getLookAngle();
+        if (el == Element.CRYO) {
+            freezeWaterUnderCryoAttack(world, player, 10.0, 4);
+        }
 
         if (stats.hasFourPiece(ArtifactSet.THE_EXILE)) {
             for (int i = 0; i < 4; i++) {

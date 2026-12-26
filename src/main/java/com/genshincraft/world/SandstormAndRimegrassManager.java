@@ -742,7 +742,7 @@ public final class SandstormAndRimegrassManager {
             boolean hadConstructsBefore = ElementalConstructAndProjectileManager.hasAnyActive(world);
             ElementalConstructAndProjectileManager.tickWorld(world);
             boolean hasConstructsNow = ElementalConstructAndProjectileManager.hasAnyActive(world);
-            if (changed || hadConstructsBefore != hasConstructsNow || (hasConstructsNow && time % 2 == 0) || (hadAny && time % 4 == 0)) {
+            if (changed || hadConstructsBefore != hasConstructsNow || (hasConstructsNow && time % 2 == 0) || (hadAny && time % 4 == 0) || time % 10 == 0) {
                 syncWorldZones(world);
             }
         }
@@ -800,6 +800,8 @@ public final class SandstormAndRimegrassManager {
         }
 
         ElementalConstructAndProjectileManager.appendZoneSnapshots(world, snaps);
+        LocalLegendManager.appendZoneSnapshots(world, snaps);
+        AbyssalDomainManager.appendZoneSnapshots(world, snaps);
 
         GenshinNetworking.SyncWorldZonesPayload payload = new GenshinNetworking.SyncWorldZonesPayload(snaps);
         for (ServerPlayer player : world.players()) {

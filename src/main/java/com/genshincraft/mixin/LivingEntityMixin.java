@@ -129,6 +129,13 @@ public abstract class LivingEntityMixin extends Entity {
         var profile = genshincraft$classifyIncoming(source);
         Element incomingEl = profile.element();
 
+        // Abyssal Domain Empowered Arena Mobs: scale non-direct (ranged/magic/arrow/potion/fireball) damage by 10× too!
+        if (source.getEntity() instanceof LivingEntity arenaAttacker
+                && !source.isDirect()
+                && com.genshincraft.world.AbyssalDomainManager.isArenaMob(arenaAttacker)) {
+            amount *= (float) com.genshincraft.world.AbyssalDomainManager.MOB_STAT_MULTIPLIER;
+        }
+
         // Abyss + Cryo (Disrupt) on ATTACKER: deals +100% more damage AND converts ALL damage to Cryo!
         if (source.getEntity() instanceof LivingEntity attackerEntity && !(attackerEntity instanceof ServerPlayer)) {
             AuraState atkAura = GenshinAttachments.getAuraIfPresent(attackerEntity);
@@ -158,6 +165,10 @@ public abstract class LivingEntityMixin extends Entity {
         // Apply Mob Elemental Damage Types (including Photo, Abyss, Wither Boss/Skeleton Wither reaction, Creeper Overload!)
         // Skip ReplicaEntity here because ReplicaEntity.dealReplicaHit applies its own exact character/Hydro element cleanly (and never triggers Replica!)
         LivingEntity causer = source.getEntity() instanceof LivingEntity le ? le : null;
+        // Apply Melee Elemental Aspect Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Aspect) on direct melee strikes!
+        if (causer != null && !(causer instanceof com.genshincraft.entity.ReplicaEntity) && source.isDirect() && !blockedByShield) {
+            com.genshincraft.enchantment.ElementalEnchantments.applyAspectMeleeHit(level, causer, self, causer.getMainHandItem());
+        }
         if (!(causer instanceof ServerPlayer) && !(causer instanceof com.genshincraft.entity.ReplicaEntity) && !blockedByShield) {
             if (profile.kind() == com.genshincraft.element.MobElementalDamageRules.AttackKind.WITHER_REACTION) {
                 // Wither & Wither Skeleton deal Wither reaction damage directly!
@@ -190,6 +201,12 @@ public abstract class LivingEntityMixin extends Entity {
                     amount *= (float) Math.min(1.75, 1.0 + (amp - 1.0) * 0.75);
                 }
             }
+        }
+
+        // Local Legend mechanics hook (Cocijo 34-hit Electro Reflection Shield, He Never Dies Charge Interrupt!)
+        if (com.genshincraft.world.LocalLegendManager.isLocalLegend(self)) {
+            boolean blunt = causer != null && causer.getMainHandItem().is(net.minecraft.tags.ItemTags.AXES);
+            com.genshincraft.world.LocalLegendManager.onLegendDamaged(level, self, causer, incomingEl, blunt);
         }
 
         AuraState aura = GenshinAttachments.getAuraIfPresent(self);

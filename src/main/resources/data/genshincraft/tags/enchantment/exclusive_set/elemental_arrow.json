@@ -1,0 +1,13 @@
+{
+    "values":  [
+                   "minecraft:flame",
+                   "genshincraft:cryo_arrow",
+                   "genshincraft:hydro_arrow",
+                   "genshincraft:abyssal_arrow",
+                   "genshincraft:photo_arrow",
+                   "genshincraft:dendro_arrow",
+                   "genshincraft:geo_arrow",
+                   "genshincraft:electro_arrow",
+                   "genshincraft:anemo_arrow"
+               ]
+}

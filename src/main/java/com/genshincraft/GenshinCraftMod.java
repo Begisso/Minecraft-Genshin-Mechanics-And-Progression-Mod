@@ -92,6 +92,20 @@ public class GenshinCraftMod implements ModInitializer {
             PartyManager.syncToClient(newPlayer);
         });
 
+        // Death listener for Local Legends (2500 HP world bosses) & Abyssal Domain 200-mob arena instant respawn!
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
+            if (entity.level() instanceof ServerLevel sw) {
+                ServerPlayer killer = null;
+                if (damageSource != null && damageSource.getEntity() instanceof ServerPlayer sp) {
+                    killer = sp;
+                } else if (entity.getKillCredit() instanceof ServerPlayer sp) {
+                    killer = sp;
+                }
+                com.genshincraft.world.LocalLegendManager.onLegendKilled(sw, entity, killer);
+                com.genshincraft.world.AbyssalDomainManager.onMobKilled(sw, entity, killer);
+            }
+        });
+
         // Mob kills: random 1*-4* Artifacts, Elemental Gems & Talent Books (no leveling leylines needed!), guaranteed Boss Prototype Billets!
         ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY.register((world, entity, killedEntity, damageSource) -> {
             if (entity instanceof ServerPlayer player && killedEntity instanceof LivingEntity mob) {
@@ -214,11 +228,20 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.ElementalConstructAndProjectileManager.clearAll(server);
             com.genshincraft.world.SandstormAndRimegrassManager.clearAll(server);
             com.genshincraft.world.WorldGenPlantTracker.clearAll();
+            com.genshincraft.world.IllugaPathlightManager.clearAll(server);
+            com.genshincraft.world.LocalLegendManager.clearAll(server);
+            com.genshincraft.world.AbyssalDomainManager.clearAll(server);
+        });
+
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            com.genshincraft.world.IllugaPathlightManager.clearLight(server, handler.player.getUUID());
         });
 
         // While on Genshin Team hotbar slots 1-4 (indices 0..3), players CANNOT break blocks!
         // Also records unclaimed natural world-gen plant breaks so Baizhu's Herbal Nourishment triggers ONCE on item pickup!
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
+            // Abyssal Domain arena blocks can NEVER be destroyed!
+            if (com.genshincraft.world.AbyssalDomainManager.isAbyssalDomain(world)) return false;
             int sel = player.getInventory().getSelectedSlot();
             if (sel >= 0 && sel < 4) return false;
             if (world instanceof ServerLevel sw) {
@@ -251,6 +274,8 @@ public class GenshinCraftMod implements ModInitializer {
             BloomFlashManager.tick(server);
             com.genshincraft.world.SandstormAndRimegrassManager.tick(server);
             com.genshincraft.world.HyperbloomMissileManager.tick(server);
+            com.genshincraft.world.LocalLegendManager.tick(server);
+            com.genshincraft.world.AbyssalDomainManager.tick(server);
             OculusWorldManager.tick(server);
 
             Set<LivingEntity> tickedMobs = new HashSet<>();
@@ -301,6 +326,7 @@ public class GenshinCraftMod implements ModInitializer {
                 }
                 AbilityExecutor.tickDeployables(player);
                 AbilityExecutor.tickPlungeAndNodKrai(player);
+                com.genshincraft.world.IllugaPathlightManager.tickPlayer(player, data, time);
 
                 ServerLevel sw = player.level();
                 ElementalCombatEngine.tickEntityAura(sw, player);

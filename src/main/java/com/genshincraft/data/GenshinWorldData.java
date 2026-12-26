@@ -110,6 +110,19 @@ public final class GenshinWorldData {
     private final java.util.LinkedHashSet<String> playerPlacedPlants = new java.util.LinkedHashSet<>();
     private final java.util.LinkedHashSet<String> claimedWorldGenPlants = new java.util.LinkedHashSet<>();
     private final java.util.LinkedHashSet<String> playerPlacedChests = new java.util.LinkedHashSet<>();
+    private long abyssalDomainCooldownUntilDayTime = 0L;
+
+    public long getAbyssalDomainCooldownUntilDayTime() {
+        return abyssalDomainCooldownUntilDayTime;
+    }
+
+    public void setAbyssalDomainCooldownUntilDayTime(long dayTime) {
+        this.abyssalDomainCooldownUntilDayTime = Math.max(0L, dayTime);
+    }
+
+    public boolean isAbyssalDomainOffCooldown(long currentDayTime) {
+        return currentDayTime >= abyssalDomainCooldownUntilDayTime;
+    }
 
     public static String plantKey(String dimensionId, BlockPos pos) {
         return (dimensionId == null ? "minecraft:overworld" : dimensionId) + "|" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
@@ -296,6 +309,7 @@ public final class GenshinWorldData {
         ListTag placedChestsList = new ListTag();
         for (String pck : playerPlacedChests) placedChestsList.add(net.minecraft.nbt.StringTag.valueOf(pck));
         nbt.put("placedChests", placedChestsList);
+        nbt.putLong("abyssDomainCd", abyssalDomainCooldownUntilDayTime);
         return nbt;
     }
 
@@ -324,6 +338,7 @@ public final class GenshinWorldData {
             String s = placedChestsList.getStringOr(i, "");
             if (!s.isEmpty()) data.playerPlacedChests.add(s);
         }
+        data.abyssalDomainCooldownUntilDayTime = Math.max(0L, nbt.getLongOr("abyssDomainCd", 0L));
         return data;
     }
 }

@@ -68,7 +68,7 @@ public final class SkillKitRules {
             "beidou", "yunjin", "candace", "shenhe", "eula", "navia",
             "alhaitham", "chiori", "kinich", "chasca", "lauma", "columbina",
             "anastasya", "linnea", "shikanoin_heizou", "skirk", "varka", "fischl",
-            "sigewinne", "escoffier"
+            "sigewinne", "escoffier", "illuga"
     );
 
     public static boolean isVariableHoldThrowSkill(String charId) {

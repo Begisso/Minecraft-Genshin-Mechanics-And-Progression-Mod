@@ -392,6 +392,7 @@ public final class CharacterSpecialPassives {
             case "xianyun" -> "Crane Form: +15% Elytra gliding speed for the party!";
             case "chasca", "ifa" -> "Aerial Mastery: -20% Elytra durability consumption & +8% Elytra gliding speed!";
             case "nicole" -> "Prophetic Vision: Highlights the closest world-gen chest through walls (range grows with Ascension 0–6: 20m → 84m)!";
+            case "illuga" -> "Pathlight (Hold E): Emits dynamic max Light Lv.15 around the player (-1 Illuga Energy/s; Hold E again to turn off)!";
             case "ningguang" -> "Trove Marvel (Ore X-Ray): Reveals ores through walls; distance & ore tiers grow every Ascension (Asc 6 reveals Netherite & ALL modded ores) + Haste I & 0-Hunger CA!";
             case "zhongli", "itto", "xilonen", "kachina" -> "Trove Marvel: Grants Haste I & Climbing Hunger efficiency!";
             case "xiao", "candace", "kirara", "ororon" -> "Transcension: Jump Boost I & -20% Climbing Hunger Drain!";

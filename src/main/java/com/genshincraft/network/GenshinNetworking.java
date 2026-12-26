@@ -185,6 +185,8 @@ public final class GenshinNetworking {
     public static final int ZONE_ILLUGA_TREMOR = 96;
     public static final int ZONE_JAHODA_ZEPHYR = 97;
     public static final int ZONE_NICOLE_SIGIL = 98;
+    public static final int ZONE_LOCAL_LEGEND = 99;
+    public static final int ZONE_ABYSSAL_GATE = 100;
 
     public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags)
             implements CustomPacketPayload {

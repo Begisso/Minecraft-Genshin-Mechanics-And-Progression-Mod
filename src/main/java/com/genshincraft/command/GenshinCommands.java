@@ -119,6 +119,38 @@ public final class GenshinCommands {
                                         }
                                         return 1;
                                     })))
+                    .then(Commands.literal("locallegend")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                com.genshincraft.world.LocalLegendManager.spawnLocalLegendNear(p.level(), p, null);
+                                return 1;
+                            })
+                            .then(Commands.argument("id", StringArgument.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        String arg = StringArgument.getString(ctx, "id");
+                                        var type = com.genshincraft.world.LocalLegendManager.LegendType.fromId(arg);
+                                        com.genshincraft.world.LocalLegendManager.spawnLocalLegendNear(p.level(), p, type);
+                                        return 1;
+                                    })))
+                    .then(Commands.literal("abyssgate")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                com.genshincraft.world.AbyssalDomainManager.spawnGateNear(p.level().getServer().overworld(), p, true);
+                                return 1;
+                            }))
+                    .then(Commands.literal("elixir")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                p.getInventory().add(new ItemStack(ModItems.SANCTIFYING_ELIXIR, 1));
+                                p.getInventory().add(new ItemStack(ModItems.DUST_OF_ENLIGHTENMENT, 1));
+                                p.sendSystemMessage(Component.literal("✦ Granted 1× Sanctifying Elixir + 1× Dust of Enlightenment!")
+                                        .withStyle(s -> s.withColor(0xFFD966)));
+                                return 1;
+                            }))
                     .then(Commands.literal("heal").executes(ctx -> {
                         ServerPlayer p = ctx.getSource().getPlayerOrException();
                         PlayerGenshinData data = GenshinAttachments.getPlayerData(p);

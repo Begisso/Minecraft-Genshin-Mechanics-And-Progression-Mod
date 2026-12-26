@@ -1,0 +1,21 @@
+{
+    "replace":  false,
+    "values":  [
+                   "genshincraft:cryo_aspect",
+                   "genshincraft:cryo_arrow",
+                   "genshincraft:hydro_aspect",
+                   "genshincraft:hydro_arrow",
+                   "genshincraft:abyssal_aspect",
+                   "genshincraft:abyssal_arrow",
+                   "genshincraft:photo_aspect",
+                   "genshincraft:photo_arrow",
+                   "genshincraft:dendro_aspect",
+                   "genshincraft:dendro_arrow",
+                   "genshincraft:geo_aspect",
+                   "genshincraft:geo_arrow",
+                   "genshincraft:electro_aspect",
+                   "genshincraft:electro_arrow",
+                   "genshincraft:anemo_aspect",
+                   "genshincraft:anemo_arrow"
+               ]
+}

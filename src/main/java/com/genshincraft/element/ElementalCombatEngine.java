@@ -468,6 +468,9 @@ public final class ElementalCombatEngine {
                 ? world.damageSources().playerAttack(attacker)
                 : world.damageSources().magic();
         target.hurtServer(world, source, (float) finalDmg);
+        if (com.genshincraft.world.LocalLegendManager.isLocalLegend(target)) {
+            com.genshincraft.world.LocalLegendManager.onLegendDamaged(world, target, attacker, element, isBlunt);
+        }
         // Photosynthesis records taken damage for its 3-second 10% Dendro burst!
         aura.recordPhotosynthesisDamage(finalDmg);
         // Infrared: next 3 elemental DMG instances queue a 1-second delayed 1U Pyro + 3x Burn AoE flare!
@@ -1253,6 +1256,9 @@ public final class ElementalCombatEngine {
         finalDmg *= aura.getUltravioletElementalDmgMultiplier(element);
         if (aura.isDisrupted()) finalDmg *= 1.60;
 
+        if (element == Element.CRYO) {
+            freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), 2);
+        }
         target.setInvulnerableTime(0);
         DamageSource source = attacker != null
                 ? world.damageSources().playerAttack(attacker)
@@ -1530,6 +1536,9 @@ public final class ElementalCombatEngine {
             return new ReactionCalculator.ApplicationResult(false, List.of());
         }
 
+        if (element == Element.CRYO) {
+            freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), 2);
+        }
         boolean isPlayerTarget = target instanceof Player;
         boolean suppressReplica = (target instanceof com.genshincraft.entity.ReplicaEntity)
                 || (causer instanceof com.genshincraft.entity.ReplicaEntity);
@@ -2056,8 +2065,8 @@ public final class ElementalCombatEngine {
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 if (dx * dx + dz * dz > (r * r + 1)) continue;
-                // Check at contact height, 1 below (under feet/target), and 1 above (if standing in water)
-                for (int dy = 1; dy >= -2; dy--) {
+                // Check at contact height, 1 above, and up to 4 below so aerial Cryo slashes/arrows freeze water directly underneath!
+                for (int dy = 1; dy >= -4; dy--) {
                     cursor.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
                     var st = world.getBlockState(cursor);
                     if (st.is(Blocks.WATER) && st.getFluidState().isSource()) {

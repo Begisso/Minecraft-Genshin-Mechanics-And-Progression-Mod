@@ -74,7 +74,11 @@ public final class CraftableRecipeCatalog {
                 new RecipeMeta("electro_shield", "Electro Shield", false, "genshincraft:electro_shield",
                         new String[]{"minecraft:redstone", "minecraft:iron_ingot", "minecraft:redstone", "minecraft:redstone", "minecraft:redstone", "minecraft:redstone", null, "minecraft:redstone", null}),
                 new RecipeMeta("anemo_shield", "Anemo Shield", false, "genshincraft:anemo_shield",
-                        new String[]{"minecraft:feather", "minecraft:iron_ingot", "minecraft:feather", "minecraft:feather", "minecraft:feather", "minecraft:feather", null, "minecraft:feather", null})
+                        new String[]{"minecraft:feather", "minecraft:iron_ingot", "minecraft:feather", "minecraft:feather", "minecraft:feather", "minecraft:feather", null, "minecraft:feather", null}),
+                new RecipeMeta("abyssal_shield", "Abyssal Shield", false, "genshincraft:abyssal_shield",
+                        new String[]{"minecraft:ender_pearl", "minecraft:iron_ingot", "minecraft:ender_pearl", "minecraft:ender_pearl", "minecraft:ender_pearl", "minecraft:ender_pearl", null, "minecraft:ender_pearl", null}),
+                new RecipeMeta("photo_shield", "Photo Shield", false, "genshincraft:photo_shield",
+                        new String[]{"minecraft:glowstone", "minecraft:iron_ingot", "minecraft:glowstone", "minecraft:glowstone", "minecraft:glowstone", "minecraft:glowstone", null, "minecraft:glowstone", null})
         );
     }
 
@@ -198,6 +202,20 @@ public final class CraftableRecipeCatalog {
                         shieldGrid(Items.FEATHER),
                         "Anemo Elemental Shield · Swirls incoming elemental attacks",
                         0xFF70F0C2
+                ),
+                new RecipeCard(
+                        "abyssal_shield", "Abyssal Shield", false,
+                        ModItems.ABYSSAL_SHIELD, 1,
+                        shieldGrid(Items.ENDER_PEARL),
+                        "Abyssal Elemental Shield (Ender Pearls) · Strong vs Abyss · Weak vs Photo",
+                        0xFF9C5AFF
+                ),
+                new RecipeCard(
+                        "photo_shield", "Photo Shield", false,
+                        ModItems.PHOTO_SHIELD, 1,
+                        shieldGrid(Items.GLOWSTONE),
+                        "Photo Elemental Shield (Glowstone) · Strong vs Photo · Weak vs Abyss",
+                        0xFFFFF2A0
                 )
         );
     }

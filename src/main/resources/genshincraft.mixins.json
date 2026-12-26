@@ -3,6 +3,7 @@
   "package": "com.genshincraft.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "AbstractArrowMixin",
     "AbstractCraftingMenuMixin",
     "AbstractFurnaceMenuMixin",
     "BlockItemMixin",
@@ -22,6 +23,7 @@
     "PlayerExhaustionMixin",
     "PlayerInventoryMixin",
     "PlayerMixin",
+    "ProjectileWeaponItemMixin",
     "ScreenHandlerMixin",
     "ServerGamePacketListenerImplMixin",
     "ServerLevelMixin",

@@ -13,11 +13,27 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Records player-placed plants (for Baizhu's Herbal Nourishment) and player-placed chests
- * (for Nicole's world-gen chest sense) so neither triggers on player-placed blocks!
+ * 1) Blocks manual player block placement inside the Abyssal Domain pocket arena
+ *    (only Genshin character kit constructs placed via server setBlock are allowed!).
+ * 2) Records player-placed plants (for Baizhu's Herbal Nourishment) and player-placed chests
+ *    (for Nicole's world-gen chest sense) so neither triggers on player-placed blocks!
  */
 @Mixin(BlockItem.class)
 public abstract class BlockItemMixin {
+    @Inject(method = "placeBlock", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$blockPlayerPlacementInAbyssalDomain(BlockPlaceContext ctx, BlockState state,
+                                                                  CallbackInfoReturnable<Boolean> cir) {
+        if (ctx != null && ctx.getLevel() instanceof ServerLevel sw
+                && com.genshincraft.world.AbyssalDomainManager.isAbyssalDomain(sw)) {
+            if (ctx.getPlayer() instanceof net.minecraft.server.level.ServerPlayer sp) {
+                sp.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
+                        "✦ Blocks cannot be placed in the Abyssal Domain (Genshin character kits only)!")
+                        .withStyle(s -> s.withColor(0xC878FF)));
+            }
+            cir.setReturnValue(false);
+        }
+    }
+
     @Inject(method = "placeBlock", at = @At("RETURN"))
     private void genshincraft$markPlayerPlacedBlocks(BlockPlaceContext ctx, BlockState state, CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValue() || ctx == null || state == null) return;

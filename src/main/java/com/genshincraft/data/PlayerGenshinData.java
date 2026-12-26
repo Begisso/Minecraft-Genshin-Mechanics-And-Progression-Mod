@@ -393,6 +393,10 @@ public class PlayerGenshinData {
     public int nicoleChestY = 0;
     public int nicoleChestZ = 0;
     public String nicoleChestDim = "";
+
+    // Illuga QoL Pathlight toggle (Hold E -> dynamic Light Lv.15 emitter, consumes 1 Illuga energy/s!)
+    public boolean illugaPathlightActive = false;
+    public int sanctifyingElixirs = 0;
     public double iansanLastX = Double.NaN;
     public double iansanLastZ = Double.NaN;
     public float dehyaRedmanePool = 0f;       // Damage mitigated by Fiery Sanctum (50%) bled safely over 10s
@@ -1883,6 +1887,8 @@ public class PlayerGenshinData {
             nbt.putInt("nicCz", nicoleChestZ);
             nbt.putString("nicCd", nicoleChestDim);
         }
+        if (illugaPathlightActive) nbt.putBoolean("ilPath", true);
+        if (sanctifyingElixirs > 0) nbt.putInt("elixirs", sanctifyingElixirs);
         if (kinichGrappleTicks > 0) {
             nbt.putInt("kinGr", kinichGrappleTicks);
             nbt.putInt("kinPts", kinichNightsoulCannonPts);
@@ -2170,6 +2176,8 @@ public class PlayerGenshinData {
             data.nicoleChestDim = nbt.getStringOr("nicCd", "");
             if (data.nicoleChestDim.isEmpty()) data.nicoleChestActive = false;
         }
+        data.illugaPathlightActive = nbt.getBooleanOr("ilPath", false);
+        data.sanctifyingElixirs = Math.max(0, nbt.getIntOr("elixirs", 0));
         data.kinichGrappleTicks = Math.max(0, nbt.getIntOr("kinGr", 0));
         data.kinichNightsoulCannonPts = data.kinichGrappleTicks > 0 ? Math.max(0, Math.min(20, nbt.getIntOr("kinPts", 0))) : 0;
         data.mikaDetectorStacks = Math.max(0, Math.min(4, nbt.getIntOr("mikaDet", 0)));

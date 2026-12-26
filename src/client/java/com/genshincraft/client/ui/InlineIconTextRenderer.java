@@ -138,6 +138,8 @@ public final class InlineIconTextRenderer {
         list.add(new Rule("geo shield", IconRef.ofItem(ModItems.GEO_SHIELD)));
         list.add(new Rule("electro shield", IconRef.ofItem(ModItems.ELECTRO_SHIELD)));
         list.add(new Rule("anemo shield", IconRef.ofItem(ModItems.ANEMO_SHIELD)));
+        list.add(new Rule("abyssal shield", IconRef.ofItem(ModItems.ABYSSAL_SHIELD)));
+        list.add(new Rule("photo shield", IconRef.ofItem(ModItems.PHOTO_SHIELD)));
 
         // 3. Vanilla Minecraft Progression Materials & Crafting Ingredients
         addItemAliases(list, Items.QUARTZ, "nether quartz", "quartz");

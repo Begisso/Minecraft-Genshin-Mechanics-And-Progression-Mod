@@ -1,0 +1,4 @@
+{
+  "parent": "genshincraft:item/elemental_shield_blocking_base",
+  "textures": { "shield": "genshincraft:item/photo_shield" }
+}

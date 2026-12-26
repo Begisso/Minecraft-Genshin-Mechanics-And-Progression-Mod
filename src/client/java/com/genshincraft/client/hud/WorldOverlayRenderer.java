@@ -4,6 +4,7 @@ import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.element.Element;
+import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.network.GenshinNetworking.SkillVfxPayload;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -444,8 +445,58 @@ public final class WorldOverlayRenderer {
                                         184, 96, 255, (int) (fade * 235.0f));
                             }
                         }
+                    } else if (z.kind() == GenshinNetworking.ZONE_LOCAL_LEGEND) {
+                        // Highlighted 2,500 HP Local Legend: through-walls glowing beacon pillar + pulsing halo + HP/distance label!
+                        int rgb = z.flags() & 0xFFFFFF;
+                        int lr = (rgb >> 16) & 0xFF;
+                        int lg = (rgb >> 8) & 0xFF;
+                        int lb = rgb & 0xFF;
+                        float mobH = Math.max(1.8f, z.radius());
+                        renderHorizontalRing(poseStack, collector, camPos, z.x(), z.y() + 0.14, z.z(),
+                                1.65f, 0.34f, 24, timeSec * 1.8f, lr, lg, lb, 230);
+                        // See-through tall golden-elemental sky beacon so players spot Local Legends from afar!
+                        poseStack.pushPose();
+                        poseStack.translate(z.x() - camPos.x, z.y() - camPos.y, z.z() - camPos.z);
+                        collector.submitCustomGeometry(poseStack, RenderTypes.textSeeThrough(BLOOM_GLOW_TEX), (pose, vc) -> {
+                            float bw = 0.24f;
+                            float bh = 28.0f;
+                            vc.addVertex(pose, -bw, 0.2f, 0f).setColor(lr, lg, lb, 165).setUv(0f, 1f).setLight(0xF000F0);
+                            vc.addVertex(pose,  bw, 0.2f, 0f).setColor(lr, lg, lb, 165).setUv(1f, 1f).setLight(0xF000F0);
+                            vc.addVertex(pose,  bw * 0.45f, bh, 0f).setColor(255, 224, 96, 70).setUv(1f, 0f).setLight(0xF000F0);
+                            vc.addVertex(pose, -bw * 0.45f, bh, 0f).setColor(255, 224, 96, 70).setUv(0f, 0f).setLight(0xF000F0);
+                            vc.addVertex(pose, 0f, 0.2f, -bw).setColor(lr, lg, lb, 165).setUv(0f, 1f).setLight(0xF000F0);
+                            vc.addVertex(pose, 0f, 0.2f,  bw).setColor(lr, lg, lb, 165).setUv(1f, 1f).setLight(0xF000F0);
+                            vc.addVertex(pose, 0f, bh,  bw * 0.45f).setColor(255, 224, 96, 70).setUv(1f, 0f).setLight(0xF000F0);
+                            vc.addVertex(pose, 0f, bh, -bw * 0.45f).setColor(255, 224, 96, 70).setUv(0f, 0f).setLight(0xF000F0);
+                        });
+                        poseStack.popPose();
+                        double distM = Math.sqrt(client.player.distanceToSqr(z.x(), z.y(), z.z()));
+                        String legTag = "★ LOCAL LEGEND · " + z.remainingTicks() + "/" + z.maxTicks() + " HP (" + Math.round(distM) + "m)";
+                        poseStack.pushPose();
+                        poseStack.translate(z.x() - camPos.x, z.y() + mobH + 1.35 - camPos.y, z.z() - camPos.z);
+                        poseStack.rotate(camera.orientation);
+                        poseStack.scale(0.028f, -0.028f, 0.028f);
+                        float tx = -font.width(legTag) * 0.5f;
+                        collector.submitText(poseStack, tx, 0f, Component.literal(legTag).getVisualOrderText(),
+                                true, Font.DisplayMode.SEE_THROUGH, 0xF000F0, 0xFF000000 | rgb, 0x99000000, 0);
+                        poseStack.popPose();
+                    } else if (z.kind() == GenshinNetworking.ZONE_ABYSSAL_GATE) {
+                        // 2-Block-Tall See-Through Abyssal Domain Gate showing a camera-parallax expanded cosmic arena inside!
+                        renderAbyssalSeeThroughGate(poseStack, collector, camera, font, camPos,
+                                z.x(), z.y(), z.z(), z.radius(), z.flags(), timeSec);
                     }
                 }
+            }
+            // 12B. Illuga QoL Pathlight: warm golden floating lantern aura above player while emitting dynamic Light Lv.15!
+            if (pData.illugaPathlightActive) {
+                float bob = (float) Math.sin(timeSec * 3.2f) * 0.12f;
+                double lx = px;
+                double ly = py + 2.15 + bob;
+                double lz = pz;
+                renderHorizontalRing(poseStack, collector, camPos, lx, ly, lz,
+                        0.42f, 0.14f, 16, timeSec * 2.2f, 255, 232, 138, 220);
+                renderBillboardSprite(poseStack, collector, camera, camPos, BLOOM_GLOW_TEX,
+                        lx, ly, lz, 0.36f, 255, 238, 168, 235);
             }
             // 12C. Amber Ultimate — Fiery Rain: Big static glowing crimson-red circle + dense deluge of falling blazing arrows!
             if (pData.amberRainTicks > 0) {
@@ -946,6 +997,112 @@ public final class WorldOverlayRenderer {
                     ex, ey - halfWidth * 0.15f, ez,
                     Math.min(255, r + 55), Math.min(255, g + 55), Math.min(255, b + 55), alpha);
         });
+        poseStack.popPose();
+    }
+
+    /**
+     * Renders the small 2-block-tall (1.4m × 2.0m) Abyssal Domain Gate with a deep see-through
+     * camera-parallax vista of the expanded cosmic Abyssal Arena inside the doorway!
+     * - flags == 0: Overworld open entry gate (see-through expanded arena vista)
+     * - flags == 1: Arena open exit gate (glowing azure-violet return vista)
+     * - flags == 2: Arena SEALED gate during the 200-mob lock (crimson-violet barrier bars)
+     */
+    private static void renderAbyssalSeeThroughGate(PoseStack poseStack, SubmitNodeCollector collector,
+                                                    CameraRenderState camera, Font font, Vec3 camPos,
+                                                    double gx, double gy, double gz, float yawDeg, int flags, float timeSec) {
+        boolean sealed = (flags == 2);
+        boolean isExit = (flags == 1 || flags == 2);
+        float halfW = 0.72f;
+        float gateH = 2.05f;
+        float frameT = 0.14f;
+
+        // Compute view-angle parallax offset so looking through the 2-block doorway reveals depth into the expanded arena!
+        double relX = camPos.x - gx;
+        double relY = camPos.y - (gy + 1.0);
+        double relZ = camPos.z - gz;
+        float yawRad = (float) Math.toRadians(-yawDeg);
+        float cosY = (float) Math.cos(yawRad);
+        float sinY = (float) Math.sin(yawRad);
+        float localCamX = (float) (relX * cosY - relZ * sinY);
+        float localCamZ = (float) (relX * sinY + relZ * cosY);
+        float depthSign = localCamZ >= 0f ? -1.0f : 1.0f;
+        float parX = Math.max(-0.42f, Math.min(0.42f, -localCamX * 0.08f));
+        float parY = Math.max(-0.28f, Math.min(0.28f, (float) (-relY * 0.06f)));
+
+        poseStack.pushPose();
+        poseStack.translate(gx - camPos.x, gy - camPos.y, gz - camPos.z);
+        poseStack.rotate(new org.joml.Quaternionf().rotateY((float) Math.toRadians(-yawDeg)));
+
+        // 1. Deep dark cosmic portal backdrop + camera-parallax expanded arena interior vista (double-sided!)
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(FIELD_ABYSS_TEX), (pose, vc) -> {
+            int br = sealed ? 88 : (isExit ? 38 : 28);
+            int bg = sealed ? 16 : (isExit ? 52 : 14);
+            int bb = sealed ? 48 : (isExit ? 120 : 62);
+            emitDoubleSidedQuad(vc, pose,
+                    -halfW, 0.04f, 0f, halfW, 0.04f, 0f, halfW, gateH, 0f, -halfW, gateH, 0f,
+                    br + 16, bg + 8, bb + 32, 235);
+
+            // Parallax expanded arena floor perspective trapezoid inside the doorway!
+            float zInner = depthSign * 0.04f;
+            float horizonY = Math.max(0.45f, Math.min(1.45f, 0.96f + parY));
+            float vanishX = parX;
+            int fr = sealed ? 220 : (isExit ? 120 : 178);
+            int fg = sealed ? 58 : (isExit ? 218 : 96);
+            int fb = sealed ? 96 : 255;
+            emitDoubleSidedQuad(vc, pose,
+                    -halfW + 0.05f, 0.06f, zInner,
+                     halfW - 0.05f, 0.06f, zInner,
+                    Math.min(halfW - 0.06f, vanishX + 0.34f), horizonY, zInner,
+                    Math.max(-halfW + 0.06f, vanishX - 0.34f), horizonY, zInner,
+                    fr, fg, fb, 210);
+
+            // Distant glowing cosmic pillars inside the expanded arena (shift smoothly with camera parallax!)
+            for (int p = -2; p <= 2; p++) {
+                if (p == 0) continue;
+                float px = vanishX + p * 0.22f;
+                if (px < -halfW + 0.08f || px > halfW - 0.08f) continue;
+                float pw = 0.045f;
+                float py0 = horizonY - 0.04f;
+                float py1 = Math.min(gateH - 0.12f, horizonY + 0.62f);
+                emitDoubleSidedQuad(vc, pose,
+                        px - pw, py0, zInner * 1.4f,
+                        px + pw, py0, zInner * 1.4f,
+                        px + pw * 0.7f, py1, zInner * 1.4f,
+                        px - pw * 0.7f, py1, zInner * 1.4f,
+                        210, 145, 255, 195);
+            }
+        });
+
+        // 2. Crisp 2-block-tall glowing Obsidian-Amethyst archway frame (+ crimson seal if locked!)
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
+            int r = sealed ? 255 : (isExit ? 120 : 185);
+            int g = sealed ? 62 : (isExit ? 235 : 108);
+            int b = sealed ? 98 : 255;
+            emitDoubleSidedQuad(vc, pose,
+                    -halfW - frameT, 0f, 0.02f, -halfW, 0f, 0.02f,
+                    -halfW, gateH + frameT, 0.02f, -halfW - frameT, gateH + frameT, 0.02f,
+                    r, g, b, 240);
+            emitDoubleSidedQuad(vc, pose,
+                    halfW, 0f, 0.02f, halfW + frameT, 0f, 0.02f,
+                    halfW + frameT, gateH + frameT, 0.02f, halfW, gateH + frameT, 0.02f,
+                    r, g, b, 240);
+            emitDoubleSidedQuad(vc, pose,
+                    -halfW - frameT, gateH, 0.02f, halfW + frameT, gateH, 0.02f,
+                    halfW + frameT, gateH + frameT, 0.02f, -halfW - frameT, gateH + frameT, 0.02f,
+                    r, g, b, 245);
+        });
+        poseStack.popPose();
+
+        // 3. Crisp floating label above the 2-block gate
+        String label = sealed ? "✖ GATE SEALED (Defeat 200 Enemies)" : (isExit ? "✦ EXIT ABYSSAL DOMAIN" : "✦ ABYSSAL DOMAIN (1× Elixir)");
+        int col = sealed ? 0xFFFF5566 : (isExit ? 0xFF88EEFF : 0xFFD088FF);
+        poseStack.pushPose();
+        poseStack.translate(gx - camPos.x, gy + gateH + 0.55 - camPos.y, gz - camPos.z);
+        poseStack.rotate(camera.orientation);
+        poseStack.scale(0.024f, -0.024f, 0.024f);
+        float tx = -font.width(label) * 0.5f;
+        collector.submitText(poseStack, tx, 0f, Component.literal(label).getVisualOrderText(),
+                true, Font.DisplayMode.NORMAL, 0xF000F0, col, 0x88000000, 0);
         poseStack.popPose();
     }
 

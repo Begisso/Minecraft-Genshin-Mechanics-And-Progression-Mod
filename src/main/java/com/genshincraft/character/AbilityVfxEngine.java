@@ -144,7 +144,7 @@ public final class AbilityVfxEngine {
         ElementalCombatEngine.spawnElementParticles(world, x, y + 1.4, z, el, 20);
     }
 
-    public static void playShieldDome(ServerLevel world, ServerPlayer player, Element el, float radius) {
+    public static void playShieldDome(ServerLevel world, LivingEntity player, Element el, float radius) {
         int rgb = el.rgbColor() & 0xFFFFFF;
         GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.SHIELD_DOME,
                 player.getX(), player.getY() + 1.0, player.getZ(), 0f, 0f, radius, 0.85f, rgb, 0);
