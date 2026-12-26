@@ -3427,4 +3427,60 @@ public class GenshinSystemsTest {
         assertEquals(200, hudRestored.iansanBurstTicks);
         assertEquals(240, hudRestored.citlaliItzpapaTicks);
     }
+
+    @Test
+    void testGitUpdateCheckerRulesAndMetadata() {
+        // 1. Build-time metadata embedded in genshincraft-build.properties loads cleanly
+        var meta = com.genshincraft.util.GitUpdateRules.loadBuildMetadata();
+        assertNotNull(meta);
+        assertFalse(meta.modVersion().isBlank());
+        assertEquals(com.genshincraft.util.GitUpdateRules.DEFAULT_REPO, meta.gitRepo());
+        assertEquals("main", meta.gitBranch());
+        assertTrue(meta.hasValidCommit(), "Build must embed valid Git commit SHA in genshincraft-build.properties! Got: " + meta.gitCommit());
+
+        // 2. Semantic version comparison
+        assertTrue(com.genshincraft.util.GitUpdateRules.compareVersions("0.2.1-26.4.1", "0.2.0-26.4.1") > 0);
+        assertTrue(com.genshincraft.util.GitUpdateRules.compareVersions("v0.3.0-26.4.1", "0.2.0-26.4.1") > 0);
+        assertEquals(0, com.genshincraft.util.GitUpdateRules.compareVersions("v0.2.0-26.4.1", "0.2.0-26.4.1"));
+        assertTrue(com.genshincraft.util.GitUpdateRules.compareVersions("0.1.9-26.4.1", "0.2.0-26.4.1") < 0);
+
+        // 3. GitHub Release parsing
+        var sampleLocal = new com.genshincraft.util.GitUpdateRules.BuildMetadata(
+                "0.2.0-26.4.1", "18a26ba000000000000000000000000000000000", "main",
+                com.genshincraft.util.GitUpdateRules.DEFAULT_REPO);
+        String newerRelJson = """
+                {"tag_name":"v0.2.5-26.4.1","name":"GenshinCraft 0.2.5","draft":false,"html_url":"https://github.com/Begisso/Minecraft-Genshin-Mechanics-And-Progression-Mod/releases/tag/v0.2.5-26.4.1"}
+                """;
+        var relUpdate = com.genshincraft.util.GitUpdateRules.parseReleaseUpdate(newerRelJson, sampleLocal);
+        assertNotNull(relUpdate);
+        assertEquals("v0.2.5-26.4.1", relUpdate.badgeLabel());
+        assertTrue(relUpdate.linkUrl().contains("/releases/tag/v0.2.5-26.4.1"));
+
+        String sameRelJson = """
+                {"tag_name":"0.2.0-26.4.1","name":"Same","draft":false,"html_url":"https://example.com"}
+                """;
+        assertNull(com.genshincraft.util.GitUpdateRules.parseReleaseUpdate(sameRelJson, sampleLocal));
+
+        // 4. GitHub Compare API parsing (ahead -> notify with commit link; identical/behind -> null!)
+        String aheadJson = """
+                {"status":"ahead","ahead_by":2,"html_url":"https://github.com/Begisso/Minecraft-Genshin-Mechanics-And-Progression-Mod/compare/18a26ba...main",
+                 "commits":[{"sha":"abcdef1234567890","html_url":"https://github.com/Begisso/Minecraft-Genshin-Mechanics-And-Progression-Mod/commit/abcdef1234567890",
+                 "commit":{"message":"Add new Nod-Krai bosses\\nMore details"}}]}
+                """;
+        var cmpUpdate = com.genshincraft.util.GitUpdateRules.parseCompareUpdate(aheadJson, sampleLocal);
+        assertNotNull(cmpUpdate);
+        assertEquals("2 new commits · abcdef1", cmpUpdate.badgeLabel());
+        assertEquals("Add new Nod-Krai bosses", cmpUpdate.summaryLine());
+        assertTrue(cmpUpdate.linkUrl().endsWith("/commit/abcdef1234567890"));
+
+        assertNull(com.genshincraft.util.GitUpdateRules.parseCompareUpdate("{\"status\":\"identical\",\"ahead_by\":0}", sampleLocal));
+        assertNull(com.genshincraft.util.GitUpdateRules.parseCompareUpdate("{\"status\":\"behind\",\"ahead_by\":0}", sampleLocal));
+
+        // 5. Raw gradle.properties fallback
+        var propUpdate = com.genshincraft.util.GitUpdateRules.parseGradlePropertiesUpdate("mod_version=0.2.9-26.4.1\n", sampleLocal);
+        assertNotNull(propUpdate);
+        assertEquals("v0.2.9-26.4.1", propUpdate.badgeLabel());
+        assertEquals(com.genshincraft.util.GitUpdateRules.repoHtmlUrl(sampleLocal.gitRepo()), propUpdate.linkUrl());
+        assertNull(com.genshincraft.util.GitUpdateRules.parseGradlePropertiesUpdate("mod_version=0.2.0-26.4.1\n", sampleLocal));
+    }
 }

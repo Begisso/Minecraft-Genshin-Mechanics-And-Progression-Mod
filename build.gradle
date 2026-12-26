@@ -38,12 +38,30 @@ test {
     useJUnitPlatform()
 }
 
+def resolveGitCommit = {
+    try {
+        def proc = ["git", "rev-parse", "HEAD"].execute(null, projectDir)
+        proc.waitFor()
+        if (proc.exitValue() == 0) {
+            def sha = proc.text.trim()
+            if (sha.length() >= 7) return sha
+        }
+    } catch (Exception ignored) {
+    }
+    return "unknown"
+}
+
 processResources {
+    def gitCommit = resolveGitCommit()
     inputs.property "version", project.version
+    inputs.property "gitCommit", gitCommit
     filteringCharset "UTF-8"
 
     filesMatching("fabric.mod.json") {
         expand "version": project.version
+    }
+    filesMatching("genshincraft-build.properties") {
+        expand "version": project.version, "gitCommit": gitCommit
     }
 }
 

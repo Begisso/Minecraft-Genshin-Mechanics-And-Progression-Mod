@@ -109,10 +109,15 @@ public class GenshinCraftClient implements ClientModInitializer {
         HoldAttackAndSprintRules.clientInFlightPredicate = player ->
                 ClientGenshinState.playerData != null && ClientGenshinState.playerData.isInGenshinFlight();
 
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            GitUpdateChecker.onWorldJoin();
+        });
+
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientGenshinState.reset();
             ClientGenshinState.ARTIFACT_TREES = java.util.List.of();
             com.genshincraft.client.hud.WorldSenseOverlay.clearCache();
+            GitUpdateChecker.onDisconnect();
         });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncPlayerDataPayload.TYPE, (payload, ctx) -> {
@@ -248,6 +253,7 @@ public class GenshinCraftClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.getConnection() == null) return;
+            GitUpdateChecker.tickClient(client);
 
             // Smoothly decrement synced client-side persistent VFX & burst lock timers every tick
             if (ClientGenshinState.playerData != null) {
