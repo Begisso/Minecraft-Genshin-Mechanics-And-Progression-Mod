@@ -73,9 +73,22 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
     private final NonNullList<ItemStack> genshincraft$extraItems =
             NonNullList.withSize(ExpandedInventoryRules.EXTRA_SLOTS_COUNT, ItemStack.EMPTY);
 
+    @Unique
+    private ItemStack genshincraft$elytraItem = ItemStack.EMPTY;
+
     @Override
     public NonNullList<ItemStack> genshincraft$getExtraItems() {
         return this.genshincraft$extraItems;
+    }
+
+    @Override
+    public ItemStack genshincraft$getElytraItem() {
+        return this.genshincraft$elytraItem;
+    }
+
+    @Override
+    public void genshincraft$setElytraItem(ItemStack stack) {
+        this.genshincraft$elytraItem = stack == null ? ItemStack.EMPTY : stack;
     }
 
     // -------------------------------------------------------------------------
@@ -115,6 +128,8 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
     private void genshincraft$getExtraItem(int slot, CallbackInfoReturnable<ItemStack> cir) {
         if (ExpandedInventoryRules.isExtraInventoryIndex(slot)) {
             cir.setReturnValue(this.genshincraft$extraItems.get(ExpandedInventoryRules.extraArrayIndex(slot)));
+        } else if (ExpandedInventoryRules.isElytraInventoryIndex(slot)) {
+            cir.setReturnValue(this.genshincraft$elytraItem);
         }
     }
 
@@ -122,6 +137,9 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
     private void genshincraft$setExtraItem(int slot, ItemStack stack, CallbackInfo ci) {
         if (ExpandedInventoryRules.isExtraInventoryIndex(slot)) {
             this.genshincraft$extraItems.set(ExpandedInventoryRules.extraArrayIndex(slot), stack);
+            ci.cancel();
+        } else if (ExpandedInventoryRules.isElytraInventoryIndex(slot)) {
+            this.genshincraft$elytraItem = stack == null ? ItemStack.EMPTY : stack;
             ci.cancel();
         }
     }
@@ -131,6 +149,16 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
         if (ExpandedInventoryRules.isExtraInventoryIndex(slot)) {
             cir.setReturnValue(ContainerHelper.removeItem(
                     this.genshincraft$extraItems, ExpandedInventoryRules.extraArrayIndex(slot), count));
+        } else if (ExpandedInventoryRules.isElytraInventoryIndex(slot)) {
+            if (this.genshincraft$elytraItem.isEmpty() || count <= 0) {
+                cir.setReturnValue(ItemStack.EMPTY);
+            } else {
+                ItemStack split = this.genshincraft$elytraItem.split(count);
+                if (this.genshincraft$elytraItem.isEmpty()) {
+                    this.genshincraft$elytraItem = ItemStack.EMPTY;
+                }
+                cir.setReturnValue(split);
+            }
         }
     }
 
@@ -141,11 +169,19 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
             ItemStack old = this.genshincraft$extraItems.get(idx);
             this.genshincraft$extraItems.set(idx, ItemStack.EMPTY);
             cir.setReturnValue(old);
+        } else if (ExpandedInventoryRules.isElytraInventoryIndex(slot)) {
+            ItemStack old = this.genshincraft$elytraItem;
+            this.genshincraft$elytraItem = ItemStack.EMPTY;
+            cir.setReturnValue(old);
         }
     }
 
     @Inject(method = "removeItem(Lnet/minecraft/world/item/ItemStack;)V", at = @At("TAIL"))
     private void genshincraft$removeExtraItemByRef(ItemStack stack, CallbackInfo ci) {
+        if (this.genshincraft$elytraItem == stack) {
+            this.genshincraft$elytraItem = ItemStack.EMPTY;
+            return;
+        }
         for (int i = 0; i < this.genshincraft$extraItems.size(); i++) {
             if (this.genshincraft$extraItems.get(i) == stack) {
                 this.genshincraft$extraItems.set(i, ItemStack.EMPTY);
@@ -157,6 +193,10 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
     @Inject(method = "isEmpty", at = @At("RETURN"), cancellable = true)
     private void genshincraft$isEmptyCheckExtra(CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValue()) return;
+        if (!this.genshincraft$elytraItem.isEmpty()) {
+            cir.setReturnValue(false);
+            return;
+        }
         for (ItemStack st : this.genshincraft$extraItems) {
             if (!st.isEmpty()) {
                 cir.setReturnValue(false);
@@ -168,10 +208,18 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
     @Inject(method = "clearContent", at = @At("TAIL"))
     private void genshincraft$clearExtraContent(CallbackInfo ci) {
         this.genshincraft$extraItems.clear();
+        this.genshincraft$elytraItem = ItemStack.EMPTY;
     }
 
     @Inject(method = "dropAll", at = @At("TAIL"))
     private void genshincraft$dropAllExtraItems(CallbackInfo ci) {
+        if (!this.genshincraft$elytraItem.isEmpty()) {
+            ItemEntity dropped = this.player.createItemStackToDrop(this.genshincraft$elytraItem, true, false);
+            if (dropped != null) {
+                this.player.level().addFreshEntity(dropped);
+            }
+            this.genshincraft$elytraItem = ItemStack.EMPTY;
+        }
         for (int i = 0; i < this.genshincraft$extraItems.size(); i++) {
             ItemStack stack = this.genshincraft$extraItems.get(i);
             if (!stack.isEmpty()) {
@@ -186,6 +234,9 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void genshincraft$tickExtraItems(CallbackInfo ci) {
+        if (!this.genshincraft$elytraItem.isEmpty()) {
+            this.genshincraft$elytraItem.inventoryTick(this.player.level(), this.player, net.minecraft.world.entity.EquipmentSlot.CHEST);
+        }
         for (ItemStack stack : this.genshincraft$extraItems) {
             if (!stack.isEmpty()) {
                 stack.inventoryTick(this.player.level(), this.player, null);
@@ -303,17 +354,22 @@ public abstract class PlayerInventoryMixin implements ExpandedInventoryAccess {
                 output.add(new ItemStackWithSlot(ExpandedInventoryRules.EXTRA_SLOT_INDEX_START + i, stack));
             }
         }
+        if (!this.genshincraft$elytraItem.isEmpty()) {
+            output.add(new ItemStackWithSlot(ExpandedInventoryRules.ELYTRA_SLOT_INDEX, this.genshincraft$elytraItem));
+        }
     }
 
     @Inject(method = "load", at = @At("HEAD"))
     private void genshincraft$clearExtraSlotsBeforeLoad(ValueInput.TypedInputList<ItemStackWithSlot> input, CallbackInfo ci) {
         this.genshincraft$extraItems.clear();
+        this.genshincraft$elytraItem = ItemStack.EMPTY;
     }
 
     @Inject(method = "load", at = @At("TAIL"))
     private void genshincraft$loadExtraSlots(ValueInput.TypedInputList<ItemStackWithSlot> input, CallbackInfo ci) {
         for (ItemStackWithSlot entry : input) {
-            if (ExpandedInventoryRules.isExtraInventoryIndex(entry.slot())) {
+            if (ExpandedInventoryRules.isExtraInventoryIndex(entry.slot())
+                    || ExpandedInventoryRules.isElytraInventoryIndex(entry.slot())) {
                 this.setItem(entry.slot(), entry.stack());
             }
         }

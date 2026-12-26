@@ -167,6 +167,27 @@ public final class WorldSenseOverlay {
             renderSeeThroughBoxes(poseStack, collector, camPos, cachedSpecialties, pulse, true);
         }
 
+        // 2b. Nicole World-Gen Chest Sense: highlights the single CLOSEST world-gen chest through walls!
+        PlayerGenshinData pd = ClientGenshinState.playerData;
+        Minecraft mc = Minecraft.getInstance();
+        if (pd != null && pd.nicoleChestActive && mc != null && mc.level != null && mc.player != null
+                && pd.nicoleChestDim != null
+                && pd.nicoleChestDim.equals(mc.level.dimension().identifier().toString())) {
+            BlockPos chestPos = new BlockPos(pd.nicoleChestX, pd.nicoleChestY, pd.nicoleChestZ);
+            boolean stillChest = !mc.level.hasChunk(chestPos.getX() >> 4, chestPos.getZ() >> 4)
+                    || WorldSenseRules.isHighlightableChestBlock(mc.level.getBlockState(chestPos));
+            if (stillChest) {
+                renderSeeThroughBoxes(poseStack, collector, camPos,
+                        List.of(new HighlightedBlock(chestPos, 0xFFCC44, true)), pulse, true);
+                double dist = Math.sqrt(mc.player.distanceToSqr(
+                        chestPos.getX() + 0.5, chestPos.getY() + 0.5, chestPos.getZ() + 0.5));
+                String chestLabel = "✦ Chest · " + Math.round(dist) + "m";
+                renderSeeThroughText(poseStack, collector, font, camera, camPos,
+                        chestPos.getX() + 0.5, chestPos.getY() + 1.55, chestPos.getZ() + 0.5,
+                        chestLabel, 0xFFE27A, 0.024f);
+            }
+        }
+
         // 3. Petrified Artifact Trees: show dropped Artifact Set icon + label, and highlight ACTIVE challenge trees!
         List<GenshinNetworking.ArtifactTreeSnapshot> trees = ClientGenshinState.ARTIFACT_TREES;
         if (trees != null && !trees.isEmpty()) {

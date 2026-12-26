@@ -61,6 +61,13 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
         g.fill(lx + 25, ty + 7, lx + 64, ty + 79, 0xFF373737);
         g.fill(lx + 26, ty + 8, lx + 63, ty + 78, 0xFF000000);
 
+        // Recessed Dedicated Elytra slot at (65, 43) right above Offhand (65, 61)!
+        genshincraft$drawSlotBox(g, lx + 65, ty + 43);
+        if (entity instanceof Player p
+                && p.getInventory().getItem(com.genshincraft.inventory.ExpandedInventoryRules.ELYTRA_SLOT_INDEX).isEmpty()) {
+            genshincraft$drawEmptyElytraHint(g, lx + 66, ty + 44);
+        }
+
         // Recessed Offhand slot at (65, 61)
         genshincraft$drawSlotBox(g, lx + 65, ty + 61);
 
@@ -95,5 +102,24 @@ public abstract class InventoryScreenMixin extends AbstractRecipeBookScreen<Inve
         g.fill(sx, sy, sx + 1, sy + 17, 0xFF373737);
         g.fill(sx + 1, sy + 17, sx + 18, sy + 18, 0xFFFFFFFF);
         g.fill(sx + 17, sy + 1, sx + 18, sy + 18, 0xFFFFFFFF);
+    }
+
+    /** Crisp vanilla-style dark gray folded-Elytra silhouette inside the empty dedicated Elytra slot. */
+    @Unique
+    private static void genshincraft$drawEmptyElytraHint(GuiGraphicsExtractor g, int x, int y) {
+        int col = 0xFF636363;
+        int hi = 0xFF727272;
+        // Center clasp
+        g.fill(x + 7, y + 3, x + 9, y + 5, hi);
+        // Left wing
+        g.fill(x + 4, y + 3, x + 7, y + 5, col);
+        g.fill(x + 3, y + 5, x + 7, y + 9, col);
+        g.fill(x + 2, y + 9, x + 6, y + 12, col);
+        g.fill(x + 3, y + 12, x + 5, y + 14, col);
+        // Right wing
+        g.fill(x + 9, y + 3, x + 12, y + 5, col);
+        g.fill(x + 9, y + 5, x + 13, y + 9, col);
+        g.fill(x + 10, y + 9, x + 14, y + 12, col);
+        g.fill(x + 11, y + 12, x + 13, y + 14, col);
     }
 }

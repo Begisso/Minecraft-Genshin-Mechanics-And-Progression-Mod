@@ -29,7 +29,8 @@
     "SlimeOuterLayerMixin",
     "SlimeRendererMixin",
     "SlotWidgetMixin",
-    "SlotWrapperMixin"
+    "SlotWrapperMixin",
+    "WingsLayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

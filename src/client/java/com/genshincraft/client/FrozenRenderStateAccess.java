@@ -1,5 +1,7 @@
 package com.genshincraft.client;
 
+import net.minecraft.world.item.ItemStack;
+
 public interface FrozenRenderStateAccess {
     boolean genshincraft$isFrozen();
     void genshincraft$setFrozen(boolean frozen);
@@ -11,4 +13,8 @@ public interface FrozenRenderStateAccess {
     void genshincraft$setSlimeTintRgb(int rgb);
     String genshincraft$getSlimeElementId();
     void genshincraft$setSlimeElementId(String elementId);
+    ItemStack genshincraft$getDedicatedElytra();
+    void genshincraft$setDedicatedElytra(ItemStack stack);
+    boolean genshincraft$isReplicaPurple();
+    void genshincraft$setReplicaPurple(boolean purple);
 }

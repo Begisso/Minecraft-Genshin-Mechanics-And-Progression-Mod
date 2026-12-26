@@ -218,8 +218,8 @@ public final class MobElementalDamageRules {
                 || entity instanceof Guardian || entity instanceof ElderGuardian) {
             return Element.PHOTO;
         }
-        // Abyss-elemental enemies
-        if (entity instanceof EnderDragon || entity instanceof Enderman
+        // Abyss-elemental enemies (Enderman deals Abyss damage on attack, but does NOT carry a permanent Abyss aura!)
+        if (entity instanceof EnderDragon
                 || entity instanceof Warden || entity instanceof Endermite) {
             return Element.ABYSS;
         }

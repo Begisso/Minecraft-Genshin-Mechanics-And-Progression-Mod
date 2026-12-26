@@ -182,7 +182,7 @@ public final class CraftableRecipeCatalog {
                         "geo_shield", "Geo Shield", false,
                         ModItems.GEO_SHIELD, 1,
                         shieldGrid(Items.COBBLESTONE),
-                        "Geo Elemental Shield · Broken fastest by Geo / Claymore / Overload",
+                        "Geo Shield (Cobblestone/Deepslate/Stone) · Weak vs Geo / Claymore / Overload",
                         0xFFF2C85B
                 ),
                 new RecipeCard(

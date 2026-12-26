@@ -2,6 +2,7 @@ package com.genshincraft.mixin.client;
 
 import com.genshincraft.client.FrozenRenderStateAccess;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
@@ -17,6 +18,10 @@ public abstract class LivingEntityRenderStateMixin implements FrozenRenderStateA
     private int genshincraft$slimeTintRgb = 0;
     @Unique
     private String genshincraft$slimeElementId = "";
+    @Unique
+    private ItemStack genshincraft$dedicatedElytra = ItemStack.EMPTY;
+    @Unique
+    private boolean genshincraft$replicaPurple = false;
 
     @Override
     public boolean genshincraft$isFrozen() {
@@ -66,5 +71,25 @@ public abstract class LivingEntityRenderStateMixin implements FrozenRenderStateA
     @Override
     public void genshincraft$setSlimeElementId(String elementId) {
         this.genshincraft$slimeElementId = elementId == null ? "" : elementId;
+    }
+
+    @Override
+    public ItemStack genshincraft$getDedicatedElytra() {
+        return this.genshincraft$dedicatedElytra;
+    }
+
+    @Override
+    public void genshincraft$setDedicatedElytra(ItemStack stack) {
+        this.genshincraft$dedicatedElytra = stack == null ? ItemStack.EMPTY : stack;
+    }
+
+    @Override
+    public boolean genshincraft$isReplicaPurple() {
+        return this.genshincraft$replicaPurple;
+    }
+
+    @Override
+    public void genshincraft$setReplicaPurple(boolean purple) {
+        this.genshincraft$replicaPurple = purple;
     }
 }

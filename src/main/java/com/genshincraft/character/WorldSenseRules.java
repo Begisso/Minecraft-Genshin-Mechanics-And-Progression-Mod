@@ -227,4 +227,38 @@ public final class WorldSenseRules {
     public static float computeWandererFlySpeed(boolean shiftSpeedBoost) {
         return shiftSpeedBoost ? WANDERER_BOOST_FLY_SPEED : WANDERER_NORMAL_FLY_SPEED;
     }
+
+    // ==================== 5. NICOLE WORLD-GEN CHEST SENSE (ASCENSION 0..6) ====================
+
+    /**
+     * Spot distance (in blocks) for Nicole's world-gen chest highlight passive,
+     * strictly increasing at every Ascension level (0..6):
+     * Asc 0: 20m -> Asc 1: 28m -> Asc 2: 36m -> Asc 3: 46m -> Asc 4: 56m -> Asc 5: 68m -> Asc 6: 84m.
+     */
+    public static int nicoleChestScanRadius(int ascension) {
+        int asc = Math.max(0, Math.min(6, ascension));
+        return switch (asc) {
+            case 0 -> 20;
+            case 1 -> 28;
+            case 2 -> 36;
+            case 3 -> 46;
+            case 4 -> 56;
+            case 5 -> 68;
+            default -> 84; // Asc 6 (final ascension!)
+        };
+    }
+
+    /**
+     * True if {@code state} is a world-gen loot chest block eligible for Nicole's chest sense
+     * (normal Chests and Trapped Chests; excludes Ender Chests and non-chest containers).
+     */
+    public static boolean isHighlightableChestBlock(BlockState state) {
+        if (state == null || state.isAir()) return false;
+        return state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock;
+    }
+
+    public static String nicoleChestTierLabel(int ascension) {
+        int asc = Math.max(0, Math.min(6, ascension));
+        return "Asc " + asc + " (" + nicoleChestScanRadius(asc) + "m): Closest world-gen chest";
+    }
 }

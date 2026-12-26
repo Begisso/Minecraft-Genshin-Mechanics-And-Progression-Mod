@@ -109,9 +109,30 @@ public final class GenshinWorldData {
     private final List<OculusRecord> oculi = new ArrayList<>();
     private final java.util.LinkedHashSet<String> playerPlacedPlants = new java.util.LinkedHashSet<>();
     private final java.util.LinkedHashSet<String> claimedWorldGenPlants = new java.util.LinkedHashSet<>();
+    private final java.util.LinkedHashSet<String> playerPlacedChests = new java.util.LinkedHashSet<>();
 
     public static String plantKey(String dimensionId, BlockPos pos) {
         return (dimensionId == null ? "minecraft:overworld" : dimensionId) + "|" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
+    }
+
+    public void markPlayerPlacedChest(String dimensionId, BlockPos pos) {
+        if (pos == null) return;
+        String key = plantKey(dimensionId, pos);
+        playerPlacedChests.add(key);
+        if (playerPlacedChests.size() > 16000) {
+            Iterator<String> it = playerPlacedChests.iterator();
+            if (it.hasNext()) { it.next(); it.remove(); }
+        }
+    }
+
+    public void clearPlayerPlacedChest(String dimensionId, BlockPos pos) {
+        if (pos == null) return;
+        playerPlacedChests.remove(plantKey(dimensionId, pos));
+    }
+
+    public boolean isPlayerPlacedChest(String dimensionId, BlockPos pos) {
+        if (pos == null) return false;
+        return playerPlacedChests.contains(plantKey(dimensionId, pos));
     }
 
     public void markPlayerPlacedPlant(String dimensionId, BlockPos pos) {
@@ -271,6 +292,10 @@ public final class GenshinWorldData {
         ListTag claimedList = new ListTag();
         for (String ck : claimedWorldGenPlants) claimedList.add(net.minecraft.nbt.StringTag.valueOf(ck));
         nbt.put("claimedPlants", claimedList);
+
+        ListTag placedChestsList = new ListTag();
+        for (String pck : playerPlacedChests) placedChestsList.add(net.minecraft.nbt.StringTag.valueOf(pck));
+        nbt.put("placedChests", placedChestsList);
         return nbt;
     }
 
@@ -293,6 +318,11 @@ public final class GenshinWorldData {
         for (int i = 0; i < claimedList.size(); i++) {
             String s = claimedList.getStringOr(i, "");
             if (!s.isEmpty()) data.claimedWorldGenPlants.add(s);
+        }
+        ListTag placedChestsList = nbt.getListOrEmpty("placedChests");
+        for (int i = 0; i < placedChestsList.size(); i++) {
+            String s = placedChestsList.getStringOr(i, "");
+            if (!s.isEmpty()) data.playerPlacedChests.add(s);
         }
         return data;
     }

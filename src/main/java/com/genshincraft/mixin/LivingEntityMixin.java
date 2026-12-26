@@ -53,7 +53,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
-public abstract class LivingEntityMixin {
+public abstract class LivingEntityMixin extends Entity {
+
+    protected LivingEntityMixin(net.minecraft.world.entity.EntityType<?> type, net.minecraft.world.level.Level level) {
+        super(type, level);
+    }
+
+    @org.spongepowered.asm.mixin.Shadow
+    protected int fallFlyTicks;
+
+    @org.spongepowered.asm.mixin.Shadow
+    protected abstract boolean canGlide();
 
     @Unique
     private static com.genshincraft.element.MobElementalDamageRules.MobAttackProfile genshincraft$classifyIncoming(DamageSource source) {
@@ -466,5 +476,73 @@ public abstract class LivingEntityMixin {
             self.setDeltaMovement(0.0, Math.min(0.0, cur.y), 0.0);
             ci.cancel();
         }
+    }
+
+    /** Allows gliding with an unbroken Elytra equipped in GenshinCraft's dedicated Elytra slot (index 115). */
+    @Inject(method = "canGlide", at = @At("RETURN"), cancellable = true)
+    private void genshincraft$allowDedicatedElytraSlotGlide(CallbackInfoReturnable<Boolean> cir) {
+        if (cir.getReturnValue()) return;
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (self instanceof Player player
+                && !player.onGround()
+                && !player.isPassenger()
+                && !player.hasEffect(net.minecraft.world.effect.MobEffects.LEVITATION)
+                && !player.getAbilities().flying) {
+            ItemStack dedicated = player.getInventory().getItem(
+                    com.genshincraft.inventory.ExpandedInventoryRules.ELYTRA_SLOT_INDEX);
+            if (com.genshincraft.inventory.ExpandedInventoryRules.isUsableElytra(dedicated)) {
+                cir.setReturnValue(true);
+            }
+        }
+    }
+
+    /**
+     * Handles player Elytra durability ticking for BOTH the dedicated Elytra slot (index 115)
+     * and the Chest armor slot, applying Genshin gliding passives (Amber, Venti, Collei, Chasca, Ifa,
+     * Double Anemo Resonance, and Stamina Food) directly as Elytra durability consumption reduction!
+     */
+    @Inject(method = "updateFallFlying", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$playerElytraSlotAndDurabilityPassives(CallbackInfo ci) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (!(self instanceof Player player)) return;
+
+        this.checkFallDistanceAccumulation();
+        if (!self.level().isClientSide()) {
+            if (!this.canGlide()) {
+                this.setSharedFlag(7, false);
+                ci.cancel();
+                return;
+            }
+            int nextTicks = this.fallFlyTicks + 1;
+            if (nextTicks % 10 == 0) {
+                if ((nextTicks / 10) % 2 == 0) {
+                    double durReduction = (player instanceof ServerPlayer sp)
+                            ? com.genshincraft.character.CharacterSpecialPassives.computeElytraDurabilityReduction(
+                                    GenshinAttachments.getPlayerData(sp))
+                            : 0.0;
+                    if (self.getRandom().nextDouble() >= durReduction) {
+                        ItemStack dedicated = player.getInventory().getItem(
+                                com.genshincraft.inventory.ExpandedInventoryRules.ELYTRA_SLOT_INDEX);
+                        if (com.genshincraft.inventory.ExpandedInventoryRules.isUsableElytra(dedicated)) {
+                            dedicated.hurtAndBreak(1, self, EquipmentSlot.CHEST);
+                        } else {
+                            java.util.List<EquipmentSlot> validSlots = new java.util.ArrayList<>();
+                            for (EquipmentSlot eq : EquipmentSlot.VALUES) {
+                                ItemStack eqStack = self.getItemBySlot(eq);
+                                if (LivingEntity.canGlideUsing(eqStack, eq)) {
+                                    validSlots.add(eq);
+                                }
+                            }
+                            if (!validSlots.isEmpty()) {
+                                EquipmentSlot chosen = net.minecraft.util.Util.getRandom(validSlots, self.getRandom());
+                                self.getItemBySlot(chosen).hurtAndBreak(1, self, chosen);
+                            }
+                        }
+                    }
+                }
+                self.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ELYTRA_GLIDE);
+            }
+        }
+        ci.cancel();
     }
 }

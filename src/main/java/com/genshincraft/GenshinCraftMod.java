@@ -223,6 +223,10 @@ public class GenshinCraftMod implements ModInitializer {
             if (sel >= 0 && sel < 4) return false;
             if (world instanceof ServerLevel sw) {
                 com.genshincraft.world.WorldGenPlantTracker.recordWorldGenPlantHarvest(sw, pos, state);
+                if (com.genshincraft.character.WorldSenseRules.isHighlightableChestBlock(state)) {
+                    GenshinAttachments.getWorldData(sw.getServer())
+                            .clearPlayerPlacedChest(sw.dimension().identifier().toString(), pos);
+                }
             }
             return true;
         });
@@ -289,6 +293,9 @@ public class GenshinCraftMod implements ModInitializer {
                 if (time % 20 == 0) {
                     com.genshincraft.character.CharacterSpecialPassives.tickPartyUtilityPassives(player, data);
                 }
+                if (time % 15 == 0) {
+                    updateNicoleClosestWorldgenChest(player, data);
+                }
                 AbilityExecutor.tickDeployables(player);
                 AbilityExecutor.tickPlungeAndNodKrai(player);
 
@@ -320,6 +327,79 @@ public class GenshinCraftMod implements ModInitializer {
                 }
             }
         });
+    }
+
+    /**
+     * Nicole's Prophetic Vision: scans loaded chunks around the player for the single CLOSEST
+     * world-generated chest (strictly excluding player-placed chests and emptied chests), with
+     * spot distance scaling with Nicole's Ascension level (0..6: 20m -> 84m).
+     */
+    private static void updateNicoleClosestWorldgenChest(ServerPlayer player, PlayerGenshinData data) {
+        if (!data.isInParty("nicole")) {
+            data.nicoleChestActive = false;
+            data.nicoleChestDim = "";
+            return;
+        }
+        CharacterInstance nicole = data.roster.get("nicole");
+        int asc = nicole != null ? nicole.ascension : 0;
+        int radius = com.genshincraft.character.WorldSenseRules.nicoleChestScanRadius(asc);
+        double rSq = (double) radius * radius;
+
+        ServerLevel sw = player.level();
+        String dimId = sw.dimension().identifier().toString();
+        var worldData = GenshinAttachments.getWorldData(sw.getServer());
+        net.minecraft.core.BlockPos origin = player.blockPosition();
+
+        int minCx = (origin.getX() - radius) >> 4;
+        int maxCx = (origin.getX() + radius) >> 4;
+        int minCz = (origin.getZ() - radius) >> 4;
+        int maxCz = (origin.getZ() + radius) >> 4;
+
+        net.minecraft.core.BlockPos bestPos = null;
+        double bestDistSq = Double.MAX_VALUE;
+
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                var chunk = sw.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) continue;
+                for (var entry : chunk.getBlockEntities().entrySet()) {
+                    net.minecraft.core.BlockPos pos = entry.getKey();
+                    double dSq = pos.distSqr(origin);
+                    if (dSq > rSq || dSq >= bestDistSq) continue;
+
+                    var be = entry.getValue();
+                    if (be == null || !com.genshincraft.character.WorldSenseRules.isHighlightableChestBlock(be.getBlockState())) {
+                        continue;
+                    }
+                    if (worldData.isPlayerPlacedChest(dimId, pos)) {
+                        continue;
+                    }
+                    // Unopened world-gen loot chests keep a non-null LootTable (check BEFORE isEmpty() so we never unpack loot!);
+                    // already-opened world-gen chests stay highlighted until completely looted or broken!
+                    boolean hasLoot = false;
+                    if (be instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity rbe) {
+                        hasLoot = (rbe.getLootTable() != null) || !rbe.isEmpty();
+                    } else if (be instanceof net.minecraft.world.Container c) {
+                        hasLoot = !c.isEmpty();
+                    }
+                    if (!hasLoot) continue;
+
+                    bestDistSq = dSq;
+                    bestPos = pos;
+                }
+            }
+        }
+
+        if (bestPos != null) {
+            data.nicoleChestActive = true;
+            data.nicoleChestX = bestPos.getX();
+            data.nicoleChestY = bestPos.getY();
+            data.nicoleChestZ = bestPos.getZ();
+            data.nicoleChestDim = dimId;
+        } else {
+            data.nicoleChestActive = false;
+            data.nicoleChestDim = "";
+        }
     }
 
     public static int rollMobArtifactRarity(float mobMaxHp, Random rng) {

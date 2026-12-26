@@ -44,6 +44,13 @@ public abstract class AvatarRendererMixin<AvatarlikeEntity extends Avatar & Clie
             at = @At("TAIL"))
     private void genshincraft$prepareGenshinAvatarState(AvatarlikeEntity entity, AvatarRenderState state, float partialTick, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
+        if (state instanceof com.genshincraft.client.FrozenRenderStateAccess access) {
+            ItemStack dedicatedElytra = ItemStack.EMPTY;
+            if (entity instanceof net.minecraft.world.entity.player.Player p) {
+                dedicatedElytra = p.getInventory().getItem(com.genshincraft.inventory.ExpandedInventoryRules.ELYTRA_SLOT_INDEX);
+            }
+            access.genshincraft$setDedicatedElytra(dedicatedElytra);
+        }
         if (mc != null && mc.player == entity && ClientGenshinState.playerData != null) {
             state.showHat = true;
             state.showJacket = true;

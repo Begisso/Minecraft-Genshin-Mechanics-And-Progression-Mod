@@ -39,7 +39,11 @@ public final class CharacterSpecialPassives {
     private static final Set<String> SPRINT_STAMINA_CHARS = Set.of("kaeya", "razor", "kazuha", "shikanoin_heizou");
     private static final Set<String> SWIM_STAMINA_CHARS = Set.of("beidou", "kokomi", "neuvillette", "mualani");
     private static final Set<String> CLIMB_STAMINA_CHARS = Set.of("xiao", "candace", "kirara", "xilonen", "kachina");
-    private static final Set<String> GLIDE_STAMINA_CHARS = Set.of("amber", "venti", "collei", "xianyun", "chasca", "ifa");
+
+    // Gliding Passives applied directly to vanilla Minecraft Elytra (Durability Reduction & Flight Speed)!
+    private static final Set<String> ELYTRA_DURABILITY_CHARS = Set.of("amber", "venti", "collei", "chasca", "ifa");
+    private static final Set<String> ELYTRA_SPEED_CHARS = Set.of("xianyun");
+    private static final Set<String> ELYTRA_AERIAL_SPEED_CHARS = Set.of("chasca", "ifa");
 
     /**
      * Computes the hunger-exhaustion multiplier (in [0.20, 1.0]) from ALL active Genshin Stamina
@@ -99,14 +103,6 @@ public final class CharacterSpecialPassives {
                 }
             }
         }
-        if (isAirborne) {
-            for (String id : party) {
-                if (GLIDE_STAMINA_CHARS.contains(id)) {
-                    reduction += 0.20;
-                    break;
-                }
-            }
-        }
 
         // 2. Global Combat/Skill Stamina Passives & Elemental Resonance
         if (data.barbaraLoopTicks > 0) {
@@ -127,6 +123,62 @@ public final class CharacterSpecialPassives {
 
         double clamped = Math.min(0.80, Math.max(0.0, reduction));
         return (float) (1.0 - clamped);
+    }
+
+    /**
+     * Computes Elytra durability consumption reduction (in [0.0, 0.80]) from Genshin gliding passives:
+     * - Amber / Venti / Collei / Chasca / Ifa in party: -20% Elytra durability consumption
+     * - Double Anemo Resonance (Impetuous Winds): -15% Elytra durability consumption
+     * - Active Stamina-category Genshin Food buff: adds food stamina reduction
+     * Applied as chance to skip each 1-second Elytra durability tick (stacks multiplicatively with Unbreaking!).
+     */
+    public static double computeElytraDurabilityReduction(PlayerGenshinData data) {
+        if (data == null) return 0.0;
+        Set<String> party = data.getPartyMemberIds();
+        double reduction = 0.0;
+        for (String id : party) {
+            if (ELYTRA_DURABILITY_CHARS.contains(id)) {
+                reduction += 0.20;
+                break;
+            }
+        }
+        long anemoCount = data.getPartyElements().stream().filter(e -> e == Element.ANEMO).count();
+        if (anemoCount >= 2) {
+            reduction += 0.15;
+        }
+        if (data.foodStaminaBuffTicks > 0 && data.foodStaminaReduction > 0.0) {
+            reduction += data.foodStaminaReduction;
+        }
+        return Math.min(0.80, Math.max(0.0, reduction));
+    }
+
+    /**
+     * Computes Elytra gliding speed bonus (in [0.0, 0.30]) from Genshin gliding passives:
+     * - Xianyun (Crane Form): +15% Elytra gliding speed
+     * - Chasca / Ifa (Aerial Mastery): +8% Elytra gliding speed
+     * - Double Anemo Resonance (Impetuous Winds): +10% Elytra gliding speed
+     */
+    public static double computeElytraSpeedBonus(PlayerGenshinData data) {
+        if (data == null) return 0.0;
+        Set<String> party = data.getPartyMemberIds();
+        double bonus = 0.0;
+        for (String id : party) {
+            if (ELYTRA_SPEED_CHARS.contains(id)) {
+                bonus += 0.15;
+                break;
+            }
+        }
+        for (String id : party) {
+            if (ELYTRA_AERIAL_SPEED_CHARS.contains(id)) {
+                bonus += 0.08;
+                break;
+            }
+        }
+        long anemoCount = data.getPartyElements().stream().filter(e -> e == Element.ANEMO).count();
+        if (anemoCount >= 2) {
+            bonus += 0.10;
+        }
+        return Math.min(0.30, Math.max(0.0, bonus));
     }
 
     /**
@@ -246,10 +298,10 @@ public final class CharacterSpecialPassives {
      * Ticks Minecraft-native Exploration & Combat Protection Special Passives once per second (every 20 ticks):
      * - Speed Passives: Rosaria (Night), Dehya / Gaming (Day), Chiori (Always)
      * - Water/Swim Passives: Beidou, Kokomi, Neuvillette, Freminet, Mualani (Dolphin's Grace + Water Breathing)
-     * - Gliding/Safe Fall: Amber, Venti, Collei, Xianyun, Chasca, Ifa (Slow Falling when falling > 3 blocks)
      * - Mining/Foraging: Ningguang, Zhongli, Itto, Xilonen, Kachina (Haste I)
      * - Mobility/Climbing: Xiao, Candace, Kirara, Ororon (Jump Boost I)
      * - Noelle's Devotion: Auto-casts a heavy Geo Emergency Shield when active ally drops below 30% HP (60s CD)!
+     * (Gliding passives for Amber, Venti, Collei, Xianyun, Chasca, Ifa apply to vanilla Elytra durability & speed!)
      */
     public static void tickPartyUtilityPassives(ServerPlayer player, PlayerGenshinData data) {
         if (player == null || !player.isAlive() || data == null) return;
@@ -282,14 +334,7 @@ public final class CharacterSpecialPassives {
             }
         }
 
-        // 3. Gliding / Safe Fall Passives (Amber, Venti, Collei, Xianyun, Chasca, Ifa)
-        if (player.fallDistance > 3.5f && (party.contains("amber") || party.contains("venti")
-                || party.contains("collei") || party.contains("xianyun")
-                || party.contains("chasca") || party.contains("ifa"))) {
-            player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 40, 0, true, false));
-        }
-
-        // 4. Mining & Forging Mastery (Ningguang, Zhongli, Itto, Xilonen, Kachina)
+        // 3. Mining & Forging Mastery (Ningguang, Zhongli, Itto, Xilonen, Kachina)
         if (party.contains("ningguang") || party.contains("zhongli")
                 || party.contains("itto") || party.contains("xilonen") || party.contains("kachina")) {
             player.addEffect(new MobEffectInstance(MobEffects.HASTE, 35, 0, true, false));
@@ -343,7 +388,10 @@ public final class CharacterSpecialPassives {
             case "kokomi" -> "Princess of Watatsumi: Breathe Underwater, Dolphin High-Jump from Water & +25% Healing!";
             case "vodyanitsa" -> "Spirit of the Deep: Breathe Underwater, Dolphin High-Jump from Water & Hydro Mastery!";
             case "kaeya", "razor", "kazuha", "shikanoin_heizou" -> "Sprint Stamina Mastery: -20% Sprint Hunger Drain for the party!";
-            case "amber", "venti", "collei", "xianyun", "chasca", "ifa" -> "Gliding Champion: Safe Slow-Falling & -20% Airborne Hunger Drain!";
+            case "amber", "venti", "collei" -> "Gliding Champion: -20% Elytra durability consumption while gliding!";
+            case "xianyun" -> "Crane Form: +15% Elytra gliding speed for the party!";
+            case "chasca", "ifa" -> "Aerial Mastery: -20% Elytra durability consumption & +8% Elytra gliding speed!";
+            case "nicole" -> "Prophetic Vision: Highlights the closest world-gen chest through walls (range grows with Ascension 0–6: 20m → 84m)!";
             case "ningguang" -> "Trove Marvel (Ore X-Ray): Reveals ores through walls; distance & ore tiers grow every Ascension (Asc 6 reveals Netherite & ALL modded ores) + Haste I & 0-Hunger CA!";
             case "zhongli", "itto", "xilonen", "kachina" -> "Trove Marvel: Grants Haste I & Climbing Hunger efficiency!";
             case "xiao", "candace", "kirara", "ororon" -> "Transcension: Jump Boost I & -20% Climbing Hunger Drain!";

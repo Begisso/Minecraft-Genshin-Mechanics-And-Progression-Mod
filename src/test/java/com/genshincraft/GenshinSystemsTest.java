@@ -2306,18 +2306,21 @@ public class GenshinSystemsTest {
         assertEquals(108, com.genshincraft.inventory.ExpandedInventoryRules.TOTAL_PLAYER_SLOTS,
                 "Player inventory must be exact 3x vanilla (36 * 3 = 108 slots)!");
         assertEquals(43, com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOT_INDEX_START);
-        assertEquals(115, com.genshincraft.inventory.ExpandedInventoryRules.TOTAL_CONTAINER_SIZE);
-        assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOT_INDEX_END <= 255,
-                "All extra slot indices must fit natively inside ItemStackWithSlot UNSIGNED_BYTE (0..255)!");
+        assertEquals(115, com.genshincraft.inventory.ExpandedInventoryRules.ELYTRA_SLOT_INDEX);
+        assertEquals(116, com.genshincraft.inventory.ExpandedInventoryRules.TOTAL_CONTAINER_SIZE);
+        assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.TOTAL_CONTAINER_SIZE <= 255,
+                "All extra + Elytra slot indices must fit natively inside ItemStackWithSlot UNSIGNED_BYTE (0..255)!");
 
-        // Equipment indices 36..42 must never collide with extra slots 43..114
+        // Equipment indices 36..42 must never collide with extra slots 43..114 or Elytra slot 115
         for (int eq = 36; eq <= 42; eq++) {
             assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(eq),
                     "Vanilla equipment slot " + eq + " must remain untouched!");
+            assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isElytraInventoryIndex(eq));
         }
         assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(43));
         assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(114));
         assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isExtraInventoryIndex(115));
+        assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.isElytraInventoryIndex(115));
 
         // Responsive wing layout: 1080p Auto (480x270) & 768p Auto (455x256) show BOTH wings simultaneously!
         var layout1080 = com.genshincraft.inventory.ExpandedInventoryRules.computeLayout(
@@ -3501,5 +3504,98 @@ public class GenshinSystemsTest {
         assertEquals("v0.2.9-26.4.1", propUpdate.badgeLabel());
         assertEquals(com.genshincraft.util.GitUpdateRules.repoHtmlUrl(sampleLocal.gitRepo()), propUpdate.linkUrl());
         assertNull(com.genshincraft.util.GitUpdateRules.parseGradlePropertiesUpdate("mod_version=0.2.0-26.4.1\n", sampleLocal));
+    }
+
+    @Test
+    void testNicoleChestSenseElytraPassivesSlotDeepslateGeoShieldAndEndermanNoPermanentAbyss() throws Exception {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+
+        // 1. Nicole World-Gen Chest Sense: distance strictly increases with every Ascension (0..6)
+        int prevDist = 0;
+        for (int asc = 0; asc <= 6; asc++) {
+            int d = com.genshincraft.character.WorldSenseRules.nicoleChestScanRadius(asc);
+            assertTrue(d > prevDist, "Nicole chest spot distance must increase at Ascension " + asc + " (got " + d + " <= " + prevDist + ")");
+            prevDist = d;
+        }
+        assertTrue(com.genshincraft.character.WorldSenseRules.isHighlightableChestBlock(net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState()));
+        assertTrue(com.genshincraft.character.WorldSenseRules.isHighlightableChestBlock(net.minecraft.world.level.block.Blocks.TRAPPED_CHEST.defaultBlockState()));
+        assertFalse(com.genshincraft.character.WorldSenseRules.isHighlightableChestBlock(net.minecraft.world.level.block.Blocks.ENDER_CHEST.defaultBlockState()));
+
+        // World data tracks & persists player-placed chests separately so Nicole ignores them!
+        com.genshincraft.data.GenshinWorldData wd = new com.genshincraft.data.GenshinWorldData();
+        net.minecraft.core.BlockPos placedPos = new net.minecraft.core.BlockPos(10, 64, -22);
+        net.minecraft.core.BlockPos worldgenPos = new net.minecraft.core.BlockPos(30, 50, 12);
+        wd.markPlayerPlacedChest("minecraft:overworld", placedPos);
+        assertTrue(wd.isPlayerPlacedChest("minecraft:overworld", placedPos));
+        assertFalse(wd.isPlayerPlacedChest("minecraft:overworld", worldgenPos));
+        com.genshincraft.data.GenshinWorldData wdReloaded = com.genshincraft.data.GenshinWorldData.fromNbt(wd.toNbt());
+        assertTrue(wdReloaded.isPlayerPlacedChest("minecraft:overworld", placedPos));
+        wdReloaded.clearPlayerPlacedChest("minecraft:overworld", placedPos);
+        assertFalse(wdReloaded.isPlayerPlacedChest("minecraft:overworld", placedPos));
+
+        // PlayerGenshinData NBT roundtrip preserves Nicole's single closest synced chest
+        PlayerGenshinData pData = new PlayerGenshinData();
+        pData.nicoleChestActive = true;
+        pData.nicoleChestX = 120;
+        pData.nicoleChestY = 42;
+        pData.nicoleChestZ = -88;
+        pData.nicoleChestDim = "minecraft:overworld";
+        PlayerGenshinData pReloaded = PlayerGenshinData.fromNbt(pData.toNbt());
+        assertTrue(pReloaded.nicoleChestActive);
+        assertEquals(120, pReloaded.nicoleChestX);
+        assertEquals(42, pReloaded.nicoleChestY);
+        assertEquals(-88, pReloaded.nicoleChestZ);
+        assertEquals("minecraft:overworld", pReloaded.nicoleChestDim);
+
+        // 2. Gliding passives apply to Elytra durability loss reduction & speed (NOT airborne hunger/slow-fall!)
+        // Starter team contains Amber -> -20% Elytra durability reduction, 0% airborne hunger reduction!
+        assertEquals(0.20, com.genshincraft.character.CharacterSpecialPassives.computeElytraDurabilityReduction(pData), 0.001,
+                "Amber in starter party must provide -20% Elytra durability loss reduction!");
+        assertEquals(1.0f, com.genshincraft.character.CharacterSpecialPassives.computeHungerExhaustionMultiplier(
+                pData, false, false, false, true, false), 0.001f,
+                "Airborne gliding passives must NOT reduce hunger exhaustion anymore (moved to Elytra durability)!");
+
+        // Amber (-20%) + Double Anemo (Venti + Xianyun: -15% durability, +10% + 15% = +25% speed!)
+        pData.unlockOrUpgradeCharacter("venti", true);
+        pData.unlockOrUpgradeCharacter("xianyun", true);
+        pData.party[0] = "amber";
+        pData.party[1] = "venti";
+        pData.party[2] = "xianyun";
+        pData.party[3] = "lisa";
+        assertEquals(0.35, com.genshincraft.character.CharacterSpecialPassives.computeElytraDurabilityReduction(pData), 0.001,
+                "Amber/Venti (-20%) + Double Anemo (-15%) = 35% Elytra durability loss reduction!");
+        assertEquals(0.25, com.genshincraft.character.CharacterSpecialPassives.computeElytraSpeedBonus(pData), 0.001,
+                "Xianyun (+15%) + Double Anemo (+10%) = +25% Elytra gliding speed!");
+
+        // Dedicated Elytra slot constants & null/empty guards
+        assertEquals(115, com.genshincraft.inventory.ExpandedInventoryRules.ELYTRA_SLOT_INDEX);
+        assertTrue(com.genshincraft.inventory.ExpandedInventoryRules.isElytraInventoryIndex(115));
+        assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isElytraInventoryIndex(38));
+        assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isElytraItem(null));
+        assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isElytraItem(net.minecraft.world.item.ItemStack.EMPTY));
+        assertFalse(com.genshincraft.inventory.ExpandedInventoryRules.isUsableElytra(net.minecraft.world.item.ItemStack.EMPTY));
+
+        // 5. ReplicaEntity exposes original entity type + baby metadata for purple enemy model replication
+        assertNotNull(com.genshincraft.entity.ReplicaEntity.class.getMethod("getOriginalEntityTypeId"));
+        assertNotNull(com.genshincraft.entity.ReplicaEntity.class.getMethod("isClonedBaby"));
+
+        // 3. Stone (Geo) Shield recipe accepts deepslate & cobbled_deepslate in addition to cobblestone
+        String geoRecipeJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/geo_shield.json"));
+        assertTrue(geoRecipeJson.contains("minecraft:cobblestone"), "Geo Shield must still accept cobblestone!");
+        assertTrue(geoRecipeJson.contains("minecraft:cobbled_deepslate"), "Geo Shield must accept cobbled_deepslate!");
+        assertTrue(geoRecipeJson.contains("minecraft:deepslate"), "Geo Shield must accept deepslate!");
+
+        // 4. Enderman does NOT carry permanent innate Abyss aura (while its attacks still classify as Abyss!)
+        String mobRulesSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/element/MobElementalDamageRules.java"));
+        int innateIdx = mobRulesSrc.indexOf("innateAuraOf(");
+        assertTrue(innateIdx > 0);
+        String innateBody = mobRulesSrc.substring(innateIdx);
+        assertFalse(innateBody.contains("instanceof Enderman"),
+                "Enderman must NOT have a permanent innate Abyss aura in innateAuraOf!");
+        assertEquals(Element.ABYSS, com.genshincraft.element.MobElementalDamageRules.classifyByMobKey("enderman", false).element(),
+                "Enderman attacks should still deal Abyss element!");
     }
 }

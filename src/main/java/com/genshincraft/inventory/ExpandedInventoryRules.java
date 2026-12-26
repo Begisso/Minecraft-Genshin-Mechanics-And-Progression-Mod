@@ -7,8 +7,9 @@ package com.genshincraft.inventory;
  * - Vanilla slots 36..42 : Equipment (FEET, LEGS, CHEST, HEAD, OFFHAND, BODY, SADDLE) — untouched!
  * - Extra slots   43..78 : Left Wing  ("Bag II",  6×6 = 36 slots)
  * - Extra slots   79..114: Right Wing ("Bag III", 6×6 = 36 slots)
- * Total player storage = 36 + 36 + 36 = 108 slots (exact 3× of vanilla 36!).
- * Indices 43..114 fit natively inside vanilla ItemStackWithSlot's UNSIGNED_BYTE (0..255) codec!
+ * - Dedicated slot 115   : Elytra Equipment Slot (near Armor/Offhand in Survival Inventory!)
+ * Total player storage = 36 + 36 + 36 = 108 slots (exact 3× of vanilla 36!) + dedicated Elytra slot.
+ * Indices 43..115 fit natively inside vanilla ItemStackWithSlot's UNSIGNED_BYTE (0..255) codec!
  */
 public final class ExpandedInventoryRules {
     private ExpandedInventoryRules() {}
@@ -25,8 +26,9 @@ public final class ExpandedInventoryRules {
     public static final int EXTRA_SLOT_INDEX_START = 43;
     public static final int EXTRA_SLOTS_COUNT = SLOTS_PER_WING * WING_COUNT; // 72
     public static final int EXTRA_SLOT_INDEX_END = EXTRA_SLOT_INDEX_START + EXTRA_SLOTS_COUNT; // 115 (exclusive)
+    public static final int ELYTRA_SLOT_INDEX = EXTRA_SLOT_INDEX_END; // 115 (dedicated Elytra equipment slot!)
     public static final int TOTAL_PLAYER_SLOTS = VANILLA_INVENTORY_SLOTS + EXTRA_SLOTS_COUNT; // 108 = 3 × 36!
-    public static final int TOTAL_CONTAINER_SIZE = EXTRA_SLOT_INDEX_END; // 115
+    public static final int TOTAL_CONTAINER_SIZE = ELYTRA_SLOT_INDEX + 1; // 116 (fits UNSIGNED_BYTE 0..255!)
 
     public static final int SLOT_SIZE = 18;
     public static final int PANEL_PAD_X = 7;
@@ -38,6 +40,19 @@ public final class ExpandedInventoryRules {
 
     public static boolean isExtraInventoryIndex(int containerSlot) {
         return containerSlot >= EXTRA_SLOT_INDEX_START && containerSlot < EXTRA_SLOT_INDEX_END;
+    }
+
+    public static boolean isElytraInventoryIndex(int containerSlot) {
+        return containerSlot == ELYTRA_SLOT_INDEX;
+    }
+
+    public static boolean isElytraItem(net.minecraft.world.item.ItemStack stack) {
+        return stack != null && !stack.isEmpty()
+                && stack.has(net.minecraft.core.component.DataComponents.GLIDER);
+    }
+
+    public static boolean isUsableElytra(net.minecraft.world.item.ItemStack stack) {
+        return isElytraItem(stack) && !stack.nextDamageWillBreak();
     }
 
     public static int extraArrayIndex(int containerSlot) {

@@ -50,6 +50,10 @@ public class ReplicaEntity extends PathfinderMob {
             SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> CLONE_SCALE =
             SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<String> ORIGINAL_ENTITY_TYPE =
+            SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> IS_BABY =
+            SynchedEntityData.defineId(ReplicaEntity.class, EntityDataSerializers.BOOLEAN);
 
     private UUID originalEntityUuid = null;
     private UUID creatorPlayerUuid = null;
@@ -80,6 +84,8 @@ public class ReplicaEntity extends PathfinderMob {
         builder.define(IS_PLAYER_REPLICA, false);
         builder.define(CHARACTER_ID, "");
         builder.define(CLONE_SCALE, 1.0f);
+        builder.define(ORIGINAL_ENTITY_TYPE, "");
+        builder.define(IS_BABY, false);
     }
 
     public boolean isPlayerReplica() {
@@ -92,6 +98,14 @@ public class ReplicaEntity extends PathfinderMob {
 
     public float getCloneScale() {
         return Math.max(0.55f, Math.min(2.2f, this.entityData.get(CLONE_SCALE)));
+    }
+
+    public String getOriginalEntityTypeId() {
+        return this.entityData.get(ORIGINAL_ENTITY_TYPE);
+    }
+
+    public boolean isClonedBaby() {
+        return this.entityData.get(IS_BABY);
     }
 
     public void configureFromTarget(LivingEntity original, ServerPlayer creator, double creatorEm) {
@@ -107,9 +121,11 @@ public class ReplicaEntity extends PathfinderMob {
 
         float scale = Math.max(0.65f, Math.min(1.85f, original.getBbHeight() / 1.85f));
         this.entityData.set(CLONE_SCALE, scale);
+        this.entityData.set(IS_BABY, original.isBaby());
 
         if (original instanceof ServerPlayer sp) {
             this.entityData.set(IS_PLAYER_REPLICA, true);
+            this.entityData.set(ORIGINAL_ENTITY_TYPE, "");
             PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
             CharacterInstance ci = data.getActiveCharacter();
             if (ci != null) {
@@ -125,6 +141,8 @@ public class ReplicaEntity extends PathfinderMob {
             }
         } else {
             this.entityData.set(IS_PLAYER_REPLICA, false);
+            var typeKey = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(original.getType());
+            this.entityData.set(ORIGINAL_ENTITY_TYPE, typeKey != null ? typeKey.toString() : "");
             var atkAttr = original.getAttribute(Attributes.ATTACK_DAMAGE);
             this.baseDamage = atkAttr != null ? Math.max(2.5, atkAttr.getValue()) : Math.max(3.5, original.getMaxHealth() * 0.12);
             for (EquipmentSlot slot : EquipmentSlot.values()) {
@@ -269,6 +287,8 @@ public class ReplicaEntity extends PathfinderMob {
         this.entityData.set(IS_PLAYER_REPLICA, input.getBooleanOr("isPlayer", false));
         this.entityData.set(CHARACTER_ID, input.getStringOr("charId", ""));
         this.entityData.set(CLONE_SCALE, input.getFloatOr("scale", 1.0f));
+        this.entityData.set(ORIGINAL_ENTITY_TYPE, input.getStringOr("origType", ""));
+        this.entityData.set(IS_BABY, input.getBooleanOr("isBaby", false));
         String orig = input.getStringOr("origUuid", "");
         if (!orig.isEmpty()) {
             try { originalEntityUuid = UUID.fromString(orig); } catch (Exception ignored) {}
@@ -284,6 +304,8 @@ public class ReplicaEntity extends PathfinderMob {
         output.putBoolean("isPlayer", isPlayerReplica());
         output.putString("charId", getCharacterId());
         output.putFloat("scale", getCloneScale());
+        output.putString("origType", getOriginalEntityTypeId());
+        output.putBoolean("isBaby", isClonedBaby());
         if (originalEntityUuid != null) output.putString("origUuid", originalEntityUuid.toString());
     }
 }

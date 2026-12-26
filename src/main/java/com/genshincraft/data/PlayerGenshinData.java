@@ -373,6 +373,13 @@ public class PlayerGenshinData {
     public int kinichNightsoulCannonPts = 0;  // 0..20 points -> fires huge Scalespiker Cannon at 20!
     public float iansanKineticScore = 0f;     // 0..100 kinetic momentum built by moving/dashing/plunging (scales Iansan Q ATK buff!)
     public int iansanBurstTicks = 0;          // Iansan 12s Kinetic Energy Scale Q timer
+
+    // Nicole World-Gen Chest Sense (server-authoritative single closest world-gen chest, synced to client!)
+    public boolean nicoleChestActive = false;
+    public int nicoleChestX = 0;
+    public int nicoleChestY = 0;
+    public int nicoleChestZ = 0;
+    public String nicoleChestDim = "";
     public double iansanLastX = Double.NaN;
     public double iansanLastZ = Double.NaN;
     public float dehyaRedmanePool = 0f;       // Damage mitigated by Fiery Sanctum (50%) bled safely over 10s
@@ -1856,6 +1863,13 @@ public class PlayerGenshinData {
             nbt.putFloat("ianKin", iansanKineticScore);
         }
         if (citlaliItzpapaTicks > 0) nbt.putInt("citItz", citlaliItzpapaTicks);
+        if (nicoleChestActive && nicoleChestDim != null && !nicoleChestDim.isEmpty()) {
+            nbt.putBoolean("nicCh", true);
+            nbt.putInt("nicCx", nicoleChestX);
+            nbt.putInt("nicCy", nicoleChestY);
+            nbt.putInt("nicCz", nicoleChestZ);
+            nbt.putString("nicCd", nicoleChestDim);
+        }
         if (kinichGrappleTicks > 0) {
             nbt.putInt("kinGr", kinichGrappleTicks);
             nbt.putInt("kinPts", kinichNightsoulCannonPts);
@@ -2135,6 +2149,14 @@ public class PlayerGenshinData {
         data.iansanBurstTicks = Math.max(0, nbt.getIntOr("ianQT", 0));
         data.iansanKineticScore = data.iansanBurstTicks > 0 ? Math.max(0f, Math.min(100f, nbt.getFloatOr("ianKin", 0f))) : 0f;
         data.citlaliItzpapaTicks = Math.max(0, nbt.getIntOr("citItz", 0));
+        data.nicoleChestActive = nbt.getBooleanOr("nicCh", false);
+        if (data.nicoleChestActive) {
+            data.nicoleChestX = nbt.getIntOr("nicCx", 0);
+            data.nicoleChestY = nbt.getIntOr("nicCy", 0);
+            data.nicoleChestZ = nbt.getIntOr("nicCz", 0);
+            data.nicoleChestDim = nbt.getStringOr("nicCd", "");
+            if (data.nicoleChestDim.isEmpty()) data.nicoleChestActive = false;
+        }
         data.kinichGrappleTicks = Math.max(0, nbt.getIntOr("kinGr", 0));
         data.kinichNightsoulCannonPts = data.kinichGrappleTicks > 0 ? Math.max(0, Math.min(20, nbt.getIntOr("kinPts", 0))) : 0;
         data.mikaDetectorStacks = Math.max(0, Math.min(4, nbt.getIntOr("mikaDet", 0)));

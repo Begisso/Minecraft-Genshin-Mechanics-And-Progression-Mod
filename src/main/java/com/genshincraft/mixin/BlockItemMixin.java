@@ -12,15 +12,23 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Records player-placed plants so Baizhu's Herbal Nourishment passive strictly triggers ONLY on world-gen plants. */
+/**
+ * Records player-placed plants (for Baizhu's Herbal Nourishment) and player-placed chests
+ * (for Nicole's world-gen chest sense) so neither triggers on player-placed blocks!
+ */
 @Mixin(BlockItem.class)
 public abstract class BlockItemMixin {
     @Inject(method = "placeBlock", at = @At("RETURN"))
-    private void genshincraft$markPlayerPlacedPlant(BlockPlaceContext ctx, BlockState state, CallbackInfoReturnable<Boolean> cir) {
+    private void genshincraft$markPlayerPlacedBlocks(BlockPlaceContext ctx, BlockState state, CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValue() || ctx == null || state == null) return;
-        if (ctx.getLevel() instanceof ServerLevel sw && WorldSenseRules.isBaizhuCollectiblePlant(state)) {
-            GenshinWorldData worldData = GenshinAttachments.getWorldData(sw.getServer());
-            worldData.markPlayerPlacedPlant(sw.dimension().identifier().toString(), ctx.getClickedPos());
+        if (ctx.getLevel() instanceof ServerLevel sw) {
+            if (WorldSenseRules.isBaizhuCollectiblePlant(state)) {
+                GenshinWorldData worldData = GenshinAttachments.getWorldData(sw.getServer());
+                worldData.markPlayerPlacedPlant(sw.dimension().identifier().toString(), ctx.getClickedPos());
+            } else if (WorldSenseRules.isHighlightableChestBlock(state)) {
+                GenshinWorldData worldData = GenshinAttachments.getWorldData(sw.getServer());
+                worldData.markPlayerPlacedChest(sw.dimension().identifier().toString(), ctx.getClickedPos());
+            }
         }
     }
 }

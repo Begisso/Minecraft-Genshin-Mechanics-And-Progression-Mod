@@ -41,8 +41,9 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             return;
         }
         if (isBodyVisible && state instanceof FrozenRenderStateAccess access
-                && (access.genshincraft$getStatusFlags() & GenshinNetworking.AURA_FLAG_LUMINESCENT) != 0) {
-            // Photo + Cryo (Luminescence): render translucent light-blue ghosting!
+                && (access.genshincraft$isReplicaPurple()
+                || (access.genshincraft$getStatusFlags() & GenshinNetworking.AURA_FLAG_LUMINESCENT) != 0)) {
+            // Translucent cosmic-purple Replica clones & Photo+Cryo Luminescent mobs!
             Identifier tex = this.getTextureLocation(state);
             if (tex != null) {
                 cir.setReturnValue(RenderTypes.entityTranslucent(tex));
@@ -79,6 +80,10 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     @Inject(method = "getModelTint", at = @At("HEAD"), cancellable = true)
     private void genshincraft$applyFrozenIceTint(S state, CallbackInfoReturnable<Integer> cir) {
         if (state instanceof FrozenRenderStateAccess access) {
+            if (access.genshincraft$isReplicaPurple()) {
+                cir.setReturnValue(0xCCB268FF); // Abyss + Hydro Replica: glowing translucent cosmic purple!
+                return;
+            }
             int flags = access.genshincraft$getStatusFlags();
             if ((flags & GenshinNetworking.AURA_FLAG_LUMINESCENT) != 0) {
                 cir.setReturnValue(0x78A8ECFF); // Photo + Cryo Luminescence: light-blue transparent!

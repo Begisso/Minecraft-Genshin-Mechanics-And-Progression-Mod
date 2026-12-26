@@ -155,9 +155,19 @@ public abstract class ScreenHandlerMixin implements ExpandedMenuAccess {
         this.genshincraft$inWingOverflow = true;
         try {
             if (self instanceof InventoryMenu) {
+                // 0) Try dedicated Elytra slot first if item is an Elytra!
+                if (ExpandedInventoryRules.isElytraItem(stack)) {
+                    for (int i = 0; i < this.slots.size(); i++) {
+                        Slot s = this.slots.get(i);
+                        if (s instanceof com.genshincraft.inventory.ElytraEquipmentSlot && !s.hasItem()) {
+                            moved = this.moveItemStackTo(stack, i, i + 1, false);
+                            break;
+                        }
+                    }
+                }
                 // 1) Try armor slot if equippable
                 EquipmentSlot eq = player.getEquipmentSlotForItem(stack);
-                if (eq.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
+                if (!moved && eq.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
                     int armorMenuSlot = 8 - eq.getIndex();
                     if (armorMenuSlot >= 5 && armorMenuSlot <= 8 && !this.slots.get(armorMenuSlot).hasItem()) {
                         moved = this.moveItemStackTo(stack, armorMenuSlot, armorMenuSlot + 1, false);

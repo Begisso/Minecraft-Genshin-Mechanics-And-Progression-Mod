@@ -28,4 +28,25 @@ public abstract class LocalPlayerMixin {
             ci.cancel();
         }
     }
+
+    /** Applies Genshin gliding speed passives (Xianyun +15%, Chasca/Ifa +8%, Double Anemo +10%) smoothly during Elytra flight! */
+    @Inject(method = "aiStep", at = @At("TAIL"))
+    private void genshincraft$applyElytraGlidingSpeedPassives(CallbackInfo ci) {
+        LocalPlayer self = (LocalPlayer) (Object) this;
+        if (!self.isFallFlying() || ClientGenshinState.playerData == null) return;
+        double bonus = com.genshincraft.character.CharacterSpecialPassives.computeElytraSpeedBonus(ClientGenshinState.playerData);
+        if (bonus <= 0.0) return;
+
+        net.minecraft.world.phys.Vec3 vel = self.getDeltaMovement();
+        double hSpeed = Math.hypot(vel.x, vel.z);
+        double maxSpeed = 1.55 * (1.0 + bonus);
+        if (hSpeed > 0.15 && hSpeed < maxSpeed) {
+            net.minecraft.world.phys.Vec3 look = self.getLookAngle();
+            double lh = Math.hypot(look.x, look.z);
+            if (lh > 0.05) {
+                double accel = bonus * 0.018;
+                self.setDeltaMovement(vel.x + (look.x / lh) * accel, vel.y, vel.z + (look.z / lh) * accel);
+            }
+        }
+    }
 }
