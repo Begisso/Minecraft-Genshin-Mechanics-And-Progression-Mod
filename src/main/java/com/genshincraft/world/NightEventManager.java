@@ -37,18 +37,23 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.TeamColor;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -65,7 +70,14 @@ public final class NightEventManager {
     public static final int TOTAL_WAVES = 3;
     public static final int[] WAVE_MOB_COUNTS = {8, 10, 12};
     public static final double GUARDIAN_AGGRO_RANGE = 128.0;
+    /** Full bounding-box scan radii covering the widest boughs, canopy leaves & hanging tendrils of a Monumental Artifact Tree. */
+    public static final int TREE_SCAN_HORIZONTAL_RADIUS = 12;
+    public static final int TREE_SCAN_MIN_DY = -2;
+    public static final int TREE_SCAN_MAX_DY = 19;
     private static final int WAVE_TIMEOUT_TICKS = 4800; // 4 minutes per wave
+    private static final int ORPHAN_CLEANUP_INTERVAL_TICKS = 40; // Palette-accelerated coreless tree sweep every 2s
+    private static final int ORPHAN_CLEANUP_CHUNK_RADIUS = 5;    // 5-chunk inner radius (80 blocks) with 1-chunk loaded border
+    private static final int MAX_ORPHAN_CLUSTERS_PER_SWEEP = 4;
     private static final Random RNG = new Random();
 
     public enum TreePart {
@@ -104,6 +116,11 @@ public final class NightEventManager {
     /** Pure rule: an unactivated natural-night tree dissolves at sunrise; command/reattached trees stay intact. */
     public static boolean shouldDissolveUnactivatedSite(boolean activated, boolean isNight, boolean allowDaytime) {
         return !activated && !isNight && !allowDaytime;
+    }
+
+    /** Pure rule: a cluster of unbreakable petrified tree logs/leaves with no tree core nearby is a coreless remnant to remove. */
+    public static boolean isOrphanCorelessCluster(boolean hasNearbyCore, int petrifiedBlockCount) {
+        return !hasNearbyCore && petrifiedBlockCount > 0;
     }
 
     private static final List<ArtifactTreeSite> SITES = new ArrayList<>();
@@ -347,11 +364,22 @@ public final class NightEventManager {
             spawnTicker = 0;
         }
 
-        // 2. Tick existing trees (rich ambient particles, daytime despawn, 3-wave combat progression)
+        // 2. Tick existing trees (rich ambient particles, missing-core cleanup, daytime despawn, 3-wave combat progression)
         boolean treesChanged = false;
         Iterator<ArtifactTreeSite> it = SITES.iterator();
         while (it.hasNext()) {
             ArtifactTreeSite site = it.next();
+
+            // If a tracked tree's Core block was removed while loaded, dissolve the entire tree immediately so it never stays coreless!
+            if (overworld.hasChunk(site.corePos.getX() >> 4, site.corePos.getZ() >> 4)
+                    && !overworld.getBlockState(site.corePos).is(ModBlocks.PETRIFIED_TREE_CORE)) {
+                discardRemainingWaveMobs(overworld, site);
+                scanSurroundingTreeBlocks(overworld, site.corePos, site);
+                clearPlacedBlocks(overworld, site);
+                it.remove();
+                treesChanged = true;
+                continue;
+            }
 
             if (shouldDissolveUnactivatedSite(site.activated, isNight, site.allowDaytime)) {
                 clearPlacedBlocks(overworld, site);
@@ -424,9 +452,303 @@ public final class NightEventManager {
                 }
             }
         }
+        if (overworld.getGameTime() % ORPHAN_CLEANUP_INTERVAL_TICKS == 15L && !overworld.players().isEmpty()) {
+            cleanupOrphanCorelessTrees(overworld);
+        }
         if (treesChanged || overworld.getGameTime() % 40 == 0) {
             broadcastTrees(overworld);
         }
+    }
+
+    private static boolean isPetrifiedTreeBodyState(BlockState state) {
+        return state.is(ModBlocks.PETRIFIED_LOG) || state.is(ModBlocks.PETRIFIED_LEAVES);
+    }
+
+    private static boolean isAltarDaisBlock(Block b) {
+        return b == Blocks.DEEPSLATE_BRICKS || b == Blocks.CHISELED_DEEPSLATE
+                || b == Blocks.DEEPSLATE_BRICK_SLAB || b == Blocks.DEEPSLATE_BRICK_WALL
+                || b == Blocks.CALCITE;
+    }
+
+    /**
+     * Zero-lag palette-accelerated sweep across loaded chunks around Overworld players that detects
+     * and cleanly dissolves any leftover coreless Artifact Trees (petrified logs/leaves + shrine altar dais)
+     * that have NO {@code PETRIFIED_TREE_CORE} anywhere in or around their structure!
+     * Safely skips live trees with a core AND defers cleanup if a neighboring chunk isn't loaded yet.
+     */
+    private static void cleanupOrphanCorelessTrees(ServerLevel world) {
+        Set<Long> visitedChunks = new HashSet<>();
+        Set<BlockPos> checkedLiveBlocks = new HashSet<>();
+        int dissolvedClusters = 0;
+
+        for (ServerPlayer player : world.players()) {
+            if (dissolvedClusters >= MAX_ORPHAN_CLUSTERS_PER_SWEEP) break;
+            int pcx = player.blockPosition().getX() >> 4;
+            int pcz = player.blockPosition().getZ() >> 4;
+
+            for (int dcx = -ORPHAN_CLEANUP_CHUNK_RADIUS; dcx <= ORPHAN_CLEANUP_CHUNK_RADIUS && dissolvedClusters < MAX_ORPHAN_CLUSTERS_PER_SWEEP; dcx++) {
+                for (int dcz = -ORPHAN_CLEANUP_CHUNK_RADIUS; dcz <= ORPHAN_CLEANUP_CHUNK_RADIUS && dissolvedClusters < MAX_ORPHAN_CLUSTERS_PER_SWEEP; dcz++) {
+                    int cx = pcx + dcx;
+                    int cz = pcz + dcz;
+                    long chunkKey = (((long) cx) << 32) ^ (cz & 0xFFFFFFFFL);
+                    if (!visitedChunks.add(chunkKey)) continue;
+
+                    LevelChunk chunk = world.getChunkSource().getChunkNow(cx, cz);
+                    if (chunk == null) continue;
+
+                    // Only sweep chunks whose 1-chunk ring is also loaded so a core across a chunk edge is never missed!
+                    if (!areNeighborChunksLoaded(world, cx, cz)) continue;
+
+                    int minY = chunk.getMinY();
+                    LevelChunkSection[] sections = chunk.getSections();
+                    for (int si = 0; si < sections.length && dissolvedClusters < MAX_ORPHAN_CLUSTERS_PER_SWEEP; si++) {
+                        LevelChunkSection sec = sections[si];
+                        if (sec == null || sec.hasOnlyAir()) continue;
+                        // O(1) palette pre-check: skips 99.9% of chunks with zero block reads!
+                        if (!sec.maybeHas(NightEventManager::isPetrifiedTreeBodyState)) continue;
+
+                        int baseY = minY + (si << 4);
+                        int baseX = cx << 4;
+                        int baseZ = cz << 4;
+
+                        for (int ly = 0; ly < 16 && dissolvedClusters < MAX_ORPHAN_CLUSTERS_PER_SWEEP; ly++) {
+                            for (int lz = 0; lz < 16 && dissolvedClusters < MAX_ORPHAN_CLUSTERS_PER_SWEEP; lz++) {
+                                for (int lx = 0; lx < 16 && dissolvedClusters < MAX_ORPHAN_CLUSTERS_PER_SWEEP; lx++) {
+                                    BlockState st = sec.getBlockState(lx, ly, lz);
+                                    if (!isPetrifiedTreeBodyState(st)) continue;
+
+                                    BlockPos seed = new BlockPos(baseX + lx, baseY + ly, baseZ + lz);
+                                    if (checkedLiveBlocks.contains(seed)) continue;
+                                    if (isNearTrackedLiveCore(world, seed)) {
+                                        checkedLiveBlocks.add(seed);
+                                        continue;
+                                    }
+
+                                    if (tryDissolveOrphanTreeCluster(world, seed, checkedLiveBlocks)) {
+                                        dissolvedClusters++;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean areNeighborChunksLoaded(ServerLevel world, int cx, int cz) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                if (!world.hasChunk(cx + dx, cz + dz)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isNearTrackedLiveCore(ServerLevel world, BlockPos pos) {
+        for (ArtifactTreeSite site : SITES) {
+            int dx = Math.abs(pos.getX() - site.corePos.getX());
+            int dz = Math.abs(pos.getZ() - site.corePos.getZ());
+            int dy = pos.getY() - site.corePos.getY();
+            if (dx <= TREE_SCAN_HORIZONTAL_RADIUS + 2 && dz <= TREE_SCAN_HORIZONTAL_RADIUS + 2
+                    && dy >= TREE_SCAN_MIN_DY - 2 && dy <= TREE_SCAN_MAX_DY + 2) {
+                if (!world.hasChunk(site.corePos.getX() >> 4, site.corePos.getZ() >> 4)
+                        || world.getBlockState(site.corePos).is(ModBlocks.PETRIFIED_TREE_CORE)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isTrunkInteriorCalcite(ServerLevel world, BlockPos pos) {
+        if (!world.getBlockState(pos).is(Blocks.CALCITE)) return false;
+        int adjLogs = 0;
+        if (world.getBlockState(pos.north()).is(ModBlocks.PETRIFIED_LOG)) adjLogs++;
+        if (world.getBlockState(pos.south()).is(ModBlocks.PETRIFIED_LOG)) adjLogs++;
+        if (world.getBlockState(pos.east()).is(ModBlocks.PETRIFIED_LOG)) adjLogs++;
+        if (world.getBlockState(pos.west()).is(ModBlocks.PETRIFIED_LOG)) adjLogs++;
+        return adjLogs >= 2;
+    }
+
+    /**
+     * Flood-fills a connected cluster of petrified logs/leaves (and interior trunk calcite) from {@code seed}.
+     * If ANY {@code PETRIFIED_TREE_CORE} exists within the expanded bounding box (or if any chunk in that box
+     * is unloaded), marks the cluster live and leaves it untouched. Otherwise cleanly deletes the entire
+     * coreless tree AND its verified deepslate shrine altar dais!
+     */
+    private static boolean tryDissolveOrphanTreeCluster(ServerLevel world, BlockPos seed, Set<BlockPos> checkedLiveBlocks) {
+        Set<BlockPos> cluster = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        cluster.add(seed);
+        queue.add(seed);
+
+        int minX = seed.getX(), maxX = seed.getX();
+        int minY = seed.getY(), maxY = seed.getY();
+        int minZ = seed.getZ(), maxZ = seed.getZ();
+        int logCount = 0;
+        int minLogY = Integer.MAX_VALUE;
+        int minLogX = Integer.MAX_VALUE, maxLogX = Integer.MIN_VALUE;
+        int minLogZ = Integer.MAX_VALUE, maxLogZ = Integer.MIN_VALUE;
+
+        final int maxClusterBlocks = 2600;
+        while (!queue.isEmpty() && cluster.size() < maxClusterBlocks) {
+            BlockPos cur = queue.poll();
+            BlockState curState = world.getBlockState(cur);
+            if (curState.is(ModBlocks.PETRIFIED_LOG)) {
+                logCount++;
+                if (cur.getY() < minLogY) minLogY = cur.getY();
+                if (cur.getX() < minLogX) minLogX = cur.getX();
+                if (cur.getX() > maxLogX) maxLogX = cur.getX();
+                if (cur.getZ() < minLogZ) minLogZ = cur.getZ();
+                if (cur.getZ() > maxLogZ) maxLogZ = cur.getZ();
+            }
+
+            if (cur.getX() < minX) minX = cur.getX();
+            if (cur.getX() > maxX) maxX = cur.getX();
+            if (cur.getY() < minY) minY = cur.getY();
+            if (cur.getY() > maxY) maxY = cur.getY();
+            if (cur.getZ() < minZ) minZ = cur.getZ();
+            if (cur.getZ() > maxZ) maxZ = cur.getZ();
+
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dy = -2; dy <= 2; dy++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        if (dx == 0 && dy == 0 && dz == 0) continue;
+                        if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 3) continue;
+                        BlockPos next = cur.offset(dx, dy, dz);
+                        if (cluster.contains(next)) continue;
+                        if (!world.hasChunk(next.getX() >> 4, next.getZ() >> 4)) continue;
+                        BlockState ns = world.getBlockState(next);
+                        if (isPetrifiedTreeBodyState(ns) || isTrunkInteriorCalcite(world, next)) {
+                            cluster.add(next);
+                            queue.add(next);
+                            if (cluster.size() >= maxClusterBlocks) break;
+                        }
+                    }
+                    if (cluster.size() >= maxClusterBlocks) break;
+                }
+                if (cluster.size() >= maxClusterBlocks) break;
+            }
+        }
+
+        // Verify whether ANY Petrified Tree Core exists within a generous margin around the cluster!
+        int searchMinX = minX - 8, searchMaxX = maxX + 8;
+        int searchMinY = Math.max(world.getMinY(), minY - 12);
+        int searchMaxY = Math.min(world.getMaxY() - 1, maxY + 6);
+        int searchMinZ = minZ - 8, searchMaxZ = maxZ + 8;
+
+        for (int cx = searchMinX >> 4; cx <= searchMaxX >> 4; cx++) {
+            for (int cz = searchMinZ >> 4; cz <= searchMaxZ >> 4; cz++) {
+                if (!world.hasChunk(cx, cz)) {
+                    // Defer safely until surrounding chunks are loaded!
+                    checkedLiveBlocks.addAll(cluster);
+                    return false;
+                }
+            }
+        }
+
+        boolean hasNearbyCore = false;
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        outer:
+        for (int x = searchMinX; x <= searchMaxX; x++) {
+            for (int z = searchMinZ; z <= searchMaxZ; z++) {
+                for (int y = searchMinY; y <= searchMaxY; y++) {
+                    mpos.set(x, y, z);
+                    if (world.getBlockState(mpos).is(ModBlocks.PETRIFIED_TREE_CORE)) {
+                        hasNearbyCore = true;
+                        break outer;
+                    }
+                }
+            }
+        }
+
+        if (!isOrphanCorelessCluster(hasNearbyCore, cluster.size())) {
+            checkedLiveBlocks.addAll(cluster);
+            return false;
+        }
+
+        // Confirmed CORELESS Artifact Tree remnant — remove all petrified logs, leaves & trunk-interior calcite!
+        for (BlockPos bp : cluster) {
+            BlockState st = world.getBlockState(bp);
+            if (isPetrifiedTreeBodyState(st) || st.is(Blocks.CALCITE)) {
+                world.setBlockAndUpdate(bp, Blocks.AIR.defaultBlockState());
+            }
+        }
+
+        // If this was a full/partial tree trunk, locate its verified chiseled-deepslate shrine dais & clear it cleanly too!
+        if (logCount >= 6) {
+            BlockPos altarCenter = findVerifiedShrineAltarCenter(world, minLogX, maxLogX, minLogY, minLogZ, maxLogZ);
+            if (altarCenter != null) {
+                for (int dx = -6; dx <= 6; dx++) {
+                    for (int dy = TREE_SCAN_MIN_DY; dy <= 3; dy++) {
+                        for (int dz = -6; dz <= 6; dz++) {
+                            if (Math.hypot(dx, dz) > 6.5) continue;
+                            BlockPos bp = altarCenter.offset(dx, dy, dz);
+                            if (!world.hasChunk(bp.getX() >> 4, bp.getZ() >> 4)) continue;
+                            Block b = world.getBlockState(bp).getBlock();
+                            if (isAltarDaisBlock(b) || b == ModBlocks.PETRIFIED_LOG || b == ModBlocks.PETRIFIED_LEAVES) {
+                                world.setBlockAndUpdate(bp, Blocks.AIR.defaultBlockState());
+                            }
+                        }
+                    }
+                }
+                // Clear any remaining detached canopy/pillar leaves within the full tree volume around altarCenter
+                for (int dx = -TREE_SCAN_HORIZONTAL_RADIUS; dx <= TREE_SCAN_HORIZONTAL_RADIUS; dx++) {
+                    for (int dy = TREE_SCAN_MIN_DY; dy <= TREE_SCAN_MAX_DY; dy++) {
+                        for (int dz = -TREE_SCAN_HORIZONTAL_RADIUS; dz <= TREE_SCAN_HORIZONTAL_RADIUS; dz++) {
+                            BlockPos bp = altarCenter.offset(dx, dy, dz);
+                            if (!world.hasChunk(bp.getX() >> 4, bp.getZ() >> 4)) continue;
+                            if (isPetrifiedTreeBodyState(world.getBlockState(bp))) {
+                                world.setBlockAndUpdate(bp, Blocks.AIR.defaultBlockState());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        double cx = (minX + maxX) * 0.5 + 0.5;
+        double cy = Math.min(maxY, minY + 3.0) + 0.5;
+        double cz = (minZ + maxZ) * 0.5 + 0.5;
+        world.sendParticles(ParticleTypes.END_ROD, cx, cy, cz, 24, 3.0, 2.5, 3.0, 0.03);
+        return true;
+    }
+
+    /** Finds the central {@code CHISELED_DEEPSLATE} altar block beneath a coreless tree trunk (verified by adjacent calcite/deepslate bricks). */
+    private static BlockPos findVerifiedShrineAltarCenter(ServerLevel world, int minLogX, int maxLogX, int minLogY, int minLogZ, int maxLogZ) {
+        int midX = (minLogX + maxLogX) / 2;
+        int midZ = (minLogZ + maxLogZ) / 2;
+        BlockPos best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (int x = minLogX - 2; x <= maxLogX + 2; x++) {
+            for (int z = minLogZ - 2; z <= maxLogZ + 2; z++) {
+                for (int y = minLogY - 2; y <= minLogY + 2; y++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (!world.hasChunk(x >> 4, z >> 4)) continue;
+                    if (!world.getBlockState(pos).is(Blocks.CHISELED_DEEPSLATE)) continue;
+                    int calciteDirs = 0;
+                    if (world.getBlockState(pos.north()).is(Blocks.CALCITE)) calciteDirs++;
+                    if (world.getBlockState(pos.south()).is(Blocks.CALCITE)) calciteDirs++;
+                    if (world.getBlockState(pos.east()).is(Blocks.CALCITE)) calciteDirs++;
+                    if (world.getBlockState(pos.west()).is(Blocks.CALCITE)) calciteDirs++;
+                    int brickDiag = 0;
+                    if (world.getBlockState(pos.offset(1, 0, 1)).is(Blocks.DEEPSLATE_BRICKS)) brickDiag++;
+                    if (world.getBlockState(pos.offset(1, 0, -1)).is(Blocks.DEEPSLATE_BRICKS)) brickDiag++;
+                    if (world.getBlockState(pos.offset(-1, 0, 1)).is(Blocks.DEEPSLATE_BRICKS)) brickDiag++;
+                    if (world.getBlockState(pos.offset(-1, 0, -1)).is(Blocks.DEEPSLATE_BRICKS)) brickDiag++;
+                    if (calciteDirs >= 2 || (calciteDirs >= 1 && brickDiag >= 2)) {
+                        double dSq = (x - midX) * (x - midX) + (z - midZ) * (z - midZ);
+                        if (dSq < bestDistSq) {
+                            bestDistSq = dSq;
+                            best = pos.immutable();
+                        }
+                    }
+                }
+            }
+        }
+        return best;
     }
 
     public static List<com.genshincraft.network.GenshinNetworking.ArtifactTreeSnapshot> buildTreeSnapshots() {
@@ -572,9 +894,9 @@ public final class NightEventManager {
         BlockPos base = corePos.below();
         boolean foundPetrifiedStructure = false;
 
-        for (int dx = -8; dx <= 8; dx++) {
-            for (int dy = -2; dy <= 17; dy++) {
-                for (int dz = -8; dz <= 8; dz++) {
+        for (int dx = -TREE_SCAN_HORIZONTAL_RADIUS; dx <= TREE_SCAN_HORIZONTAL_RADIUS; dx++) {
+            for (int dy = TREE_SCAN_MIN_DY; dy <= TREE_SCAN_MAX_DY; dy++) {
+                for (int dz = -TREE_SCAN_HORIZONTAL_RADIUS; dz <= TREE_SCAN_HORIZONTAL_RADIUS; dz++) {
                     BlockPos bp = base.offset(dx, dy, dz);
                     Block b = world.getBlockState(bp).getBlock();
                     if (b == ModBlocks.PETRIFIED_TREE_CORE || b == ModBlocks.PETRIFIED_LOG || b == ModBlocks.PETRIFIED_LEAVES) {
@@ -588,18 +910,22 @@ public final class NightEventManager {
         }
 
         if (foundPetrifiedStructure) {
-            for (int dx = -5; dx <= 5; dx++) {
-                for (int dy = -2; dy <= 3; dy++) {
-                    for (int dz = -5; dz <= 5; dz++) {
-                        if (Math.hypot(dx, dz) > 5.8) continue;
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dy = TREE_SCAN_MIN_DY; dy <= 3; dy++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        if (Math.hypot(dx, dz) > 6.5) continue;
                         BlockPos bp = base.offset(dx, dy, dz);
                         Block b = world.getBlockState(bp).getBlock();
-                        if (b == Blocks.DEEPSLATE_BRICKS || b == Blocks.CHISELED_DEEPSLATE
-                                || b == Blocks.DEEPSLATE_BRICK_SLAB || b == Blocks.DEEPSLATE_BRICK_WALL
-                                || b == Blocks.CALCITE) {
+                        if (isAltarDaisBlock(b)) {
                             site.placedBlocks.putIfAbsent(bp.immutable(), b);
                         }
                     }
+                }
+            }
+            for (int dy = 4; dy <= 10; dy++) {
+                BlockPos vein = base.offset(0, dy, 0);
+                if (world.getBlockState(vein).is(Blocks.CALCITE)) {
+                    site.placedBlocks.putIfAbsent(vein.immutable(), Blocks.CALCITE);
                 }
             }
         }

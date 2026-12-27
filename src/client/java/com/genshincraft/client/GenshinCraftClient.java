@@ -804,6 +804,21 @@ public class GenshinCraftClient implements ClientModInitializer {
                     && client.options.keySprint.isDown()
                     && !client.player.isSpectator()
                     && !client.player.isPassenger();
+            boolean canWalkOnWaterNow = HoldAttackAndSprintRules.canPlayerWalkOnWater(client.player);
+            boolean canForceSprintNow = HoldAttackAndSprintRules.canClientForceSprint(
+                    client.player.isCrouching(),
+                    client.player.isUsingItem(),
+                    client.options.keyUp.isDown(),
+                    client.player.getFoodData().getFoodLevel() > 6 || client.player.getAbilities().mayfly,
+                    client.player.isInWater(),
+                    client.player.isUnderWater(),
+                    client.player.isSwimming(),
+                    canWalkOnWaterNow
+            );
+            boolean onWaterSurfaceNoWalk = client.player.isInWater()
+                    && !client.player.isUnderWater()
+                    && !client.player.isSwimming()
+                    && !canWalkOnWaterNow;
             boolean mizukiCanFloatDash = curPd != null && "mizuki".equals(curCharId) && curPd.mizukiFloatTicks > 0;
             if (shiftDashDown && !wasShiftDashDown
                     && (client.player.onGround() || client.player.isInWater() || mizukiCanFloatDash)
@@ -828,17 +843,17 @@ public class GenshinCraftClient implements ClientModInitializer {
                 }
                 ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(
                         GenshinNetworking.CastAbilityPayload.DASH, dirX, dirZ));
-                if (fwd > 0.0f || (fwd == 0.0f && left == 0.0f)) {
+                if (canForceSprintNow && (fwd > 0.0f || (fwd == 0.0f && left == 0.0f))) {
                     client.player.setSprinting(true);
                 }
             }
             wasShiftDashDown = shiftDashDown;
 
-            boolean runHeld = shiftDashDown
+            boolean runHeld = (shiftDashDown && !onWaterSurfaceNoWalk)
                     || (client.gui.screen() == null && client.player.isSprinting()
                         && !client.player.isSpectator() && !client.player.isPassenger());
             if (runHeld) {
-                if (shiftDashDown && !client.player.isCrouching()) {
+                if (shiftDashDown && canForceSprintNow) {
                     client.player.setSprinting(true);
                 }
                 ClientGenshinState.sprintHoldTicks++;

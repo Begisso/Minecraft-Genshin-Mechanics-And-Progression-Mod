@@ -4311,5 +4311,55 @@ public class GenshinSystemsTest {
         String clientEntrySrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/GenshinCraftClient.java"));
         assertTrue(clientEntrySrc.contains("ClientGenshinState.ABYSSAL_PORTALS.clear()"),
                 "GenshinCraftClient must clear stale spawn portals when changing dimensions!");
+
+        // 23. Surface swimming bug fix: never force setSprinting(true) while swimming upright on shallow water surface!
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.canClientForceSprint(
+                false, false, true, true, false, false, false, false),
+                "Normal land forward sprint with Shift must work!");
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.canClientForceSprint(
+                false, false, true, true, true, false, false, false),
+                "Must NOT force sprint on water surface (inWater && !underWater && !isSwimming) for non-water-walkers!");
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.canClientForceSprint(
+                false, false, true, true, true, true, false, false),
+                "Underwater sprint-swimming must still work!");
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.canClientForceSprint(
+                false, false, true, true, true, false, true, false),
+                "Already horizontally swimming (isSwimming=true) along the surface must keep swimming smoothly!");
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.canClientForceSprint(
+                false, false, true, true, true, false, false, true),
+                "Water-walking characters (Furina/Kokomi/Ayaka/Mona/etc.) must still sprint onto water surface!");
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.canClientForceSprint(
+                false, false, false, true, false, false, false, false),
+                "Must NOT force sprint without forward movement input!");
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.canClientForceSprint(
+                false, false, true, false, false, false, false, false),
+                "Must NOT force sprint when food <= 6 in Survival!");
+        assertTrue(clientEntrySrc.contains("HoldAttackAndSprintRules.canClientForceSprint"),
+                "GenshinCraftClient must guard setSprinting(true) through HoldAttackAndSprintRules.canClientForceSprint!");
+
+        // 24. Coreless Artifact Tree cleanup: expanded full-canopy scan + palette-accelerated orphan sweep!
+        assertTrue(com.genshincraft.world.NightEventManager.TREE_SCAN_HORIZONTAL_RADIUS >= 12,
+                "Tree cleanup scan radius must cover full outer boughs & canopy leaves (>= 12 blocks)!");
+        assertTrue(com.genshincraft.world.NightEventManager.TREE_SCAN_MAX_DY >= 18,
+                "Tree cleanup scan height must cover full apex canopy (>= 18 blocks)!");
+        assertTrue(com.genshincraft.world.NightEventManager.isOrphanCorelessCluster(false, 25),
+                "Petrified tree cluster with no nearby core must be identified as a coreless remnant to remove!");
+        assertFalse(com.genshincraft.world.NightEventManager.isOrphanCorelessCluster(true, 250),
+                "Live tree cluster with a Petrified Tree Core nearby must NEVER be dissolved!");
+        assertFalse(com.genshincraft.world.NightEventManager.isOrphanCorelessCluster(false, 0));
+        // Verify full generated tree layout always stays strictly inside the cleanup scan bounding box!
+        var treeLayoutCheck = com.genshincraft.world.NightEventManager.generateTreeLayout(new Random(777L));
+        for (var off : treeLayoutCheck.keySet()) {
+            assertTrue(Math.abs(off.dx()) <= com.genshincraft.world.NightEventManager.TREE_SCAN_HORIZONTAL_RADIUS
+                            && Math.abs(off.dz()) <= com.genshincraft.world.NightEventManager.TREE_SCAN_HORIZONTAL_RADIUS
+                            && off.dy() >= com.genshincraft.world.NightEventManager.TREE_SCAN_MIN_DY
+                            && off.dy() <= com.genshincraft.world.NightEventManager.TREE_SCAN_MAX_DY,
+                    "Generated tree block offset " + off + " must lie inside TREE_SCAN bounds!");
+        }
+        String nightTreeSweepSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/NightEventManager.java"));
+        assertTrue(nightTreeSweepSrc.contains("cleanupOrphanCorelessTrees")
+                        && nightTreeSweepSrc.contains("findVerifiedShrineAltarCenter")
+                        && nightTreeSweepSrc.contains("sec.maybeHas("),
+                "NightEventManager must run a palette-accelerated sweep removing coreless Artifact Trees & their altar dais!");
     }
 }

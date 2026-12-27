@@ -326,6 +326,32 @@ public final class HoldAttackAndSprintRules {
         return clientWaterWalkPredicate.test(player);
     }
 
+    /**
+     * Pure guard matching vanilla MC 26.4.1 {@code LocalPlayer.isSprintingPossible(false)} so holding
+     * Left Shift (Dash/Sprint) NEVER fights vanilla's {@code LocalPlayer.aiStep()} on the water surface
+     * ({@code isInShallowWater() == true && !isSwimming()}), when hungry, when using an item, when crouching,
+     * or when not pressing forward — eliminating 20 Hz sprint/FOV/swim-pose jitter on the water surface!
+     */
+    public static boolean canClientForceSprint(
+            boolean crouching,
+            boolean usingItem,
+            boolean hasForwardInput,
+            boolean hasEnoughFoodOrMayFly,
+            boolean inWater,
+            boolean underWater,
+            boolean isSwimming,
+            boolean canWalkOnWater
+    ) {
+        if (crouching || usingItem || !hasForwardInput || !hasEnoughFoodOrMayFly) {
+            return false;
+        }
+        boolean inShallowSurfaceWater = inWater && !underWater;
+        if (inShallowSurfaceWater && !isSwimming && !canWalkOnWater) {
+            return false;
+        }
+        return true;
+    }
+
     public static String holdAttackLabel(String charId) {
         return switch (holdAttackStyle(charId)) {
             case SPIRIT_ENVOY_MORPH -> "Hold LMB: Spirit Envoy Stag Morph (1× Double-Jump + Water-Run + Dendro Burst!)";
