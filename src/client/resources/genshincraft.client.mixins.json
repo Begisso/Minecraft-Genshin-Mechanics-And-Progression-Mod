@@ -19,6 +19,7 @@
     "EffectsInInventoryMixin",
     "EnchantmentOptionButtonMixin",
     "EnchantmentScreenMixin",
+    "EntityGlowMixin",
     "FirstPersonHandsAndItemsRendererMixin",
     "HudMixin",
     "InventoryScreenMixin",

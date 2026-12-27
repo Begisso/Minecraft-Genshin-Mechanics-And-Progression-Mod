@@ -403,6 +403,7 @@ public final class GenshinNetworking {
         public static final int KAZUHA_MAPLE_PULSE = 66;
         public static final int VARKA_DUAL_SLASH = 67;
         public static final int ABYSSAL_SPAWN_PORTAL = 68;
+        public static final int RAINBOW_HALO = 69;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(
@@ -704,6 +705,9 @@ public final class GenshinNetworking {
             }
         }
     }
+
+    /** Sentinel ARGB color instructing the client popup renderer to draw animated per-letter rainbow text (Photo+Hydro Dispersion!). */
+    public static final int RAINBOW_POPUP_ARGB = 0xFEFFFFFF;
 
     /** Broadcasts an Abyssal Moon purple rift portal up to 88 blocks away so players see mobs emerging across the landscape. */
     public static void broadcastAbyssalSpawnPortal(ServerLevel world, double x, double y, double z,

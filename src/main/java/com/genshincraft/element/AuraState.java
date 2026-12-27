@@ -40,6 +40,8 @@ public class AuraState {
 
     public static final float PLAYER_FREEZE_DURATION_MULTIPLIER = 0.25f;
     public static final int ELECTRO_CHARGED_MICROSTUN_TICKS = 5; // 0.25s at 20 TPS
+    /** Wither tick interval: 10 ticks (0.5s — halved frequency, doubled tick damage -> same DPS, half the lag!). */
+    public static final int WITHER_TICK_INTERVAL_TICKS = 10;
 
     // Special composite auras / durations (in ticks, 20 ticks = 1 second)
     private float frozenGauge = 0f;
@@ -1051,14 +1053,14 @@ public class AuraState {
         if (purifyAbyssTicks > 0) purifyAbyssTicks--;
         if (disruptTicks > 0) disruptTicks--;
 
-        // Abyss + Dendro: Wither (2x Burning duration, ticks every 5 ticks, keeps BOTH Abyss & Dendro auras alive!)
+        // Abyss + Dendro: Wither (2x Burning duration, ticks every 10 ticks at 1.0x Burning DMG -> same DPS, half lag!)
         boolean witherTick = false;
         if (witherTicks > 0) {
             witherTicks--;
             setAura(Element.ABYSS, Math.max(getGauge(Element.ABYSS), 0.8f), 0.1f);
             setAura(Element.DENDRO, Math.max(getGauge(Element.DENDRO), 0.8f), 0.1f);
             witherTickAccum++;
-            if (witherTickAccum >= 5) {
+            if (witherTickAccum >= WITHER_TICK_INTERVAL_TICKS) {
                 witherTickAccum = 0;
                 witherTick = true;
             }

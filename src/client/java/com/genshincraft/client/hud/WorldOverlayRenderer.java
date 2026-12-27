@@ -645,9 +645,16 @@ public final class WorldOverlayRenderer {
             float ageSec = (now - popup.createdMs) / 1000.0f;
             double riseY = popup.y + ageSec * 0.95;
             float scale = popup.reaction ? 0.032f : (popup.crit ? 0.034f : 0.025f);
-            submitBillboardText(poseStack, collector, font, camera, camPos,
-                    popup.x, riseY, popup.z,
-                    popup.text, popup.argbColor & 0xFFFFFF, scale);
+            boolean rainbow = (popup.argbColor == GenshinNetworking.RAINBOW_POPUP_ARGB)
+                    || (popup.reaction && popup.text != null && popup.text.toUpperCase(java.util.Locale.ROOT).contains("DISPERSION"));
+            if (rainbow) {
+                submitRainbowBillboardText(poseStack, collector, font, camera, camPos,
+                        popup.x, riseY, popup.z, popup.text, scale, ((now % 10000L) / 1000.0f) * 1.4f);
+            } else {
+                submitBillboardText(poseStack, collector, font, camera, camPos,
+                        popup.x, riseY, popup.z,
+                        popup.text, popup.argbColor & 0xFFFFFF, scale);
+            }
         }
     }
 
@@ -761,6 +768,10 @@ public final class WorldOverlayRenderer {
             case SkillVfxPayload.CAMERA_MARK -> {
                 renderCameraDiamond(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z,
                         vfx.radius * (1.15f - 0.25f * easeOut), vfx.rgbColor, alpha);
+            }
+            case SkillVfxPayload.RAINBOW_HALO -> {
+                renderRainbowHalo(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
+                        vfx.radius * (0.85f + easeOut * 0.35f), t, fade);
             }
             case SkillVfxPayload.BLOOM_STAR_BURST -> {
                 // Nano Banana dazzling golden-lime & emerald Dendro Bloom / Bountiful Core starburst explosion!
@@ -1288,6 +1299,118 @@ public final class WorldOverlayRenderer {
         collector.submitText(poseStack, halfW, 0f, Component.literal(text).getVisualOrderText(),
                 true, Font.DisplayMode.SEE_THROUGH, 0xF000F0, rgbColor | 0xFF000000, 0x55000000, 0);
         poseStack.popPose();
+    }
+
+    /** Renders animated per-letter rainbow text (Photo + Hydro Dispersion reaction callout!). */
+    private static void submitRainbowBillboardText(PoseStack poseStack, SubmitNodeCollector collector, Font font,
+                                                   CameraRenderState camera, Vec3 camPos,
+                                                   double x, double y, double z,
+                                                   String text, float scale, float huePhase) {
+        if (text == null || text.isEmpty()) return;
+        net.minecraft.network.chat.MutableComponent rainbowComp = Component.empty();
+        int len = Math.max(1, text.length());
+        for (int i = 0; i < text.length(); i++) {
+            float hue = ((i / (float) len) - huePhase) % 1.0f;
+            if (hue < 0f) hue += 1.0f;
+            int rgb = hsvToRgb(hue, 0.85f, 1.0f);
+            rainbowComp.append(Component.literal(String.valueOf(text.charAt(i)))
+                    .withStyle(s -> s.withColor(rgb)));
+        }
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        poseStack.rotate(camera.orientation);
+        poseStack.scale(scale, -scale, scale);
+
+        float halfW = -font.width(rainbowComp) / 2.0f;
+        collector.submitText(poseStack, halfW, 0f, rainbowComp.getVisualOrderText(),
+                true, Font.DisplayMode.SEE_THROUGH, 0xF000F0, 0xFFFFFFFF, 0x55000000, 0);
+        poseStack.popPose();
+    }
+
+    /**
+     * Renders a luminous semi-transparent 3D rainbow halo around the target when Photo + Hydro (Dispersion) happens:
+     * a primary horizontal chromatic band + a softly tilted secondary prism halo cycling smoothly through the full spectrum!
+     */
+    private static void renderRainbowHalo(PoseStack poseStack, SubmitNodeCollector collector, Vec3 camPos,
+                                          double x, double y, double z, float radius, float progress, float fade) {
+        int mainAlpha = Math.max(0, Math.min(160, (int) (fade * 145.0f)));
+        int outerAlpha = Math.max(0, Math.min(125, (int) (fade * 105.0f)));
+        if (mainAlpha <= 4) return;
+        float rot = progress * 4.2f;
+        float innerR = Math.max(0.45f, radius * 0.72f);
+        float outerR = radius * 1.12f;
+
+        // 1. Primary horizontal transparent rainbow halo encircling the target
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        poseStack.mulPose(new org.joml.Matrix4f().rotateY(rot));
+        emitTransparentRainbowRing(poseStack, collector, innerR, outerR, 0.16f, 28, progress * 1.5f, mainAlpha);
+        poseStack.popPose();
+
+        // 2. Gently tilted secondary prismatic halo for rich 3D visibility from every viewing angle
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        poseStack.mulPose(new org.joml.Matrix4f().rotateY(-rot * 0.75f).rotateX(0.46f));
+        emitTransparentRainbowRing(poseStack, collector, innerR * 0.92f, outerR * 1.06f, 0.11f, 28, progress * 1.5f + 0.5f, outerAlpha);
+        poseStack.popPose();
+    }
+
+    private static void emitTransparentRainbowRing(PoseStack poseStack, SubmitNodeCollector collector,
+                                                   float innerR, float outerR, float bandHalfH,
+                                                   int segments, float hueShift, int alpha) {
+        collector.submitCustomGeometry(poseStack,
+                com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX),
+                (pose, vc) -> {
+                    for (int i = 0; i < segments; i++) {
+                        float a0 = (float) (Math.PI * 2.0 * i / segments);
+                        float a1 = (float) (Math.PI * 2.0 * (i + 1) / segments);
+                        float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
+                        float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+
+                        float h0 = ((i / (float) segments) + hueShift) % 1.0f;
+                        float h1 = (((i + 1) / (float) segments) + hueShift) % 1.0f;
+                        int rgb0 = hsvToRgb(h0, 0.88f, 1.0f);
+                        int rgb1 = hsvToRgb(h1, 0.88f, 1.0f);
+                        int r0 = (rgb0 >> 16) & 0xFF, g0 = (rgb0 >> 8) & 0xFF, b0 = rgb0 & 0xFF;
+                        int r1 = (rgb1 >> 16) & 0xFF, g1 = (rgb1 >> 8) & 0xFF, b1 = rgb1 & 0xFF;
+
+                        // Flat horizontal halo disc band
+                        vc.addVertex(pose, c0 * innerR, 0f, s0 * innerR).setColor(r0, g0, b0, alpha).setUv(0.35f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                        vc.addVertex(pose, c1 * innerR, 0f, s1 * innerR).setColor(r1, g1, b1, alpha).setUv(0.65f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                        vc.addVertex(pose, c1 * outerR, 0f, s1 * outerR).setColor(r1, g1, b1, (int) (alpha * 0.55f)).setUv(0.65f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                        vc.addVertex(pose, c0 * outerR, 0f, s0 * outerR).setColor(r0, g0, b0, (int) (alpha * 0.55f)).setUv(0.35f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+
+                        // Subtle vertical shimmering ribbon around mid-radius so the halo reads crisply at eye level
+                        float midR = (innerR + outerR) * 0.5f;
+                        int wallAlpha = (int) (alpha * 0.72f);
+                        vc.addVertex(pose, c0 * midR, -bandHalfH, s0 * midR).setColor(r0, g0, b0, wallAlpha).setUv(0.35f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c0, 0f, s0);
+                        vc.addVertex(pose, c1 * midR, -bandHalfH, s1 * midR).setColor(r1, g1, b1, wallAlpha).setUv(0.65f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c1, 0f, s1);
+                        vc.addVertex(pose, c1 * midR,  bandHalfH, s1 * midR).setColor(r1, g1, b1, wallAlpha).setUv(0.65f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c1, 0f, s1);
+                        vc.addVertex(pose, c0 * midR,  bandHalfH, s0 * midR).setColor(r0, g0, b0, wallAlpha).setUv(0.35f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, c0, 0f, s0);
+                    }
+                });
+    }
+
+    public static int hsvToRgb(float h, float s, float v) {
+        float hh = ((h % 1.0f) + 1.0f) % 1.0f * 6.0f;
+        int sector = (int) Math.floor(hh);
+        float f = hh - sector;
+        float p = v * (1.0f - s);
+        float q = v * (1.0f - f * s);
+        float t = v * (1.0f - (1.0f - f) * s);
+        float r, g, b;
+        switch (sector % 6) {
+            case 0 -> { r = v; g = t; b = p; }
+            case 1 -> { r = q; g = v; b = p; }
+            case 2 -> { r = p; g = v; b = t; }
+            case 3 -> { r = p; g = q; b = v; }
+            case 4 -> { r = t; g = p; b = v; }
+            default -> { r = v; g = p; b = q; }
+        }
+        int ri = Math.max(0, Math.min(255, Math.round(r * 255.0f)));
+        int gi = Math.max(0, Math.min(255, Math.round(g * 255.0f)));
+        int bi = Math.max(0, Math.min(255, Math.round(b * 255.0f)));
+        return (ri << 16) | (gi << 8) | bi;
     }
 
     // =========================================================================

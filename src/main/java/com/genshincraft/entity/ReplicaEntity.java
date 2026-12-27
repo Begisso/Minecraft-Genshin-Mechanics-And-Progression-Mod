@@ -211,17 +211,19 @@ public class ReplicaEntity extends PathfinderMob {
         if (!(this.level() instanceof ServerLevel sw)) return;
 
         // Replica is Hydro-elemental and continuously holds Hydro aura (NOT immune to Hydro!)
-        if (ageTicks % 6 == 0) {
+        // Refresh aura once per second & emit lightweight particles every 16 ticks to prevent network/particle lag!
+        if (ageTicks % 20 == 1) {
             GenshinAttachments.getAura(this).setAura(Element.HYDRO, 0.8f, 0.08f);
-            float pSpread = isDragonReplica() ? 1.8f : 0.3f;
-            sw.sendParticles(new DustParticleOptions(0xA45AFF, isDragonReplica() ? 2.0f : 1.35f),
-                    getX(), getY() + getBbHeight() * 0.5, getZ(), isDragonReplica() ? 5 : 2, pSpread, 0.55, pSpread, 0.02);
-            sw.sendParticles(ParticleTypes.SPLASH, getX(), getY() + 0.5, getZ(), 2, 0.25, 0.25, 0.25, 0.03);
+        }
+        if (ageTicks % 16 == 0) {
+            float pSpread = isDragonReplica() ? 1.4f : 0.28f;
+            sw.sendParticles(new DustParticleOptions(0xA45AFF, isDragonReplica() ? 1.7f : 1.2f),
+                    getX(), getY() + getBbHeight() * 0.5, getZ(), isDragonReplica() ? 2 : 1, pSpread, 0.45, pSpread, 0.015);
         }
 
         remainingTicks--;
         if (remainingTicks <= 0) {
-            sw.sendParticles(new DustParticleOptions(0x9C55FF, 1.7f), getX(), getY() + 0.9, getZ(), 18, 0.45, 0.6, 0.45, 0.06);
+            sw.sendParticles(new DustParticleOptions(0x9C55FF, 1.5f), getX(), getY() + 0.9, getZ(), 6, 0.4, 0.5, 0.4, 0.04);
             discard();
             return;
         }
@@ -270,14 +272,17 @@ public class ReplicaEntity extends PathfinderMob {
         } else {
             this.getLookControl().setLookAt(target, 30.0f, 30.0f);
             if (distSq > 5.0) {
-                this.getNavigation().moveTo(target, 1.28);
+                // Throttle A* pathfinding to every 10 ticks (or when path finishes) instead of 20x/sec per Replica!
+                if (ageTicks % 10 == 0 || this.getNavigation().isDone()) {
+                    this.getNavigation().moveTo(target, 1.28);
+                }
                 // Smooth dash-step if stuck far away
                 if (ageTicks % 20 == 0 && distSq > 42.0 && distSq < 256.0) {
                     Vec3 dir = target.position().subtract(this.position()).normalize();
                     this.setDeltaMovement(dir.x * 0.55, 0.25, dir.z * 0.55);
                     this.syncVelocity = true;
                 }
-            } else {
+            } else if (!this.getNavigation().isDone()) {
                 this.getNavigation().stop();
             }
         }
@@ -360,7 +365,7 @@ public class ReplicaEntity extends PathfinderMob {
             target.hurtServer(sw, src, (float) dmg);
         }
         ElementalCombatEngine.applyExternalElement(sw, target, this, el, 1.0f, 50, "replica_" + getId());
-        ElementalCombatEngine.spawnElementParticles(sw, fxX, fxY, fxZ, el, 8);
+        ElementalCombatEngine.spawnElementParticles(sw, fxX, fxY, fxZ, el, 3);
         GenshinNetworking.broadcastPopup(sw, fxX, fxY + 0.75, fxZ,
                 String.format("%.1f", dmg), 0xFFB288FF, false, false);
         if (creator != null && !creator.isCreative()) {

@@ -927,9 +927,12 @@ public final class ElementalCombatEngine {
             AuraState targetAura, ReactionCalculator.ReactionOutcome r, float triggerGauge
     ) {
         if (!(r.type() == ReactionType.FROZEN && isFreezeImmune(target))) {
+            int popupColor = (r.type() == ReactionType.DISPERSION)
+                    ? GenshinNetworking.RAINBOW_POPUP_ARGB
+                    : r.type().argbColor();
             GenshinNetworking.broadcastPopup(world,
                     target.getX(), target.getY() + target.getBbHeight() + 0.85, target.getZ(),
-                    r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+                    r.type().displayName().toUpperCase(), popupColor, false, true);
             GenshinSounds.playReaction(world, target.position(), r.type(), r.swirledOrShardElement());
         }
 
@@ -1702,8 +1705,11 @@ public final class ElementalCombatEngine {
                 }
                 world.sendParticles(ParticleTypes.EXPLOSION, player.getX(), player.getY() + 0.6, player.getZ(), 2, 0.35, 0.25, 0.35, 0.02);
             } else {
+                int popupColor = (r.type() == ReactionType.DISPERSION)
+                        ? GenshinNetworking.RAINBOW_POPUP_ARGB
+                        : r.type().argbColor();
                 GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + player.getBbHeight() + 0.85, player.getZ(),
-                        r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+                        r.type().displayName().toUpperCase(), popupColor, false, true);
             }
         }
         if (aura.hasAura(element)) {
@@ -1717,9 +1723,12 @@ public final class ElementalCombatEngine {
             AuraState targetAura, ReactionCalculator.ReactionOutcome r, int sourceLevel, boolean isPlayerTarget
     ) {
         if (!(r.type() == ReactionType.FROZEN && isFreezeImmune(target))) {
+            int popupColor = (r.type() == ReactionType.DISPERSION)
+                    ? GenshinNetworking.RAINBOW_POPUP_ARGB
+                    : r.type().argbColor();
             GenshinNetworking.broadcastPopup(world,
                     target.getX(), target.getY() + target.getBbHeight() + 0.85, target.getZ(),
-                    r.type().displayName().toUpperCase(), r.type().argbColor(), false, true);
+                    r.type().displayName().toUpperCase(), popupColor, false, true);
             GenshinSounds.playReaction(world, target.position(), r.type(), r.swirledOrShardElement());
         }
         ServerPlayer spCauser = causer instanceof ServerPlayer sp ? sp : null;
@@ -2039,17 +2048,17 @@ public final class ElementalCombatEngine {
                     "✦ PHOTOSYNTHESIS", ReactionType.PHOTOSYNTHESIS.argbColor(), false, true);
         }
         if (events.triggerWither()) {
-            // Abyss + Dendro (Wither): 0.5x Burning DMG periodically + INFECTIOUS to nearby targets with Dendro aura!
+            // Abyss + Dendro (Wither): 1.0x Burning DMG every 10 ticks (halved tick rate, doubled tick DMG -> same DPS, half lag!) + INFECTIOUS!
             ServerPlayer owner = aura.getWitherOwnerUuid() == null
                     ? null : world.getServer().getPlayerList().getPlayer(aura.getWitherOwnerUuid());
-            double rawDmg = 0.5 * ReactionCalculator.computeTransformativeDamage(
+            double rawDmg = ReactionCalculator.WITHER_TICK_BURNING_MULT * ReactionCalculator.computeTransformativeDamage(
                     ReactionType.BURNING, aura.getWitherSourceLevel(), aura.getWitherSourceEm(), 0.0);
-            double dmg = (entity instanceof Player) ? Math.min(1.6, Math.max(0.25, rawDmg * 0.45)) : rawDmg;
+            double dmg = (entity instanceof Player) ? Math.min(3.2, Math.max(0.5, rawDmg * 0.45)) : rawDmg;
             dealRawReactionDamage(world, owner, entity, dmg, Element.ABYSS, ReactionType.WITHER);
             world.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0x5A3278, 1.45f),
                     entity.getX(), entity.getY() + 0.75, entity.getZ(), 5, 0.45, 0.45, 0.45, 0.02);
-            // Infectious spread: fires exactly once every 20 ticks (1.0s) for every withered entity (never phase-locked out by entityId!)
-            if (aura.getWitherTicks() % 20 < 5) {
+            // Infectious spread: fires cleanly once every 20 ticks (1.0s) for every withered entity!
+            if (aura.getWitherTicks() % 20 < AuraState.WITHER_TICK_INTERVAL_TICKS) {
                 AABB spreadBox = entity.getBoundingBox().inflate(4.5);
                 for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class, spreadBox,
                         e -> e != entity && e.isAlive() && !isProtectedTamedDog(e))) {

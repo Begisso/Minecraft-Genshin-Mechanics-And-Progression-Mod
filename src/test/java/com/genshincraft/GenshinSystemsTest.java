@@ -3866,8 +3866,8 @@ public class GenshinSystemsTest {
         assertTrue(dummyRenderSrc.contains("AURA_FLAG_LUMINESCENT") && dummyRenderSrc.contains("getGenshinVfxRenderType"),
                 "TrainingDummyRenderer must switch to translucent VFX render type when Luminescent!");
 
-        // 6. Wither infectious spread must NOT be phase-locked out by (gameTime + entityId) % 20 vs 5-tick cadence!
-        assertTrue(engineSrc.contains("aura.getWitherTicks() % 20 < 5"),
+        // 6. Wither infectious spread must NOT be phase-locked out by (gameTime + entityId) % 20 vs 10-tick cadence!
+        assertTrue(engineSrc.contains("aura.getWitherTicks() % 20 < AuraState.WITHER_TICK_INTERVAL_TICKS"),
                 "Wither spread must trigger cleanly once per 20 ticks regardless of entityId!");
         String worldOverlaySrc = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldOverlayRenderer.java"));
@@ -4199,5 +4199,42 @@ public class GenshinSystemsTest {
         String nightMgrSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/NightEventManager.java"));
         assertTrue(nightMgrSrc.contains("genshincraft$setTreeArenaTether"),
                 "NightEventManager must tether spawned Artifact Tree Phantoms to the challenge arena!");
+
+        // 17. Wither & Corrupt Scorch: halved tick frequency (10 ticks / 20 ticks) + doubled tick DMG (1.0x / 2.0x Burning) -> same DPS, half lag!
+        assertEquals(10, AuraState.WITHER_TICK_INTERVAL_TICKS);
+        assertEquals(1.0, ReactionCalculator.WITHER_TICK_BURNING_MULT, 1e-6);
+        assertEquals(20, com.genshincraft.world.SandstormAndRimegrassManager.CORRUPT_SCORCH_TICK_INTERVAL);
+        assertEquals(2.0, ReactionCalculator.CORRUPT_SCORCH_BURNING_MULT, 1e-6);
+        AuraState witherPace = new AuraState();
+        witherPace.startWither(ReactionCalculator.WITHER_DURATION_TICKS, 80, 200, null);
+        int witherProcsIn20 = 0;
+        for (int t = 0; t < 20; t++) {
+            if (witherPace.tick().triggerWither()) witherProcsIn20++;
+        }
+        assertEquals(2, witherProcsIn20, "Wither must tick exactly twice per second (every 10 ticks) at 1.0x Burning DMG!");
+
+        // 18. Replica lag optimizations (throttled A* pathing, per-target cooldown & world cap, single-pass purple rendering)
+        assertEquals(2, com.genshincraft.world.SandstormAndRimegrassManager.MAX_REPLICAS_NEAR_TARGET);
+        assertEquals(4, com.genshincraft.world.SandstormAndRimegrassManager.MAX_REPLICAS_PER_WORLD);
+        assertTrue(com.genshincraft.world.SandstormAndRimegrassManager.REPLICA_PER_TARGET_COOLDOWN_TICKS >= 40L);
+        String replicaEntSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/entity/ReplicaEntity.java"));
+        assertTrue(replicaEntSrc.contains("ageTicks % 10 == 0 || this.getNavigation().isDone()"),
+                "ReplicaEntity must throttle A* navigation instead of repathing every single tick!");
+        String replicaRendSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/render/ReplicaRenderer.java"));
+        assertTrue(replicaRendSrc.contains("playerPosPool") && !replicaRendSrc.contains("0x5CB054FF"),
+                "ReplicaRenderer must pool vertex buffers and skip redundant 2nd translucent dragon pass!");
+
+        // 19. Dispersion rainbow text + transparent rainbow halo + Ultraviolet glowing target highlight!
+        assertEquals(69, com.genshincraft.network.GenshinNetworking.SkillVfxPayload.RAINBOW_HALO);
+        assertEquals(0xFEFFFFFF, com.genshincraft.network.GenshinNetworking.RAINBOW_POPUP_ARGB);
+        String overlayRainbowSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldOverlayRenderer.java"));
+        assertTrue(overlayRainbowSrc.contains("submitRainbowBillboardText") && overlayRainbowSrc.contains("renderRainbowHalo"),
+                "WorldOverlayRenderer must render rainbow text and transparent rainbow halo for Photo + Hydro Dispersion!");
+        String mcClientMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/mixin/client/MinecraftClientMixin.java"));
+        assertTrue(mcClientMixinSrc.contains("shouldEntityAppearGlowing") && mcClientMixinSrc.contains("AURA_FLAG_ULTRAVIOLET"),
+                "MinecraftClientMixin must highlight targets affected by Ultraviolet!");
+        String clientMixinsJson2 = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
+        assertTrue(clientMixinsJson2.contains("EntityGlowMixin"),
+                "EntityGlowMixin must be registered in genshincraft.client.mixins.json!");
     }
 }

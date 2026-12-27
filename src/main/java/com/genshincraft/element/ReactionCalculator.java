@@ -118,6 +118,9 @@ public final class ReactionCalculator {
     public static final int BURNING_DURATION_TICKS = 80;
     public static final int CORRUPT_SCORCH_DURATION_TICKS = BURNING_DURATION_TICKS * 3; // 240 ticks (12s) = 3x Burning!
     public static final int WITHER_DURATION_TICKS = BURNING_DURATION_TICKS * 2;         // 160 ticks (8s)  = 2x Burning!
+    /** Doubled per-tick damage multipliers paired with halved tick frequencies (same DPS, half the server tick lag!). */
+    public static final double WITHER_TICK_BURNING_MULT = 1.0;        // 1.0x Burning every 10 ticks (was 0.5x every 5 ticks)
+    public static final double CORRUPT_SCORCH_BURNING_MULT = 2.0;     // 2.0x Burning every 20 ticks (was 1.0x every 10 ticks)
 
     /** Geo + Dendro Root slow duration is EXACTLY double Freeze duration! */
     public static int computeRootDurationTicks(float minGauge, boolean targetIsPlayer) {
@@ -375,9 +378,9 @@ public final class ReactionCalculator {
                 reacted = true;
             }
             if (target.hasAura(Element.ABYSS)) {
-                // Corrupt (Abyss + Pyro -> static purple scorch circle, 3x Burning duration, Burning DMG, Pyro+Abyss inside!)
+                // Corrupt (Abyss + Pyro -> static purple scorch circle, 3x Burning duration, 2x Burning DMG every 20 ticks!)
                 target.consumeAura(Element.ABYSS, 1.0f * gaugeUnits);
-                double dmg = computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                double dmg = CORRUPT_SCORCH_BURNING_MULT * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
                 reactions.add(new ReactionOutcome(
                         ReactionType.CORRUPT, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;
@@ -660,9 +663,9 @@ public final class ReactionCalculator {
                 reacted = true;
             }
             if (target.hasAura(Element.ABYSS)) {
-                // Wither (Abyss + Dendro -> 0.5x Burning DMG, 2x duration, infectious, BOTH Abyss & Dendro persist!)
+                // Wither (Abyss + Dendro -> 1.0x Burning DMG every 10 ticks, 2x duration, infectious, BOTH Abyss & Dendro persist!)
                 target.startWither(WITHER_DURATION_TICKS, attackerLevel, attackerEm, null);
-                double dmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                double dmg = WITHER_TICK_BURNING_MULT * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
                 reactions.add(new ReactionOutcome(
                         ReactionType.WITHER, Element.ABYSS, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;
@@ -757,7 +760,7 @@ public final class ReactionCalculator {
             }
             if (target.hasAura(Element.PYRO)) {
                 target.consumeAura(Element.PYRO, 1.0f * gaugeUnits);
-                double dmg = computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                double dmg = CORRUPT_SCORCH_BURNING_MULT * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
                 reactions.add(new ReactionOutcome(
                         ReactionType.CORRUPT, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;
@@ -782,7 +785,7 @@ public final class ReactionCalculator {
                     target.consumeQuicken(0.5f * gaugeUnits);
                 }
                 target.startWither(WITHER_DURATION_TICKS, attackerLevel, attackerEm, null);
-                double dmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                double dmg = WITHER_TICK_BURNING_MULT * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
                 reactions.add(new ReactionOutcome(
                         ReactionType.WITHER, Element.ABYSS, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;

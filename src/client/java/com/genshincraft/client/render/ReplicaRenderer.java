@@ -58,8 +58,10 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
     // Per-Replica DragonFlightHistory state so each Dragon Replica has smooth animated neck/tail curves!
     private final Map<Integer, DragonHistoryTracker> dragonHistories = new HashMap<>();
 
-    // Reusable 6-bone scratch buffers for Player Replica 3D Genshin mesh rendering
+    // Reusable 6-bone scratch buffers + 4-slot vertex pool for Player Replica 3D Genshin mesh rendering (zero per-frame GC!)
     private final Matrix4f[] boneMats = new Matrix4f[Genshin3DModelData.LIMB_COUNT];
+    private final float[][] playerPosPool = new float[4][];
+    private int playerPosPoolCursor = 0;
 
     private static final class DragonHistoryTracker {
         final DragonFlightHistory history = new DragonFlightHistory();
@@ -96,8 +98,8 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
 
     @Override
     protected boolean affectedByCulling(ReplicaEntity entity) {
-        // Prevent giant flying Ender Dragon Replica wings from culling early near screen edges!
-        return !entity.isDragonReplica();
+        // Allow frustum culling on all Replicas so off-screen clones cost zero GPU/CPU work!
+        return true;
     }
 
     private Entity getOrCreateDummyEnemy(Level level, String typeIdStr) {
@@ -232,8 +234,9 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
                             dummyLiving.yHeadRotO = entity.yHeadRotO;
                             dummyLiving.hurtTime = entity.hurtTime;
                             dummyLiving.deathTime = entity.deathTime;
-                            for (EquipmentSlot slot : EquipmentSlot.values()) {
-                                dummyLiving.setItemSlot(slot, entity.getItemBySlot(slot));
+                            // Only sync mainhand if changed (avoids copying 6 ItemStacks every single frame!)
+                            if (dummyLiving.getMainHandItem().getItem() != entity.getMainHandItem().getItem()) {
+                                dummyLiving.setItemSlot(EquipmentSlot.MAINHAND, entity.getMainHandItem());
                             }
                         }
                     }
@@ -245,7 +248,8 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
                         delegated.y = state.y;
                         delegated.z = state.z;
                         delegated.distanceToCameraSq = state.distanceToCameraSq;
-                        delegated.lightCoords = state.lightCoords;
+                        // Fullbright light makes the single-pass purple tint glow vividly even on dark mobs (zero 2nd pass needed!)
+                        delegated.lightCoords = 0x00F000F0;
                         delegated.isInvisible = false;
                         delegated.nameTag = null;
                         delegated.shadowRadius = 0.0f;
@@ -285,8 +289,8 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         float t = state.ageTicks;
         float swing = (float) Math.sin(state.walkPos * 0.6662f) * Math.min(1.0f, state.walkSpeed) * 0.65f;
 
-        // 1. Translucent purple swirling Hydro-Abyss ground ring under grounded Replicas
-        if (!state.flyingReplica && state.dragonState == null) {
+        // 1. Translucent purple swirling Hydro-Abyss ground ring under nearby grounded Replicas
+        if (!state.flyingReplica && state.dragonState == null && state.distanceToCameraSq <= 784.0) {
             poseStack.pushPose();
             Matrix4f ringMat = new Matrix4f().rotateY(t * 0.08f);
             poseStack.mulPose(ringMat);
@@ -374,14 +378,11 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         poseStack.scale(-1.0f, -1.0f, 1.0f);
         poseStack.translate(0.0f, -1.501f, 0.0f);
 
+        // Single fullbright cosmic-purple translucent dragon pass + glowing eyes (eliminates expensive 2nd full-dragon pass!)
         int overlay = OverlayTexture.pack(0.0f, dragonState.hasRedOverlay);
         collector.submitModel(this.dragonModel, dragonState, poseStack,
                 RenderTypes.entityTranslucent(DRAGON_TEXTURE_LOCATION),
-                dragonState.lightCoords, overlay, 0xD8D48AFF, null, 0);
-        // Luminous purple hologram wash so the dark dragon scales glow clearly cosmic purple!
-        collector.submitModel(this.dragonModel, dragonState, poseStack,
-                RenderTypes.entityTranslucentEmissive(SOLID_TEX),
-                0x00F000F0, OverlayTexture.NO_OVERLAY, 0x5CB054FF, null, 0);
+                0x00F000F0, overlay, 0xD8D078FF, null, 0);
         collector.submitModel(this.dragonModel, dragonState, poseStack,
                 RenderTypes.eyes(DRAGON_EYES_LOCATION),
                 0x00F000F0, OverlayTexture.NO_OVERLAY, 0xFFEE99FF, null, 0);
@@ -400,7 +401,14 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         buildPivotX(boneMats[Genshin3DModelData.LIMB_LEFT_LEG], mesh, Genshin3DModelData.LIMB_LEFT_LEG, -swing * 0.85f);
 
         int vcCount = mesh.vertCount;
-        float[] posSnap = new float[vcCount * 3];
+        int needed = vcCount * 3;
+        int slot = playerPosPoolCursor++ & 3;
+        float[] posSnap = playerPosPool[slot];
+        if (posSnap == null || posSnap.length < needed) {
+            posSnap = new float[needed];
+            playerPosPool[slot] = posSnap;
+        }
+        final float[] verts = posSnap;
         float[] srcPos = mesh.pos;
         byte[] l0Arr = mesh.limb0;
         byte[] l1Arr = mesh.limb1;
@@ -429,7 +437,7 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
         final float[] uvArr = mesh.uv;
         final int[] idxArr = mesh.indices;
         final int triCount = mesh.triCount;
-        final int light = state.lightCoords;
+        final int light = 0x00F000F0;
 
         poseStack.pushPose();
         poseStack.mulPose(new Matrix4f().rotateY((float) Math.toRadians(180.0f - state.yRotDeg)));
@@ -442,10 +450,10 @@ public class ReplicaRenderer extends EntityRenderer<ReplicaEntity, ReplicaRender
                 int i0 = idxArr[tb];
                 int i1 = idxArr[tb + 1];
                 int i2 = idxArr[tb + 2];
-                emitPurpleMeshVert(vc, pose, posSnap, uvArr, i0, light);
-                emitPurpleMeshVert(vc, pose, posSnap, uvArr, i1, light);
-                emitPurpleMeshVert(vc, pose, posSnap, uvArr, i2, light);
-                emitPurpleMeshVert(vc, pose, posSnap, uvArr, i2, light);
+                emitPurpleMeshVert(vc, pose, verts, uvArr, i0, light);
+                emitPurpleMeshVert(vc, pose, verts, uvArr, i1, light);
+                emitPurpleMeshVert(vc, pose, verts, uvArr, i2, light);
+                emitPurpleMeshVert(vc, pose, verts, uvArr, i2, light);
             }
         });
         poseStack.popPose();

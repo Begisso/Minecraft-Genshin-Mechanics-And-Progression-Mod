@@ -57,7 +57,12 @@ public final class SandstormAndRimegrassManager {
     public static final int MAX_SPOREFIELDS_PER_WORLD = 4;
 
     public static final double CORRUPT_SCORCH_RADIUS = 4.5;
+    public static final int CORRUPT_SCORCH_TICK_INTERVAL = 20; // 1.0s (halved frequency, doubled DMG -> same DPS, half lag!)
     public static final int MAX_SCORCHES_PER_WORLD = 6;
+    public static final int MAX_REPLICAS_NEAR_TARGET = 2;
+    public static final int MAX_REPLICAS_PER_WORLD = 4;
+    public static final long REPLICA_PER_TARGET_COOLDOWN_TICKS = 40L; // 2.0s cooldown prevents rapid crowd respawn churn!
+    private static final Map<UUID, Long> REPLICA_SPAWN_COOLDOWNS = new ConcurrentHashMap<>();
 
     public static final double ABSORB_MAX_TETHER_DIST = 2.0;
 
@@ -274,6 +279,11 @@ public final class SandstormAndRimegrassManager {
         if (world == null || primaryTarget == null) return;
         ServerPlayer spAttacker = causer instanceof ServerPlayer sp ? sp : null;
         Vec3 center = primaryTarget.position();
+        // Always spawn a transparent 3D rainbow halo around the primary target when Photo + Hydro (Dispersion) happens!
+        float haloRadius = Math.max(1.05f, primaryTarget.getBbWidth() * 0.95f + 0.45f);
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.RAINBOW_HALO,
+                center.x, center.y + primaryTarget.getBbHeight() * 0.55, center.z,
+                0f, 0f, haloRadius, 1.15f, 0xFFFFFF, 0);
         AABB search = primaryTarget.getBoundingBox().inflate(9.5, 4.5, 9.5);
         List<LivingEntity> candidates = new ArrayList<>(world.getEntitiesOfClass(LivingEntity.class, search,
                 e -> e != primaryTarget && e != causer && e.isAlive()
@@ -422,14 +432,32 @@ public final class SandstormAndRimegrassManager {
         syncWorldZones(world);
     }
 
-    /** Abyss + Hydro (Replica): spawns a purple Hydro-elemental clone of the affected target! */
+    /** Abyss + Hydro (Replica): spawns a purple Hydro-elemental clone of the affected target (throttled & capped for zero lag)! */
     public static void spawnReplicaClone(ServerLevel world, ServerPlayer creator, LivingEntity original, double em) {
         if (world == null || original == null || !original.isAlive()) return;
         if (original instanceof ReplicaEntity) return; // Replicas don't clone themselves infinitely!
-        // Cap at 3 active replicas near target to keep combat crisp & lag-free
-        List<ReplicaEntity> existing = world.getEntitiesOfClass(ReplicaEntity.class,
+        long now = world.getGameTime();
+        Long lastSpawn = REPLICA_SPAWN_COOLDOWNS.get(original.getUUID());
+        if (lastSpawn != null && (now - lastSpawn) < REPLICA_PER_TARGET_COOLDOWN_TICKS) {
+            return;
+        }
+        if (REPLICA_SPAWN_COOLDOWNS.size() > 256) {
+            REPLICA_SPAWN_COOLDOWNS.entrySet().removeIf(e -> (now - e.getValue()) > 400L);
+        }
+        REPLICA_SPAWN_COOLDOWNS.put(original.getUUID(), now);
+
+        // Cap active Replicas per local area (max 2) AND globally per dimension (max 4) to eliminate crowd/entity lag!
+        List<ReplicaEntity> existingNear = world.getEntitiesOfClass(ReplicaEntity.class,
                 original.getBoundingBox().inflate(18.0), Entity::isAlive);
-        if (existing.size() >= 3) existing.get(0).discard();
+        if (existingNear.size() >= MAX_REPLICAS_NEAR_TARGET) {
+            existingNear.get(0).discard();
+        } else {
+            List<ReplicaEntity> existingWide = world.getEntitiesOfClass(ReplicaEntity.class,
+                    original.getBoundingBox().inflate(72.0), Entity::isAlive);
+            if (existingWide.size() >= MAX_REPLICAS_PER_WORLD) {
+                existingWide.get(0).discard();
+            }
+        }
 
         ReplicaEntity replica = new ReplicaEntity(ModEntities.REPLICA, world);
         double ang = world.getRandom().nextDouble() * Math.PI * 2.0;
@@ -441,8 +469,7 @@ public final class SandstormAndRimegrassManager {
         replica.configureFromTarget(original, creator, em);
         world.addFreshEntity(replica);
 
-        world.sendParticles(new DustParticleOptions(0xA45AFF, 1.8f), replica.getX(), replica.getY() + 0.9, replica.getZ(), 22, 0.5, 0.7, 0.5, 0.06);
-        world.sendParticles(ParticleTypes.SPLASH, replica.getX(), replica.getY() + 0.8, replica.getZ(), 16, 0.5, 0.5, 0.5, 0.08);
+        world.sendParticles(new DustParticleOptions(0xA45AFF, 1.5f), replica.getX(), replica.getY() + 0.9, replica.getZ(), 10, 0.45, 0.6, 0.45, 0.04);
     }
 
     /** Spawns or refreshes a 10s Rimeline Sporefield (Cryo applied onto Dendro/Quicken). */
@@ -642,11 +669,12 @@ public final class SandstormAndRimegrassManager {
                         world.sendParticles(ParticleTypes.WITCH, z.x, z.y + 0.35, z.z, 2, 2.0, 0.3, 2.0, 0.02);
                         world.sendParticles(ParticleTypes.FLAME, z.x, z.y + 0.2, z.z, 2, 1.9, 0.2, 1.9, 0.01);
                     }
-                    if (z.tickAccum >= 10) {
+                    if (z.tickAccum >= CORRUPT_SCORCH_TICK_INTERVAL) {
                         z.tickAccum = 0;
                         ServerPlayer owner = z.ownerUuid == null ? null : server.getPlayerList().getPlayer(z.ownerUuid);
-                        double burnDmg = ReactionCalculator.computeTransformativeDamage(
-                                ReactionType.BURNING, z.level, z.em, z.reactionBonus);
+                        double scorchDmg = ReactionCalculator.CORRUPT_SCORCH_BURNING_MULT
+                                * ReactionCalculator.computeTransformativeDamage(
+                                        ReactionType.BURNING, z.level, z.em, z.reactionBonus);
                         AABB box = AABB.ofSize(new Vec3(z.x, z.y + 0.8, z.z), CORRUPT_SCORCH_RADIUS * 2.0, 4.0, CORRUPT_SCORCH_RADIUS * 2.0);
                         int hitCount = 0;
                         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, box,
@@ -659,7 +687,7 @@ public final class SandstormAndRimegrassManager {
                             AuraState ma = GenshinAttachments.getAura(mob);
                             ma.setAura(Element.PYRO, Math.max(ma.getGauge(Element.PYRO), 0.8f), 0.12f);
                             ma.setAura(Element.ABYSS, Math.max(ma.getGauge(Element.ABYSS), 0.8f), 0.12f);
-                            double dmg = (mob instanceof ServerPlayer) ? Math.min(2.2, Math.max(0.3, burnDmg * 0.45)) : burnDmg;
+                            double dmg = (mob instanceof ServerPlayer) ? Math.min(4.4, Math.max(0.6, scorchDmg * 0.45)) : scorchDmg;
                             ElementalCombatEngine.dealRawReactionDamage(world, owner, mob, dmg, Element.PYRO, ReactionType.CORRUPT);
                         }
                     }

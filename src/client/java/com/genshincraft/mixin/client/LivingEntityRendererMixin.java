@@ -96,7 +96,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     private void genshincraft$applyFrozenIceTint(S state, CallbackInfoReturnable<Integer> cir) {
         if (state instanceof FrozenRenderStateAccess access) {
             if (access.genshincraft$isReplicaPurple()) {
-                cir.setReturnValue(0xD8D48AFF); // Abyss + Hydro Replica: glowing translucent cosmic purple!
+                cir.setReturnValue(0xD8CA72FF); // Single-pass fullbright translucent cosmic purple (50% less GPU overdraw!)
                 return;
             }
             int flags = access.genshincraft$getStatusFlags();
@@ -118,25 +118,5 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
         }
     }
 
-    /**
-     * Adds a luminous translucent cosmic-purple hologram wash over the exact cloned mob model
-     * so even dark-textured mobs (Enderman, Wither, Spider, Warden) glow clearly purple while keeping
-     * 100% of their exact mob geometry & details!
-     */
-    @Inject(
-            method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V",
-                    shift = At.Shift.AFTER
-            )
-    )
-    private void genshincraft$addReplicaPurpleHologramWash(S state, PoseStack poseStack, SubmitNodeCollector collector,
-                                                           CameraRenderState camera, CallbackInfo ci) {
-        if (state instanceof FrozenRenderStateAccess access && access.genshincraft$isReplicaPurple() && this.model != null) {
-            collector.submitModel(this.model, state, poseStack,
-                    RenderTypes.entityTranslucentEmissive(REPLICA_GLOW_WHITE_TEX),
-                    0x00F000F0, OverlayTexture.NO_OVERLAY, 0x5CB054FF, null, 0);
-        }
-    }
+    // Single-pass fullbright cosmic purple tint in getModelTint eliminates double-model overdraw lag on Replicas!
 }
