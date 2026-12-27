@@ -4283,5 +4283,18 @@ public class GenshinSystemsTest {
         ArtifactInstance strongboxed = lockData.strongboxRecycle(ArtifactSet.MARECHAUSSEE_HUNTER, lockRng);
         assertNotNull(strongboxed, "Strongbox must succeed once 3 unlocked +0 5★ artifacts are available!");
         assertTrue(lockData.artifacts.containsKey(lockTarget.uuid), "Locked target 5★ artifact must still be preserved by Strongbox!");
+
+        // 21. Ocean-Hued Clam: bubble spawn sound, bubble pop explosion sound, floaty shoulder bubble & radial burst VFX assets!
+        assertEquals(70, com.genshincraft.network.GenshinNetworking.SkillVfxPayload.OCEAN_CLAM_BUBBLE_SPAWN);
+        assertEquals(71, com.genshincraft.network.GenshinNetworking.SkillVfxPayload.OCEAN_CLAM_BUBBLE_POP);
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx/ocean_clam_bubble.png")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/vfx/ocean_clam_pop.png")));
+        String clamHooksSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/gcsim/GcsimArtifactHooks.java"));
+        assertTrue(clamHooksSrc.contains("playOceanClamBubbleSpawn") && clamHooksSrc.contains("playOceanClamBubblePop")
+                        && clamHooksSrc.contains("OCEAN_CLAM_BUBBLE_SPAWN") && clamHooksSrc.contains("OCEAN_CLAM_BUBBLE_POP"),
+                "GcsimArtifactHooks must play bubble spawn/pop sounds and broadcast floaty bubble + pop explosion VFX!");
+        String clamOverlaySrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldOverlayRenderer.java"));
+        assertTrue(clamOverlaySrc.contains("renderFloatingOceanClamBubbles") && clamOverlaySrc.contains("renderOceanClamBubblePop"),
+                "WorldOverlayRenderer must render floaty Sea-Dyed Foam bubble beside the player and radial pop burst!");
     }
 }

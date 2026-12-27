@@ -404,6 +404,8 @@ public final class GenshinNetworking {
         public static final int VARKA_DUAL_SLASH = 67;
         public static final int ABYSSAL_SPAWN_PORTAL = 68;
         public static final int RAINBOW_HALO = 69;
+        public static final int OCEAN_CLAM_BUBBLE_SPAWN = 70;
+        public static final int OCEAN_CLAM_BUBBLE_POP = 71;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(

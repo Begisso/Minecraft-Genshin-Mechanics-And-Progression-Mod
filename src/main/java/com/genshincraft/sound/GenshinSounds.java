@@ -309,4 +309,19 @@ public final class GenshinSounds {
         float vol = (el == Element.ELECTRO) ? 0.55f : 0.82f;
         play(world, pos.x, pos.y + 1.1, pos.z, ev, SoundSource.PLAYERS, vol, 1.0f);
     }
+
+    /** Crisp watery bubble-forming sound when Ocean-Hued Clam's Sea-Dyed Foam spawns beside the player. */
+    public static void playOceanClamBubbleSpawn(ServerLevel world, Vec3 pos) {
+        if (world == null || pos == null) return;
+        play(world, pos.x, pos.y, pos.z, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.PLAYERS, 1.0f, 0.92f);
+        play(world, pos.x, pos.y, pos.z, SoundEvents.HUD_BUBBLE_POP, SoundSource.PLAYERS, 0.65f, 1.35f);
+    }
+
+    /** Pressurized watery bubble explosion sound when Ocean-Hued Clam's Sea-Dyed Foam bursts after 3.0s. */
+    public static void playOceanClamBubblePop(ServerLevel world, Vec3 pos) {
+        if (world == null || pos == null) return;
+        play(world, pos.x, pos.y, pos.z, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.82f, 1.28f);
+        play(world, pos.x, pos.y, pos.z, SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 0.78f, 1.18f);
+        play(world, pos.x, pos.y, pos.z, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.PLAYERS, 1.0f, 0.72f);
+    }
 }

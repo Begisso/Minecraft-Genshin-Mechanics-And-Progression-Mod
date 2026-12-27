@@ -417,6 +417,18 @@ public final class GcsimArtifactHooks {
                 if (!g.hasStatus("clam_bubble_" + m.characterId) && !g.hasStatus("clam_icd_" + m.characterId)) {
                     g.setStatus("clam_bubble_" + m.characterId, m.characterId, 60); // 3.0s bubble accumulation!
                     g.setAccum("clam_heal_" + m.characterId, 0.0);
+                    if (player != null && player.level() != null) {
+                        ServerLevel sw = player.level();
+                        net.minecraft.world.phys.Vec3 bPos = oceanClamShoulderPos(player);
+                        com.genshincraft.sound.GenshinSounds.playOceanClamBubbleSpawn(sw, bPos);
+                        GenshinNetworking.broadcastSkillVfx(sw,
+                                GenshinNetworking.SkillVfxPayload.OCEAN_CLAM_BUBBLE_SPAWN,
+                                bPos.x, bPos.y, bPos.z, 0f, 0f, 0.72f, 3.0f, 0x98EEFF, player.getId());
+                        sw.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_POP,
+                                bPos.x, bPos.y, bPos.z, 6, 0.18, 0.18, 0.18, 0.02);
+                        sw.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0x98EEFF, 1.25f),
+                                bPos.x, bPos.y, bPos.z, 6, 0.20, 0.20, 0.20, 0.02);
+                    }
                 }
                 if (g.hasStatus("clam_bubble_" + m.characterId)) {
                     g.addAccum("clam_heal_" + m.characterId, healAmount, 60.0);
@@ -501,18 +513,37 @@ public final class GcsimArtifactHooks {
             CharacterInstance m = data.getPartyCharacter(i);
             if (m == null) continue;
             String cid = m.characterId;
-            // Ocean-Hued Clam 3.0s bubble pop -> Physical AoE DMG = 90% of accumulated healing!
-            if (g.getStatusTicks("clam_bubble_" + cid) == 1) {
+            // Ocean-Hued Clam 3.0s floaty bubble beside player -> bubble explosion sound + radial splash VFX + 90% heal AoE DMG!
+            int clamTicks = g.getStatusTicks("clam_bubble_" + cid);
+            if (clamTicks > 1 && clamTicks % 8 == 0) {
+                net.minecraft.world.phys.Vec3 bPos = oceanClamShoulderPos(player);
+                world.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_POP,
+                        bPos.x, bPos.y, bPos.z, 2, 0.16, 0.16, 0.16, 0.015);
+            }
+            if (clamTicks == 1) {
                 double healed = g.getAccum("clam_heal_" + cid);
                 g.setAccum("clam_heal_" + cid, 0.0);
                 g.setStatus("clam_icd_" + cid, cid, 10);
-                if (healed > 0.5) {
+                net.minecraft.world.phys.Vec3 popPos = oceanClamShoulderPos(player);
+                com.genshincraft.sound.GenshinSounds.playOceanClamBubblePop(world, popPos);
+                GenshinNetworking.broadcastSkillVfx(world,
+                        GenshinNetworking.SkillVfxPayload.OCEAN_CLAM_BUBBLE_POP,
+                        popPos.x, popPos.y, popPos.z, 0f, 0f, 5.5f, 0.68f, 0xA8EEFF, player.getId());
+                world.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_POP,
+                        popPos.x, popPos.y, popPos.z, 22, 0.95, 0.85, 0.95, 0.10);
+                world.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                        popPos.x, popPos.y, popPos.z, 20, 1.15, 0.75, 1.15, 0.14);
+                world.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0xA6EEFF, 1.85f),
+                        popPos.x, popPos.y, popPos.z, 18, 1.10, 0.85, 1.10, 0.06);
+                world.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                        popPos.x, popPos.y, popPos.z, 10, 0.85, 0.75, 0.85, 0.08);
+                if (healed > 0.05) {
                     double foamDmg = healed * 0.90;
                     for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
                             player.getBoundingBox().inflate(5.5, 3.0, 5.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
                         ElementalCombatEngine.dealRawReactionDamage(world, player, mob, foamDmg, Element.PHYSICAL, ReactionType.SHATTER);
                     }
-                    GenshinNetworking.broadcastPopup(world, player.getX(), player.getY() + 2.0, player.getZ(),
+                    GenshinNetworking.broadcastPopup(world, popPos.x, popPos.y + 0.75, popPos.z,
                             "✦ SEA-DYED FOAM!", 0xFFB8ECFF, false, true);
                 }
             }
@@ -526,5 +557,19 @@ public final class GcsimArtifactHooks {
                 }
             }
         }
+    }
+
+    /** Computes the shoulder-side floaty Sea-Dyed Foam bubble anchor next to {@code player}. */
+    public static net.minecraft.world.phys.Vec3 oceanClamShoulderPos(ServerPlayer player) {
+        double yawRad = Math.toRadians(player.getYRot());
+        double fwdX = -Math.sin(yawRad);
+        double fwdZ = Math.cos(yawRad);
+        double rightX = -fwdZ;
+        double rightZ = fwdX;
+        return new net.minecraft.world.phys.Vec3(
+                player.getX() + rightX * 0.92 - fwdX * 0.12,
+                player.getY() + 1.32,
+                player.getZ() + rightZ * 0.92 - fwdZ * 0.12
+        );
     }
 }

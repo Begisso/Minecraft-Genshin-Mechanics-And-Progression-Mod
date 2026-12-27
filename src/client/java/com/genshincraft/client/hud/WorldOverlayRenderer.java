@@ -89,6 +89,8 @@ public final class WorldOverlayRenderer {
     private static final Identifier CRYO_SMALL_BURST_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/cryo_small_burst.png");
     private static final Identifier TORNADO_WIND_BLADE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/tornado_wind_blade.png");
     private static final Identifier FLINS_HALF_MOON_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/flins_half_moon.png");
+    private static final Identifier OCEAN_CLAM_BUBBLE_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/ocean_clam_bubble.png");
+    private static final Identifier OCEAN_CLAM_POP_TEX = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/ocean_clam_pop.png");
     // Authentic Barbara Dark.mp4 vibrant 5-pt pastel confetti star palette (hot pink, sunny yellow, mint lime, sky cyan, soft lavender)
     private static final int[][] BARBARA_PASTELS = {
             {255, 130, 210},
@@ -636,9 +638,10 @@ public final class WorldOverlayRenderer {
             renderGroundGlowPool(poseStack, collector, camPos, flash.x, flash.y - 0.32, flash.z, rad, r, gCol, b, Math.max(0, Math.min(255, (int) (fade * 155))));
         }
 
-        // === 5. NINGGUANG ORE X-RAY, LOCAL SPECIALTY RADAR & ARTIFACT TREE HIGHLIGHTS/LABELS ===
+        // === 5. NINGGUANG ORE X-RAY, LOCAL SPECIALTY RADAR, OCEAN-HUED CLAM FLOATY BUBBLES & ARTIFACT TREE HIGHLIGHTS ===
         WorldSenseOverlay.render(poseStack, collector, camera, camPos, font, now);
         CharacterVisualsRenderer.renderAll(client, poseStack, collector, font, camera, camPos, now);
+        renderFloatingOceanClamBubbles(client, poseStack, collector, camera, camPos, now, pt);
 
         // === 6. FLOATING DAMAGE NUMBERS & REACTION CALLOUTS ===
         for (ClientGenshinState.FloatingPopup popup : ClientGenshinState.POPUPS) {
@@ -772,6 +775,9 @@ public final class WorldOverlayRenderer {
             case SkillVfxPayload.RAINBOW_HALO -> {
                 renderRainbowHalo(poseStack, collector, camPos, vfx.x, vfx.y, vfx.z,
                         vfx.radius * (0.85f + easeOut * 0.35f), t, fade);
+            }
+            case SkillVfxPayload.OCEAN_CLAM_BUBBLE_POP -> {
+                renderOceanClamBubblePop(poseStack, collector, camera, camPos, vfx.x, vfx.y, vfx.z, vfx.radius, t, fade);
             }
             case SkillVfxPayload.BLOOM_STAR_BURST -> {
                 // Nano Banana dazzling golden-lime & emerald Dendro Bloom / Bountiful Core starburst explosion!
@@ -1282,6 +1288,117 @@ public final class WorldOverlayRenderer {
             emitDoubleSidedQuad(vc, pose,  hw, 0f, -hw,  hw, 0f,  hw,  hw, h,  hw,  hw, h, -hw, r, g, b, a);
             emitDoubleSidedQuad(vc, pose, -hw, h,  -hw,  hw, h,  -hw,  hw, h,  hw, -hw, h,  hw, 175, 242, 255, 130);
             emitDoubleSidedQuad(vc, pose, -hw, 0.03f, -hw, hw, 0.03f, -hw, hw, 0.03f, hw, -hw, 0.03f, hw, 150, 232, 255, 120);
+        });
+        poseStack.popPose();
+    }
+
+    /**
+     * Renders every active Ocean-Hued Clam (Sea-Dyed Foam) bubble floating buoyantly right beside its player's shoulder!
+     * Gently bobs vertically, sways softly, swells across its 3.0s healing window, and shimmers excitedly right before popping.
+     */
+    private static void renderFloatingOceanClamBubbles(Minecraft client, PoseStack poseStack, SubmitNodeCollector collector,
+                                                       CameraRenderState camera, Vec3 camPos, long now, float pt) {
+        if (ClientGenshinState.CLAM_BUBBLES.isEmpty() || client.level == null) return;
+        for (Map.Entry<Integer, ClientGenshinState.ClamBubbleState> entry : ClientGenshinState.CLAM_BUBBLES.entrySet()) {
+            Entity ent = client.level.getEntity(entry.getKey());
+            if (!(ent instanceof LivingEntity living) || !living.isAlive()) continue;
+            ClientGenshinState.ClamBubbleState st = entry.getValue();
+            long totalMs = Math.max(500L, st.expiryMs() - st.startMs());
+            float ageSec = Math.max(0.0f, (now - st.startMs()) / 1000.0f);
+            float progress = Math.max(0.0f, Math.min(1.0f, (now - st.startMs()) / (float) totalMs));
+            float timeLeftSec = Math.max(0.0f, (st.expiryMs() - now) / 1000.0f);
+
+            // Smooth frame-interpolated shoulder anchor beside the player + buoyant bobbing & figure-8 drift!
+            Vec3 pPos = living.getPosition(pt);
+            float yawRad = (float) Math.toRadians(living.getViewYRot(pt));
+            double fwdX = -Math.sin(yawRad);
+            double fwdZ = Math.cos(yawRad);
+            double rightX = -fwdZ;
+            double rightZ = fwdX;
+
+            double swayRight = 0.92 + Math.cos(ageSec * 2.4) * 0.08;
+            double swayFwd = -0.10 + Math.sin(ageSec * 1.9) * 0.07;
+            double bobY = 1.28 + Math.sin(ageSec * 3.8) * 0.13;
+            double bx = pPos.x + rightX * swayRight + fwdX * swayFwd;
+            double by = pPos.y + bobY;
+            double bz = pPos.z + rightZ * swayRight + fwdZ * swayFwd;
+
+            // Elastic pop-in -> steady swell over 3s -> excited pulse right before bursting!
+            float popIn = Math.min(1.0f, ageSec / 0.22f);
+            float elasticIn = popIn < 1.0f ? (popIn * (1.22f - 0.22f * popIn)) : 1.0f;
+            float prePopPulse = timeLeftSec < 0.45f ? (1.0f + 0.11f * (float) Math.sin(ageSec * 28.0f)) : 1.0f;
+            float size = (0.58f + 0.28f * progress) * elasticIn * prePopPulse;
+            int alpha = Math.max(40, Math.min(250, (int) (238.0f * Math.min(1.0f, ageSec / 0.14f))));
+
+            // 1. Main pearlescent aqua-lavender Sea-Dyed Foam bubble orb
+            renderBillboardSprite(poseStack, collector, camera, camPos, OCEAN_CLAM_BUBBLE_TEX,
+                    bx, by, bz, size, 255, 255, 255, alpha);
+
+            // 2. Soft iridescent aura shimmer halo right behind the bubble
+            renderBillboardGlow(poseStack, collector, camera, camPos,
+                    bx, by, bz, size * 0.92f, 155, 232, 255, (int) (alpha * 0.48f));
+
+            // 3. Two tiny floaty companion micro-bubbles drifting lazily around the main Sea-Dyed Foam orb!
+            for (int m = 0; m < 2; m++) {
+                double mAng = ageSec * (1.8 + m * 0.7) + m * Math.PI;
+                double mx = bx + Math.cos(mAng) * (size * 0.56);
+                double my = by + Math.sin(ageSec * 3.1 + m * 2.1) * 0.16 + (m == 0 ? 0.18 : -0.15);
+                double mz = bz + Math.sin(mAng) * (size * 0.56);
+                renderBillboardSprite(poseStack, collector, camera, camPos, OCEAN_CLAM_BUBBLE_TEX,
+                        mx, my, mz, size * (0.24f - m * 0.04f), 220, 248, 255, (int) (alpha * 0.85f));
+            }
+        }
+    }
+
+    /**
+     * Renders the dramatic Sea-Dyed Foam bubble explosion when Ocean-Hued Clam pops:
+     * radial white-aqua splash streaks, twinkling star flash, pearl mist burst, and expanding 5.5-block water shockwave!
+     */
+    private static void renderOceanClamBubblePop(PoseStack poseStack, SubmitNodeCollector collector,
+                                                 CameraRenderState camera, Vec3 camPos,
+                                                 double x, double y, double z, float radius, float t, float fade) {
+        float easeOut = 1.0f - fade * fade;
+        int mainAlpha = Math.max(0, Math.min(255, (int) (fade * 250.0f)));
+        if (mainAlpha <= 4) return;
+
+        // 1. Rapidly expanding radial white-aqua splash-streak burst billboard (matching Screenshot #1!)
+        float burstSize = Math.min(4.8f, radius * (0.26f + easeOut * 0.68f));
+        renderRotatedBillboardSprite(poseStack, collector, camera, camPos, OCEAN_CLAM_POP_TEX,
+                x, y, z, burstSize, t * 0.45f, 255, 255, 255, mainAlpha);
+        // Second slightly delayed counter-rotated streak layer for extra depth & crisp splash spikes
+        renderRotatedBillboardSprite(poseStack, collector, camera, camPos, OCEAN_CLAM_POP_TEX,
+                x, y, z, burstSize * 0.82f, -t * 0.65f + 0.52f, 205, 244, 255, (int) (mainAlpha * 0.82f));
+
+        // 2. Brilliant pearl-white/lavender center flash in the first half of the pop
+        float flashFade = Math.max(0.0f, 1.0f - t * 1.9f);
+        if (flashFade > 0.02f) {
+            renderBillboardGlow(poseStack, collector, camera, camPos,
+                    x, y, z, 1.45f * (0.6f + easeOut * 0.7f), 225, 248, 255, (int) (flashFade * 245.0f));
+        }
+
+        // 3. Expanding 5.5-block horizontal pearlescent aqua-violet splash shockwave ring!
+        float ringRad = radius * (0.22f + easeOut * 0.82f);
+        renderHorizontalRing(poseStack, collector, camPos, x, y - 0.55, z,
+                ringRad, 0.36f * fade + 0.08f, 28, t * 2.4f, 155, 236, 255, (int) (mainAlpha * 0.78f));
+        renderHorizontalRing(poseStack, collector, camPos, x, y - 0.10, z,
+                ringRad * 0.72f, 0.24f * fade + 0.06f, 24, -t * 3.1f, 210, 195, 255, (int) (mainAlpha * 0.65f));
+    }
+
+    private static void renderRotatedBillboardSprite(PoseStack poseStack, SubmitNodeCollector collector,
+                                                     CameraRenderState camera, Vec3 camPos,
+                                                     Identifier texId, double x, double y, double z,
+                                                     float size, float spinRad, int r, int g, int b, int alpha) {
+        if (alpha <= 4 || size <= 0.02f) return;
+        float half = size * 0.5f;
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        poseStack.rotate(camera.orientation);
+        poseStack.mulPose(new org.joml.Matrix4f().rotateZ(spinRad));
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(texId), (pose, vc) -> {
+            vc.addVertex(pose, -half, -half, 0f).setColor(r, g, b, alpha).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose,  half, -half, 0f).setColor(r, g, b, alpha).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose,  half,  half, 0f).setColor(r, g, b, alpha).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            vc.addVertex(pose, -half,  half, 0f).setColor(r, g, b, alpha).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
         });
         poseStack.popPose();
     }
