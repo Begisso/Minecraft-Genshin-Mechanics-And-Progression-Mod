@@ -165,9 +165,9 @@ public abstract class LivingEntityMixin extends Entity {
         // Apply Mob Elemental Damage Types (including Photo, Abyss, Wither Boss/Skeleton Wither reaction, Creeper Overload!)
         // Skip ReplicaEntity here because ReplicaEntity.dealReplicaHit applies its own exact character/Hydro element cleanly (and never triggers Replica!)
         LivingEntity causer = source.getEntity() instanceof LivingEntity le ? le : null;
-        // Apply Melee Elemental Aspect Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Aspect) on direct melee strikes!
-        if (causer != null && !(causer instanceof com.genshincraft.entity.ReplicaEntity) && source.isDirect() && !blockedByShield) {
-            com.genshincraft.enchantment.ElementalEnchantments.applyAspectMeleeHit(level, causer, self, causer.getMainHandItem());
+        // Apply Melee Elemental Aspect & Bow Elemental Arrow enchantments (amplifying Melt/Vaporize & reactions!)
+        if (!blockedByShield) {
+            amount = com.genshincraft.enchantment.ElementalEnchantments.processEnchantedDamageHit(level, source, self, amount);
         }
         if (!(causer instanceof ServerPlayer) && !(causer instanceof com.genshincraft.entity.ReplicaEntity) && !blockedByShield) {
             if (profile.kind() == com.genshincraft.element.MobElementalDamageRules.AttackKind.WITHER_REACTION) {

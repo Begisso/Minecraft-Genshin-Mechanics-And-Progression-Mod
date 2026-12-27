@@ -48,10 +48,10 @@ public final class ElementalCombatEngine {
 
     private ElementalCombatEngine() {}
 
-    /** True for Bosses (Ender Dragon, Wither, Warden, Elder Guardian, or >= 150 HP boss mobs) which are immune to Freeze! Players are NOT freeze-immune (their Freeze duration is quartered instead!). */
+    /** True for Bosses (Ender Dragon, Wither, Warden, Elder Guardian, or >= 150 HP boss mobs) which are immune to Freeze! TrainingDummyEntity and Players are NOT freeze-immune so Freeze can be tested cleanly on Dummies! */
     public static boolean isFreezeImmune(LivingEntity mob) {
         if (mob == null) return true;
-        if (mob instanceof Player) return false;
+        if (mob instanceof Player || mob instanceof com.genshincraft.entity.TrainingDummyEntity) return false;
         return mob instanceof EnderDragon
                 || mob instanceof WitherBoss
                 || mob instanceof Warden
@@ -1685,6 +1685,35 @@ public final class ElementalCombatEngine {
                 targetAura.applySuperconduct(240);
                 dealRawReactionDamage(world, spCauser, target, rxDmg, Element.CRYO, ReactionType.SUPERCONDUCT);
                 spawnElementParticles(world, target.getX(), target.getY() + 0.7, target.getZ(), Element.CRYO, 12);
+            }
+            case BLOOM -> {
+                if (r.spawnsDendroCore()) {
+                    DendroCoreEntity core = new DendroCoreEntity(ModEntities.DENDRO_CORE, world);
+                    double ox = (RNG.nextDouble() - 0.5) * 1.4;
+                    double oz = (RNG.nextDouble() - 0.5) * 1.4;
+                    core.setPos(target.getX() + ox, target.getY() + 0.25, target.getZ() + oz);
+                    int srcLv = spCauser != null
+                            ? GenshinAttachments.getPlayerData(spCauser).getActiveCharacter().level
+                            : (causer != null ? estimateMobLevel(causer) : 40);
+                    core.configure(spCauser != null ? spCauser.getUUID() : null, srcLv, 0.0,
+                            DendroCoreEntity.BloomVariant.STANDARD, 0.0, 0.0, 1.0, false);
+                    world.addFreshEntity(core);
+                }
+            }
+            case CRYSTALLIZE -> {
+                if (r.swirledOrShardElement() != null && r.crystallizeShieldHp() > 0f) {
+                    CrystallizeShardEntity shard = new CrystallizeShardEntity(ModEntities.CRYSTALLIZE_SHARD, world);
+                    double ox = (RNG.nextDouble() - 0.5) * 1.6;
+                    double oz = (RNG.nextDouble() - 0.5) * 1.6;
+                    shard.setPos(target.getX() + ox, target.getY() + 0.35, target.getZ() + oz);
+                    shard.configure(r.swirledOrShardElement(), r.crystallizeShieldHp());
+                    world.addFreshEntity(shard);
+                }
+            }
+            case SANDSTORM -> {
+                dealRawReactionDamage(world, spCauser, target, rxDmg, Element.GEO, ReactionType.SANDSTORM);
+                com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerSandstorm(
+                        world, spCauser, target.position(), 5.2, 25, 0.0, 0.0);
             }
             case SHATTER, BURNING, SWIRL -> {
                 dealRawReactionDamage(world, spCauser, target, rxDmg, r.type().defaultDamageElement(), r.type());

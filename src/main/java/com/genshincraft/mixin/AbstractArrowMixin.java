@@ -30,6 +30,9 @@ public abstract class AbstractArrowMixin implements ElementalArrowAccess {
     @Unique
     private Element genshincraft$arrowElement = null;
 
+    @Unique
+    private int genshincraft$lastHandledTargetId = Integer.MIN_VALUE;
+
     @Override
     public Element genshincraft$getArrowElement() {
         return this.genshincraft$arrowElement;
@@ -40,11 +43,21 @@ public abstract class AbstractArrowMixin implements ElementalArrowAccess {
         this.genshincraft$arrowElement = element;
     }
 
+    @Override
+    public boolean genshincraft$markTargetHitHandled(int entityId) {
+        if (this.genshincraft$lastHandledTargetId == entityId) {
+            return false;
+        }
+        this.genshincraft$lastHandledTargetId = entityId;
+        return true;
+    }
+
     @Inject(method = "tick", at = @At("TAIL"))
     private void genshincraft$tickElementalArrowTrailAndCryoFreeze(CallbackInfo ci) {
-        Element el = this.genshincraft$arrowElement;
-        if (el == null || this.isInGround()) return;
+        if (this.isInGround()) return;
         AbstractArrow self = (AbstractArrow) (Object) this;
+        Element el = ElementalEnchantments.resolveArrowElement(self);
+        if (el == null) return;
         if (!(self.level() instanceof ServerLevel sw)) return;
         if (self.tickCount % 2 == 0) {
             ElementalCombatEngine.spawnElementParticles(sw, self.getX(), self.getY(), self.getZ(), el, 2);
@@ -56,20 +69,23 @@ public abstract class AbstractArrowMixin implements ElementalArrowAccess {
 
     @Inject(method = "onHitEntity", at = @At("TAIL"))
     private void genshincraft$applyElementalArrowOnEntityHit(EntityHitResult hit, CallbackInfo ci) {
-        Element el = this.genshincraft$arrowElement;
-        if (el == null || hit == null) return;
+        if (hit == null) return;
         AbstractArrow self = (AbstractArrow) (Object) this;
+        Element el = ElementalEnchantments.resolveArrowElement(self);
+        if (el == null) return;
         if (!(self.level() instanceof ServerLevel sw)) return;
         if (hit.getEntity() instanceof LivingEntity target) {
+            // Safe deduplicated fallback (per-arrow+target ICD key prevents double-applying after hurtServer!)
             ElementalEnchantments.applyArrowHitElement(sw, self, target, el);
         }
     }
 
     @Inject(method = "onHitBlock", at = @At("TAIL"))
     private void genshincraft$applyElementalArrowOnBlockHit(BlockHitResult hit, CallbackInfo ci) {
-        Element el = this.genshincraft$arrowElement;
-        if (el == null || hit == null) return;
+        if (hit == null) return;
         AbstractArrow self = (AbstractArrow) (Object) this;
+        Element el = ElementalEnchantments.resolveArrowElement(self);
+        if (el == null) return;
         if (!(self.level() instanceof ServerLevel sw)) return;
         var loc = hit.getLocation();
         ElementalCombatEngine.spawnElementParticles(sw, loc.x, loc.y + 0.15, loc.z, el, 6);

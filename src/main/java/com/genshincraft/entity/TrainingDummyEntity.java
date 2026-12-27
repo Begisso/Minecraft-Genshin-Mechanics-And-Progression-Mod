@@ -157,6 +157,10 @@ public class TrainingDummyEntity extends PathfinderMob {
         }
         if (amount <= 0.0f) return false;
 
+        // Because TrainingDummyEntity bypasses super.hurtServer (for zero i-frames), apply melee Aspect
+        // & bow Arrow elemental enchantments directly here so auras, reactions & amplified DPS work 100%!
+        amount = com.genshincraft.enchantment.ElementalEnchantments.processEnchantedDamageHit(level, source, this, amount);
+
         this.dps.recordHit(amount, level.getGameTime());
         // Does not call super.hurtServer -> zero vanilla invulnerability frames, so multi-hit rotations never drop ticks!
         this.hurtTime = 8;

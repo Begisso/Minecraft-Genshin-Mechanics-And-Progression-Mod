@@ -3,12 +3,15 @@ package com.genshincraft.enchantment;
 import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
+import com.genshincraft.element.ReactionCalculator;
+import com.genshincraft.network.GenshinNetworking;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
@@ -80,7 +83,7 @@ public final class ElementalEnchantments {
         };
     }
 
-    /** Detects any Elemental Aspect enchantment on a melee weapon (returns Element + level, or null). */
+    /** Detects any Elemental Aspect enchantment on a melee weapon (including vanilla Fire Aspect -> PYRO). */
     public static AspectRoll detectMeleeAspect(ItemStack weapon) {
         if (weapon == null || weapon.isEmpty()) return null;
         ItemEnchantments ench = weapon.getEnchantments();
@@ -92,16 +95,19 @@ public final class ElementalEnchantments {
             var optKey = holder.unwrapKey();
             if (optKey.isEmpty()) continue;
             Identifier id = optKey.get().identifier();
-            if (!GenshinCraftMod.MOD_ID.equals(id.getNamespace())) continue;
-            Element el = elementForEnchantmentPath(id.getPath(), true);
-            if (el != null) {
-                return new AspectRoll(el, level);
+            if (GenshinCraftMod.MOD_ID.equals(id.getNamespace())) {
+                Element el = elementForEnchantmentPath(id.getPath(), true);
+                if (el != null) {
+                    return new AspectRoll(el, level);
+                }
+            } else if ("minecraft".equals(id.getNamespace()) && "fire_aspect".equals(id.getPath())) {
+                return new AspectRoll(Element.PYRO, level);
             }
         }
         return null;
     }
 
-    /** Detects any Elemental Arrow enchantment on a Bow (returns Element, or null). */
+    /** Detects any Elemental Arrow enchantment on a Bow (including vanilla Flame -> PYRO). */
     public static Element detectBowArrowElement(ItemStack bow) {
         if (bow == null || bow.isEmpty()) return null;
         ItemEnchantments ench = bow.getEnchantments();
@@ -112,56 +118,150 @@ public final class ElementalEnchantments {
             var optKey = holder.unwrapKey();
             if (optKey.isEmpty()) continue;
             Identifier id = optKey.get().identifier();
-            if (!GenshinCraftMod.MOD_ID.equals(id.getNamespace())) continue;
-            Element el = elementForEnchantmentPath(id.getPath(), false);
-            if (el != null) {
-                return el;
+            if (GenshinCraftMod.MOD_ID.equals(id.getNamespace())) {
+                Element el = elementForEnchantmentPath(id.getPath(), false);
+                if (el != null) {
+                    return el;
+                }
+            } else if ("minecraft".equals(id.getNamespace()) && "flame".equals(id.getPath())) {
+                return Element.PYRO;
             }
         }
         return null;
     }
 
-    /** Applies an Elemental Aspect enchantment's elemental gauge, particles & reactions on melee hit! */
-    public static void applyAspectMeleeHit(ServerLevel world, LivingEntity attacker, LivingEntity target, ItemStack weapon) {
-        if (world == null || attacker == null || target == null || !target.isAlive()) return;
-        AspectRoll roll = detectMeleeAspect(weapon);
-        if (roll == null) return;
-        Element el = roll.element();
-        float gauge = roll.level() >= 2 ? 2.0f : 1.0f;
-        int srcLevel = (attacker instanceof ServerPlayer sp)
-                ? com.genshincraft.data.GenshinAttachments.getPlayerData(sp).getActiveCharacter().level
-                : ElementalCombatEngine.estimateMobLevel(attacker);
-        String icdKey = "ench_aspect_" + el.id() + "_" + attacker.getId();
-        ElementalCombatEngine.applyExternalElement(world, target, attacker, el, gauge, srcLevel, icdKey);
-        if (el == Element.ABYSS || el == Element.ELECTRO) {
-            ServerPlayer sp = attacker instanceof ServerPlayer p ? p : null;
-            com.genshincraft.world.SandstormAndRimegrassManager.tryPairAbsorbEntities(
-                    world, sp, target, srcLevel, 0.0, 0.0);
+    /**
+     * Resolves an arrow's Genshin Element from either its tagged mixin field OR its originating Bow ItemStack
+     * (guaranteed to work even after chunk reload, crossbow firing, or custom entity hurtServer overrides!).
+     */
+    public static Element resolveArrowElement(AbstractArrow arrow) {
+        if (arrow == null) return null;
+        if (arrow instanceof ElementalArrowAccess acc) {
+            Element tagged = acc.genshincraft$getArrowElement();
+            if (tagged != null) return tagged;
         }
-        if (el == Element.CRYO) {
-            ElementalCombatEngine.freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), roll.level() >= 2 ? 3 : 2);
-            ElementalCombatEngine.freezeWaterLayerAround(world, attacker.getX(), attacker.getY(), attacker.getZ(), 1);
+        ItemStack weapon = arrow.getWeaponItem();
+        if (weapon != null && !weapon.isEmpty()) {
+            Element fromWeapon = detectBowArrowElement(weapon);
+            if (fromWeapon != null) {
+                if (arrow instanceof ElementalArrowAccess acc) {
+                    acc.genshincraft$setArrowElement(fromWeapon);
+                }
+                return fromWeapon;
+            }
         }
-        ElementalCombatEngine.spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), el, 8);
+        return null;
     }
 
-    /** Applies an Elemental Arrow enchantment's elemental gauge, particles & reactions on arrow hit! */
+    /**
+     * Unified combat hook for BOTH regular LivingEntities (via LivingEntityMixin) AND TrainingDummyEntity!
+     * Applies melee Elemental Aspect enchantments and bow Elemental Arrow enchantments, triggers all
+     * reactions (including Amplifying Vaporize/Melt and Additive Aggravate/Spread), updates damage,
+     * freezes water for Cryo, and shows crisp elemental damage popups.
+     */
+    public static float processEnchantedDamageHit(ServerLevel world, DamageSource source, LivingEntity target, float amount) {
+        if (world == null || source == null || target == null || !target.isAlive() || amount <= 0f) return amount;
+
+        // 1. Bow / Arrow Elemental Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Arrow + Flame)
+        if (source.getDirectEntity() instanceof AbstractArrow arrow) {
+            Element el = resolveArrowElement(arrow);
+            if (el != null && el != Element.PHYSICAL) {
+                return applyArrowHitElement(world, arrow, target, el, amount);
+            }
+        }
+
+        // 2. Direct Melee Aspect Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Aspect + Fire Aspect)
+        if (source.isDirect() && source.getEntity() instanceof LivingEntity attacker
+                && !(attacker instanceof com.genshincraft.entity.ReplicaEntity)) {
+            AspectRoll roll = detectMeleeAspect(attacker.getMainHandItem());
+            if (roll != null) {
+                return applyAspectMeleeHit(world, attacker, target, roll, amount);
+            }
+        }
+        return amount;
+    }
+
+    /** Backwards-compatible helper applying Aspect elemental gauge/reactions without altering caller damage. */
+    public static void applyAspectMeleeHit(ServerLevel world, LivingEntity attacker, LivingEntity target, ItemStack weapon) {
+        AspectRoll roll = detectMeleeAspect(weapon);
+        if (roll != null) {
+            applyAspectMeleeHit(world, attacker, target, roll, 0.0f);
+        }
+    }
+
+    public static float applyAspectMeleeHit(ServerLevel world, LivingEntity attacker, LivingEntity target, AspectRoll roll, float baseAmount) {
+        if (world == null || attacker == null || target == null || !target.isAlive() || roll == null) return baseAmount;
+        Element el = roll.element();
+        float gauge = roll.level() >= 2 ? 2.0f : 1.0f;
+        int srcLevel = resolveSourceLevel(attacker);
+        // Zero hidden 2.5s cooldown on Aspect melee strikes so every enchanted swing works cleanly on mobs & dummies!
+        ReactionCalculator.ApplicationResult res = ElementalCombatEngine.applyExternalElement(
+                world, target, attacker, el, gauge, srcLevel, null);
+        return finalizeEnchantedHit(world, attacker, target, el, roll.level(), srcLevel, res, baseAmount, true);
+    }
+
+    /** Backwards-compatible helper applying Arrow elemental gauge/reactions without altering caller damage. */
     public static void applyArrowHitElement(ServerLevel world, AbstractArrow arrow, LivingEntity target, Element el) {
-        if (world == null || arrow == null || target == null || !target.isAlive() || el == null || el == Element.PHYSICAL) return;
+        applyArrowHitElement(world, arrow, target, el, 0.0f);
+    }
+
+    public static float applyArrowHitElement(ServerLevel world, AbstractArrow arrow, LivingEntity target, Element el, float baseAmount) {
+        if (world == null || arrow == null || target == null || !target.isAlive() || el == null || el == Element.PHYSICAL) return baseAmount;
+        // Deduplicate per arrow + target so hurtServer + onHitEntity fallback NEVER double-triggers particles/cores/auras!
+        if (arrow instanceof ElementalArrowAccess acc && !acc.genshincraft$markTargetHitHandled(target.getId())) {
+            return baseAmount;
+        }
         LivingEntity owner = arrow.getOwner() instanceof LivingEntity le ? le : null;
-        int srcLevel = (owner instanceof ServerPlayer sp)
-                ? com.genshincraft.data.GenshinAttachments.getPlayerData(sp).getActiveCharacter().level
-                : (owner != null ? ElementalCombatEngine.estimateMobLevel(owner) : 40);
-        String icdKey = "ench_arrow_" + el.id() + "_" + arrow.getId();
-        ElementalCombatEngine.applyExternalElement(world, target, owner, el, 1.0f, srcLevel, icdKey);
+        int srcLevel = resolveSourceLevel(owner);
+        ReactionCalculator.ApplicationResult res = ElementalCombatEngine.applyExternalElement(
+                world, target, owner, el, 1.0f, srcLevel, null);
+        return finalizeEnchantedHit(world, owner, target, el, 1, srcLevel, res, baseAmount, false);
+    }
+
+    private static int resolveSourceLevel(LivingEntity attacker) {
+        if (attacker instanceof ServerPlayer sp) {
+            var active = com.genshincraft.data.GenshinAttachments.getPlayerData(sp).getActiveCharacter();
+            if (active != null) return Math.max(1, active.level);
+        }
+        return attacker != null ? ElementalCombatEngine.estimateMobLevel(attacker) : 40;
+    }
+
+    private static float finalizeEnchantedHit(ServerLevel world, LivingEntity attacker, LivingEntity target,
+                                              Element el, int enchLevel, int srcLevel,
+                                              ReactionCalculator.ApplicationResult res, float baseAmount, boolean isMelee) {
+        ServerPlayer sp = attacker instanceof ServerPlayer p ? p : null;
         if (el == Element.ABYSS || el == Element.ELECTRO) {
-            ServerPlayer sp = owner instanceof ServerPlayer p ? p : null;
             com.genshincraft.world.SandstormAndRimegrassManager.tryPairAbsorbEntities(
                     world, sp, target, srcLevel, 0.0, 0.0);
         }
-        if (el == Element.CRYO) {
-            ElementalCombatEngine.freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), 2);
+        if (el == Element.PYRO || el == Element.ELECTRO) {
+            ElementalCombatEngine.triggerNearbyDendroCores(world, sp, target.position(), el, 3.8, srcLevel, 0.0, 0.0);
+        } else if (el == Element.GEO) {
+            ElementalCombatEngine.triggerSolidifyOnNearbyBlooms(world, sp, target.position(), 3.8, srcLevel, 0.0, 0.0);
         }
-        ElementalCombatEngine.spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), el, 10);
+        if (el == Element.CRYO) {
+            ElementalCombatEngine.freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), enchLevel >= 2 ? 3 : 2);
+            if (isMelee && attacker != null) {
+                ElementalCombatEngine.freezeWaterLayerAround(world, attacker.getX(), attacker.getY(), attacker.getZ(), 1);
+            }
+        }
+        ElementalCombatEngine.spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), el, isMelee ? 8 : 10);
+
+        // Apply Aspect/Arrow elemental bonus damage + Amplifying (Vaporize/Melt) & Additive (Aggravate/Spread) scaling!
+        float modified = baseAmount;
+        if (baseAmount > 0f) {
+            // Subtle elemental infusion bonus per enchantment level (+15% for Lv.1, +30% for Lv.2)
+            modified += baseAmount * (0.15f * Math.max(1, enchLevel));
+            if (res != null) {
+                double add = res.totalAdditiveBonus();
+                if (add > 0.0) modified += (float) add;
+                double amp = res.totalAmplifyingMultiplier();
+                if (amp > 1.0) modified *= (float) amp;
+            }
+            GenshinNetworking.broadcastPopup(world,
+                    target.getX(), target.getY() + target.getBbHeight() + 0.45, target.getZ(),
+                    String.format("%.1f", modified), el.argbColor(), modified > baseAmount * 1.45f, false);
+        }
+        return modified;
     }
 }

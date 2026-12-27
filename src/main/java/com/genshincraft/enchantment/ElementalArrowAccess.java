@@ -6,4 +6,5 @@ import com.genshincraft.element.Element;
 public interface ElementalArrowAccess {
     Element genshincraft$getArrowElement();
     void genshincraft$setArrowElement(Element element);
+    boolean genshincraft$markTargetHitHandled(int entityId);
 }

@@ -3680,11 +3680,23 @@ public class GenshinSystemsTest {
         assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/abyssal_shield.png")));
         assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/photo_shield.png")));
 
-        // 4. Local Legends (2,500 HP, 10 archetypes, 3x 5* artifacts, Dust of Enlightenment substat-correcting feather)
+        // 4. Local Legends (2,500 HP, ALL 50 official Genshin Local Legends across Fontaine/Liyue/Natlan/Nod-Krai/Mondstadt, 3x 5* artifacts, Dust of Enlightenment)
         assertEquals(2500.0, com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_MAX_HP, 0.001);
         assertEquals(3, com.genshincraft.world.LocalLegendManager.GUARANTEED_FIVE_STAR_ARTIFACTS);
-        assertEquals(10, com.genshincraft.world.LocalLegendManager.LegendType.values().length);
+        assertEquals(50, com.genshincraft.world.LocalLegendManager.LegendType.values().length);
+        assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("cineas"));
+        assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("chizhang_rulers"));
+        assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("the_peak"));
+        assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("tenochtzitoc"));
+        assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("mandragora"));
+        assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("maha_vasudevayaputra"));
         assertEquals(99, com.genshincraft.network.GenshinNetworking.ZONE_LOCAL_LEGEND);
+
+        // TrainingDummyEntity must hook ElementalEnchantments.processEnchantedDamageHit so Aspect & Arrow work on dummies!
+        String dummySrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/entity/TrainingDummyEntity.java"));
+        assertTrue(dummySrc.contains("ElementalEnchantments.processEnchantedDamageHit"),
+                "TrainingDummyEntity.hurtServer must apply melee Aspect & bow Arrow enchantments!");
 
         // Dust of Enlightenment reshapes a 5* artifact with guaranteed priority CRIT rolls
         java.util.Map<com.genshincraft.character.StatType, Double> badSubs = new java.util.LinkedHashMap<>();

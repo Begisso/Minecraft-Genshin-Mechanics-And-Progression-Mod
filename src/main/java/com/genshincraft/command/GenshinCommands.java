@@ -130,6 +130,17 @@ public final class GenshinCommands {
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
                                         String arg = StringArgument.getString(ctx, "id");
+                                        if ("list".equalsIgnoreCase(arg)) {
+                                            var all = com.genshincraft.world.LocalLegendManager.LegendType.values();
+                                            StringBuilder sb = new StringBuilder();
+                                            for (int i = 0; i < all.length; i++) {
+                                                if (i > 0) sb.append(", ");
+                                                sb.append(all[i].id);
+                                            }
+                                            p.sendSystemMessage(Component.literal("★ All " + all.length + " Local Legends: " + sb)
+                                                    .withStyle(s -> s.withColor(0xFFD740)));
+                                            return 1;
+                                        }
                                         var type = com.genshincraft.world.LocalLegendManager.LegendType.fromId(arg);
                                         com.genshincraft.world.LocalLegendManager.spawnLocalLegendNear(p.level(), p, type);
                                         return 1;
@@ -245,7 +256,9 @@ public final class GenshinCommands {
                                 for (Element el : Element.sevenElements()) {
                                     p.getInventory().add(new ItemStack(ElementalShieldItem.itemForElement(el)));
                                 }
-                                p.sendSystemMessage(Component.literal("★ Granted all 7 Elemental Shields (Vanilla Dendro + Cryo/Pyro/Hydro/Geo/Electro/Anemo)!")
+                                p.getInventory().add(new ItemStack(ModItems.ABYSSAL_SHIELD));
+                                p.getInventory().add(new ItemStack(ModItems.PHOTO_SHIELD));
+                                p.sendSystemMessage(Component.literal("★ Granted all 9 Elemental Shields (Vanilla Dendro + Cryo/Pyro/Hydro/Geo/Electro/Anemo + Abyssal + Photo)!")
                                         .withStyle(s -> s.withColor(0x70D6FF)));
                                 return 1;
                             }))
@@ -367,7 +380,9 @@ public final class GenshinCommands {
                                 for (Element el : Element.sevenElements()) {
                                     p.getInventory().add(new ItemStack(ElementalShieldItem.itemForElement(el)));
                                 }
-                                p.sendSystemMessage(Component.literal("★ Granted all 7 Elemental Shields (Vanilla Dendro + Cryo/Pyro/Hydro/Geo/Electro/Anemo)!")
+                                p.getInventory().add(new ItemStack(ModItems.ABYSSAL_SHIELD));
+                                p.getInventory().add(new ItemStack(ModItems.PHOTO_SHIELD));
+                                p.sendSystemMessage(Component.literal("★ Granted all 9 Elemental Shields (Vanilla Dendro + Cryo/Pyro/Hydro/Geo/Electro/Anemo + Abyssal + Photo)!")
                                         .withStyle(s -> s.withColor(0x70D6FF)));
                                 return 1;
                             }))
