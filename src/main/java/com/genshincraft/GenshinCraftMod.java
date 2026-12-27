@@ -106,6 +106,11 @@ public class GenshinCraftMod implements ModInitializer {
             }
         });
 
+        // Restore or expire persisted Local Legend 1-week despawn timers cleanly when chunks/worlds reload!
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            com.genshincraft.world.LocalLegendManager.onEntityLoaded(world, entity);
+        });
+
         // Mob kills: random 1*-4* Artifacts, Elemental Gems & Talent Books (no leveling leylines needed!), guaranteed Boss Prototype Billets!
         ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY.register((world, entity, killedEntity, damageSource) -> {
             if (entity instanceof ServerPlayer player && killedEntity instanceof LivingEntity mob) {

@@ -224,10 +224,14 @@ public abstract class LivingEntityMixin extends Entity {
             }
         }
 
-        // Local Legend mechanics hook (Cocijo 34-hit Electro Reflection Shield, He Never Dies Charge Interrupt!)
+        // Local Legend mechanics hook (Cocijo 34-hit Electro Reflection Shield, He Never Dies Charge Interrupt, & 1-week timer reset!)
         if (com.genshincraft.world.LocalLegendManager.isLocalLegend(self)) {
             boolean blunt = causer != null && causer.getMainHandItem().is(net.minecraft.tags.ItemTags.AXES);
             com.genshincraft.world.LocalLegendManager.onLegendDamaged(level, self, causer, incomingEl, blunt);
+        }
+        // Reset a Local Legend's independent 1-week despawn timer whenever it deals damage to a player!
+        if (self instanceof ServerPlayer spVictim && causer != null && com.genshincraft.world.LocalLegendManager.isLocalLegend(causer)) {
+            com.genshincraft.world.LocalLegendManager.onLegendDealtDamageToPlayer(level, causer, spVictim);
         }
 
         AuraState aura = GenshinAttachments.getAuraIfPresent(self);

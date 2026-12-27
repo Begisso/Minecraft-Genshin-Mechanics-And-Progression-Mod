@@ -77,6 +77,10 @@ public final class LocalLegendManager {
     public static final double LOCAL_LEGEND_MAX_HP = 2500.0;
     public static final int GUARANTEED_FIVE_STAR_ARTIFACTS = 3;
     public static final String LEGEND_TAG = "genshincraft_local_legend";
+    /** Each spawned Local Legend independently despawns 1 Minecraft week (7 days = 168,000 ticks) after spawn/last combat. */
+    public static final long DESPAWN_DURATION_TICKS = 7L * 24_000L;
+    public static final String EXPIRE_TAG_PREFIX = "gc_ll_expire:";
+    public static final String TYPE_TAG_PREFIX = "gc_ll_type:";
 
     private static final Random RNG = new Random();
 
@@ -190,14 +194,18 @@ public final class LocalLegendManager {
         boolean usedRevivePhase = false; // Chizhang Rulers low-HP resurrection phase
         Element adaptedElement = null;   // Bronzelock elemental adaptation
         int adaptedHitCount = 0;
-        int idleAwayTicks = 0;
+        long lastActivityDayTime;
+        long despawnAtDayTime;
         double lastX, lastY, lastZ;
 
-        ActiveLegend(UUID mobUuid, String dimId, LegendType type, double x, double y, double z) {
+        ActiveLegend(UUID mobUuid, String dimId, LegendType type, double x, double y, double z,
+                     long currentDayTime, long despawnAtDayTime) {
             this.mobUuid = mobUuid;
             this.dimId = dimId;
             this.type = type;
             this.lastX = x; this.lastY = y; this.lastZ = z;
+            this.lastActivityDayTime = Math.max(0L, currentDayTime);
+            this.despawnAtDayTime = despawnAtDayTime;
             this.bossBar = new ServerBossEvent(
                     UUID.randomUUID(),
                     Component.literal("★ LOCAL LEGEND [" + type.region + "]: " + type.displayName + " ★")
@@ -217,12 +225,123 @@ public final class LocalLegendManager {
         return entity != null && (ACTIVE_LEGENDS.containsKey(entity.getUUID()) || entity.entityTags().contains(LEGEND_TAG));
     }
 
-    /** Natural rare spawning + authentic mechanic ticking for all active Local Legends. */
+    /** Pure helper: deadline 1 Minecraft week (7 days = 168,000 ticks) from {@code currentDayTime}. */
+    public static long computeDespawnDeadline(long currentDayTime) {
+        return Math.max(0L, currentDayTime) + DESPAWN_DURATION_TICKS;
+    }
+
+    /** Pure helper: true once world day time reaches or passes this Local Legend's individual deadline. */
+    public static boolean shouldDespawnAt(long currentDayTime, long despawnDeadlineDayTime) {
+        return currentDayTime >= despawnDeadlineDayTime;
+    }
+
+    /** Pure helper: preserves remaining countdown cleanly if an admin rewinds world time backwards. */
+    public static long adjustDeadlineForClockRewind(long currentDayTime, long lastActivityDayTime, long currentDeadline) {
+        if (currentDayTime >= lastActivityDayTime) return currentDeadline;
+        long remaining = Math.max(0L, currentDeadline - lastActivityDayTime);
+        return Math.max(0L, currentDayTime) + Math.min(DESPAWN_DURATION_TICKS, remaining);
+    }
+
+    public static long parseExpireTag(Iterable<String> tags) {
+        if (tags == null) return -1L;
+        for (String t : tags) {
+            if (t != null && t.startsWith(EXPIRE_TAG_PREFIX)) {
+                try {
+                    return Long.parseLong(t.substring(EXPIRE_TAG_PREFIX.length()));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return -1L;
+    }
+
+    public static LegendType parseTypeTag(Iterable<String> tags) {
+        if (tags == null) return null;
+        for (String t : tags) {
+            if (t != null && t.startsWith(TYPE_TAG_PREFIX)) {
+                return LegendType.fromId(t.substring(TYPE_TAG_PREFIX.length()));
+            }
+        }
+        return null;
+    }
+
+    private static void writeExpireTag(LivingEntity mob, long expireDayTime) {
+        if (mob == null) return;
+        List<String> stale = new ArrayList<>();
+        for (String tag : mob.entityTags()) {
+            if (tag.startsWith(EXPIRE_TAG_PREFIX)) {
+                stale.add(tag);
+            }
+        }
+        for (String tag : stale) {
+            mob.removeTag(tag);
+        }
+        mob.addTag(EXPIRE_TAG_PREFIX + expireDayTime);
+    }
+
+    private static long currentOverworldDayTime(ServerLevel world) {
+        if (world == null || world.getServer() == null || world.getServer().overworld() == null) return 0L;
+        return world.getServer().overworld().getOverworldClockTime();
+    }
+
+    /**
+     * Resets THIS SPECIFIC Local Legend's independent 1-Minecraft-week despawn timer (called whenever
+     * the Local Legend is attacked OR deals damage to a player!).
+     */
+    public static void resetDespawnTimer(ServerLevel world, LivingEntity mob) {
+        if (world == null || mob == null) return;
+        long nowDayTime = currentOverworldDayTime(world);
+        long newDeadline = computeDespawnDeadline(nowDayTime);
+        ActiveLegend leg = ACTIVE_LEGENDS.get(mob.getUUID());
+        if (leg != null) {
+            leg.lastActivityDayTime = nowDayTime;
+            leg.despawnAtDayTime = newDeadline;
+        }
+        if (mob.entityTags().contains(LEGEND_TAG)) {
+            writeExpireTag(mob, newDeadline);
+        }
+    }
+
+    /** Called whenever a Local Legend deals damage to a player — resets ONLY that legend's 1-week despawn timer! */
+    public static void onLegendDealtDamageToPlayer(ServerLevel world, LivingEntity legend, ServerPlayer victimPlayer) {
+        if (world == null || legend == null || victimPlayer == null || !isLocalLegend(legend)) return;
+        resetDespawnTimer(world, legend);
+    }
+
+    /**
+     * Restores tracking (or immediately despawns expired legends!) when a Local Legend entity loads
+     * from a chunk or saved world, ensuring every legend's 1-week timer persists across unloads/restarts!
+     */
+    public static void onEntityLoaded(ServerLevel world, Entity entity) {
+        if (world == null || !(entity instanceof Mob mob) || !mob.entityTags().contains(LEGEND_TAG)) return;
+        long nowDayTime = currentOverworldDayTime(world);
+        long expireAt = parseExpireTag(mob.entityTags());
+        if (expireAt < 0L) {
+            expireAt = computeDespawnDeadline(nowDayTime);
+            writeExpireTag(mob, expireAt);
+        }
+        if (shouldDespawnAt(nowDayTime, expireAt)) {
+            ActiveLegend existing = ACTIVE_LEGENDS.remove(mob.getUUID());
+            if (existing != null) existing.bossBar.removeAllPlayers();
+            mob.discard();
+            return;
+        }
+        if (!ACTIVE_LEGENDS.containsKey(mob.getUUID())) {
+            LegendType type = parseTypeTag(mob.entityTags());
+            if (type == null) type = LegendType.ROCKY_AVILDSEN;
+            ACTIVE_LEGENDS.put(mob.getUUID(), new ActiveLegend(
+                    mob.getUUID(), world.dimension().identifier().toString(),
+                    type, mob.getX(), mob.getY(), mob.getZ(),
+                    nowDayTime, expireAt));
+        }
+    }
+
+    /** Natural rare spawning + authentic mechanic ticking + independent 1-week despawn timers for all Local Legends. */
     public static void tick(MinecraftServer server) {
         if (server == null) return;
         long time = server.overworld().getGameTime();
+        long currentDayTime = server.overworld().getOverworldClockTime();
 
-        // 1. Tick all active Local Legends
+        // 1. Tick all active Local Legends (each tracks its own separate 1-Minecraft-week despawn timer!)
         Iterator<Map.Entry<UUID, ActiveLegend>> it = ACTIVE_LEGENDS.entrySet().iterator();
         while (it.hasNext()) {
             ActiveLegend leg = it.next().getValue();
@@ -232,7 +351,44 @@ public final class LocalLegendManager {
                 it.remove();
                 continue;
             }
+
+            // Preserve remaining time cleanly if world time was rewound via /time set
+            if (currentDayTime < leg.lastActivityDayTime) {
+                leg.despawnAtDayTime = adjustDeadlineForClockRewind(currentDayTime, leg.lastActivityDayTime, leg.despawnAtDayTime);
+                leg.lastActivityDayTime = currentDayTime;
+                Entity loaded = world.getEntity(leg.mobUuid);
+                if (loaded instanceof Mob loadedMob) {
+                    writeExpireTag(loadedMob, leg.despawnAtDayTime);
+                }
+            }
+
             Entity ent = world.getEntity(leg.mobUuid);
+
+            // Check individual 1-Minecraft-week despawn deadline (even if chunk is unloaded!)
+            if (shouldDespawnAt(currentDayTime, leg.despawnAtDayTime)) {
+                if (ent instanceof Mob expiredMob && expiredMob.isAlive()) {
+                    world.sendParticles(ParticleTypes.PORTAL,
+                            expiredMob.getX(), expiredMob.getY() + expiredMob.getBbHeight() * 0.5, expiredMob.getZ(),
+                            28, 0.7, 0.9, 0.7, 0.12);
+                    for (ServerPlayer sp : world.players()) {
+                        if (sp.distanceToSqr(expiredMob) <= 96.0 * 96.0) {
+                            sp.sendSystemMessage(Component.literal("✦ Local Legend [" + leg.type.region + "]: "
+                                    + leg.type.displayName + " faded away after 1 week without battle.")
+                                    .withStyle(s -> s.withColor(0xAAAAAA)));
+                        }
+                    }
+                    expiredMob.discard();
+                }
+                leg.bossBar.removeAllPlayers();
+                it.remove();
+                continue;
+            }
+
+            // Chunk temporarily unloaded: hide boss bar while unloaded, but keep tracking its independent 1-week timer!
+            if (ent == null) {
+                leg.bossBar.removeAllPlayers();
+                continue;
+            }
             if (!(ent instanceof Mob mob) || !mob.isAlive()) {
                 leg.bossBar.removeAllPlayers();
                 it.remove();
@@ -258,18 +414,6 @@ public final class LocalLegendManager {
                     closestDistSq = dSq;
                     closestPlayer = sp;
                 }
-            }
-
-            if (closestDistSq > 160.0 * 160.0) {
-                leg.idleAwayTicks++;
-                if (leg.idleAwayTicks > 7200) {
-                    mob.discard();
-                    leg.bossBar.removeAllPlayers();
-                    it.remove();
-                    continue;
-                }
-            } else {
-                leg.idleAwayTicks = 0;
             }
 
             if (time % 8 == 0) {
@@ -916,8 +1060,9 @@ public final class LocalLegendManager {
                 0.50f, rgb, 1);
     }
 
-    /** Called when a Local Legend takes a hit (handles Cocijo Reflection, Charge Interrupts, Bronzelock Adaptation, Mandragora Dendro RES!). */
+    /** Called when a Local Legend takes a hit (resets its 1-week despawn timer + handles Cocijo Reflection, Charge Interrupts, Bronzelock Adaptation, Mandragora Dendro RES!). */
     public static void onLegendDamaged(ServerLevel world, LivingEntity victim, LivingEntity attacker, Element hitEl, boolean isBlunt) {
+        resetDespawnTimer(world, victim);
         ActiveLegend leg = ACTIVE_LEGENDS.get(victim.getUUID());
         if (leg == null) return;
 
@@ -1141,6 +1286,10 @@ public final class LocalLegendManager {
         mob.setPersistenceRequired();
         mob.setGlowingTag(true);
         mob.addTag(LEGEND_TAG);
+        mob.addTag(TYPE_TAG_PREFIX + type.id);
+        long nowDayTime = currentOverworldDayTime(world);
+        long despawnAt = computeDespawnDeadline(nowDayTime);
+        writeExpireTag(mob, despawnAt);
         mob.setCustomName(Component.literal("★ " + type.displayName + " ★").withStyle(s -> s.withColor(type.rgb)));
         mob.setCustomNameVisible(true);
 
@@ -1157,7 +1306,7 @@ public final class LocalLegendManager {
 
         world.addFreshEntity(mob);
         ActiveLegend active = new ActiveLegend(mob.getUUID(), world.dimension().identifier().toString(),
-                type, mob.getX(), mob.getY(), mob.getZ());
+                type, mob.getX(), mob.getY(), mob.getZ(), nowDayTime, despawnAt);
         ACTIVE_LEGENDS.put(mob.getUUID(), active);
 
         for (ServerPlayer sp : world.players()) {

@@ -1601,6 +1601,9 @@ public final class ElementalCombatEngine {
         if (element == Element.CRYO) {
             freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), 2);
         }
+        if (target instanceof ServerPlayer spTarget && causer != null && com.genshincraft.world.LocalLegendManager.isLocalLegend(causer)) {
+            com.genshincraft.world.LocalLegendManager.onLegendDealtDamageToPlayer(world, causer, spTarget);
+        }
         boolean isPlayerTarget = target instanceof Player;
         boolean hadInfraredBefore = aura.getInfraredCharges() > 0;
         boolean suppressReplica = (target instanceof com.genshincraft.entity.ReplicaEntity)

@@ -4064,5 +4064,35 @@ public class GenshinSystemsTest {
         assertTrue(finalMixins.contains("AnvilMenuMixin"));
         String finalClientMixins = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
         assertTrue(finalClientMixins.contains("AnvilScreenMixin") && finalClientMixins.contains("EnchantmentOptionButtonMixin"));
+
+        // 11. Local Legend separate 1-Minecraft-week (168,000 ticks) despawn timers + combat reset (attacked or dealt dmg to player)!
+        assertEquals(7L * 24_000L, com.genshincraft.world.LocalLegendManager.DESPAWN_DURATION_TICKS);
+        long legASpawn = 24_000L; // Day 2
+        long legBSpawn = 72_000L; // Day 4
+        long legADeadline = com.genshincraft.world.LocalLegendManager.computeDespawnDeadline(legASpawn);
+        long legBDeadline = com.genshincraft.world.LocalLegendManager.computeDespawnDeadline(legBSpawn);
+        assertEquals(192_000L, legADeadline);
+        assertEquals(240_000L, legBDeadline);
+        assertFalse(com.genshincraft.world.LocalLegendManager.shouldDespawnAt(legADeadline - 1L, legADeadline));
+        assertTrue(com.genshincraft.world.LocalLegendManager.shouldDespawnAt(legADeadline, legADeadline));
+        assertFalse(com.genshincraft.world.LocalLegendManager.shouldDespawnAt(legADeadline, legBDeadline),
+                "Each Local Legend must track its own separate 1-week despawn timer!");
+        // Resetting Legend A's timer on Day 6 (120,000) pushes ONLY A to 288,000 while B stays at 240,000
+        long legAReset = com.genshincraft.world.LocalLegendManager.computeDespawnDeadline(120_000L);
+        assertEquals(288_000L, legAReset);
+        assertTrue(com.genshincraft.world.LocalLegendManager.shouldDespawnAt(240_000L, legBDeadline));
+        assertFalse(com.genshincraft.world.LocalLegendManager.shouldDespawnAt(240_000L, legAReset));
+        // Clock rewind preservation + persisted tag parsing
+        assertEquals(100_000L, com.genshincraft.world.LocalLegendManager.adjustDeadlineForClockRewind(0L, 100_000L, 200_000L));
+        assertEquals(288_000L, com.genshincraft.world.LocalLegendManager.parseExpireTag(java.util.List.of("genshincraft_local_legend", "gc_ll_expire:288000")));
+        assertEquals(com.genshincraft.world.LocalLegendManager.LegendType.COCIJO,
+                com.genshincraft.world.LocalLegendManager.parseTypeTag(java.util.List.of("gc_ll_type:cocijo")));
+        String legendSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/LocalLegendManager.java"));
+        assertTrue(legendSrc.contains("resetDespawnTimer") && legendSrc.contains("onLegendDealtDamageToPlayer")
+                && !legendSrc.contains("idleAwayTicks"),
+                "Local Legends must use per-legend 1-week combat-reset timers instead of idleAwayTicks!");
+        String livMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/LivingEntityMixin.java"));
+        assertTrue(livMixinSrc.contains("onLegendDealtDamageToPlayer"),
+                "LivingEntityMixin must reset a Local Legend's timer whenever it deals damage to a player!");
     }
 }
