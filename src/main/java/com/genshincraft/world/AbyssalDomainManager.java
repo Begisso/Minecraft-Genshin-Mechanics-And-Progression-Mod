@@ -4,12 +4,16 @@ import com.genshincraft.GenshinCraftMod;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.GenshinWorldData;
 import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.element.Element;
+import com.genshincraft.entity.ElementalSlimeAccess;
+import com.genshincraft.item.ElementalShieldItem;
 import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -23,12 +27,15 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.cubemob.Slime;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -42,6 +49,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -96,11 +104,19 @@ public final class AbyssalDomainManager {
     private static int kills = 0;
     private static int totalSpawned = 0;
     private static UUID challengerUuid = null;
-    private static ResourceKey<Level> returnDim = Level.OVERWORLD;
+    private static ResourceKey<Level> returnDim = null;
     private static Vec3 returnPos = new Vec3(0.0, 80.0, 0.0);
     private static float returnYaw = 0.0f;
     private static final Set<UUID> ACTIVE_ARENA_MOBS = ConcurrentHashMap.newKeySet();
     private static ServerBossEvent domainBossBar = null;
+    private static List<EntityType<?>> cachedModdedHostilePool = null;
+
+    private static final List<String> MODDED_MOB_EXCLUDED_TOKENS = List.of(
+            "boss", "dragon", "wither", "warden", "dummy", "projectile", "summon",
+            "part", "hitbox", "mount", "npc", "trader", "villager", "effect",
+            "marker", "display", "spawner", "minecart", "boat", "egg", "orb",
+            "arrow", "fireball", "laser", "beam", "falling_block"
+    );
 
     private AbyssalDomainManager() {}
 
@@ -334,7 +350,7 @@ public final class AbyssalDomainManager {
         TELEPORT_COOLDOWN.put(player.getUUID(), time + 40L);
         if (domainBossBar != null) domainBossBar.removePlayer(player);
 
-        ServerLevel targetWorld = server.getLevel(returnDim);
+        ServerLevel targetWorld = returnDim != null ? server.getLevel(returnDim) : null;
         if (targetWorld == null) targetWorld = server.overworld();
         TeleportTransition transition = new TeleportTransition(
                 targetWorld, returnPos, Vec3.ZERO, returnYaw, player.getXRot(), TeleportTransition.DO_NOTHING);
@@ -472,21 +488,23 @@ public final class AbyssalDomainManager {
             }
         }
 
-        Mob mob = createRandomArenaMob(arena);
+        Mob mob = createRandomArenaMob(arena, sx, sz);
         if (mob == null) return;
 
         mob.snapTo(sx, ARENA_FLOOR_Y + 0.15, sz, RNG.nextFloat() * 360f, 0f);
         // 10× Max HP!
         var hpAttr = mob.getAttribute(Attributes.MAX_HEALTH);
         if (hpAttr != null) {
-            double boostedHp = Math.max(20.0, hpAttr.getBaseValue()) * MOB_STAT_MULTIPLIER;
+            double baseHp = Math.min(250.0, Math.max(20.0, hpAttr.getBaseValue()));
+            double boostedHp = baseHp * MOB_STAT_MULTIPLIER;
             hpAttr.setBaseValue(boostedHp);
             mob.setHealth((float) boostedHp);
         }
         // 10× Attack Damage!
         var atkAttr = mob.getAttribute(Attributes.ATTACK_DAMAGE);
         if (atkAttr != null) {
-            double boostedAtk = Math.max(2.0, atkAttr.getBaseValue()) * MOB_STAT_MULTIPLIER;
+            double baseAtk = Math.min(35.0, Math.max(2.0, atkAttr.getBaseValue()));
+            double boostedAtk = baseAtk * MOB_STAT_MULTIPLIER;
             atkAttr.setBaseValue(boostedAtk);
         }
         var followAttr = mob.getAttribute(Attributes.FOLLOW_RANGE);
@@ -496,7 +514,7 @@ public final class AbyssalDomainManager {
         mob.setPersistenceRequired();
         mob.addTag(ARENA_MOB_TAG);
         mob.setTarget(player);
-        equipRandomMobGear(mob);
+        equipRandomMobGear(mob, arena);
 
         arena.addFreshEntity(mob);
         ACTIVE_ARENA_MOBS.add(mob.getUUID());
@@ -505,8 +523,106 @@ public final class AbyssalDomainManager {
         arena.sendParticles(new DustParticleOptions(0xA048FF, 1.6f), sx, ARENA_FLOOR_Y + 1.0, sz, 10, 0.45, 0.65, 0.45, 0.04);
     }
 
-    private static Mob createRandomArenaMob(ServerLevel arena) {
-        int roll = RNG.nextInt(18);
+    /**
+     * Pure eligibility check for third-party modded entities in the Abyssal Domain Pocket Arena:
+     * includes all summonable hostile {@link MobCategory#MONSTER} mobs from installed mods while
+     * safely excluding bosses, dummies, projectiles, passive creatures, and oversized colossi.
+     */
+    public static boolean isEligibleModdedArenaMob(Identifier id, MobCategory category, boolean canSummon,
+                                                   float width, float height) {
+        if (id == null || category != MobCategory.MONSTER || !canSummon) return false;
+        String ns = id.getNamespace();
+        if ("minecraft".equals(ns) || GenshinCraftMod.MOD_ID.equals(ns)) return false;
+        if (width <= 0.1f || width > 4.5f || height <= 0.1f || height > 6.5f) return false;
+        String path = id.getPath().toLowerCase(Locale.ROOT);
+        for (String bad : MODDED_MOB_EXCLUDED_TOKENS) {
+            if (path.contains(bad)) return false;
+        }
+        return true;
+    }
+
+    private static List<EntityType<?>> resolveModdedHostilePool() {
+        if (cachedModdedHostilePool != null) return cachedModdedHostilePool;
+        List<EntityType<?>> found = new ArrayList<>();
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if (isEligibleModdedArenaMob(id, type.getCategory(), type.canSummon(), type.getWidth(), type.getHeight())) {
+                found.add(type);
+            }
+        }
+        cachedModdedHostilePool = found;
+        return cachedModdedHostilePool;
+    }
+
+    private static boolean isDisallowedArenaMobInstance(Mob mob) {
+        if (mob == null) return true;
+        if (mob instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
+                || mob instanceof net.minecraft.world.entity.boss.wither.WitherBoss
+                || mob instanceof net.minecraft.world.entity.monster.warden.Warden
+                || mob instanceof com.genshincraft.entity.TrainingDummyEntity
+                || mob instanceof com.genshincraft.entity.ReplicaEntity) {
+            return true;
+        }
+        var hp = mob.getAttribute(Attributes.MAX_HEALTH);
+        return hp != null && hp.getBaseValue() > 250.0;
+    }
+
+    private static Mob trySpawnModdedArenaMob(ServerLevel arena, double sx, double sz) {
+        List<EntityType<?>> pool = resolveModdedHostilePool();
+        for (int tries = 0; tries < 5 && !pool.isEmpty(); tries++) {
+            int idx = RNG.nextInt(pool.size());
+            EntityType<?> type = pool.get(idx);
+            try {
+                Entity created = type.create(arena, EntitySpawnReason.EVENT);
+                if (created instanceof Mob mob && !isDisallowedArenaMobInstance(mob)) {
+                    mob.snapTo(sx, ARENA_FLOOR_Y + 0.15, sz, RNG.nextFloat() * 360f, 0f);
+                    try {
+                        mob.finalizeSpawn(arena, arena.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.EVENT, null);
+                    } catch (Throwable ignored) {
+                        // Some modded mobs only initialize cleanly without finalizeSpawn
+                    }
+                    return mob;
+                }
+                if (created != null) created.discard();
+                pool.remove(idx);
+            } catch (Throwable t) {
+                pool.remove(idx);
+            }
+        }
+        return null;
+    }
+
+    private static Mob createElementalSlime(ServerLevel arena) {
+        Slime slime = EntityTypes.SLIME.create(arena, EntitySpawnReason.EVENT);
+        if (slime != null) {
+            slime.setSize(RNG.nextBoolean() ? 2 : 3, true);
+            if (slime instanceof ElementalSlimeAccess acc) {
+                Element[] nine = Element.nineElements();
+                acc.genshincraft$setSlimeElement(nine[RNG.nextInt(nine.length)]);
+            }
+        }
+        return slime;
+    }
+
+    private static Mob createRandomArenaMob(ServerLevel arena, double sx, double sz) {
+        List<EntityType<?>> moddedPool = resolveModdedHostilePool();
+        double rollType = RNG.nextDouble();
+        if (!moddedPool.isEmpty()) {
+            // When third-party mob mods are installed: 45% Modded Mobs, 20% GenshinCraft Elemental Slimes, 35% Vanilla Mobs!
+            if (rollType < 0.45) {
+                Mob modded = trySpawnModdedArenaMob(arena, sx, sz);
+                if (modded != null) return modded;
+            } else if (rollType < 0.65) {
+                Mob slime = createElementalSlime(arena);
+                if (slime != null) return slime;
+            }
+        } else if (rollType < 0.28) {
+            // No third-party mob mods installed: 28% GenshinCraft Elemental Slimes (all 9 elements!), 72% Vanilla Mobs!
+            Mob slime = createElementalSlime(arena);
+            if (slime != null) return slime;
+        }
+
+        int roll = RNG.nextInt(22);
         return switch (roll) {
             case 0 -> EntityTypes.ZOMBIE.create(arena, EntitySpawnReason.EVENT);
             case 1 -> EntityTypes.HUSK.create(arena, EntitySpawnReason.EVENT);
@@ -525,11 +641,15 @@ public final class AbyssalDomainManager {
             case 14 -> EntityTypes.WITHER_SKELETON.create(arena, EntitySpawnReason.EVENT);
             case 15 -> EntityTypes.BREEZE.create(arena, EntitySpawnReason.EVENT);
             case 16 -> EntityTypes.HOGLIN.create(arena, EntitySpawnReason.EVENT);
-            default -> EntityTypes.RAVAGER.create(arena, EntitySpawnReason.EVENT);
+            case 17 -> EntityTypes.RAVAGER.create(arena, EntitySpawnReason.EVENT);
+            case 18 -> EntityTypes.FROSTBITE.create(arena, EntitySpawnReason.EVENT);
+            case 19 -> EntityTypes.PARCHED.create(arena, EntitySpawnReason.EVENT);
+            case 20 -> EntityTypes.CREAKING.create(arena, EntitySpawnReason.EVENT);
+            default -> EntityTypes.MAGMA_CUBE.create(arena, EntitySpawnReason.EVENT);
         };
     }
 
-    private static void equipRandomMobGear(Mob mob) {
+    private static void equipRandomMobGear(Mob mob, ServerLevel arena) {
         if (mob instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) {
             if (mob instanceof net.minecraft.world.entity.monster.skeleton.WitherSkeleton) {
                 mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
@@ -540,6 +660,16 @@ public final class AbyssalDomainManager {
             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
         } else if (mob instanceof net.minecraft.world.entity.monster.illager.Vindicator) {
             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        }
+        // 25% chance for humanoid arena mobs with an empty offhand to wield one of GenshinCraft's Elemental Shields!
+        if (mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()
+                && (mob instanceof net.minecraft.world.entity.monster.zombie.Zombie
+                || mob instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton
+                || mob instanceof net.minecraft.world.entity.monster.illager.Vindicator)
+                && RNG.nextDouble() < 0.25) {
+            Element[] nine = Element.nineElements();
+            Element shieldEl = nine[RNG.nextInt(nine.length)];
+            mob.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ElementalShieldItem.itemForElement(shieldEl)));
         }
         for (EquipmentSlot s : EquipmentSlot.values()) mob.setDropChance(s, 0.0f);
     }
@@ -688,5 +818,6 @@ public final class AbyssalDomainManager {
         gateSealed = false;
         runCompleted = false;
         arenaBuilt = false;
+        cachedModdedHostilePool = null;
     }
 }

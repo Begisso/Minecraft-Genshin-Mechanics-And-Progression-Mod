@@ -3873,5 +3873,34 @@ public class GenshinSystemsTest {
                 java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldOverlayRenderer.java"));
         assertTrue(worldOverlaySrc.contains("Math.atan2(diff.x, diff.z)"),
                 "Absorb tether beam must point from Entity A to Entity B without inverted X sign!");
+
+        // 7. Abyssal Domain Pocket Arena dynamically includes compatible third-party modded hostile mobs + GenshinCraft Elemental Slimes
+        assertTrue(com.genshincraft.world.AbyssalDomainManager.isEligibleModdedArenaMob(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("cataclysm", "deepling"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 0.8f, 2.0f),
+                "Normal third-party modded MONSTER must be eligible for Pocket Arena!");
+        assertTrue(com.genshincraft.world.AbyssalDomainManager.isEligibleModdedArenaMob(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("born_in_chaos_v1", "skeleton_thrasher"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 1.0f, 2.5f));
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.isEligibleModdedArenaMob(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("cataclysm", "ignis_boss"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 2.0f, 4.0f),
+                "Modded bosses must be excluded from Pocket Arena!");
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.isEligibleModdedArenaMob(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("alexsmobs", "grizzly_bear"),
+                net.minecraft.world.entity.MobCategory.CREATURE, true, 1.5f, 1.5f),
+                "Non-MONSTER passive/neutral creatures must be excluded!");
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.isEligibleModdedArenaMob(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("mymod", "colossal_titan"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 8.0f, 14.0f),
+                "Oversized colossi must be excluded!");
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.isEligibleModdedArenaMob(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("genshincraft", "training_dummy"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 0.8f, 2.0f),
+                "GenshinCraft utility entities must never be pulled into modded pool!");
+        String arenaSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/world/AbyssalDomainManager.java"));
+        assertTrue(arenaSrc.contains("BuiltInRegistries.ENTITY_TYPE") && arenaSrc.contains("createElementalSlime"),
+                "AbyssalDomainManager must scan BuiltInRegistries.ENTITY_TYPE for modded mobs and spawn GenshinCraft Elemental Slimes!");
     }
 }
