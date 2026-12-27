@@ -118,6 +118,7 @@ public final class ClientGenshinState {
     public static final List<FloatingPopup> POPUPS = new ArrayList<>();
     public static final List<BloomFlash> BLOOM_FLASHES = new ArrayList<>();
     public static final List<ActiveSkillVfx> ACTIVE_VFX = new ArrayList<>();
+    public static final List<ActiveSkillVfx> ABYSSAL_PORTALS = new ArrayList<>();
     public static CompoundTag lastWishResult = null;
     public static long lastWishResultTimeMs = 0L;
 
@@ -338,6 +339,11 @@ public final class ClientGenshinState {
 
     public static void addSkillVfx(int kind, double x, double y, double z, float yawRad, float pitchRad,
                                    float radius, float durationSec, int rgbColor, int variant) {
+        if (kind == com.genshincraft.network.GenshinNetworking.SkillVfxPayload.ABYSSAL_SPAWN_PORTAL) {
+            if (ABYSSAL_PORTALS.size() >= 128) ABYSSAL_PORTALS.remove(0);
+            ABYSSAL_PORTALS.add(new ActiveSkillVfx(kind, x, y, z, yawRad, pitchRad, radius, durationSec, rgbColor, variant));
+            return;
+        }
         if (ACTIVE_VFX.size() > 96) ACTIVE_VFX.remove(0);
         ACTIVE_VFX.add(new ActiveSkillVfx(kind, x, y, z, yawRad, pitchRad, radius, durationSec, rgbColor, variant));
         if (kind == com.genshincraft.network.GenshinNetworking.SkillVfxPayload.BARBARA_SKILL_BURST) {
@@ -353,6 +359,7 @@ public final class ClientGenshinState {
         }
         BLOOM_FLASHES.removeIf(f -> now - f.createdMs > 460L);
         ACTIVE_VFX.removeIf(v -> now - v.createdMs > v.durationMs);
+        ABYSSAL_PORTALS.removeIf(p -> now - p.createdMs > p.durationMs);
         ENTITY_AURAS.entrySet().removeIf(e -> now - e.getValue().updatedMs() > 8000L);
     }
 
@@ -366,6 +373,7 @@ public final class ClientGenshinState {
         POPUPS.clear();
         BLOOM_FLASHES.clear();
         ACTIVE_VFX.clear();
+        ABYSSAL_PORTALS.clear();
         clearSkillHoldState();
         clearHoldAndSprintState();
         lastGenshinAttackMs = 0L;

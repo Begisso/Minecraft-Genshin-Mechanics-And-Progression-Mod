@@ -55,7 +55,8 @@ public abstract class ServerLevelMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;tick()V")
     )
     private void genshincraft$freezeMobTick(Entity entity) {
-        if (!genshincraft$handleFrozenMobTick(entity)) {
+        if (!com.genshincraft.world.AbyssalMoonManager.tickEmergingMob(entity)
+                && !genshincraft$handleFrozenMobTick(entity)) {
             entity.tick();
         }
     }

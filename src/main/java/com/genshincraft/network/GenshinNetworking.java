@@ -402,6 +402,7 @@ public final class GenshinNetworking {
         public static final int KINICH_AJAW_BREATH = 65;
         public static final int KAZUHA_MAPLE_PULSE = 66;
         public static final int VARKA_DUAL_SLASH = 67;
+        public static final int ABYSSAL_SPAWN_PORTAL = 68;
 
         public static final Type<SkillVfxPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "skill_vfx"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SkillVfxPayload> CODEC = StreamCodec.of(
@@ -682,6 +683,19 @@ public final class GenshinNetworking {
         SkillVfxPayload payload = new SkillVfxPayload(kind, x, y, z, yawRad, pitchRad, radius, durationSec, rgbColor & 0xFFFFFF, variant);
         for (ServerPlayer p : world.players()) {
             if (p.distanceToSqr(x, y, z) <= 64.0 * 64.0) {
+                ServerPlayNetworking.send(p, payload);
+            }
+        }
+    }
+
+    /** Broadcasts an Abyssal Moon purple rift portal up to 88 blocks away so players see mobs emerging across the landscape. */
+    public static void broadcastAbyssalSpawnPortal(ServerLevel world, double x, double y, double z,
+                                                   float radius, float durationSec) {
+        if (world == null || world.players().isEmpty()) return;
+        SkillVfxPayload payload = new SkillVfxPayload(
+                SkillVfxPayload.ABYSSAL_SPAWN_PORTAL, x, y, z, 0f, 0f, radius, durationSec, 0xA844FF, 0);
+        for (ServerPlayer p : world.players()) {
+            if (p.distanceToSqr(x, y, z) <= 88.0 * 88.0) {
                 ServerPlayNetworking.send(p, payload);
             }
         }

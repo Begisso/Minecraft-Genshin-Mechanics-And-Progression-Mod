@@ -7,6 +7,7 @@ import com.genshincraft.network.GenshinNetworking;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -17,6 +18,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -31,8 +33,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Weekly Overworld Event — Abyssal Moon (every 7th Minecraft day: Night 7, 14, 21, 28...):
@@ -58,9 +65,32 @@ public final class AbyssalMoonManager {
     public static final double ARTIFACT_HIGHER_TIER_MULTIPLIER = 2.0;
     public static final int TREE_DROP_AMOUNT_MULTIPLIER = 5;
 
+    /** Purple rift portal & mob upward emergence timing (ticks / seconds). */
+    public static final int PORTAL_OPEN_TICKS = 5;
+    public static final int PORTAL_EMERGE_END_TICKS = 21;
+    public static final float PORTAL_TOTAL_DURATION_SEC = 2.35f;
+
     public static final String ABYSSAL_MOON_MOB_TAG = "genshincraft_abyss_moon_mob";
 
     private static final ThreadLocal<Boolean> SPAWN_CAP_BOOST_ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    private static final class EmergingMobState {
+        final double spawnX, spawnY, spawnZ;
+        final double emergeDepth;
+        final long startedGameTick;
+        int ageTicks = 0;
+
+        EmergingMobState(double spawnX, double spawnY, double spawnZ, double emergeDepth, long startedGameTick) {
+            this.spawnX = spawnX;
+            this.spawnY = spawnY;
+            this.spawnZ = spawnZ;
+            this.emergeDepth = emergeDepth;
+            this.startedGameTick = startedGameTick;
+        }
+    }
+
+    private static final Map<UUID, EmergingMobState> EMERGING_MOBS = new ConcurrentHashMap<>();
+    private static long lastPortalSoundTick = -100L;
 
     private static boolean lastBroadcastActive = false;
     private static boolean forcedActive = false;
@@ -159,6 +189,24 @@ public final class AbyssalMoonManager {
         ServerLevel overworld = server.overworld();
         if (overworld == null) return;
 
+        // Safety cleanup for any emerging mob whose chunk unloaded or timed out before completing emergence
+        if (!EMERGING_MOBS.isEmpty()) {
+            long nowTick = overworld.getGameTime();
+            Iterator<Map.Entry<UUID, EmergingMobState>> it = EMERGING_MOBS.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<UUID, EmergingMobState> entry = it.next();
+                EmergingMobState st = entry.getValue();
+                if (nowTick - st.startedGameTick > 50L) {
+                    Entity e = overworld.getEntity(entry.getKey());
+                    if (e instanceof Mob m) {
+                        m.noPhysics = false;
+                        m.setPos(st.spawnX, st.spawnY + 0.02, st.spawnZ);
+                    }
+                    it.remove();
+                }
+            }
+        }
+
         boolean activeNow = isAbyssalMoonActive(overworld);
 
         // Enforce 0.5x Overworld clock speed (2x night duration!) while Abyssal Moon is active, 1.0x otherwise
@@ -241,9 +289,130 @@ public final class AbyssalMoonManager {
         // Dramatically increased chance of being outfitted in armor, weapons & Elemental Shields!
         applyAbyssalMoonGear(level, mob, level.getRandom());
 
-        level.sendParticles(new DustParticleOptions(0x9C42FF, 1.35f),
-                mob.getX(), mob.getY() + mob.getBbHeight() * 0.55, mob.getZ(),
-                5, 0.35, 0.45, 0.35, 0.02);
+        // Open a glowing purple Abyssal Rift Portal beneath the mob and smoothly raise the mob up out of it!
+        beginMobPortalEmergence(level, mob);
+    }
+
+    /**
+     * Smoothstep emergence fraction in [0, 1] for a mob rising up out of its Abyssal Moon portal:
+     * - ticks [0..PORTAL_OPEN_TICKS]: 0.0 (portal rips open first)
+     * - ticks (PORTAL_OPEN_TICKS..PORTAL_EMERGE_END_TICKS): smooth rise from 0.0 -> 1.0
+     * - ticks >= PORTAL_EMERGE_END_TICKS: 1.0 (fully emerged & free!)
+     */
+    public static float computePortalEmergenceFraction(int ageTicks) {
+        if (ageTicks <= PORTAL_OPEN_TICKS) return 0.0f;
+        if (ageTicks >= PORTAL_EMERGE_END_TICKS) return 1.0f;
+        float u = (ageTicks - PORTAL_OPEN_TICKS) / (float) (PORTAL_EMERGE_END_TICKS - PORTAL_OPEN_TICKS);
+        return u * u * (3.0f - 2.0f * u);
+    }
+
+    /**
+     * Visual scale curve for the purple Abyssal Moon spawn portal across normalized progress t in [0, 1]:
+     * - [0.00..0.14]: rapid pop-open (0.0 -> ~1.04 -> 1.0)
+     * - [0.14..0.80]: open & subtly pulsing while mob rises out and for a small post-emergence delay
+     * - [0.80..1.00]: smooth spiral collapse shut (1.0 -> 0.0)
+     */
+    public static float computePortalVisualScale(float t) {
+        float clamped = Math.max(0.0f, Math.min(1.0f, t));
+        if (clamped <= 0.0f || clamped >= 1.0f) return 0.0f;
+        if (clamped < 0.14f) {
+            float u = clamped / 0.14f;
+            return (float) Math.sin(u * Math.PI * 0.5) * (1.0f + 0.10f * (1.0f - u));
+        }
+        if (clamped < 0.80f) {
+            return 1.0f + 0.035f * (float) Math.sin(clamped * 28.0f);
+        }
+        float c = (clamped - 0.80f) / 0.20f;
+        float rem = 1.0f - c;
+        return rem * rem;
+    }
+
+    private static void beginMobPortalEmergence(ServerLevel level, Mob mob) {
+        double spawnX = mob.getX();
+        double spawnY = mob.getY();
+        double spawnZ = mob.getZ();
+
+        // Passengers (e.g. Spider Jockey riders) ride up with their vehicle's portal without spawning a duplicate rift
+        if (!mob.isPassenger()) {
+            double emergeDepth = Math.min(3.0, Math.max(0.85, mob.getBbHeight() * 0.96));
+            float portalRadius = (float) Math.min(3.0, Math.max(0.95, mob.getBbWidth() * 0.95 + 0.45));
+
+            EMERGING_MOBS.put(mob.getUUID(), new EmergingMobState(spawnX, spawnY, spawnZ, emergeDepth, level.getGameTime()));
+            mob.noPhysics = true;
+            mob.setPos(spawnX, spawnY - emergeDepth, spawnZ);
+            mob.setDeltaMovement(Vec3.ZERO);
+            mob.fallDistance = 0f;
+
+            GenshinNetworking.broadcastAbyssalSpawnPortal(
+                    level, spawnX, spawnY, spawnZ, portalRadius, PORTAL_TOTAL_DURATION_SEC);
+
+            level.sendParticles(new DustParticleOptions(0xA844FF, 1.45f),
+                    spawnX, spawnY + 0.14, spawnZ, 8, portalRadius * 0.35, 0.12, portalRadius * 0.35, 0.02);
+            level.sendParticles(ParticleTypes.PORTAL,
+                    spawnX, spawnY + 0.35, spawnZ, 10, portalRadius * 0.32, 0.25, portalRadius * 0.32, 0.08);
+
+            long gameTime = level.getGameTime();
+            if (gameTime - lastPortalSoundTick >= 5L) {
+                lastPortalSoundTick = gameTime;
+                float pitch = 0.54f + level.getRandom().nextFloat() * 0.22f;
+                level.playSound(null, spawnX, spawnY + 0.5, spawnZ,
+                        SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 0.30f, pitch);
+            }
+        } else {
+            level.sendParticles(new DustParticleOptions(0x9C42FF, 1.35f),
+                    spawnX, spawnY + mob.getBbHeight() * 0.55, spawnZ, 5, 0.35, 0.45, 0.35, 0.02);
+        }
+    }
+
+    /**
+     * Smoothly lifts an emerging Abyssal Moon mob straight UP out of its opening purple portal.
+     * Called from {@code ServerLevelMixin} in place of normal {@code Entity.tick()} during the ~1s emergence.
+     * Returns {@code true} while the mob is still emerging (suppressing gravity/AI/wall suffocation),
+     * and {@code false} once emerged so full combat AI resumes immediately!
+     */
+    public static boolean tickEmergingMob(Entity entity) {
+        if (EMERGING_MOBS.isEmpty() || !(entity instanceof Mob mob)) return false;
+        EmergingMobState state = EMERGING_MOBS.get(mob.getUUID());
+        if (state == null) return false;
+
+        if (!mob.isAlive() || mob.isRemoved()) {
+            mob.noPhysics = false;
+            EMERGING_MOBS.remove(mob.getUUID());
+            return false;
+        }
+
+        state.ageTicks++;
+        if (state.ageTicks >= PORTAL_EMERGE_END_TICKS) {
+            EMERGING_MOBS.remove(mob.getUUID());
+            mob.setPos(state.spawnX, state.spawnY + 0.02, state.spawnZ);
+            mob.noPhysics = false;
+            mob.fallDistance = 0f;
+            mob.setDeltaMovement(0.0, 0.06, 0.0);
+            if (mob.level() instanceof ServerLevel sl) {
+                sl.sendParticles(new DustParticleOptions(0xC868FF, 1.35f),
+                        state.spawnX, state.spawnY + 0.25, state.spawnZ, 7, 0.40, 0.25, 0.40, 0.03);
+            }
+            return false;
+        }
+
+        float riseFrac = computePortalEmergenceFraction(state.ageTicks);
+        double prevY = mob.getY();
+        double targetY = state.spawnY - state.emergeDepth * (1.0 - riseFrac);
+        mob.noPhysics = true;
+        mob.getNavigation().stop();
+        mob.fallDistance = 0f;
+        mob.setOnGround(false);
+        mob.baseTick();
+        mob.setPos(state.spawnX, targetY, state.spawnZ);
+        mob.setDeltaMovement(0.0, Math.max(0.0, targetY - prevY), 0.0);
+
+        if (state.ageTicks % 3 == 0 && mob.level() instanceof ServerLevel sl) {
+            sl.sendParticles(new DustParticleOptions(0xBA52FF, 1.15f),
+                    state.spawnX, state.spawnY + 0.18, state.spawnZ, 3, 0.35, 0.15, 0.35, 0.02);
+            sl.sendParticles(ParticleTypes.PORTAL,
+                    state.spawnX, state.spawnY + 0.45, state.spawnZ, 4, 0.30, 0.30, 0.30, 0.06);
+        }
+        return true;
     }
 
     private static void applyAbyssalMoonGear(ServerLevel level, Mob mob, RandomSource rng) {
@@ -340,12 +509,26 @@ public final class AbyssalMoonManager {
     }
 
     public static void clearAll(MinecraftServer server) {
-        if (server != null && Math.abs(appliedClockRate - 1.0f) > 0.01f) {
-            Holder<WorldClock> clock = overworldClock(server);
-            if (clock != null) {
-                server.clockManager().setRate(clock, 1.0f);
+        if (server != null) {
+            if (Math.abs(appliedClockRate - 1.0f) > 0.01f) {
+                Holder<WorldClock> clock = overworldClock(server);
+                if (clock != null) {
+                    server.clockManager().setRate(clock, 1.0f);
+                }
+            }
+            ServerLevel overworld = server.overworld();
+            if (overworld != null && !EMERGING_MOBS.isEmpty()) {
+                for (Map.Entry<UUID, EmergingMobState> entry : EMERGING_MOBS.entrySet()) {
+                    Entity e = overworld.getEntity(entry.getKey());
+                    if (e instanceof Mob m) {
+                        m.noPhysics = false;
+                        m.setPos(entry.getValue().spawnX, entry.getValue().spawnY + 0.02, entry.getValue().spawnZ);
+                    }
+                }
             }
         }
+        EMERGING_MOBS.clear();
+        lastPortalSoundTick = -100L;
         lastBroadcastActive = false;
         forcedActive = false;
         appliedClockRate = 1.0f;

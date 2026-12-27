@@ -3953,5 +3953,28 @@ public class GenshinSystemsTest {
         String nightTreeSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/NightEventManager.java"));
         assertTrue(nightTreeSrc.contains("AbyssalMoonManager.empowerMobForAbyssalMoon(world, mob)"),
                 "Abyssal Moon mob buffs (2x HP/DMG & gear) must apply to all Artifact Tree wave guardians too!");
+
+        // Verify Abyssal Moon purple spawn portal + upward mob emergence curves & hook!
+        assertEquals(68, com.genshincraft.network.GenshinNetworking.SkillVfxPayload.ABYSSAL_SPAWN_PORTAL);
+        assertEquals(0.0f, com.genshincraft.world.AbyssalMoonManager.computePortalEmergenceFraction(0), 1e-4f);
+        assertEquals(0.0f, com.genshincraft.world.AbyssalMoonManager.computePortalEmergenceFraction(
+                com.genshincraft.world.AbyssalMoonManager.PORTAL_OPEN_TICKS), 1e-4f);
+        float midRise = com.genshincraft.world.AbyssalMoonManager.computePortalEmergenceFraction(13);
+        assertTrue(midRise > 0.35f && midRise < 0.65f, "Mob must smoothly rise upward mid-emergence, got " + midRise);
+        assertEquals(1.0f, com.genshincraft.world.AbyssalMoonManager.computePortalEmergenceFraction(
+                com.genshincraft.world.AbyssalMoonManager.PORTAL_EMERGE_END_TICKS), 1e-4f);
+
+        assertEquals(0.0f, com.genshincraft.world.AbyssalMoonManager.computePortalVisualScale(0.0f), 1e-4f);
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.computePortalVisualScale(0.14f) >= 0.95f,
+                "Portal must fully open before mob emerges!");
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.computePortalVisualScale(0.75f) >= 0.95f,
+                "Portal must linger open briefly after mob emerges!");
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.computePortalVisualScale(0.92f) < 0.25f,
+                "Portal must smoothly close after the post-emergence delay!");
+        assertEquals(0.0f, com.genshincraft.world.AbyssalMoonManager.computePortalVisualScale(1.0f), 1e-4f);
+
+        String srvLevelMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/ServerLevelMixin.java"));
+        assertTrue(srvLevelMixinSrc.contains("AbyssalMoonManager.tickEmergingMob"),
+                "ServerLevelMixin must drive upward mob emergence out of Abyssal Moon portals!");
     }
 }

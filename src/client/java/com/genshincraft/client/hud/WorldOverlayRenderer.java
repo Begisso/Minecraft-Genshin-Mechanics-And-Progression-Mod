@@ -206,6 +206,13 @@ public final class WorldOverlayRenderer {
             renderSkillVfx(poseStack, collector, camera, camPos, vfx, progress);
         }
 
+        // === 3A. ABYSSAL MOON PURPLE MOB SPAWN PORTALS (OPEN -> MOB RISES UP -> DELAY -> CLOSE) ===
+        for (ClientGenshinState.ActiveSkillVfx portal : ClientGenshinState.ABYSSAL_PORTALS) {
+            if (camPos.distanceToSqr(portal.x, portal.y, portal.z) > 96.0 * 96.0) continue;
+            float progress = Math.min(1.0f, (now - portal.createdMs) / (float) portal.durationMs);
+            renderAbyssalSpawnPortal(poseStack, collector, camera, camPos, portal, progress);
+        }
+
         // === 3B. PERSISTENT SIGNATURE GENSHIN AURAS, DOMES & MORPHS ===
         var pData = ClientGenshinState.playerData;
         if (pData != null) {
@@ -2495,5 +2502,120 @@ public final class WorldOverlayRenderer {
                     145, 255, 220, (int) (alpha * 0.88f));
         });
         poseStack.popPose();
+    }
+
+    /**
+     * Abyssal Moon Hostile Spawn Portal:
+     * Opens a swirling dark-void purple rift on the ground, projects a rising violet emergence column
+     * while the spawned mob ascends up out of the portal, lingers briefly, and snaps shut!
+     */
+    private static void renderAbyssalSpawnPortal(PoseStack poseStack, SubmitNodeCollector collector,
+                                                 CameraRenderState camera, Vec3 camPos,
+                                                 ClientGenshinState.ActiveSkillVfx portal, float t) {
+        float scale = com.genshincraft.world.AbyssalMoonManager.computePortalVisualScale(t);
+        if (scale <= 0.015f) return;
+
+        float r = portal.radius * scale;
+        float alphaEnv = t < 0.08f
+                ? Math.max(0.0f, t / 0.08f)
+                : (t > 0.84f ? Math.max(0.0f, (1.0f - t) / 0.16f) : 1.0f);
+        int baseAlpha = Math.max(0, Math.min(255, (int) (alphaEnv * 240.0f)));
+        if (baseAlpha <= 4) return;
+
+        double px = portal.x;
+        double py = portal.y;
+        double pz = portal.z;
+
+        // 1. Deep void cosmic hole disc directly on the floor (creates dark rift cavity beneath rising mob!)
+        poseStack.pushPose();
+        poseStack.translate(px - camPos.x, py + 0.045 - camPos.y, pz - camPos.z);
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
+            int segs = 16;
+            float holeR = r * 0.88f;
+            int holeA = Math.min(242, (int) (alphaEnv * 238.0f));
+            for (int i = 0; i < segs; i++) {
+                double a0 = (Math.PI * 2.0 * i) / segs;
+                double a1 = (Math.PI * 2.0 * (i + 1)) / segs;
+                float x0 = (float) (Math.cos(a0) * holeR);
+                float z0 = (float) (Math.sin(a0) * holeR);
+                float x1 = (float) (Math.cos(a1) * holeR);
+                float z1 = (float) (Math.sin(a1) * holeR);
+                vc.addVertex(pose, 0f, 0f, 0f).setColor(16, 3, 30, holeA).setUv(0.5f, 0.5f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, x0, 0f, z0).setColor(44, 10, 78, holeA).setUv(0.35f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, x1, 0f, z1).setColor(44, 10, 78, holeA).setUv(0.65f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                vc.addVertex(pose, 0f, 0f, 0f).setColor(16, 3, 30, holeA).setUv(0.5f, 0.5f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+            }
+        });
+        poseStack.popPose();
+
+        // 2. Rotating Abyssal purple rift mandala + counter-rotating electric-violet vortex spiral
+        float spinBoost = t > 0.80f ? 1.0f + ((t - 0.80f) / 0.20f) * 2.2f : 1.0f;
+        renderTexturedGroundDisc(poseStack, collector, camPos, FIELD_ABYSS_TEX,
+                px, py + 0.068, pz, r * 1.14f, t * 5.6f * spinBoost, 206, 94, 255, baseAlpha);
+        renderTexturedGroundDisc(poseStack, collector, camPos, VFX_VORTEX_SPIRAL_TEX,
+                px, py + 0.092, pz, r * 0.92f, -t * 11.2f * spinBoost, 234, 146, 255, (int) (baseAlpha * 0.90f));
+
+        // 3. Luminous purple outer portal ring + bright lavender inner energy rim
+        renderHorizontalRing(poseStack, collector, camPos, px, py + 0.108, pz,
+                r * 1.04f, Math.max(0.10f, r * 0.22f), 20, t * 4.2f, 180, 56, 255, baseAlpha);
+        renderHorizontalRing(poseStack, collector, camPos, px, py + 0.118, pz,
+                r * 0.78f, Math.max(0.06f, r * 0.10f), 20, -t * 6.4f, 240, 186, 255, (int) (baseAlpha * 0.92f));
+
+        // 4. Vertical rising purple emergence energy column + 4 upward-swirling ribbons while mob rises out!
+        float beamEnv = t < 0.12f
+                ? Math.max(0.0f, (t - 0.03f) / 0.09f)
+                : (t < 0.52f ? 1.0f : (t < 0.72f ? (0.72f - t) / 0.20f : 0.0f));
+        if (beamEnv > 0.02f) {
+            float colHeight = Math.max(1.65f, portal.radius * 1.80f) * (0.65f + 0.35f * beamEnv);
+            float botR = r * 0.86f;
+            float topR = r * 1.04f;
+            int botA = Math.max(4, Math.min(180, (int) (beamEnv * alphaEnv * 148.0f)));
+            poseStack.pushPose();
+            poseStack.translate(px - camPos.x, py + 0.07 - camPos.y, pz - camPos.z);
+            collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
+                int segs = 12;
+                float rot = t * 6.5f;
+                for (int i = 0; i < segs; i++) {
+                    double a0 = rot + (Math.PI * 2.0 * i) / segs;
+                    double a1 = rot + (Math.PI * 2.0 * (i + 1)) / segs;
+                    float bx0 = (float) (Math.cos(a0) * botR), bz0 = (float) (Math.sin(a0) * botR);
+                    float bx1 = (float) (Math.cos(a1) * botR), bz1 = (float) (Math.sin(a1) * botR);
+                    float tx0 = (float) (Math.cos(a0 + 0.35) * topR), tz0 = (float) (Math.sin(a0 + 0.35) * topR);
+                    float tx1 = (float) (Math.cos(a1 + 0.35) * topR), tz1 = (float) (Math.sin(a1 + 0.35) * topR);
+                    vc.addVertex(pose, bx0, 0f, bz0).setColor(178, 62, 255, botA).setUv(0.35f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                    vc.addVertex(pose, bx1, 0f, bz1).setColor(178, 62, 255, botA).setUv(0.65f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                    vc.addVertex(pose, tx1, colHeight, tz1).setColor(232, 165, 255, 0).setUv(0.65f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                    vc.addVertex(pose, tx0, colHeight, tz0).setColor(232, 165, 255, 0).setUv(0.35f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                }
+                // 4 bright lavender energy tendrils spiraling upward out of the rift
+                int streakA = Math.min(220, (int) (beamEnv * alphaEnv * 195.0f));
+                for (int s = 0; s < 4; s++) {
+                    float phase = (t * 4.2f + s * 0.25f) % 1.0f;
+                    double ang = s * (Math.PI * 0.5) + t * 8.5;
+                    float y0 = phase * colHeight * 0.55f;
+                    float y1 = Math.min(colHeight, y0 + colHeight * 0.42f);
+                    float rad = r * 0.76f;
+                    float cx0 = (float) (Math.cos(ang) * rad), cz0 = (float) (Math.sin(ang) * rad);
+                    float cx1 = (float) (Math.cos(ang + 0.55) * rad), cz1 = (float) (Math.sin(ang + 0.55) * rad);
+                    float nx = (float) (-Math.sin(ang) * 0.08f), nz = (float) (Math.cos(ang) * 0.08f);
+                    vc.addVertex(pose, cx0 - nx, y0, cz0 - nz).setColor(242, 188, 255, streakA).setUv(0.35f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                    vc.addVertex(pose, cx0 + nx, y0, cz0 + nz).setColor(242, 188, 255, streakA).setUv(0.65f, 0.35f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                    vc.addVertex(pose, cx1 + nx * 0.4f, y1, cz1 + nz * 0.4f).setColor(200, 110, 255, 0).setUv(0.65f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                    vc.addVertex(pose, cx1 - nx * 0.4f, y1, cz1 - nz * 0.4f).setColor(200, 110, 255, 0).setUv(0.35f, 0.65f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0f, 1f, 0f);
+                }
+            });
+            poseStack.popPose();
+        }
+
+        // 5. Crisp purple-white core flash on portal tear-open and final snap-close!
+        if (t < 0.16f) {
+            float flashEnv = 1.0f - (t / 0.16f);
+            renderBillboardGlow(poseStack, collector, camera, camPos, px, py + 0.28, pz,
+                    portal.radius * (0.45f + 0.55f * (1.0f - flashEnv)), 235, 168, 255, (int) (flashEnv * 215.0f));
+        } else if (t > 0.84f) {
+            float closeFlash = (float) Math.sin(((t - 0.84f) / 0.16f) * Math.PI);
+            renderBillboardGlow(poseStack, collector, camera, camPos, px, py + 0.22, pz,
+                    portal.radius * 0.65f * Math.max(0.2f, scale), 240, 180, 255, (int) (closeFlash * 225.0f));
+        }
     }
 }
