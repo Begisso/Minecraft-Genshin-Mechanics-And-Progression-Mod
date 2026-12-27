@@ -114,6 +114,17 @@ public final class GenshinServerHandler {
             ServerPlayer player = ctx.player();
             ctx.server().execute(() -> handleCharacterAction(player, payload));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.SelectTableEnchantmentPayload.TYPE, (payload, ctx) -> {
+            ServerPlayer player = ctx.player();
+            ctx.server().execute(() -> {
+                if (player.containerMenu instanceof net.minecraft.world.inventory.EnchantmentMenu menu
+                        && menu.containerId == payload.containerId()
+                        && menu instanceof com.genshincraft.enchantment.EnchantmentTableAccess acc) {
+                    acc.genshincraft$setChosenEnchantment(payload.choiceSlot(), payload.enchantId());
+                }
+            });
+        });
     }
 
     private static void handleWish(ServerPlayer player, String bannerId, String targetFiveStarId, int requestedCount) {

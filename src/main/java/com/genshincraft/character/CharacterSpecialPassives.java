@@ -13,9 +13,11 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Implements authentic Genshin Impact Character Special / Utility / Exploration Passives
@@ -26,6 +28,9 @@ public final class CharacterSpecialPassives {
     private CharacterSpecialPassives() {}
 
     public static final int NOELLE_DEVOTION_COOLDOWN_TICKS = 1200; // 60s authentic Devotion CD
+
+    /** Client-side hook registered by GenshinCraftClient so AnvilMenu client preview sees Diluc in party! */
+    public static volatile Predicate<Player> clientDilucForgePassivePredicate = player -> false;
 
     private static final Set<String> MATERIAL_REFUND_CHARS = Set.of(
             "mona", "albedo", "sucrose", "xingqiu", "eula", "layla", "yae_miko", "ayaka", "dori"
@@ -250,6 +255,25 @@ public final class CharacterSpecialPassives {
             if (DOUBLE_COOK_CHARS.contains(id)) return true;
         }
         return false;
+    }
+
+    /**
+     * Diluc's Dawn Forge Mastery utility passive (active whenever Diluc is in the 4-slot party):
+     * - Anvil material repair: +1 extra free repair before material cost starts increasing!
+     * - Anvil same-tool repair: +1 extra free repair & halved efficiency decay (-7.5% vs -15%, 35% floor vs 20%)!
+     * - Prototype Billet forging: -40% Iron & Coal Block craft cost (50 -> 30 each)!
+     */
+    public static boolean hasDilucForgePassive(PlayerGenshinData data) {
+        return data != null && data.isInParty("diluc");
+    }
+
+    /** Works seamlessly on BOTH ServerPlayer and client LocalPlayer! */
+    public static boolean hasDilucForgePassive(Player player) {
+        if (player == null) return false;
+        if (player instanceof ServerPlayer sp) {
+            return hasDilucForgePassive(GenshinAttachments.getPlayerData(sp));
+        }
+        return clientDilucForgePassivePredicate.test(player);
     }
 
     /**

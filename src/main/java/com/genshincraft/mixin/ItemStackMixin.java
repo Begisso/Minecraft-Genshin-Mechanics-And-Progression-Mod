@@ -53,5 +53,16 @@ public abstract class ItemStackMixin {
         if (!extra.isEmpty()) {
             lines.addAll(extra);
         }
+        ItemStack self = (ItemStack) (Object) this;
+        int repairs = com.genshincraft.enchantment.AnvilAndXpRules.getRepairCount(self);
+        if (repairs > 0) {
+            boolean hasDiluc = com.genshincraft.character.CharacterSpecialPassives.hasDilucForgePassive(player);
+            int nextMat = com.genshincraft.enchantment.AnvilAndXpRules.extraRepairMaterialsRequired(repairs, hasDiluc);
+            int effPct = (int) Math.round(com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(repairs, hasDiluc) * 100.0);
+            String matStr = nextMat == 0 ? "+0 mat" : ("+" + nextMat + " mat");
+            String tag = hasDiluc ? " (Diluc)" : "";
+            lines.add(Component.literal("Anvil Repairs: " + repairs + " · Next: " + matStr + " / " + effPct + "% tool eff." + tag)
+                    .withStyle(hasDiluc ? ChatFormatting.GOLD : ChatFormatting.GRAY));
+        }
     }
 }

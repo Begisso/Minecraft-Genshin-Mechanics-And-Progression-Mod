@@ -110,6 +110,9 @@ public class GenshinCraftClient implements ClientModInitializer {
         HoldAttackAndSprintRules.clientBurstLockedPredicate = id -> false;
         HoldAttackAndSprintRules.clientInFlightPredicate = player ->
                 ClientGenshinState.playerData != null && ClientGenshinState.playerData.isInGenshinFlight();
+        com.genshincraft.character.CharacterSpecialPassives.clientDilucForgePassivePredicate = player ->
+                ClientGenshinState.playerData != null
+                        && com.genshincraft.character.CharacterSpecialPassives.hasDilucForgePassive(ClientGenshinState.playerData);
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             GitUpdateChecker.onWorldJoin();

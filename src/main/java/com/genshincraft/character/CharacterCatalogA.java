@@ -134,7 +134,7 @@ final class CharacterCatalogA {
                 SkillStyle.CLEAVE, BurstStyle.INFUSION_STANCE, CRIT_RATE,
                 "Searing Onslaught", "Low-CD no-ICD Pyro cleave weaving seamlessly with normals.", 5,
                 "Dawn", "Soaring flaming Phoenix wave + 12s Pyro Weapon Infusion.", 50,
-                "Relentless (Rebalanced)", "Normal & Skill hits deal +20% bonus DMG.",
+                "Relentless (Rebalanced)", "Normal & Skill hits deal +20% bonus DMG. Forge Passive: +1 free Anvil repair, slower tool repair decay & -40% Billet craft cost.",
                 "Blessing of Phoenix (Rebalanced)", "During Pyro Infusion: +25% Pyro DMG & +15% Melt/Vape CRIT DMG."));
         reg.accept(balanced("jean", "Jean", "Mondstadt", 5, ANEMO, SWORD, HEALER_SUPPORT, true, ScalingStat.ATK,
                 SkillStyle.VORTEX_PULL, BurstStyle.TEAM_BUFF_FIELD, HEALING_BONUS,

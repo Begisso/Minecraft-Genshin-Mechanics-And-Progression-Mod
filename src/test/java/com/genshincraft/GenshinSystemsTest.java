@@ -3977,5 +3977,92 @@ public class GenshinSystemsTest {
         String srvLevelMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/ServerLevelMixin.java"));
         assertTrue(srvLevelMixinSrc.contains("AbyssalMoonManager.tickEmergingMob"),
                 "ServerLevelMixin must drive upward mob emergence out of Abyssal Moon portals!");
+
+        // 9. Enchanting Table fix (SlotGroupMixin click passthrough), 30-bookshelf cap, & 30-book dual enchantment chooser!
+        assertEquals(30, com.genshincraft.enchantment.EnchantingTableRules.MAX_BOOKSHELVES);
+        assertEquals(30, com.genshincraft.enchantment.EnchantingTableRules.DUAL_CHOICE_REQUIRED_BOOKSHELVES);
+        assertEquals(0, com.genshincraft.enchantment.EnchantingTableRules.clampBookshelfCount(-5));
+        assertEquals(15, com.genshincraft.enchantment.EnchantingTableRules.clampBookshelfCount(15));
+        assertEquals(30, com.genshincraft.enchantment.EnchantingTableRules.clampBookshelfCount(30));
+        assertEquals(30, com.genshincraft.enchantment.EnchantingTableRules.clampBookshelfCount(48));
+        assertEquals(30, com.genshincraft.enchantment.EnchantingTableRules.maxSlot2LevelForBookshelves(15));
+        assertEquals(60, com.genshincraft.enchantment.EnchantingTableRules.maxSlot2LevelForBookshelves(30));
+        assertFalse(com.genshincraft.enchantment.EnchantingTableRules.canChooseTwoEnchantments(15));
+        assertFalse(com.genshincraft.enchantment.EnchantingTableRules.canChooseTwoEnchantments(29));
+        assertTrue(com.genshincraft.enchantment.EnchantingTableRules.canChooseTwoEnchantments(30));
+
+        // High-power enchanting (Lv.60 at 30 books) must still keep Protection IV (maxCost=45) & Elemental Arrows (maxCost=50) eligible!
+        int protAt60 = com.genshincraft.enchantment.EnchantingTableRules.resolveLevelForHighPower(
+                1, 4, 65, lvl -> 1 + (lvl - 1) * 11, lvl -> 12 + (lvl - 1) * 11);
+        assertEquals(4, protAt60, "Protection IV must remain eligible at 30-bookshelf enchanting power!");
+        int arrowAt60 = com.genshincraft.enchantment.EnchantingTableRules.resolveLevelForHighPower(
+                1, 1, 65, lvl -> 20, lvl -> 50);
+        assertEquals(1, arrowAt60, "Flame / Elemental Arrows (maxCost=50) must remain eligible at 30-bookshelf enchanting power!");
+        int sharpAt10 = com.genshincraft.enchantment.EnchantingTableRules.computeChosenLevelForSlot(
+                1, 5, 10, 10, lvl -> 1 + (lvl - 1) * 11);
+        int sharpAt60 = com.genshincraft.enchantment.EnchantingTableRules.computeChosenLevelForSlot(
+                1, 5, 60, 10, lvl -> 1 + (lvl - 1) * 11);
+        assertTrue(sharpAt10 >= 1 && sharpAt10 < sharpAt60, "Chosen enchantment level must scale with slot cost!");
+        assertEquals(5, sharpAt60, "Lv.60 slot must grant max level (Sharpness V) for chosen enchantments!");
+
+        String updatedMixins = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/genshincraft.mixins.json"));
+        assertTrue(updatedMixins.contains("EnchantingTableBlockMixin")
+                && updatedMixins.contains("EnchantmentHelperMixin")
+                && updatedMixins.contains("EnchantmentMenuMixin"));
+        String updatedClientMixins = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
+        assertTrue(updatedClientMixins.contains("SlotGroupMixin") && updatedClientMixins.contains("EnchantmentScreenMixin"),
+                "SlotGroupMixin (click-blocking fix) & EnchantmentScreenMixin must be registered!");
+
+        // 10. Anvil overhaul (no XP scaling, no 40-level cap, flat XP points for Anvil & Enchanting, +1 material / efficiency decay, Diluc forge passive)!
+        // Exact XP <-> level round-trip
+        for (int lv : new int[]{0, 1, 7, 15, 16, 29, 30, 31, 50, 70, 100}) {
+            int xp = com.genshincraft.enchantment.AnvilAndXpRules.totalXpForLevel(lv);
+            assertEquals(lv, com.genshincraft.enchantment.AnvilAndXpRules.levelForTotalXp(xp),
+                    "Exact levelForTotalXp round-trip failed for level " + lv);
+        }
+        // Flat XP costs for Anvil & Enchanting Table (independent of player level & NO 40-level cap!)
+        assertEquals(7, com.genshincraft.enchantment.AnvilAndXpRules.anvilXpCostForOperationLevels(1));
+        assertEquals(40, com.genshincraft.enchantment.AnvilAndXpRules.anvilXpCostForOperationLevels(4));
+        assertEquals(2920, com.genshincraft.enchantment.AnvilAndXpRules.anvilXpCostForOperationLevels(40));
+        assertTrue(com.genshincraft.enchantment.AnvilAndXpRules.anvilXpCostForOperationLevels(60) > 2920,
+                "Anvil must have no 40-level cap!");
+        assertEquals(306, com.genshincraft.enchantment.AnvilAndXpRules.enchantmentXpCost(2, 30));
+        assertEquals(1092, com.genshincraft.enchantment.AnvilAndXpRules.enchantmentXpCost(2, 60));
+
+        // Material repair scaling (+1 per repair) & Diluc (+1 free repair before increase)
+        assertEquals(0, com.genshincraft.enchantment.AnvilAndXpRules.extraRepairMaterialsRequired(0, false));
+        assertEquals(1, com.genshincraft.enchantment.AnvilAndXpRules.extraRepairMaterialsRequired(1, false));
+        assertEquals(2, com.genshincraft.enchantment.AnvilAndXpRules.extraRepairMaterialsRequired(2, false));
+        assertEquals(0, com.genshincraft.enchantment.AnvilAndXpRules.extraRepairMaterialsRequired(0, true));
+        assertEquals(0, com.genshincraft.enchantment.AnvilAndXpRules.extraRepairMaterialsRequired(1, true),
+                "Diluc passive must allow 1 extra repair before material cost increases!");
+        assertEquals(1, com.genshincraft.enchantment.AnvilAndXpRules.extraRepairMaterialsRequired(2, true));
+
+        // Same-tool repair efficiency fall-off & Diluc slower fall-off + higher floor
+        assertEquals(1.00, com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(0, false), 1e-4);
+        assertEquals(0.85, com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(1, false), 1e-4);
+        assertEquals(0.70, com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(2, false), 1e-4);
+        assertEquals(0.20, com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(10, false), 1e-4);
+        assertEquals(1.00, com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(1, true), 1e-4,
+                "Diluc passive must keep 2nd same-tool repair at 100% efficiency!");
+        assertEquals(0.925, com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(2, true), 1e-4,
+                "Diluc passive must halve same-tool repair efficiency fall-off!");
+        assertEquals(0.35, com.genshincraft.enchantment.AnvilAndXpRules.sameToolRepairEfficiency(20, true), 1e-4);
+
+        // Diluc passive reduces Prototype Billet forge cost (50 -> 30 Iron & Coal Blocks)
+        assertEquals(50, com.genshincraft.enchantment.AnvilAndXpRules.billetForgeBlockCost(50, false));
+        assertEquals(30, com.genshincraft.enchantment.AnvilAndXpRules.billetForgeBlockCost(50, true),
+                "Diluc passive must reduce Prototype Billet craft cost from 50 -> 30 blocks!");
+        PlayerGenshinData dilucParty = new PlayerGenshinData();
+        dilucParty.party[0] = "diluc";
+        assertTrue(com.genshincraft.character.CharacterSpecialPassives.hasDilucForgePassive(dilucParty));
+        dilucParty.party[0] = "amber";
+        assertFalse(com.genshincraft.character.CharacterSpecialPassives.hasDilucForgePassive(dilucParty));
+
+        // Mixin registrations for Anvil & Enchantment XP points
+        String finalMixins = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/genshincraft.mixins.json"));
+        assertTrue(finalMixins.contains("AnvilMenuMixin"));
+        String finalClientMixins = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
+        assertTrue(finalClientMixins.contains("AnvilScreenMixin") && finalClientMixins.contains("EnchantmentOptionButtonMixin"));
     }
 }

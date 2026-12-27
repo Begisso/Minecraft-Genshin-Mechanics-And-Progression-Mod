@@ -633,6 +633,22 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** C2S packet sent from Enchanting Table at 30 bookshelves to choose the 1st or 2nd enchantment. */
+    public record SelectTableEnchantmentPayload(int containerId, int choiceSlot, int enchantId) implements CustomPacketPayload {
+        public static final Type<SelectTableEnchantmentPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "select_table_enchant"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SelectTableEnchantmentPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeVarInt(p.containerId);
+                    buf.writeVarInt(p.choiceSlot);
+                    buf.writeVarInt(p.enchantId);
+                },
+                buf -> new SelectTableEnchantmentPayload(buf.readVarInt(), buf.readVarInt(), buf.readVarInt())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public static void registerPayloadTypes() {
         PayloadTypeRegistry.clientboundPlay().register(SyncPlayerDataPayload.TYPE, SyncPlayerDataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncEntityAuraPayload.TYPE, SyncEntityAuraPayload.CODEC);
@@ -654,6 +670,7 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.serverboundPlay().register(SwitchPartyPayload.TYPE, SwitchPartyPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PerformWishPayload.TYPE, PerformWishPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CharacterActionPayload.TYPE, CharacterActionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(SelectTableEnchantmentPayload.TYPE, SelectTableEnchantmentPayload.CODEC);
     }
 
     public static void broadcastPopup(ServerLevel world, double x, double y, double z,

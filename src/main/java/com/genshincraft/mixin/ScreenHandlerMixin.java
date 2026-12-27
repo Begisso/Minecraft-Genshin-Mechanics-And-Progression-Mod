@@ -189,6 +189,22 @@ public abstract class ScreenHandlerMixin implements ExpandedMenuAccess {
                 if (!moved) {
                     moved = this.moveItemStackTo(stack, 9, 36, false);
                 }
+            } else if (self instanceof net.minecraft.world.inventory.EnchantmentMenu) {
+                // Route Lapis Lazuli straight to Slot 1 and enchantable items (1 max) to Slot 0!
+                if (stack.is(net.minecraft.world.item.Items.LAPIS_LAZULI)) {
+                    moved = this.moveItemStackTo(stack, 1, 2, false);
+                } else if (!this.slots.get(0).hasItem() && this.slots.get(0).mayPlace(stack)) {
+                    ItemStack single = stack.copyWithCount(1);
+                    stack.shrink(1);
+                    this.slots.get(0).setByPlayer(single);
+                    moved = true;
+                }
+                if (!moved && hotbarEnd > invMainEnd) {
+                    moved = this.moveItemStackTo(stack, invMainEnd, hotbarEnd, false);
+                }
+                if (!moved && invMainEnd > firstInv) {
+                    moved = this.moveItemStackTo(stack, firstInv, invMainEnd, false);
+                }
             } else {
                 // Try container slots before player inventory (skipping output-only slots via Slot.mayPlace)
                 if (firstInv > 0) {
