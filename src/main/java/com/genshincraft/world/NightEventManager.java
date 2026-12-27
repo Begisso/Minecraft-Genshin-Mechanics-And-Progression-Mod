@@ -400,6 +400,9 @@ public final class NightEventManager {
                 if (e == null || !e.isAlive() || !(e instanceof LivingEntity)) return true;
                 if (e instanceof Mob guardian) {
                     guardian.setGlowingTag(true);
+                    if (guardian instanceof com.genshincraft.entity.PhantomArenaTetherAccess tether && !tether.genshincraft$hasTreeArenaTether()) {
+                        tether.genshincraft$setTreeArenaTether(site.corePos, 14.0, 8);
+                    }
                     if (playerWithinRange && guardian.distanceToSqr(treeX, treeY, treeZ) <= maxDistSq) {
                         enforceGuardianAggro(guardian, owner);
                     }
@@ -663,10 +666,13 @@ public final class NightEventManager {
 
             boolean aerial = (mob.getType() == EntityTypes.PHANTOM || mob.getType() == EntityTypes.BLAZE || mob.getType() == EntityTypes.BREEZE);
             if (aerial) {
-                sy = site.corePos.getY() + (mob.getType() == EntityTypes.PHANTOM ? 7.5 : 3.0);
+                sy = site.corePos.getY() + (mob.getType() == EntityTypes.PHANTOM ? 4.5 : 3.0);
             }
 
             mob.snapTo(sx, sy, sz, RNG.nextFloat() * 360f, 0);
+            if (mob instanceof com.genshincraft.entity.PhantomArenaTetherAccess tether) {
+                tether.genshincraft$setTreeArenaTether(site.corePos, 14.0, 8);
+            }
             Element el = elems[RNG.nextInt(elems.length)];
             boolean isWarden = (mob.getType() == EntityTypes.RAVAGER || mob.getType() == EntityTypes.EVOKER);
             String title = abyssMoonWave

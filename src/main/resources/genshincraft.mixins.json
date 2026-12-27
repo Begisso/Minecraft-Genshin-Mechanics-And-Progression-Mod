@@ -26,6 +26,7 @@
     "MobEquipmentMixin",
     "MobFreezeMixin",
     "NaturalSpawnerMixin",
+    "PhantomMixin",
     "PlayerExhaustionMixin",
     "PlayerInventoryMixin",
     "PlayerMixin",

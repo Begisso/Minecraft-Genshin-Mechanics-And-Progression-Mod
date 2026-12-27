@@ -128,7 +128,7 @@ public final class HyperbloomMissileManager {
 
         sw.sendParticles(TRACE_CRYO, origin.x, origin.y, origin.z, 7, 0.16, 0.14, 0.16, 0.03);
         sw.sendParticles(ParticleTypes.SNOWFLAKE, origin.x, origin.y, origin.z, 5, 0.18, 0.18, 0.18, 0.02);
-        sw.playSound(null, origin.x, origin.y, origin.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.42f, 1.55f);
+        sw.playSound(null, origin.x, origin.y, origin.z, SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.45f, 1.60f);
         return true;
     }
 

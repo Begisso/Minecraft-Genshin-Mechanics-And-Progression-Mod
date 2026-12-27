@@ -4135,5 +4135,69 @@ public class GenshinSystemsTest {
                         && updatedLegendSrc.contains("DUO COLLISION")
                         && updatedLegendSrc.contains("FALLEN TWIN RESURRECTED"),
                 "Local Legend combat mechanics must include shield counters, Crab Tsar Hermit Seeds, Battlegoat collision, and Chizhang Twin Revive!");
+
+        // 14. Short crisp elemental reaction sounds (no 3s–8s thunder/sonic/beacon/chime/crackle/explode tails!)
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        java.util.Set<net.minecraft.sounds.SoundEvent> bannedLongReactionSounds = java.util.Set.of(
+                net.minecraft.sounds.SoundEvents.TRIDENT_THUNDER.value(),
+                net.minecraft.sounds.SoundEvents.WARDEN_SONIC_BOOM,
+                net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_CHIME,
+                net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_RESONATE,
+                net.minecraft.sounds.SoundEvents.CAMPFIRE_CRACKLE,
+                net.minecraft.sounds.SoundEvents.BEACON_ACTIVATE,
+                net.minecraft.sounds.SoundEvents.BEACON_POWER_SELECT,
+                net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE.value(),
+                net.minecraft.sounds.SoundEvents.MACE_SMASH_GROUND,
+                net.minecraft.sounds.SoundEvents.ILLUSIONER_MIRROR_MOVE,
+                net.minecraft.sounds.SoundEvents.FIREWORK_ROCKET_LARGE_BLAST,
+                net.minecraft.sounds.SoundEvents.FIREWORK_ROCKET_TWINKLE,
+                net.minecraft.sounds.SoundEvents.BREEZE_WIND_CHARGE_BURST.value(),
+                net.minecraft.sounds.SoundEvents.ENCHANTMENT_TABLE_USE
+        );
+        for (ReactionType rt : ReactionType.values()) {
+            net.minecraft.sounds.SoundEvent ev = com.genshincraft.sound.GenshinSounds.forReaction(rt, Element.PYRO);
+            assertNotNull(ev, "Reaction sound missing for " + rt);
+            assertFalse(bannedLongReactionSounds.contains(ev),
+                    "Reaction " + rt + " must not use an overly long sound event (" + ev + ")!");
+        }
+
+        // 15. All 55 Artifact Sets × 6 textures exist and the 13 formerly recolored sets now have distinct original textures!
+        java.nio.file.Path artDir = java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/artifacts");
+        String[] artSuffixes = {"", "_flower", "_plume", "_sands", "_goblet", "_circlet"};
+        for (ArtifactSet set : ArtifactSet.values()) {
+            for (String suf : artSuffixes) {
+                java.nio.file.Path p = artDir.resolve(set.id() + suf + ".png");
+                assertTrue(java.nio.file.Files.exists(p) && java.nio.file.Files.size(p) > 200,
+                        "Missing/empty artifact texture: " + p);
+            }
+        }
+        String[][] formerlyClonedPairs = {
+                {"sojourner", "wanderers_troupe"}, {"brave_heart", "gladiator"}, {"defenders_will", "husk"},
+                {"martial_artist", "crimson_witch"}, {"gambler", "noblesse_oblige"},
+                {"skys_unveiling", "nighttime_whispers"}, {"silken_moons_serenade", "emblem"},
+                {"aubade_morningstar", "ocean_hued_clam"}, {"rising_winds", "viridescent_venerer"},
+                {"celestial_gift", "golden_troupe"}, {"disenchantment_shadow", "thundering_fury"},
+                {"scarlet_proof", "harmonic_whimsy"}, {"heart_of_furnace", "unfinished_reverie"}
+        };
+        for (String[] pair : formerlyClonedPairs) {
+            byte[] a = java.nio.file.Files.readAllBytes(artDir.resolve(pair[0] + ".png"));
+            byte[] b = java.nio.file.Files.readAllBytes(artDir.resolve(pair[1] + ".png"));
+            assertFalse(java.util.Arrays.equals(a, b), "Artifact pair must have distinct original icons: " + pair[0] + " vs " + pair[1]);
+        }
+
+        // 16. Artifact Tree challenge Phantoms stay tethered to the arena (never flying away or climbing skyward!)
+        net.minecraft.world.phys.Vec3 farSky = new net.minecraft.world.phys.Vec3(120.0, 140.0, -80.0);
+        net.minecraft.world.phys.Vec3 clamped = com.genshincraft.entity.PhantomArenaTetherAccess.clampPointToArena(
+                farSky, 10.0, 20.0, 14.0, 65.0, 73.0);
+        assertEquals(14.0, Math.hypot(clamped.x - 10.0, clamped.z - 20.0), 0.01,
+                "Phantom target must be clamped horizontally within the Artifact Tree arena radius!");
+        assertEquals(73.0, clamped.y, 0.01,
+                "Phantom target altitude must be clamped low enough to fight in the Artifact Tree arena!");
+        String phantomMixinsJson = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/genshincraft.mixins.json"));
+        assertTrue(phantomMixinsJson.contains("PhantomMixin"), "PhantomMixin must be registered in genshincraft.mixins.json!");
+        String nightMgrSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/NightEventManager.java"));
+        assertTrue(nightMgrSrc.contains("genshincraft$setTreeArenaTether"),
+                "NightEventManager must tether spawned Artifact Tree Phantoms to the challenge arena!");
     }
 }

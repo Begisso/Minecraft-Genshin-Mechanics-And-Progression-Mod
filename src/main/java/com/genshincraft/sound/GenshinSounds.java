@@ -57,27 +57,27 @@ public final class GenshinSounds {
     public static SoundEvent UI_STATUE_CLOSE = SoundEvents.UI_BUTTON_CLICK.value();
     public static SoundEvent UI_TELEPORT = SoundEvents.ENDERMAN_TELEPORT;
 
-    // === 2. ELEMENTAL REACTIONS (VANILLA MINECRAFT) ===
+    // === 2. ELEMENTAL REACTIONS (SHORT, CRISP VANILLA MINECRAFT SFX — ALL <= ~1.0s!) ===
     public static SoundEvent REACTION_VAPORIZE = SoundEvents.FIRE_EXTINGUISH;
     public static SoundEvent REACTION_MELT = SoundEvents.FIRE_EXTINGUISH;
-    public static SoundEvent REACTION_OVERLOADED = SoundEvents.GENERIC_EXPLODE.value();
+    public static SoundEvent REACTION_OVERLOADED = SoundEvents.FIREWORK_ROCKET_BLAST;
     public static SoundEvent REACTION_SUPERCONDUCT = SoundEvents.PLAYER_HURT_FREEZE;
-    public static SoundEvent REACTION_ELECTRO_CHARGED = SoundEvents.TRIDENT_THUNDER.value();
-    public static SoundEvent REACTION_SWIRL_PYRO = SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
-    public static SoundEvent REACTION_SWIRL_HYDRO = SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
-    public static SoundEvent REACTION_SWIRL_CRYO = SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
-    public static SoundEvent REACTION_SWIRL_ELECTRO = SoundEvents.BREEZE_WIND_CHARGE_BURST.value();
+    public static SoundEvent REACTION_ELECTRO_CHARGED = SoundEvents.TRIDENT_HIT;
+    public static SoundEvent REACTION_SWIRL_PYRO = SoundEvents.BREEZE_SHOOT;
+    public static SoundEvent REACTION_SWIRL_HYDRO = SoundEvents.BREEZE_SHOOT;
+    public static SoundEvent REACTION_SWIRL_CRYO = SoundEvents.BREEZE_SHOOT;
+    public static SoundEvent REACTION_SWIRL_ELECTRO = SoundEvents.BREEZE_SHOOT;
     public static SoundEvent REACTION_FROZEN = SoundEvents.PLAYER_HURT_FREEZE;
-    public static SoundEvent REACTION_SHATTER = SoundEvents.MACE_SMASH_GROUND;
-    public static SoundEvent REACTION_BURNING = SoundEvents.CAMPFIRE_CRACKLE;
+    public static SoundEvent REACTION_SHATTER = SoundEvents.SPLASH_POTION_BREAK;
+    public static SoundEvent REACTION_BURNING = SoundEvents.FLINTANDSTEEL_USE;
     public static SoundEvent REACTION_BLOOM_SPAWN = SoundEvents.BONE_MEAL_USE;
     public static SoundEvent REACTION_BLOOM_EXPLODE = SoundEvents.FIREWORK_ROCKET_BLAST;
-    public static SoundEvent REACTION_BURGEON = SoundEvents.FIREWORK_ROCKET_LARGE_BLAST;
-    public static SoundEvent REACTION_HYPERBLOOM = SoundEvents.FIREWORK_ROCKET_TWINKLE;
-    public static SoundEvent REACTION_QUICKEN = SoundEvents.ENCHANTMENT_TABLE_USE;
-    public static SoundEvent REACTION_AGGRAVATE = SoundEvents.AMETHYST_BLOCK_CHIME;
+    public static SoundEvent REACTION_BURGEON = SoundEvents.FIREWORK_ROCKET_BLAST;
+    public static SoundEvent REACTION_HYPERBLOOM = SoundEvents.SHULKER_BULLET_HIT;
+    public static SoundEvent REACTION_QUICKEN = SoundEvents.SHULKER_BULLET_HIT;
+    public static SoundEvent REACTION_AGGRAVATE = SoundEvents.NOTE_BLOCK_BELL.value();
     public static SoundEvent REACTION_SPREAD = SoundEvents.BONE_MEAL_USE;
-    public static SoundEvent REACTION_CRYSTALLIZE = SoundEvents.AMETHYST_BLOCK_CHIME;
+    public static SoundEvent REACTION_CRYSTALLIZE = SoundEvents.NOTE_BLOCK_BELL.value();
     public static SoundEvent REACTION_CRYSTALLIZE_PICKUP = SoundEvents.ITEM_PICKUP;
 
     // === 3. COMBAT, IMPACTS, SHIELDS & WORLD SFX (VANILLA MINECRAFT) ===
@@ -195,21 +195,21 @@ public final class GenshinSounds {
             case FROZEN -> REACTION_FROZEN;
             case CRYSTALLIZE -> REACTION_CRYSTALLIZE;
             case SANDSTORM -> REACTION_SWIRL_PYRO;
-            case RIMEQUOD, RIMELINE -> REACTION_SUPERCONDUCT;
+            case RIMEQUOD, RIMELINE -> REACTION_SHATTER;
             case ROOT -> REACTION_BLOOM_SPAWN;
-            case SOLIDIFY -> REACTION_CRYSTALLIZE;
-            case DISPERSION -> SoundEvents.AMETHYST_BLOCK_RESONATE;
+            case SOLIDIFY -> SoundEvents.SHIELD_BREAK.value();
+            case DISPERSION -> SoundEvents.NOTE_BLOCK_BELL.value();
             case INFRARED -> SoundEvents.BLAZE_SHOOT.value();
-            case ULTRAVIOLET -> SoundEvents.BEACON_POWER_SELECT;
-            case PHOTOSYNTHESIS, GROWTH -> SoundEvents.BONE_MEAL_USE;
-            case LUMINESCENCE -> SoundEvents.AMETHYST_BLOCK_CHIME;
-            case DIFFRACTION -> SoundEvents.AMETHYST_BLOCK_RESONATE;
-            case PURIFY -> SoundEvents.BEACON_ACTIVATE;
+            case ULTRAVIOLET -> SoundEvents.NOTE_BLOCK_PLING.value();
+            case PHOTOSYNTHESIS, GROWTH -> SoundEvents.EXPERIENCE_ORB_PICKUP;
+            case LUMINESCENCE -> SoundEvents.NOTE_BLOCK_BELL.value();
+            case DIFFRACTION -> SoundEvents.SPLASH_POTION_BREAK;
+            case PURIFY -> SoundEvents.NOTE_BLOCK_PLING.value();
             case CORRUPT -> SoundEvents.FIRECHARGE_USE;
-            case ABSORB -> REACTION_ELECTRO_CHARGED;
+            case ABSORB -> SoundEvents.ENDERMAN_TELEPORT;
             case WITHER -> SoundEvents.WITHER_SHOOT;
-            case DISRUPT -> SoundEvents.WARDEN_SONIC_BOOM;
-            case REPLICA -> SoundEvents.ILLUSIONER_MIRROR_MOVE;
+            case DISRUPT -> SoundEvents.BREEZE_DEFLECT;
+            case REPLICA -> SoundEvents.ENDERMAN_TELEPORT;
         };
     }
 
@@ -223,17 +223,43 @@ public final class GenshinSounds {
         if (world == null || pos == null || type == null) return;
         SoundEvent ev = forReaction(type, swirledEl);
         float vol = switch (type) {
-            case OVERLOADED, BURGEON, SHATTER, DIFFRACTION -> 0.72f;
-            case ELECTRO_CHARGED, ABSORB, DISRUPT -> 0.44f;
-            case BURNING, WITHER -> 0.48f;
-            default -> 0.65f;
+            case OVERLOADED, BURGEON, SHATTER, DIFFRACTION -> 0.68f;
+            case ELECTRO_CHARGED, ABSORB, DISRUPT -> 0.50f;
+            case BURNING, WITHER -> 0.45f;
+            case DISPERSION, LUMINESCENCE, CRYSTALLIZE, AGGRAVATE, PURIFY, ULTRAVIOLET -> 0.62f;
+            default -> 0.60f;
         };
         float pitch = switch (type) {
-            case ELECTRO_CHARGED, DISPERSION, LUMINESCENCE -> 1.35f;
+            case VAPORIZE -> 1.45f;
+            case MELT -> 1.60f;
+            case OVERLOADED -> 1.18f;
+            case BURGEON -> 0.95f;
+            case ELECTRO_CHARGED -> 1.55f;
+            case SWIRL -> 1.25f;
+            case SANDSTORM -> 0.92f;
+            case SHATTER -> 0.92f;
+            case RIMEQUOD, RIMELINE -> 1.30f;
+            case BURNING -> 1.35f;
+            case BLOOM, ROOT -> 1.32f;
+            case SPREAD -> 1.45f;
+            case HYPERBLOOM -> 1.40f;
+            case QUICKEN -> 1.55f;
+            case AGGRAVATE -> 1.45f;
+            case CRYSTALLIZE -> 1.18f;
+            case SOLIDIFY -> 1.35f;
+            case DISPERSION -> 1.60f;
+            case INFRARED -> 1.20f;
+            case ULTRAVIOLET -> 1.50f;
+            case PHOTOSYNTHESIS, GROWTH -> 1.35f;
+            case LUMINESCENCE -> 1.70f;
+            case DIFFRACTION -> 1.50f;
             case PURIFY -> 1.25f;
-            case CORRUPT, WITHER -> 0.85f;
-            case DISRUPT -> 1.28f;
-            default -> 1.05f;
+            case CORRUPT -> 0.95f;
+            case ABSORB -> 1.45f;
+            case WITHER -> 1.20f;
+            case DISRUPT -> 0.82f;
+            case REPLICA -> 1.22f;
+            default -> 1.15f;
         };
         play(world, pos.x, pos.y + 0.6, pos.z, ev, SoundSource.PLAYERS, vol, pitch);
     }
