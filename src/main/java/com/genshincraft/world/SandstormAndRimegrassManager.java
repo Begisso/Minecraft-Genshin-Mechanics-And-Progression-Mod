@@ -309,7 +309,7 @@ public final class SandstormAndRimegrassManager {
             Element el = assigned.get(i);
             Vec3 to = mob.position().add(0, mob.getBbHeight() * 0.55, 0);
             Vec3 diff = to.subtract(from);
-            float yaw = (float) Math.atan2(-diff.x, diff.z);
+            float yaw = (float) Math.atan2(diff.x, diff.z);
             float pitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
             // Prismatic colored beam from primaryTarget -> dispersed enemy!
             GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BEAM_SHOT,

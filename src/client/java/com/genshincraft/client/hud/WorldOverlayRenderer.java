@@ -442,11 +442,14 @@ public final class WorldOverlayRenderer {
                             Vec3 diff = pb.subtract(pa);
                             double len = diff.length();
                             if (len > 0.1) {
-                                float yaw = (float) Math.atan2(-diff.x, diff.z);
+                                float yaw = (float) Math.atan2(diff.x, diff.z);
                                 float pitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
                                 renderOrientedTexturedBeam(poseStack, collector, camPos, VFX_LIGHTNING_STRIKE_TEX,
-                                        pa.x, pa.y, pa.z, yaw, pitch, (float) len, 0.24f,
-                                        184, 96, 255, (int) (fade * 235.0f));
+                                        pa.x, pa.y, pa.z, yaw, pitch, (float) len, 0.28f,
+                                        184, 96, 255, (int) (fade * 240.0f));
+                                renderOrientedTexturedBeam(poseStack, collector, camPos, VFX_LIGHTNING_STRIKE_TEX,
+                                        pa.x, pa.y, pa.z, yaw, pitch, (float) len, 0.13f,
+                                        238, 188, 255, (int) (fade * 245.0f));
                             }
                         }
                     } else if (z.kind() == GenshinNetworking.ZONE_LOCAL_LEGEND) {

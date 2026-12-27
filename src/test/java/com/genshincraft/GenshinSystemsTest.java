@@ -3865,5 +3865,13 @@ public class GenshinSystemsTest {
                 java.nio.file.Path.of("src/client/java/com/genshincraft/client/render/TrainingDummyRenderer.java"));
         assertTrue(dummyRenderSrc.contains("AURA_FLAG_LUMINESCENT") && dummyRenderSrc.contains("getGenshinVfxRenderType"),
                 "TrainingDummyRenderer must switch to translucent VFX render type when Luminescent!");
+
+        // 6. Wither infectious spread must NOT be phase-locked out by (gameTime + entityId) % 20 vs 5-tick cadence!
+        assertTrue(engineSrc.contains("aura.getWitherTicks() % 20 < 5"),
+                "Wither spread must trigger cleanly once per 20 ticks regardless of entityId!");
+        String worldOverlaySrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldOverlayRenderer.java"));
+        assertTrue(worldOverlaySrc.contains("Math.atan2(diff.x, diff.z)"),
+                "Absorb tether beam must point from Entity A to Entity B without inverted X sign!");
     }
 }

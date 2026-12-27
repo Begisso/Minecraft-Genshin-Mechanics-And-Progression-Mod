@@ -77,6 +77,17 @@ public final class GenshinCommands {
                         ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("guide", ""));
                         return 1;
                     }))
+                    .then(Commands.literal("showcase")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                com.genshincraft.world.ReactionShowcaseDirector.start(p);
+                                return 1;
+                            })
+                            .then(Commands.literal("stop").executes(ctx -> {
+                                com.genshincraft.world.ReactionShowcaseDirector.stop(ctx.getSource().getServer());
+                                return 1;
+                            })))
                     .then(Commands.literal("spawnslime")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("element", StringArgument.word())

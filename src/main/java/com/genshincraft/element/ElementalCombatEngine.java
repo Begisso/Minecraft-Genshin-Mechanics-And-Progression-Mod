@@ -634,7 +634,7 @@ public final class ElementalCombatEngine {
                     if (linked != target) {
                         Vec3 from = target.position().add(0, target.getBbHeight() * 0.55, 0);
                         Vec3 diff = linked.position().add(0, linked.getBbHeight() * 0.55, 0).subtract(from);
-                        float tYaw = (float) Math.atan2(-diff.x, diff.z);
+                        float tYaw = (float) Math.atan2(diff.x, diff.z);
                         float tPitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
                         GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BEAM_SHOT,
                                 from.x, from.y, from.z, tYaw, tPitch,
@@ -2045,8 +2045,8 @@ public final class ElementalCombatEngine {
             dealRawReactionDamage(world, owner, entity, dmg, Element.ABYSS, ReactionType.WITHER);
             world.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0x5A3278, 1.45f),
                     entity.getX(), entity.getY() + 0.75, entity.getZ(), 5, 0.45, 0.45, 0.45, 0.02);
-            // Infectious spread: staggered per-mob every 20 ticks so large groups never spike on one tick!
-            if ((world.getGameTime() + entity.getId()) % 20 == 0) {
+            // Infectious spread: fires exactly once every 20 ticks (1.0s) for every withered entity (never phase-locked out by entityId!)
+            if (aura.getWitherTicks() % 20 < 5) {
                 AABB spreadBox = entity.getBoundingBox().inflate(4.5);
                 for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class, spreadBox,
                         e -> e != entity && e.isAlive() && !isProtectedTamedDog(e))) {
@@ -2054,8 +2054,16 @@ public final class ElementalCombatEngine {
                     if (na != null && !na.isWithering() && (na.hasAura(Element.DENDRO) || na.isQuickened())) {
                         na.startWither(ReactionCalculator.WITHER_DURATION_TICKS,
                                 aura.getWitherSourceLevel(), aura.getWitherSourceEm(), aura.getWitherOwnerUuid());
+                        Vec3 from = entity.position().add(0, entity.getBbHeight() * 0.55, 0);
+                        Vec3 diff = near.position().add(0, near.getBbHeight() * 0.55, 0).subtract(from);
+                        float wYaw = (float) Math.atan2(diff.x, diff.z);
+                        float wPitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
+                        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.BEAM_SHOT,
+                                from.x, from.y, from.z, wYaw, wPitch, (float) Math.max(0.8, diff.length()), 0.36f, 0x7A42B8, 0);
+                        world.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0x7242A8, 1.65f),
+                                near.getX(), near.getY() + 0.85, near.getZ(), 14, 0.45, 0.5, 0.45, 0.04);
                         GenshinNetworking.broadcastPopup(world, near.getX(), near.getY() + near.getBbHeight() + 0.9, near.getZ(),
-                                "WITHER SPREAD!", ReactionType.WITHER.argbColor(), false, true);
+                                "WITHER SPREAD!", ReactionType.WITHER.argbColor(), true, true);
                         syncEntityAura(world, near, na);
                     }
                 }

@@ -38,6 +38,7 @@ public final class ClientGenshinState {
     public static final Map<Integer, EntityAuraSnapshot> ENTITY_AURAS = new HashMap<>();
     public static volatile List<com.genshincraft.network.GenshinNetworking.WorldZoneSnapshot> WORLD_ZONES = List.of();
     public static volatile List<com.genshincraft.network.GenshinNetworking.ArtifactTreeSnapshot> ARTIFACT_TREES = List.of();
+    public static volatile com.genshincraft.network.GenshinNetworking.ShowcaseBannerPayload showcaseBanner = null;
     /** Suppresses vanilla LocalPlayer.hurtTo() damage camera shake & red flash during character/team swaps! */
     public static volatile long suppressHealthShakeUntilMs = 0L;
     public static volatile String lastSyncedActiveCharId = "";

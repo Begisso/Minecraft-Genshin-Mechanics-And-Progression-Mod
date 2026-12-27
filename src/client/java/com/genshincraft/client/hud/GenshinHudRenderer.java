@@ -44,6 +44,13 @@ public final class GenshinHudRenderer {
         int w = g.guiWidth();
         int h = g.guiHeight();
 
+        // === SHOWCASE CINEMATIC MODE: Clean native Minecraft-font title & description cards ===
+        var banner = ClientGenshinState.showcaseBanner;
+        if (banner != null && banner.active()) {
+            renderShowcaseOverlay(g, font, w, h, banner);
+            return;
+        }
+
         // === 0. ATMOSPHERIC SKY & AIM OVERLAYS (Lisa Hold E purple storm sky, Keqing Q dark night sky, Mika Hold E crossbow reticle!) ===
         if (data.lisaHoldAtmosphereTicks > 0) {
             g.fill(0, 0, w, h, 0x44320C55);
@@ -858,5 +865,78 @@ public final class GenshinHudRenderer {
 
         // === 7. RICH INLINE-ICON NOTIFICATION TOAST FEED ===
         com.genshincraft.client.ui.InlineIconTextRenderer.renderSystemToasts(g, font);
+    }
+
+    /**
+     * Renders sleek, authentic native Minecraft-font title & description cards during Reaction Showcase playback.
+     */
+    private static void renderShowcaseOverlay(GuiGraphicsExtractor g, Font font, int w, int h,
+                                              com.genshincraft.network.GenshinNetworking.ShowcaseBannerPayload b) {
+        int accent = (b.accentArgb() & 0x00FFFFFF) | 0xFF000000;
+        int dimAccent = (b.accentArgb() & 0x00FFFFFF) | 0x99000000;
+
+        // Intro (sectionIndex == 0) or Outro (sectionIndex < 0): Full cinematic center card
+        if (b.sectionIndex() <= 0) {
+            int boxW = Math.min(w - 28, 470);
+            int boxH = 92;
+            int bx = (w - boxW) / 2;
+            int by = (h - boxH) / 2;
+            g.fill(bx, by, bx + boxW, by + boxH, 0xD80A0F1A);
+            g.fill(bx, by, bx + boxW, by + 3, accent);
+            g.fill(bx, by + boxH - 2, bx + boxW, by + boxH, accent);
+            g.outline(bx, by, boxW, boxH, dimAccent);
+
+            g.centeredText(font, b.category(), w / 2, by + 10, 0xFFFFE082);
+
+            // 2.0x scaled native Minecraft pixel font main title!
+            var pose = g.pose();
+            pose.pushMatrix();
+            pose.translate(w / 2.0f, by + 26.0f);
+            pose.scale(2.0f, 2.0f);
+            g.centeredText(font, b.title(), 0, 0, accent);
+            pose.popMatrix();
+
+            g.centeredText(font, b.formula(), w / 2, by + 50, 0xFFFFFFFF);
+            g.centeredText(font, b.descLine1(), w / 2, by + 64, 0xFFD4E2F8);
+            g.centeredText(font, b.descLine2(), w / 2, by + 77, 0xFF9FB4D4);
+            return;
+        }
+
+        // Active Reaction Section (1..19):
+        // 1. Top Title + Trigger Card (native Minecraft pixel font, 1.75x title)
+        String secHeader = String.format("%02d / %02d   ·   %s", b.sectionIndex(), b.totalSections(), b.category());
+        int titleW = (int) Math.ceil(font.width(b.title()) * 1.75f);
+        int topW = Math.min(w - 24, Math.max(290, Math.max(titleW + 34, Math.max(font.width(secHeader), font.width(b.formula())) + 34)));
+        int topH = 54;
+        int tx = (w - topW) / 2;
+        int ty = 6;
+        g.fill(tx, ty, tx + topW, ty + topH, 0xCC0A0F1A);
+        g.fill(tx, ty, tx + topW, ty + 2, accent);
+        g.outline(tx, ty, topW, topH, dimAccent);
+
+        g.centeredText(font, secHeader, w / 2, ty + 6, 0xFFFFDF80);
+
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(w / 2.0f, ty + 18.0f);
+        pose.scale(1.75f, 1.75f);
+        g.centeredText(font, b.title(), 0, 0, accent);
+        pose.popMatrix();
+
+        g.centeredText(font, b.formula(), w / 2, ty + 40, 0xFFF4F8FF);
+
+        // 2. Bottom Description Bar (cleanly covers lower hotbar strip with crisp 2-line Minecraft-font explanation)
+        int maxDescW = Math.max(font.width(b.descLine1()), font.width(b.descLine2()));
+        int botW = Math.min(w - 16, Math.max(380, maxDescW + 30));
+        int botH = 36;
+        int bx = (w - botW) / 2;
+        int by = h - botH;
+        g.fill(bx, by, bx + botW, by + botH, 0xFF0A0F1A);
+        g.fill(bx, by, bx + 3, by + botH, accent);
+        g.fill(bx + botW - 3, by, bx + botW, by + botH, accent);
+        g.outline(bx, by, botW, botH, dimAccent);
+
+        g.centeredText(font, b.descLine1(), w / 2, by + 7, 0xFFFFFFFF);
+        g.centeredText(font, b.descLine2(), w / 2, by + 20, 0xFFD2E2F8);
     }
 }

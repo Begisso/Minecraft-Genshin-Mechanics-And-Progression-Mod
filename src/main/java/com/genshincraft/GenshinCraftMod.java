@@ -269,14 +269,17 @@ public class GenshinCraftMod implements ModInitializer {
         });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            DomainChallengeManager.tick(server);
-            NightEventManager.tick(server);
             BloomFlashManager.tick(server);
             com.genshincraft.world.SandstormAndRimegrassManager.tick(server);
             com.genshincraft.world.HyperbloomMissileManager.tick(server);
-            com.genshincraft.world.LocalLegendManager.tick(server);
-            com.genshincraft.world.AbyssalDomainManager.tick(server);
-            OculusWorldManager.tick(server);
+            com.genshincraft.world.ReactionShowcaseDirector.tick(server);
+            if (!com.genshincraft.world.ReactionShowcaseDirector.isRunning()) {
+                DomainChallengeManager.tick(server);
+                NightEventManager.tick(server);
+                com.genshincraft.world.LocalLegendManager.tick(server);
+                com.genshincraft.world.AbyssalDomainManager.tick(server);
+                OculusWorldManager.tick(server);
+            }
 
             Set<LivingEntity> tickedMobs = new HashSet<>();
             long time = server.overworld().getGameTime();

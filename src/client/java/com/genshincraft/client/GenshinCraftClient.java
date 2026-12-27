@@ -60,6 +60,8 @@ public class GenshinCraftClient implements ClientModInitializer {
     private boolean wasTapBurstDown = false;
     private boolean plungedThisPress = false;
     private int waterLeapCooldownTicks = 0;
+    private boolean autoShowcaseWorldCreated = false;
+    private int autoShowcaseExitDelayTicks = -1;
 
     @Override
     public void onInitializeClient() {
@@ -116,6 +118,7 @@ public class GenshinCraftClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientGenshinState.reset();
             ClientGenshinState.ARTIFACT_TREES = java.util.List.of();
+            ClientGenshinState.showcaseBanner = null;
             com.genshincraft.client.hud.WorldSenseOverlay.clearCache();
             GitUpdateChecker.onDisconnect();
         });
@@ -251,7 +254,52 @@ public class GenshinCraftClient implements ClientModInitializer {
             });
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.ShowcaseBannerPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> {
+                ClientGenshinState.showcaseBanner = payload.active() ? payload : null;
+                if (payload.active()) {
+                    ctx.client().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                }
+            });
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (com.genshincraft.world.ReactionShowcaseDirector.isAutoShowcaseEnabled()) {
+                // Auto-create & join a fresh Superflat Creative world as soon as TitleScreen appears!
+                if (!autoShowcaseWorldCreated && client.level == null
+                        && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen) {
+                    autoShowcaseWorldCreated = true;
+                    String worldDir = "ReactionShowcase_" + System.currentTimeMillis();
+                    var levelSettings = new net.minecraft.world.level.LevelSettings(
+                            "Reaction Showcase",
+                            net.minecraft.world.level.GameType.CREATIVE,
+                            new net.minecraft.world.level.LevelSettings.DifficultySettings(
+                                    net.minecraft.world.Difficulty.NORMAL, false, false),
+                            true,
+                            net.minecraft.world.level.WorldDataConfiguration.DEFAULT
+                    );
+                    var worldOpts = new net.minecraft.world.level.levelgen.WorldOptions(123456L, false, false);
+                    client.createWorldOpenFlows().createFreshLevel(
+                            worldDir,
+                            levelSettings,
+                            worldOpts,
+                            registries -> registries.lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                                    .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT)
+                                    .value()
+                                    .createWorldDimensions(),
+                            null
+                    );
+                    return;
+                }
+                // Cleanly close client shortly after showcase_done.flag is written!
+                if (autoShowcaseWorldCreated && java.nio.file.Files.exists(java.nio.file.Path.of("showcase_done.flag"))) {
+                    if (autoShowcaseExitDelayTicks < 0) autoShowcaseExitDelayTicks = 25;
+                    else if (--autoShowcaseExitDelayTicks == 0) {
+                        client.stop();
+                        return;
+                    }
+                }
+            }
             if (client.player == null || client.getConnection() == null) return;
             GitUpdateChecker.tickClient(client);
 

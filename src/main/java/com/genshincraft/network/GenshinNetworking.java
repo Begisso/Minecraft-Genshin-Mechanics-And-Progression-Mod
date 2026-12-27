@@ -592,6 +592,35 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    public record ShowcaseBannerPayload(
+            boolean active, int sectionIndex, int totalSections,
+            String category, String title, String formula,
+            String descLine1, String descLine2, int accentArgb
+    ) implements CustomPacketPayload {
+        public static final Type<ShowcaseBannerPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "showcase_banner"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ShowcaseBannerPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeBoolean(p.active);
+                    buf.writeVarInt(p.sectionIndex);
+                    buf.writeVarInt(p.totalSections);
+                    buf.writeUtf(p.category == null ? "" : p.category);
+                    buf.writeUtf(p.title == null ? "" : p.title);
+                    buf.writeUtf(p.formula == null ? "" : p.formula);
+                    buf.writeUtf(p.descLine1 == null ? "" : p.descLine1);
+                    buf.writeUtf(p.descLine2 == null ? "" : p.descLine2);
+                    buf.writeInt(p.accentArgb);
+                },
+                buf -> new ShowcaseBannerPayload(
+                        buf.readBoolean(), buf.readVarInt(), buf.readVarInt(),
+                        buf.readUtf(), buf.readUtf(), buf.readUtf(),
+                        buf.readUtf(), buf.readUtf(), buf.readInt()
+                )
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public static void registerPayloadTypes() {
         PayloadTypeRegistry.clientboundPlay().register(SyncPlayerDataPayload.TYPE, SyncPlayerDataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncEntityAuraPayload.TYPE, SyncEntityAuraPayload.CODEC);
@@ -605,6 +634,7 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(SyncWorldZonesPayload.TYPE, SyncWorldZonesPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncArtifactTreesPayload.TYPE, SyncArtifactTreesPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(UiSoundPayload.TYPE, UiSoundPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ShowcaseBannerPayload.TYPE, ShowcaseBannerPayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ViewfinderSkillPayload.TYPE, ViewfinderSkillPayload.CODEC);

@@ -38,6 +38,11 @@ public abstract class FirstPersonHandsAndItemsRendererMixin {
             SubmitNodeCollector collector,
             int packedLight,
             CallbackInfo ci) {
+        var showcaseBanner = com.genshincraft.client.ClientGenshinState.showcaseBanner;
+        if (showcaseBanner != null && showcaseBanner.active()) {
+            ci.cancel();
+            return;
+        }
         if (handsState.isScoping || stack == null || !(stack.getItem() instanceof CharacterSlotItem)) return;
         AvatarRenderState avatar = playerState.avatarRenderState;
         if (avatar == null) return;
