@@ -3926,8 +3926,9 @@ public class GenshinSystemsTest {
         String clientMixinsJson = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
         assertTrue(clientMixinsJson.contains("SkyRendererMixin"));
         String sleepMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/ServerPlayerMixin.java"));
-        assertTrue(sleepMixinSrc.contains("setRespawnPosition") && sleepMixinSrc.contains("isAbyssalMoonActive"),
-                "Bed sleep block must fire AFTER setRespawnPosition so players can still set spawn!");
+        assertTrue(sleepMixinSrc.contains("setRespawnPosition") && sleepMixinSrc.contains("isAbyssalMoonActive")
+                && sleepMixinSrc.contains("AbstractBedBlock") && sleepMixinSrc.contains("BedRule"),
+                "Bed sleep block must match MC 26.4.1 startSleepInBed(AbstractBedBlock, BlockState, BedRule, BlockPos) and fire AFTER setRespawnPosition!");
 
         // Verify doubled higher-tier Artifact chances for mobs AND 5x drop amount + 2x higher-tier for Artifact Trees!
         java.util.Random statRng = new java.util.Random(42L);

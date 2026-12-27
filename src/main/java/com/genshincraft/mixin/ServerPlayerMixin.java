@@ -81,7 +81,11 @@ public abstract class ServerPlayerMixin implements StatueKeepInventoryAccess {
             cancellable = true
     )
     private void genshincraft$blockSleepUnderAbyssalMoonAfterRespawnSet(
-            BlockPos pos, CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> cir) {
+            net.minecraft.world.level.block.AbstractBedBlock bedBlock,
+            net.minecraft.world.level.block.state.BlockState bedState,
+            net.minecraft.world.attribute.BedRule bedRule,
+            BlockPos pos,
+            CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> cir) {
         ServerPlayer self = (ServerPlayer) (Object) this;
         if (com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonActive(self.level())) {
             cir.setReturnValue(Either.left(new Player.BedSleepingProblem(
