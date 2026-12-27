@@ -4236,5 +4236,52 @@ public class GenshinSystemsTest {
         String clientMixinsJson2 = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
         assertTrue(clientMixinsJson2.contains("EntityGlowMixin"),
                 "EntityGlowMixin must be registered in genshincraft.client.mixins.json!");
+
+        // 20. Artifact Lock: persists in NBT, blocks Strongbox 3->1, blocks direct feeding & auto-feeding, unlocks cleanly!
+        PlayerGenshinData lockData = new PlayerGenshinData();
+        Random lockRng = new Random(12345L);
+        ArtifactInstance lockTarget = ArtifactGenerator.generateRandom(ArtifactSet.EMBLEM_OF_SEVERED_FATE, 5, lockRng);
+        ArtifactInstance fiveA = ArtifactGenerator.generateRandom(ArtifactSet.GLADIATORS_FINALE, 5, lockRng);
+        ArtifactInstance fiveB = ArtifactGenerator.generateRandom(ArtifactSet.GLADIATORS_FINALE, 5, lockRng);
+        ArtifactInstance fiveC = ArtifactGenerator.generateRandom(ArtifactSet.GLADIATORS_FINALE, 5, lockRng);
+        ArtifactInstance fourLocked = ArtifactGenerator.generateRandom(ArtifactSet.CRIMSON_WITCH, 4, lockRng);
+        ArtifactInstance fourFree = ArtifactGenerator.generateRandom(ArtifactSet.CRIMSON_WITCH, 4, lockRng);
+        lockData.artifacts.put(lockTarget.uuid, lockTarget);
+        lockData.artifacts.put(fiveA.uuid, fiveA);
+        lockData.artifacts.put(fiveB.uuid, fiveB);
+        lockData.artifacts.put(fiveC.uuid, fiveC);
+        lockData.artifacts.put(fourLocked.uuid, fourLocked);
+        lockData.artifacts.put(fourFree.uuid, fourFree);
+
+        // Lock fiveA and fourLocked + verify NBT round-trip
+        assertEquals(Boolean.TRUE, lockData.toggleArtifactLock(fiveA.uuid));
+        assertEquals(Boolean.TRUE, lockData.toggleArtifactLock(fourLocked.uuid));
+        assertTrue(fiveA.locked && fourLocked.locked);
+        assertTrue(ArtifactInstance.fromNbt(fiveA.toNbt()).locked, "Artifact locked flag must persist through NBT!");
+        assertFalse(ArtifactInstance.fromNbt(fiveB.toNbt()).locked);
+
+        // Strongbox needs 3 UNLOCKED +0 5★ artifacts: only fiveB, fiveC, lockTarget are unlocked -> lock lockTarget too so only 2 remain -> MUST FAIL!
+        assertEquals(Boolean.TRUE, lockData.toggleArtifactLock(lockTarget.uuid));
+        assertNull(lockData.strongboxRecycle(ArtifactSet.MARECHAUSSEE_HUNTER, lockRng),
+                "Strongbox must NOT consume locked 5★ artifacts!");
+        assertTrue(lockData.artifacts.containsKey(fiveA.uuid), "Locked 5★ artifact must still be in bag after failed Strongbox!");
+
+        // Direct feeding a locked artifact MUST FAIL and preserve it!
+        assertEquals(0, lockTarget.feedArtifact(fourLocked, lockRng).expGained());
+        assertNull(lockData.feedArtifactToTarget(lockTarget.uuid, fourLocked.uuid, lockRng),
+                "Locked artifact must NOT be usable as direct leveling fodder!");
+        assertTrue(lockData.artifacts.containsKey(fourLocked.uuid));
+
+        // Auto-feed 1-4★ MUST eat fourFree ONLY and NEVER eat fourLocked!
+        int autoFed = lockData.autoFeedFodder(lockTarget.uuid, 4, 6, lockRng);
+        assertEquals(1, autoFed, "Auto-feed must skip locked 4★ artifact and only consume the unlocked one!");
+        assertTrue(lockData.artifacts.containsKey(fourLocked.uuid), "Locked 4★ artifact must remain untouched after auto-feed!");
+        assertFalse(lockData.artifacts.containsKey(fourFree.uuid));
+
+        // Unlock fiveA -> now 3 unlocked +0 5★ artifacts exist (fiveA, fiveB, fiveC) -> Strongbox succeeds while lockTarget stays protected!
+        assertEquals(Boolean.FALSE, lockData.toggleArtifactLock(fiveA.uuid));
+        ArtifactInstance strongboxed = lockData.strongboxRecycle(ArtifactSet.MARECHAUSSEE_HUNTER, lockRng);
+        assertNotNull(strongboxed, "Strongbox must succeed once 3 unlocked +0 5★ artifacts are available!");
+        assertTrue(lockData.artifacts.containsKey(lockTarget.uuid), "Locked target 5★ artifact must still be preserved by Strongbox!");
     }
 }

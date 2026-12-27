@@ -1124,14 +1124,33 @@ public class PlayerGenshinData {
         return true;
     }
 
+    /** Toggles lock protection on an owned artifact (locked artifacts cannot be used in Strongbox or as leveling fodder). */
+    public Boolean toggleArtifactLock(UUID artifactUuid) {
+        if (artifactUuid == null) return null;
+        ArtifactInstance art = artifacts.get(artifactUuid);
+        if (art == null) return null;
+        art.locked = !art.locked;
+        return art.locked;
+    }
+
+    /** True when {@code art} is eligible to be consumed as leveling fodder (not locked, not equipped, not the target itself). */
+    public static boolean isConsumableFodder(ArtifactInstance art, Set<UUID> equipped, UUID excludeTargetUuid) {
+        return art != null && !art.locked && !art.uuid.equals(excludeTargetUuid) && !equipped.contains(art.uuid);
+    }
+
+    /** True when {@code art} is eligible for Strongbox 3->1 recycling (5★, +0, unequipped, and NOT locked!). */
+    public static boolean isStrongboxEligible(ArtifactInstance art, Set<UUID> equipped) {
+        return art != null && art.rarity == 5 && art.level == 0 && !art.locked && !equipped.contains(art.uuid);
+    }
+
     /**
-     * Strongbox: Recycles 3 unequipped 5* artifacts into 1 fresh 5* artifact of the chosen set!
+     * Strongbox: Recycles 3 unequipped, unlocked +0 5* artifacts into 1 fresh 5* artifact of the chosen set!
      */
     public ArtifactInstance strongboxRecycle(ArtifactSet targetSet, Random rng) {
         Set<UUID> equipped = getAllEquippedArtifactUuids();
         List<UUID> fodder = new ArrayList<>();
         for (ArtifactInstance art : artifacts.values()) {
-            if (art.rarity == 5 && art.level == 0 && !equipped.contains(art.uuid)) {
+            if (isStrongboxEligible(art, equipped)) {
                 fodder.add(art.uuid);
                 if (fodder.size() == 3) break;
             }
@@ -1154,21 +1173,23 @@ public class PlayerGenshinData {
     }
 
     /**
-     * Feeds a specific unequipped fodder artifact into a target artifact, removing the consumed fodder.
+     * Feeds a specific unequipped, unlocked fodder artifact into a target artifact, removing the consumed fodder.
      */
     public ArtifactInstance.FeedResult feedArtifactToTarget(UUID targetUuid, UUID fodderUuid, Random rng) {
         if (targetUuid == null || fodderUuid == null || targetUuid.equals(fodderUuid)) return null;
         ArtifactInstance target = artifacts.get(targetUuid);
         ArtifactInstance fodder = artifacts.get(fodderUuid);
         if (target == null || fodder == null || target.level >= target.maxLevel()) return null;
+        if (fodder.locked) return null; // never eat locked artifacts!
         if (getAllEquippedArtifactUuids().contains(fodderUuid)) return null; // never eat equipped artifacts!
         ArtifactInstance.FeedResult result = target.feedArtifact(fodder, rng);
+        if (result.expGained() <= 0) return null;
         artifacts.remove(fodderUuid);
         return result;
     }
 
     /**
-     * Auto-feeds up to {@code maxCount} unequipped fodder artifacts of rarity <= {@code maxFodderRarity}
+     * Auto-feeds up to {@code maxCount} unequipped, unlocked fodder artifacts of rarity <= {@code maxFodderRarity}
      * (lowest rarity first!) into {@code targetUuid}.
      */
     public int autoFeedFodder(UUID targetUuid, int maxFodderRarity, int maxCount, Random rng) {
@@ -1177,7 +1198,7 @@ public class PlayerGenshinData {
         Set<UUID> equipped = getAllEquippedArtifactUuids();
         List<ArtifactInstance> candidates = new ArrayList<>();
         for (ArtifactInstance a : artifacts.values()) {
-            if (!a.uuid.equals(targetUuid) && !equipped.contains(a.uuid) && a.rarity <= maxFodderRarity) {
+            if (isConsumableFodder(a, equipped, targetUuid) && a.rarity <= maxFodderRarity) {
                 candidates.add(a);
             }
         }

@@ -37,6 +37,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
@@ -522,11 +523,22 @@ public class CharacterMenuScreen extends Screen {
                             int cy = gridY + row * (cellH + cellGap);
                             String ownerId = ownerIdOfArtifact(data, art.uuid);
                             boolean wornHere = ci.characterId.equals(ownerId);
-                            ArtifactGridTile tile = new ArtifactGridTile(cx, cy, cellW, cellH, art, ownerId, wornHere, () ->
-                                    sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0)
+                            ArtifactGridTile tile = new ArtifactGridTile(cx, cy, cellW, cellH, art, ownerId, wornHere,
+                                    () -> sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0),
+                                    () -> sendAction("TOGGLE_ARTIFACT_LOCK", selectedCharId, art.uuid.toString(), 0)
                             );
                             addRenderableWidget(tile);
                             activeBagGridTiles.add(tile);
+                        }
+
+                        // Explicit Lock / Unlock toggle button for the currently selected Equipped Artifact Slot!
+                        UUID selEqId = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
+                        ArtifactInstance selEqArt = selEqId == null ? null : data.artifacts.get(selEqId);
+                        if (selEqArt != null) {
+                            String lockLbl = selEqArt.locked ? "Unlock" : "Lock";
+                            addRenderableWidget(Button.builder(Component.literal(lockLbl), b ->
+                                    sendAction("TOGGLE_ARTIFACT_LOCK", selectedCharId, selEqArt.uuid.toString(), 0)
+                            ).bounds(contentX + leftColW - 40, subBodyY - 1, 40, 12).build());
                         }
                     }
                     case ENHANCE -> {
@@ -544,6 +556,12 @@ public class CharacterMenuScreen extends Screen {
 
                         UUID targetUuid = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
                         ArtifactInstance target = targetUuid == null ? null : data.artifacts.get(targetUuid);
+                        if (target != null) {
+                            // Direct Lock / Unlock button right on the artifact being leveled!
+                            addRenderableWidget(Button.builder(Component.literal(target.locked ? "Locked" : "Lock"), b ->
+                                    sendAction("TOGGLE_ARTIFACT_LOCK", selectedCharId, target.uuid.toString(), 0)
+                            ).bounds(contentX + contentW - 48, subBodyY + 21, 44, 14).build());
+                        }
                         if (target != null && target.level < target.maxLevel()) {
                             int actY = subBodyY + 66;
                             int gap = 4;
@@ -1104,7 +1122,7 @@ public class CharacterMenuScreen extends Screen {
                 int rightColX = x + leftColW + 6;
                 int rightColW = w - leftColW - 6;
 
-                g.text(font, fit("Equipped Slots:", leftColW), x, sy + 1, 0xFFFFD966, true);
+                g.text(font, fit("Equipped:", leftColW - 44), x, sy + 1, 0xFFFFD966, true);
                 List<ArtifactInstance> bagArts = filteredBagArtifacts(data, ci, selSlot, filterBagBySlot);
                 int totalPages = Math.max(1, (bagArts.size() + BAG_GRID_PER_PAGE - 1) / BAG_GRID_PER_PAGE);
                 int curPage = Math.max(0, Math.min(artifactGridPage, totalPages - 1));
@@ -1125,6 +1143,9 @@ public class CharacterMenuScreen extends Screen {
                         int bCol = (selectedEnhanceSlot == s) ? 0xFFFFFFFF : rarityBorderColor(art.rarity);
                         drawRarityIconFrame(g, x, ry, 19, art.rarity,
                                 CharacterSkinManager.getArtifactIcon(art.set, art.slot), bCol);
+                        if (art.locked) {
+                            drawLockBadge(g, x + 1, ry + 1);
+                        }
                     } else {
                         g.fill(x + 1, ry + 1, x + 18, ry + 18, 0xAA181C28);
                         g.outline(x, ry, 19, 19, (selectedEnhanceSlot == s) ? 0xFFFFD740 : 0x66556078);
@@ -1164,27 +1185,29 @@ public class CharacterMenuScreen extends Screen {
                     String ownerStr = hoveredOwner.isEmpty() ? "Bag"
                             : (ci.characterId.equals(hoveredOwner) ? "Equipped"
                             : ("On " + shortCharName(CharacterRegistry.get(hoveredOwner).displayName())));
-                    String hdr = "[" + ownerStr + "] " + hoveredArt.set.displayName() + " " + slotShort(hoveredArt.slot)
+                    String lockTag = hoveredArt.locked ? " [LOCKED]" : "";
+                    String hdr = "[" + ownerStr + "]" + lockTag + " " + hoveredArt.set.displayName() + " " + slotShort(hoveredArt.slot)
                             + " (" + hoveredArt.rarity + "★ +" + hoveredArt.level + ") · "
                             + hoveredArt.mainStat.label() + " +" + hoveredArt.mainStat.formatValue(hoveredArt.mainStatValue());
-                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, rarityBorderColor(hoveredArt.rarity), true);
+                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, hoveredArt.locked ? 0xFFFF9977 : rarityBorderColor(hoveredArt.rarity), true);
                     g.text(font, fit("Substats: " + formatSubstatsLine(hoveredArt), w - 8), x + 4, infoY + 14, 0xFFD0DEEE, false);
                     if (infoH >= 42) {
                         g.text(font, fit(hoveredArt.set.twoPieceDesc() + " · " + hoveredArt.set.fourPieceDesc(), w - 8),
                                 x + 4, infoY + 25, 0xFFAAD8FF, false);
-                        g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8),
+                        g.text(font, fit("Left-Click: Equip · Right-Click or [L]: Lock/Unlock · Active: " + formatActiveSetNames(stats), w - 8),
                                 x + 4, infoY + 36, 0xFFFFE066, false);
                     } else {
-                        g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8),
+                        g.text(font, fit("Right-Click/[L]: Lock · Active: " + formatActiveSetNames(stats), w - 8),
                                 x + 4, infoY + 25, 0xFFFFE066, false);
                     }
                 } else {
                     UUID selId = ci.equippedArtifactUuids[selSlot.index()];
                     ArtifactInstance selArt = selId == null ? null : data.artifacts.get(selId);
                     if (selArt != null) {
-                        String hdr = selSlot.name() + ": " + selArt.set.displayName() + " (" + selArt.rarity + "★ +" + selArt.level + ") · "
+                        String lockTag = selArt.locked ? " [LOCKED]" : "";
+                        String hdr = selSlot.name() + lockTag + ": " + selArt.set.displayName() + " (" + selArt.rarity + "★ +" + selArt.level + ") · "
                                 + selArt.mainStat.label() + " +" + selArt.mainStat.formatValue(selArt.mainStatValue());
-                        g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, rarityBorderColor(selArt.rarity), true);
+                        g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, selArt.locked ? 0xFFFF9977 : rarityBorderColor(selArt.rarity), true);
                         g.text(font, fit("Substats: " + formatSubstatsLine(selArt), w - 8), x + 4, infoY + 14, 0xFFD0DEEE, false);
                     } else {
                         g.text(font, fit("Selected " + slotDisplay(selSlot) + ": Empty — hover & click any grid tile to equip!", w - 8),
@@ -1192,7 +1215,7 @@ public class CharacterMenuScreen extends Screen {
                     }
                     g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8), x + 4, infoY + 25, 0xFFFFE066, false);
                     if (infoH >= 42) {
-                        g.text(font, fit("Tip: Hover tiles for substats · Click to equip · Mouse wheel flips pages", w - 8),
+                        g.text(font, fit("Tip: Left-Click Equip · Right-Click or [L]: Lock/Unlock · Wheel flips pages", w - 8),
                                 x + 4, infoY + 36, 0xFF8899B4, false);
                     }
                 }
@@ -1212,13 +1235,16 @@ public class CharacterMenuScreen extends Screen {
                             CharacterSkinManager.getArtifactIcon(target.set, target.slot), rCol);
 
                     int tx = x + 41;
-                    int tw = w - 45;
-                    String title = target.set.displayName() + " · " + target.rarity + "★ Lv.+" + target.level + "/" + target.maxLevel()
+                    int tw = w - 95;
+                    String title = (target.locked ? "[LOCKED] " : "") + target.set.displayName() + " · " + target.rarity + "★ Lv.+" + target.level + "/" + target.maxLevel()
                             + (target.level >= target.maxLevel() ? " [MAX]" : "");
-                    g.text(font, fit(title, tw), tx, cardY + 4, rCol, true);
+                    g.text(font, fit(title, tw), tx, cardY + 4, target.locked ? 0xFFFF9977 : rCol, true);
+                    if (target.locked) {
+                        drawLockBadge(g, x + 5, cardY + 7);
+                    }
                     String mainTxt = "Main Stat: " + target.mainStat.label() + " +" + target.mainStat.formatValue(target.mainStatValue());
                     g.text(font, fit(mainTxt, tw), tx, cardY + 15, 0xFF99FFCC, false);
-                    drawWrapped(g, "Substats: " + formatSubstatsLine(target), tx, cardY + 25, tw, 2, 0xFFD0DEEE);
+                    drawWrapped(g, "Substats: " + formatSubstatsLine(target), tx, cardY + 25, w - 45, 2, 0xFFD0DEEE);
 
                     // Owned upgrade materials strip
                     int redCount = (this.minecraft != null && this.minecraft.player != null)
@@ -1230,16 +1256,16 @@ public class CharacterMenuScreen extends Screen {
                     int mx = x;
                     mx = drawItemMatChip(g, mx, matY, Items.REDSTONE, "Redstone " + redCount, 0xFFFF7070, x + w);
                     mx = drawItemMatChip(g, mx, matY, Items.AMETHYST_SHARD, "Amethyst " + amCount, 0xFFD499FF, x + w);
-                    g.text(font, fit("Fodder in Bag: " + fodder.size(), Math.max(40, x + w - mx)), mx, matY + 2, 0xFFCCCCCC, false);
+                    g.text(font, fit("Unlocked Fodder: " + fodder.size(), Math.max(40, x + w - mx)), mx, matY + 2, 0xFFCCCCCC, false);
 
-                    g.text(font, fit("Or click a single unequipped fodder artifact to feed:", w), x, sy + 100, 0xFFFFAA66, true);
+                    g.text(font, fit("Or click a single unequipped, unlocked fodder artifact to feed:", w), x, sy + 100, 0xFFFFAA66, true);
                     int fRowY = sy + 111;
                     int fStart = Math.max(0, Math.min(listScroll, Math.max(0, fodder.size() - 3)));
                     int maxF = Math.min(3, fodder.size());
                     if (target.level >= target.maxLevel()) {
                         g.text(font, "★ This artifact is already at MAX level!", x + 4, fRowY + 8, 0xFF88FF99, true);
                     } else if (maxF == 0) {
-                        g.text(font, "No unequipped fodder artifacts in bag.", x + 4, fRowY + 8, 0xFF8899AA, false);
+                        g.text(font, "No unequipped, unlocked fodder artifacts in bag.", x + 4, fRowY + 8, 0xFF8899AA, false);
                     } else {
                         for (int i = 0; i < maxF; i++) {
                             ArtifactInstance f = fodder.get(fStart + i);
@@ -1258,8 +1284,8 @@ public class CharacterMenuScreen extends Screen {
                 ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
                 int eligible = countStrongboxFodder(data);
 
-                g.text(font, "Artifact Strongbox — Recycle 3 Unequipped +0 5★ -> 1 Chosen 5★", x, sy + 2, 0xFFFFD966, true);
-                g.text(font, "Eligible +0 5★ Fodder in Bag: " + eligible + " / 3",
+                g.text(font, "Artifact Strongbox — Recycle 3 Unequipped, Unlocked +0 5★ -> 1 Chosen 5★", x, sy + 2, 0xFFFFD966, true);
+                g.text(font, "Eligible Unlocked +0 5★ Fodder in Bag: " + eligible + " / 3",
                         x, sy + 14, eligible >= 3 ? 0xFF88FF99 : 0xFFFF8866, true);
 
                 int cardY = sy + 28;
@@ -1411,7 +1437,7 @@ public class CharacterMenuScreen extends Screen {
         var equipped = data.getAllEquippedArtifactUuids();
         List<ArtifactInstance> list = new ArrayList<>();
         for (ArtifactInstance a : data.artifacts.values()) {
-            if (!a.uuid.equals(excludeUuid) && !equipped.contains(a.uuid)) {
+            if (PlayerGenshinData.isConsumableFodder(a, equipped, excludeUuid)) {
                 list.add(a);
             }
         }
@@ -1440,9 +1466,22 @@ public class CharacterMenuScreen extends Screen {
         var equipped = data.getAllEquippedArtifactUuids();
         int count = 0;
         for (ArtifactInstance a : data.artifacts.values()) {
-            if (a.rarity == 5 && a.level == 0 && !equipped.contains(a.uuid)) count++;
+            if (PlayerGenshinData.isStrongboxEligible(a, equipped)) count++;
         }
         return count;
+    }
+
+    /** Crisp 7×8 pixel padlock badge rendered onto locked Artifact tiles & slot icons (zero missing-glyph boxes!). */
+    private static void drawLockBadge(GuiGraphicsExtractor g, int x, int y) {
+        // Dark backing pill for crisp readability over any rarity background
+        g.fill(x - 1, y - 1, x + 8, y + 9, 0xCC121622);
+        // Shackle arch (gold-silver)
+        g.fill(x + 2, y, x + 5, y + 1, 0xFFE8E4D8);
+        g.fill(x + 1, y + 1, x + 2, y + 3, 0xFFE8E4D8);
+        g.fill(x + 5, y + 1, x + 6, y + 3, 0xFFE8E4D8);
+        // Lock body (Genshin warm coral-red + keyhole highlight)
+        g.fill(x, y + 3, x + 7, y + 8, 0xFFFF6655);
+        g.fill(x + 3, y + 5, x + 4, y + 7, 0xFF2A1418);
     }
 
     /**
@@ -2131,6 +2170,24 @@ public class CharacterMenuScreen extends Screen {
             }
             if (presetNameBox.keyPressed(event)) return true;
         }
+        // Pressing 'L' (GLFW 76) on Artifacts tab locks/unlocks the hovered Bag tile (or selected Equipped slot)!
+        if (event.key() == 76 && activeTab == Tab.ARTIFACTS) {
+            for (ArtifactGridTile tile : activeBagGridTiles) {
+                if (tile.isHovered()) {
+                    sendAction("TOGGLE_ARTIFACT_LOCK", selectedCharId, tile.artifact.uuid.toString(), 0);
+                    return true;
+                }
+            }
+            PlayerGenshinData data = ClientGenshinState.playerData;
+            CharacterInstance ci = data.roster.get(selectedCharId);
+            if (ci != null) {
+                UUID eqId = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
+                if (eqId != null && data.artifacts.containsKey(eqId)) {
+                    sendAction("TOGGLE_ARTIFACT_LOCK", selectedCharId, eqId.toString(), 0);
+                    return true;
+                }
+            }
+        }
         return super.keyPressed(event);
     }
 
@@ -2157,20 +2214,32 @@ public class CharacterMenuScreen extends Screen {
         return code.toString();
     }
 
-    /** Genshin-style rarity-framed Bag Grid tile for a single owned ArtifactInstance. */
+    /** Genshin-style rarity-framed Bag Grid tile for a single owned ArtifactInstance (Left-Click: Equip, Right-Click: Lock/Unlock). */
     private final class ArtifactGridTile extends AbstractButton {
         final ArtifactInstance artifact;
         final String ownerId;
         final boolean wornHere;
         private final Runnable onClickAction;
+        private final Runnable onToggleLockAction;
 
         ArtifactGridTile(int x, int y, int width, int height, ArtifactInstance artifact,
-                         String ownerId, boolean wornHere, Runnable onClickAction) {
+                         String ownerId, boolean wornHere, Runnable onClickAction, Runnable onToggleLockAction) {
             super(x, y, width, height, Component.empty());
             this.artifact = artifact;
             this.ownerId = ownerId;
             this.wornHere = wornHere;
             this.onClickAction = onClickAction;
+            this.onToggleLockAction = onToggleLockAction;
+        }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
+            if (this.active && this.visible && this.isMouseOver(event.x(), event.y()) && event.isRightMouse()) {
+                GenshinClientSounds.playUi(GenshinSounds.UI_CLICK);
+                this.onToggleLockAction.run();
+                return true;
+            }
+            return super.mouseClicked(event, isDoubleClick);
         }
 
         @Override
@@ -2191,6 +2260,11 @@ public class CharacterMenuScreen extends Screen {
             int iconSize = Math.min(20, Math.min(w - 4, h - 4));
             Identifier icon = CharacterSkinManager.getArtifactIcon(artifact.set, artifact.slot);
             g.blit(GuiPipeline.TEXTURED, icon, x + 2, y + (h - iconSize) / 2, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
+
+            // Crisp padlock badge in top-left corner when artifact is locked!
+            if (artifact.locked) {
+                drawLockBadge(g, x + 2, y + 2);
+            }
 
             // Mini owner portrait in top-right corner when equipped
             if (ownerId != null && !ownerId.isEmpty()) {
@@ -2214,7 +2288,8 @@ public class CharacterMenuScreen extends Screen {
                 g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x2AFFFFFF);
             }
             int border = isHovered() ? 0xFFFFFFFF
-                    : (wornHere ? 0xFF66FF99 : (ownerId != null && !ownerId.isEmpty() ? 0xFF55DDFF : rarityBorderColor(artifact.rarity)));
+                    : (artifact.locked ? 0xFFFF7766
+                    : (wornHere ? 0xFF66FF99 : (ownerId != null && !ownerId.isEmpty() ? 0xFF55DDFF : rarityBorderColor(artifact.rarity))));
             g.outline(x, y, w, h, border);
         }
 

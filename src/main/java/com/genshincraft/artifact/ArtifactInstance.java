@@ -21,6 +21,7 @@ public class ArtifactInstance {
     public int level;
     public int exp;
     public int totalExpInvested;
+    public boolean locked = false;
     public final StatType mainStat;
     public final EnumMap<StatType, Double> substats = new EnumMap<>(StatType.class);
 
@@ -96,7 +97,7 @@ public class ArtifactInstance {
     }
 
     public FeedResult feedArtifact(ArtifactInstance fodder, Random rng) {
-        if (fodder == null || fodder == this || level >= maxLevel()) {
+        if (fodder == null || fodder == this || fodder.locked || level >= maxLevel()) {
             return new FeedResult(0, 1, 0, 0);
         }
         int baseGain = fodder.fodderExpValue();
@@ -153,6 +154,9 @@ public class ArtifactInstance {
         nbt.putInt("lv", level);
         nbt.putInt("exp", exp);
         nbt.putInt("totExp", totalExpInvested);
+        if (locked) {
+            nbt.putBoolean("locked", true);
+        }
         nbt.putString("main", mainStat.name());
         CompoundTag subs = new CompoundTag();
         for (Map.Entry<StatType, Double> e : substats.entrySet()) {
@@ -181,6 +185,7 @@ public class ArtifactInstance {
         ArtifactInstance inst = new ArtifactInstance(id, set, slot, rarity, lv, main);
         inst.exp = nbt.getIntOr("exp", 0);
         inst.totalExpInvested = nbt.getIntOr("totExp", 0);
+        inst.locked = nbt.getBooleanOr("locked", false);
         CompoundTag subs = nbt.getCompoundOrEmpty("subs");
         for (String key : subs.keySet()) {
             try {

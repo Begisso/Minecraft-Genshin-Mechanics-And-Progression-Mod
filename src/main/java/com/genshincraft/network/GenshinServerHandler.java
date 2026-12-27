@@ -711,12 +711,32 @@ public final class GenshinServerHandler {
                     }
                 } catch (IllegalArgumentException ignored) {}
             }
+            case "TOGGLE_ARTIFACT_LOCK" -> {
+                try {
+                    UUID artId = UUID.fromString(payload.extraId());
+                    ArtifactInstance art = data.artifacts.get(artId);
+                    Boolean nowLocked = data.toggleArtifactLock(artId);
+                    if (nowLocked != null && art != null) {
+                        sendSuccessSound(player, "artifact_equip");
+                        String status = nowLocked ? "[LOCKED] Protected from Strongbox & Leveling: " : "[UNLOCKED] ";
+                        player.sendOverlayMessage(Component.literal(status + art.set.displayName() + " " + art.slot.name() + " (+" + art.level + ")")
+                                .withStyle(s -> s.withColor(nowLocked ? 0xFFFF8866 : 0xFF99EEFF)));
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
             case "FEED_ARTIFACT" -> {
                 try {
                     UUID targetUuid = UUID.fromString(payload.targetId());
                     UUID fodderUuid = UUID.fromString(payload.extraId());
                     ArtifactInstance target = data.artifacts.get(targetUuid);
-                    if (target == null || target.level >= target.maxLevel()) return;
+                    ArtifactInstance fodder = data.artifacts.get(fodderUuid);
+                    if (target == null || fodder == null || target.level >= target.maxLevel()) return;
+                    if (fodder.locked) {
+                        player.sendOverlayMessage(Component.literal("Artifact is LOCKED! Unlock it first before using it for leveling.")
+                                .withStyle(s -> s.withColor(0xFFFF7766)));
+                        return;
+                    }
+                    if (data.getAllEquippedArtifactUuids().contains(fodderUuid)) return;
                     if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
                         player.sendOverlayMessage(Component.literal("Need 10,000 Mora (1 Gold Nugget) to feed artifact!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
@@ -737,6 +757,19 @@ public final class GenshinServerHandler {
                     ArtifactInstance target = data.artifacts.get(targetUuid);
                     if (target == null || target.level >= target.maxLevel()) return;
                     int maxRar = Math.max(1, Math.min(4, payload.value()));
+                    var equippedIds = data.getAllEquippedArtifactUuids();
+                    boolean hasUnlockedFodder = false;
+                    for (ArtifactInstance a : data.artifacts.values()) {
+                        if (PlayerGenshinData.isConsumableFodder(a, equippedIds, targetUuid) && a.rarity <= maxRar) {
+                            hasUnlockedFodder = true;
+                            break;
+                        }
+                    }
+                    if (!hasUnlockedFodder) {
+                        player.sendOverlayMessage(Component.literal("No unequipped, unlocked 1★-" + maxRar + "★ fodder artifacts! (Locked pieces are protected)")
+                                .withStyle(s -> s.withColor(0xFF7766)));
+                        return;
+                    }
                     if (!GoldMoraEconomy.spendMora(player, 10_000L)) {
                         player.sendOverlayMessage(Component.literal("Need 10,000 Mora (1 Gold Nugget) to feed artifacts!").withStyle(s -> s.withColor(0xFFD740)));
                         return;
@@ -744,12 +777,9 @@ public final class GenshinServerHandler {
                     int fed = data.autoFeedFodder(targetUuid, maxRar, 6, RNG);
                     if (fed > 0) {
                         sendSuccessSound(player, "level_up");
-                        player.sendOverlayMessage(Component.literal("★ Fed " + fed + "× (1★-" + maxRar + "★) artifacts -> Lv.+" + target.level + "/" + target.maxLevel() + "!")
+                        player.sendOverlayMessage(Component.literal("★ Fed " + fed + "× unlocked (1★-" + maxRar + "★) artifacts -> Lv.+" + target.level + "/" + target.maxLevel() + "!")
                                 .withStyle(s -> s.withColor(0x99FFCC)));
                         PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
-                    } else {
-                        player.sendOverlayMessage(Component.literal("No unequipped 1★-" + maxRar + "★ fodder artifacts! Kill mobs or farm Night Artifact Trees!")
-                                .withStyle(s -> s.withColor(0xFF7766)));
                     }
                 } catch (IllegalArgumentException ignored) {}
             }
@@ -818,7 +848,7 @@ public final class GenshinServerHandler {
                             + created.slot.name() + " (" + created.mainStat.label() + ")!")
                             .withStyle(s -> s.withColor(0xFFD740)));
                 } else {
-                    player.sendOverlayMessage(Component.literal("Strongbox needs 3 unequipped +0 5★ Artifacts!").withStyle(s -> s.withColor(0xFF7766)));
+                    player.sendOverlayMessage(Component.literal("Strongbox needs 3 unequipped, unlocked +0 5★ Artifacts!").withStyle(s -> s.withColor(0xFF7766)));
                 }
             }
             case "CREATIVE_SPAWN_ARTIFACT" -> {
