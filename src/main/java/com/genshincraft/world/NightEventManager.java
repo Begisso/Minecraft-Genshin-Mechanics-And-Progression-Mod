@@ -87,6 +87,7 @@ public final class NightEventManager {
         final Map<BlockPos, Block> placedBlocks = new LinkedHashMap<>();
         final ArtifactSet treeSet;
         boolean activated = false;
+        boolean abyssalMoonEmpowered = false;
         UUID activePlayerUuid;
         int wave = 0;
         int timeoutTicks = WAVE_TIMEOUT_TICKS;
@@ -563,12 +564,19 @@ public final class NightEventManager {
         }
 
         site.activated = true;
+        site.abyssalMoonEmpowered = AbyssalMoonManager.isAbyssalMoonActive(player.level());
         site.activePlayerUuid = player.getUUID();
         site.timeoutTicks = WAVE_TIMEOUT_TICKS;
 
-        player.sendSystemMessage(Component.literal("   ✦ Artifact Tree Awakened (-" + COPPER_NUGGET_COST
-                + " Copper Nuggets)! Survive " + TOTAL_WAVES + " escalating waves for "
-                + site.treeSet.displayName() + " Artifacts!").withStyle(s -> s.withColor(0xFFD740)));
+        if (site.abyssalMoonEmpowered) {
+            player.sendSystemMessage(Component.literal("   ☾ ABYSSAL MOON ARTIFACT TREE AWAKENED (-" + COPPER_NUGGET_COST
+                    + " Copper Nuggets)! Guardians empowered (2× HP/DMG & gear) — Reward: 5× Drops & 2× Higher-Tier "
+                    + site.treeSet.displayName() + " Artifacts!").withStyle(s -> s.withColor(0xD478FF)));
+        } else {
+            player.sendSystemMessage(Component.literal("   ✦ Artifact Tree Awakened (-" + COPPER_NUGGET_COST
+                    + " Copper Nuggets)! Survive " + TOTAL_WAVES + " escalating waves for "
+                    + site.treeSet.displayName() + " Artifacts!").withStyle(s -> s.withColor(0xFFD740)));
+        }
         spawnWave(player.level(), site, player);
         broadcastTrees(player.level());
     }
@@ -576,6 +584,10 @@ public final class NightEventManager {
     private static void spawnWave(ServerLevel world, ArtifactTreeSite site, ServerPlayer player) {
         site.wave++;
         site.waveMobs.clear();
+        boolean abyssMoonWave = site.abyssalMoonEmpowered || AbyssalMoonManager.isAbyssalMoonActive(world);
+        if (abyssMoonWave) {
+            site.abyssalMoonEmpowered = true;
+        }
         Element[] elems = Element.sevenElements();
         int waveIdx = Math.max(0, Math.min(WAVE_MOB_COUNTS.length - 1, site.wave - 1));
         int count = WAVE_MOB_COUNTS[waveIdx];
@@ -599,17 +611,23 @@ public final class NightEventManager {
             mob.snapTo(sx, sy, sz, RNG.nextFloat() * 360f, 0);
             Element el = elems[RNG.nextInt(elems.length)];
             boolean isWarden = (mob.getType() == EntityTypes.RAVAGER || mob.getType() == EntityTypes.EVOKER);
-            String title = isWarden
-                    ? "[Tree Warden · " + el.displayName() + "] "
-                    : "[Ley Line " + el.displayName() + "] ";
+            String title = abyssMoonWave
+                    ? (isWarden ? "[☾ Abyssal Warden · " + el.displayName() + "] " : "[☾ Abyssal " + el.displayName() + "] ")
+                    : (isWarden ? "[Tree Warden · " + el.displayName() + "] " : "[Ley Line " + el.displayName() + "] ");
             mob.setCustomName(Component.literal(title + mob.getType().getDescription().getString())
-                    .withStyle(s -> s.withColor(el.rgbColor())));
+                    .withStyle(s -> s.withColor(abyssMoonWave ? 0xD478FF : el.rgbColor())));
             mob.setCustomNameVisible(true);
             highlightGuardian(world, mob, el, isWarden);
 
-            // Equip ~35% of eligible bipedal melee/ranged guardians with a matching Elemental Shield!
-            if (canCarryElementalShield(mob) && RNG.nextDouble() < 0.35 && mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
+            // Equip ~35% (or ~55% during Abyssal Moon!) of eligible bipedal guardians with a matching Elemental Shield!
+            double shieldChance = abyssMoonWave ? 0.55 : 0.35;
+            if (canCarryElementalShield(mob) && RNG.nextDouble() < shieldChance && mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
                 mob.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ElementalShieldItem.itemForElement(el)));
+            }
+
+            // Apply full Weekly Abyssal Moon mob buffs (2× HP, 2× Melee/Ranged DMG, heavy enchanted gear & shields) to every Tree guardian!
+            if (abyssMoonWave) {
+                AbyssalMoonManager.empowerMobForAbyssalMoon(world, mob);
             }
 
             world.addFreshEntity(mob);
@@ -621,9 +639,15 @@ public final class NightEventManager {
 
         GenshinSounds.play(world, site.corePos.getX() + 0.5, site.corePos.getY() + 1.5, site.corePos.getZ() + 0.5,
                 GenshinSounds.WORLD_DOMAIN_START, SoundSource.PLAYERS, 0.95f, 1.0f + (site.wave - 1) * 0.05f);
-        player.sendOverlayMessage(Component.literal("⚔ Wave " + site.wave + "/" + TOTAL_WAVES
-                + " — " + site.waveMobs.size() + " Elemental Guardians Awakened!")
-                .withStyle(s -> s.withColor(0xFFD966)));
+        if (abyssMoonWave) {
+            player.sendOverlayMessage(Component.literal("☾ Abyssal Wave " + site.wave + "/" + TOTAL_WAVES
+                    + " — " + site.waveMobs.size() + " Empowered Guardians (2× HP/DMG · 5× Loot)!")
+                    .withStyle(s -> s.withColor(0xD888FF)));
+        } else {
+            player.sendOverlayMessage(Component.literal("⚔ Wave " + site.wave + "/" + TOTAL_WAVES
+                    + " — " + site.waveMobs.size() + " Elemental Guardians Awakened!")
+                    .withStyle(s -> s.withColor(0xFFD966)));
+        }
     }
 
     private static Mob createWaveGuardian(ServerLevel world, int wave, int idx) {
@@ -754,40 +778,83 @@ public final class NightEventManager {
         }
     }
 
+    /**
+     * Generates Artifact drop rarities for a cleared Artifact Ley Line Tree.
+     * - Normal night: 11 artifacts (3× 5★ [27.3%], 3× 4★ [27.3%], 5× 3★ [45.5%]).
+     * - Weekly Abyssal Moon: 5× drop amount (55 artifacts!) AND doubled higher-tier chance
+     *   (6/11 ≈ 54.5% 5★ [2×!], 4/11 ≈ 36.4% 4★, 1/11 ≈ 9.1% 3★)!
+     */
+    public static int[] rollTreeArtifactRarities(boolean abyssalMoon, Random rng) {
+        if (!abyssalMoon) {
+            return new int[]{5, 5, 5, 4, 4, 4, 3, 3, 3, 3, 3};
+        }
+        int total = 11 * AbyssalMoonManager.TREE_DROP_AMOUNT_MULTIPLIER; // 55 artifacts!
+        int[] out = new int[total];
+        for (int i = 0; i < total; i++) {
+            double r = rng.nextDouble();
+            if (r < (6.0 / 11.0)) {
+                out[i] = 5; // Exact 2x of normal 3/11 5★ chance!
+            } else if (r < (10.0 / 11.0)) {
+                out[i] = 4;
+            } else {
+                out[i] = 3;
+            }
+        }
+        java.util.Arrays.sort(out);
+        // Descending order so 5★ summary appears first
+        for (int i = 0, j = out.length - 1; i < j; i++, j--) {
+            int tmp = out[i]; out[i] = out[j]; out[j] = tmp;
+        }
+        return out;
+    }
+
     private static void grantTreeRewards(ServerLevel world, ArtifactTreeSite site, ServerPlayer player) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
-        StringBuilder sb = new StringBuilder("★ Monumental Artifact Tree Claimed (" + site.treeSet.displayName() + "): ");
-        int[] rarities = {5, 5, 5, 4, 4, 4, 3, 3, 3, 3, 3};
+        boolean abyssMoon = site.abyssalMoonEmpowered || AbyssalMoonManager.isAbyssalMoonActive(world);
+        int mult = abyssMoon ? AbyssalMoonManager.TREE_DROP_AMOUNT_MULTIPLIER : 1;
+
+        int[] rarities = rollTreeArtifactRarities(abyssMoon, RNG);
+        int c5 = 0, c4 = 0, c3 = 0;
+        StringBuilder preview = new StringBuilder();
         for (int i = 0; i < rarities.length; i++) {
-            ArtifactInstance art = ArtifactGenerator.generateRandom(site.treeSet, rarities[i], RNG);
+            int rar = rarities[i];
+            if (rar == 5) c5++;
+            else if (rar == 4) c4++;
+            else c3++;
+            ArtifactInstance art = ArtifactGenerator.generateRandom(site.treeSet, rar, RNG);
             data.artifacts.put(art.uuid, art);
             if (i < 5) {
-                sb.append(rarities[i]).append("★ ").append(art.slot.name().substring(0, 3))
+                preview.append(rar).append("★ ").append(art.slot.name().substring(0, 3))
                         .append("(").append(art.mainStat.label()).append(") ");
             }
         }
-        // Guaranteed tiered Elemental Ascension Gems + Dust of Azoth Powder + Talent Books!
+        // Guaranteed tiered Elemental Ascension Gems + Dust of Azoth Powder + Talent Books (5x during Abyssal Moon!)
         Element activeEl = data.getActiveCharacter() != null ? data.getActiveCharacter().def().element() : Element.ANEMO;
         if (activeEl == Element.PHYSICAL) activeEl = Element.ANEMO;
-        data.addGems(activeEl, MinecraftProgressionMaterials.TIER_SHARD, 2);
-        data.addGems(activeEl, MinecraftProgressionMaterials.TIER_STONE, 1);
+        data.addGems(activeEl, MinecraftProgressionMaterials.TIER_SHARD, 2 * mult);
+        data.addGems(activeEl, MinecraftProgressionMaterials.TIER_STONE, 1 * mult);
         Element[] seven = Element.sevenElements();
         Element bonusEl1 = seven[RNG.nextInt(seven.length)];
         Element bonusEl2 = seven[RNG.nextInt(seven.length)];
-        data.addGems(bonusEl1, MinecraftProgressionMaterials.TIER_GRAIN, 2);
-        data.addGems(bonusEl2, MinecraftProgressionMaterials.TIER_SHARD, 1);
-        data.dustOfAzoth += 6;
-        data.talentBooks += 2;
+        data.addGems(bonusEl1, MinecraftProgressionMaterials.TIER_GRAIN, 2 * mult);
+        data.addGems(bonusEl2, MinecraftProgressionMaterials.TIER_SHARD, 1 * mult);
+        data.dustOfAzoth += 6 * mult;
+        data.talentBooks += 2 * mult;
 
-        sb.append("+ ").append(activeEl.displayName())
-                .append(" 2 Shards & 1 Stone, +6 Dust of Azoth Powder & +2 Talent Books!");
-        player.sendSystemMessage(Component.literal(sb.toString()).withStyle(s -> s.withColor(0xFFD740)));
+        String header = abyssMoon
+                ? ("☾ ABYSSAL MOON ARTIFACT TREE CLAIMED (5× LOOT · " + site.treeSet.displayName() + "): "
+                        + rarities.length + " Artifacts [" + c5 + "×5★, " + c4 + "×4★, " + c3 + "×3★] ")
+                : ("★ Monumental Artifact Tree Claimed (" + site.treeSet.displayName() + "): " + preview);
+        String tail = "+ " + activeEl.displayName() + " " + (2 * mult) + " Shards & " + mult + " Stones, +"
+                + (6 * mult) + " Dust of Azoth Powder & +" + (2 * mult) + " Talent Books!";
+        player.sendSystemMessage(Component.literal(header + tail)
+                .withStyle(s -> s.withColor(abyssMoon ? 0xE088FF : 0xFFD740)));
 
         GenshinSounds.play(world, site.corePos.getX() + 0.5, site.corePos.getY() + 1.5, site.corePos.getZ() + 0.5,
                 GenshinSounds.WORLD_DOMAIN_CLEAR, SoundSource.PLAYERS, 1.0f, 1.0f);
         world.sendParticles(ParticleTypes.TOTEM_OF_UNDYING,
                 site.corePos.getX() + 0.5, site.corePos.getY() + 2.5, site.corePos.getZ() + 0.5,
-                48, 2.2, 2.4, 2.2, 0.18);
+                abyssMoon ? 80 : 48, 2.2, 2.4, 2.2, 0.18);
         PartyManager.syncToClient(player);
     }
 

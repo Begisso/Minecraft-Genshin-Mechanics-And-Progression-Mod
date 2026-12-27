@@ -119,6 +119,7 @@ public class GenshinCraftClient implements ClientModInitializer {
             ClientGenshinState.reset();
             ClientGenshinState.ARTIFACT_TREES = java.util.List.of();
             ClientGenshinState.showcaseBanner = null;
+            ClientGenshinState.abyssalMoonActive = false;
             com.genshincraft.client.hud.WorldSenseOverlay.clearCache();
             GitUpdateChecker.onDisconnect();
         });
@@ -261,6 +262,10 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ctx.client().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
                 }
             });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.AbyssalMoonPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> ClientGenshinState.abyssalMoonActive = payload.active());
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

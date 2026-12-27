@@ -9,8 +9,11 @@ import com.genshincraft.food.RecipeDeduplicator;
 import com.genshincraft.inventory.ExpandedMenuAccess;
 import com.genshincraft.party.PartyManager;
 import com.genshincraft.progression.StatueKeepInventoryAccess;
+import com.mojang.datafixers.util.Either;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Unit;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -66,6 +69,25 @@ public abstract class ServerPlayerMixin implements StatueKeepInventoryAccess {
     public void genshincraft$markKeptInventoryByStatue(String statueName) {
         this.genshincraft$keptInventoryByStatue = true;
         this.genshincraft$protectingStatueName = statueName == null ? "Statue of the Seven" : statueName;
+    }
+
+    @Inject(
+            method = "startSleepInBed",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/server/level/ServerPlayer;setRespawnPosition(Lnet/minecraft/server/level/ServerPlayer$RespawnConfig;Z)V",
+                    shift = At.Shift.AFTER
+            ),
+            cancellable = true
+    )
+    private void genshincraft$blockSleepUnderAbyssalMoonAfterRespawnSet(
+            BlockPos pos, CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> cir) {
+        ServerPlayer self = (ServerPlayer) (Object) this;
+        if (com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonActive(self.level())) {
+            cir.setReturnValue(Either.left(new Player.BedSleepingProblem(
+                    Component.literal("☾ Sleep is impossible under the Abyssal Moon! (Respawn point set)")
+                            .withStyle(s -> s.withColor(0xCC78FF)))));
+        }
     }
 
     @Inject(method = "restoreFrom", at = @At("RETURN"))

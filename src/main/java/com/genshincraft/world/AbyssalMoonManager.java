@@ -1,0 +1,354 @@
+package com.genshincraft.world;
+
+import com.genshincraft.element.Element;
+import com.genshincraft.item.ElementalShieldItem;
+import com.genshincraft.item.ModItems;
+import com.genshincraft.network.GenshinNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.illager.AbstractIllager;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.Level;
+
+import java.util.Optional;
+
+/**
+ * Weekly Overworld Event — Abyssal Moon (every 7th Minecraft day: Night 7, 14, 21, 28...):
+ * - Moon turns vivid Abyssal Violet-Purple and sky takes on an eerie cosmic hue.
+ * - Hostile mob spawn cap is 5x (global & per-player local cap: 70 -> 350).
+ * - Hostile mob spawn rate is 5x (5 spawn passes per chunk tick).
+ * - Newly spawned hostile mobs have 2x Max HP and 2x Damage (both melee & ranged/magic).
+ * - Greatly increased chance for hostile mobs to spawn wearing armor, enchanted weapons, & Elemental Shields!
+ * - Night duration is doubled (Overworld clock rate smoothly slowed to 0.5x until dawn!).
+ * - Sleeping in beds is impossible while the Abyssal Moon hangs overhead (right-clicking a bed STILL sets spawn!).
+ */
+public final class AbyssalMoonManager {
+    public static final long TICKS_PER_DAY = 24_000L;
+    public static final int DAYS_PER_WEEK = 7;
+    public static final long NIGHT_START_TIME = 12_500L;
+    public static final long NIGHT_END_TIME = 23_500L;
+
+    public static final int HOSTILE_SPAWN_CAP_MULTIPLIER = 5;
+    public static final int HOSTILE_SPAWN_RATE_MULTIPLIER = 5;
+    public static final double HOSTILE_HP_MULTIPLIER = 2.0;
+    public static final double HOSTILE_DMG_MULTIPLIER = 2.0;
+    public static final float NIGHT_CLOCK_RATE = 0.5f;
+    public static final double ARTIFACT_HIGHER_TIER_MULTIPLIER = 2.0;
+    public static final int TREE_DROP_AMOUNT_MULTIPLIER = 5;
+
+    public static final String ABYSSAL_MOON_MOB_TAG = "genshincraft_abyss_moon_mob";
+
+    private static final ThreadLocal<Boolean> SPAWN_CAP_BOOST_ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    private static boolean lastBroadcastActive = false;
+    private static boolean forcedActive = false;
+    private static float appliedClockRate = 1.0f;
+
+    private AbyssalMoonManager() {}
+
+    /**
+     * Pure weekly calendar check: true on every 7th Minecraft day (Day 7, 14, 21, 28...).
+     * Day 1 = ticks [0, 24000), Day 7 = ticks [144000, 168000).
+     */
+    public static boolean isAbyssalMoonDay(long totalDayTime) {
+        if (totalDayTime < 0L) return false;
+        long dayNumber = (totalDayTime / TICKS_PER_DAY) + 1L;
+        return dayNumber > 0L && (dayNumber % DAYS_PER_WEEK) == 0L;
+    }
+
+    /** True during the nighttime window [12500, 23500) of any day. */
+    public static boolean isNightTimeOfDay(long totalDayTime) {
+        long timeOfDay = Math.floorMod(totalDayTime, TICKS_PER_DAY);
+        return timeOfDay >= NIGHT_START_TIME && timeOfDay < NIGHT_END_TIME;
+    }
+
+    /** True when the weekly Abyssal Moon is naturally active at {@code totalDayTime}. */
+    public static boolean isAbyssalMoonTime(long totalDayTime) {
+        return isAbyssalMoonDay(totalDayTime) && isNightTimeOfDay(totalDayTime);
+    }
+
+    /** True if the Abyssal Moon is currently active in {@code level} (Overworld only). */
+    public static boolean isAbyssalMoonActive(ServerLevel level) {
+        if (level == null || !Level.OVERWORLD.equals(level.dimension())) return false;
+        long dayTime = level.getOverworldClockTime();
+        if (forcedActive) {
+            if (!isNightTimeOfDay(dayTime)) {
+                forcedActive = false;
+                return false;
+            }
+            return true;
+        }
+        return isAbyssalMoonTime(dayTime);
+    }
+
+    public static boolean isAbyssalMoonMob(LivingEntity entity) {
+        return entity != null && entity.entityTags().contains(ABYSSAL_MOON_MOB_TAG);
+    }
+
+    public static void setSpawnCapBoostThreadLocal(boolean active) {
+        SPAWN_CAP_BOOST_ACTIVE.set(active ? Boolean.TRUE : Boolean.FALSE);
+    }
+
+    public static boolean isSpawnCapBoostActive() {
+        return Boolean.TRUE.equals(SPAWN_CAP_BOOST_ACTIVE.get());
+    }
+
+    /** OP command trigger: jumps to dusk if currently daytime and activates the Abyssal Moon until dawn! */
+    public static void forceStart(ServerLevel overworld) {
+        if (overworld == null) return;
+        MinecraftServer server = overworld.getServer();
+        long dayTime = overworld.getOverworldClockTime();
+        if (!isNightTimeOfDay(dayTime)) {
+            long target = (dayTime / TICKS_PER_DAY) * TICKS_PER_DAY + 13_000L;
+            Holder<WorldClock> clock = overworldClock(server);
+            if (clock != null) {
+                server.clockManager().setTotalTicks(clock, target);
+            }
+        }
+        forcedActive = true;
+        tick(server);
+    }
+
+    /** OP command override: immediately ends a forced Abyssal Moon and restores normal clock speed. */
+    public static void forceStop(MinecraftServer server) {
+        forcedActive = false;
+        if (server != null) {
+            ServerLevel overworld = server.overworld();
+            if (overworld != null && isAbyssalMoonTime(overworld.getOverworldClockTime())) {
+                long dayTime = overworld.getOverworldClockTime();
+                long dawn = ((dayTime / TICKS_PER_DAY) + 1L) * TICKS_PER_DAY + 100L;
+                Holder<WorldClock> clock = overworldClock(server);
+                if (clock != null) {
+                    server.clockManager().setTotalTicks(clock, dawn);
+                }
+            }
+            tick(server);
+        }
+    }
+
+    public static void syncToPlayer(ServerPlayer player) {
+        if (player == null) return;
+        boolean active = isAbyssalMoonActive(player.level().getServer().overworld());
+        ServerPlayNetworking.send(player, new GenshinNetworking.AbyssalMoonPayload(active));
+    }
+
+    public static void tick(MinecraftServer server) {
+        if (server == null) return;
+        ServerLevel overworld = server.overworld();
+        if (overworld == null) return;
+
+        boolean activeNow = isAbyssalMoonActive(overworld);
+
+        // Enforce 0.5x Overworld clock speed (2x night duration!) while Abyssal Moon is active, 1.0x otherwise
+        float desiredRate = activeNow ? NIGHT_CLOCK_RATE : 1.0f;
+        if (Math.abs(appliedClockRate - desiredRate) > 0.01f) {
+            Holder<WorldClock> clock = overworldClock(server);
+            if (clock != null) {
+                server.clockManager().setRate(clock, desiredRate);
+                appliedClockRate = desiredRate;
+            }
+        }
+
+        if (activeNow != lastBroadcastActive) {
+            lastBroadcastActive = activeNow;
+            GenshinNetworking.AbyssalMoonPayload payload = new GenshinNetworking.AbyssalMoonPayload(activeNow);
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                ServerPlayNetworking.send(p, payload);
+                if (activeNow) {
+                    p.level().playSound(null, p.getX(), p.getY(), p.getZ(),
+                            SoundEvents.WITHER_SPAWN, SoundSource.AMBIENT, 0.55f, 0.52f);
+                    p.sendSystemMessage(Component.literal("☾ THE ABYSSAL MOON RISES!")
+                            .withStyle(s -> s.withColor(0xC868FF)));
+                    p.sendSystemMessage(Component.literal("  ✦ Night 2× longer · Hostile spawns 5× cap & rate · 2× Mob HP/DMG · Heavy gear · Sleep impossible!")
+                            .withStyle(s -> s.withColor(0xDDA8FF)));
+                    p.sendSystemMessage(Component.literal("  ✦ Rewards: 2× Higher-Tier Artifact drop chance · Artifact Trees empowered & drop 5× loot!")
+                            .withStyle(s -> s.withColor(0xFFD966)));
+                } else {
+                    p.sendSystemMessage(Component.literal("☀ Dawn breaks — the Abyssal Moon fades and the night returns to peace.")
+                            .withStyle(s -> s.withColor(0xFFE082)));
+                }
+            }
+        }
+    }
+
+    /**
+     * Empowers newly spawned Overworld hostile mobs during an active Abyssal Moon:
+     * - 2x Max HP & 2x Attack DMG (ranged/magic also doubled in LivingEntityMixin!)
+     * - Dramatically increased chance of spawning in armor, weapons (often enchanted), and Elemental Shields!
+     */
+    public static void onMobSpawned(ServerLevel level, Mob mob) {
+        if (mob == null || !isAbyssalMoonActive(level)) return;
+        empowerMobForAbyssalMoon(level, mob);
+    }
+
+    /**
+     * Directly applies Weekly Abyssal Moon mob empowerment (2x HP, 2x DMG, heavy enchanted gear & Elemental Shields)
+     * to a hostile mob (used both on natural Overworld spawns and on Artifact Tree challenge wave guardians!).
+     * Safe to call multiple times — idempotent via {@link #ABYSSAL_MOON_MOB_TAG}.
+     */
+    public static void empowerMobForAbyssalMoon(ServerLevel level, Mob mob) {
+        if (level == null || mob == null) return;
+        if (mob.getType().getCategory() != MobCategory.MONSTER) return;
+        if (mob.entityTags().contains(ABYSSAL_MOON_MOB_TAG)) return;
+        if (AbyssalDomainManager.isArenaMob(mob)
+                || LocalLegendManager.isLocalLegend(mob)
+                || mob instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
+                || mob instanceof net.minecraft.world.entity.boss.wither.WitherBoss
+                || mob instanceof net.minecraft.world.entity.monster.warden.Warden
+                || mob instanceof net.minecraft.world.entity.monster.ElderGuardian
+                || mob instanceof com.genshincraft.entity.TrainingDummyEntity
+                || mob instanceof com.genshincraft.entity.ReplicaEntity) {
+            return;
+        }
+
+        mob.addTag(ABYSSAL_MOON_MOB_TAG);
+
+        // 2x Max HP!
+        var hpAttr = mob.getAttribute(Attributes.MAX_HEALTH);
+        if (hpAttr != null) {
+            double boostedHp = hpAttr.getBaseValue() * HOSTILE_HP_MULTIPLIER;
+            hpAttr.setBaseValue(boostedHp);
+            mob.setHealth((float) boostedHp);
+        }
+        // 2x Melee Attack DMG!
+        var atkAttr = mob.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (atkAttr != null) {
+            atkAttr.setBaseValue(atkAttr.getBaseValue() * HOSTILE_DMG_MULTIPLIER);
+        }
+
+        // Dramatically increased chance of being outfitted in armor, weapons & Elemental Shields!
+        applyAbyssalMoonGear(level, mob, level.getRandom());
+
+        level.sendParticles(new DustParticleOptions(0x9C42FF, 1.35f),
+                mob.getX(), mob.getY() + mob.getBbHeight() * 0.55, mob.getZ(),
+                5, 0.35, 0.45, 0.35, 0.02);
+    }
+
+    private static void applyAbyssalMoonGear(ServerLevel level, Mob mob, RandomSource rng) {
+        boolean humanoid = (mob instanceof Zombie || mob instanceof AbstractSkeleton
+                || mob instanceof AbstractPiglin || mob instanceof AbstractIllager);
+        if (!humanoid) return;
+
+        // 72% chance to roll a full Abyssal armor pass (vs vanilla's ~5-15%!)
+        if (rng.nextFloat() < 0.72f) {
+            int tier = rollArmorTier(rng); // 0=chain, 1=iron, 2=gold, 3=diamond
+            EquipmentSlot[] armorSlots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+            for (EquipmentSlot slot : armorSlots) {
+                if (mob.getItemBySlot(slot).isEmpty() && rng.nextFloat() < 0.68f) {
+                    ItemStack piece = new ItemStack(armorItemFor(tier, slot));
+                    if (rng.nextFloat() < 0.45f) {
+                        piece = EnchantmentHelper.enchantItem(rng, piece, 10 + rng.nextInt(14), level.registryAccess(), Optional.empty());
+                    }
+                    mob.setItemSlot(slot, piece);
+                }
+            }
+        }
+
+        // 65% chance for empty-handed zombies/husks/drowned to spawn armed with Iron/Diamond melee weapons (50% enchanted!)
+        if (mob.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty() && mob instanceof Zombie && rng.nextFloat() < 0.65f) {
+            float wr = rng.nextFloat();
+            Item weapon = wr < 0.22f ? Items.DIAMOND_SWORD : (wr < 0.55f ? Items.IRON_SWORD : Items.IRON_AXE);
+            ItemStack stack = new ItemStack(weapon);
+            if (rng.nextFloat() < 0.50f) {
+                stack = EnchantmentHelper.enchantItem(rng, stack, 12 + rng.nextInt(14), level.registryAccess(), Optional.empty());
+            }
+            mob.setItemSlot(EquipmentSlot.MAINHAND, stack);
+        } else if (!mob.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()
+                && !mob.getItemBySlot(EquipmentSlot.MAINHAND).isEnchanted()
+                && rng.nextFloat() < 0.45f) {
+            // Enchant existing skeleton bows / vindicator axes / pillager crossbows!
+            ItemStack ench = EnchantmentHelper.enchantItem(
+                    rng, mob.getItemBySlot(EquipmentSlot.MAINHAND).copy(),
+                    12 + rng.nextInt(14), level.registryAccess(), Optional.empty());
+            mob.setItemSlot(EquipmentSlot.MAINHAND, ench);
+        }
+
+        // 42% chance for empty offhand humanoids to carry an Elemental Shield (35% Abyssal Shield, 65% any other!)
+        if (mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty() && rng.nextFloat() < 0.42f) {
+            Item shield = rng.nextFloat() < 0.35f
+                    ? ModItems.ABYSSAL_SHIELD
+                    : ElementalShieldItem.itemForElement(Element.nineElements()[rng.nextInt(Element.nineElements().length)]);
+            mob.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(shield));
+        }
+    }
+
+    private static int rollArmorTier(RandomSource rng) {
+        float r = rng.nextFloat();
+        if (r < 0.14f) return 3; // Diamond (14%)
+        if (r < 0.56f) return 1; // Iron (42%)
+        if (r < 0.80f) return 0; // Chainmail (24%)
+        return 2;                // Gold (20%)
+    }
+
+    private static Item armorItemFor(int tier, EquipmentSlot slot) {
+        return switch (tier) {
+            case 3 -> switch (slot) {
+                case HEAD -> Items.DIAMOND_HELMET;
+                case CHEST -> Items.DIAMOND_CHESTPLATE;
+                case LEGS -> Items.DIAMOND_LEGGINGS;
+                default -> Items.DIAMOND_BOOTS;
+            };
+            case 1 -> switch (slot) {
+                case HEAD -> Items.IRON_HELMET;
+                case CHEST -> Items.IRON_CHESTPLATE;
+                case LEGS -> Items.IRON_LEGGINGS;
+                default -> Items.IRON_BOOTS;
+            };
+            case 0 -> switch (slot) {
+                case HEAD -> Items.CHAINMAIL_HELMET;
+                case CHEST -> Items.CHAINMAIL_CHESTPLATE;
+                case LEGS -> Items.CHAINMAIL_LEGGINGS;
+                default -> Items.CHAINMAIL_BOOTS;
+            };
+            default -> switch (slot) {
+                case HEAD -> Items.GOLDEN_HELMET;
+                case CHEST -> Items.GOLDEN_CHESTPLATE;
+                case LEGS -> Items.GOLDEN_LEGGINGS;
+                default -> Items.GOLDEN_BOOTS;
+            };
+        };
+    }
+
+    private static Holder<WorldClock> overworldClock(MinecraftServer server) {
+        try {
+            return server.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    public static void clearAll(MinecraftServer server) {
+        if (server != null && Math.abs(appliedClockRate - 1.0f) > 0.01f) {
+            Holder<WorldClock> clock = overworldClock(server);
+            if (clock != null) {
+                server.clockManager().setRate(clock, 1.0f);
+            }
+        }
+        lastBroadcastActive = false;
+        forcedActive = false;
+        appliedClockRate = 1.0f;
+        SPAWN_CAP_BOOST_ACTIVE.set(Boolean.FALSE);
+    }
+}

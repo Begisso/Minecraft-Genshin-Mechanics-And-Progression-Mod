@@ -33,10 +33,14 @@ public abstract class MobEquipmentMixin {
         if (!self.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
             return;
         }
-        // Matches vanilla Mob equipment spawn scaling (~8%-15% scaled by regional difficulty)
-        float chance = 0.08f + 0.07f * difficulty.getSpecialMultiplier();
+        // Matches vanilla Mob equipment spawn scaling (~8%-15%, boosted to 45% during Weekly Abyssal Moon!)
+        boolean abyssMoon = self.level() instanceof net.minecraft.server.level.ServerLevel sw
+                && com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonActive(sw);
+        float chance = abyssMoon ? 0.45f : (0.08f + 0.07f * difficulty.getSpecialMultiplier());
         if (random.nextFloat() < chance) {
-            Item shield = ElementalShieldItem.pickRandomShieldForMob(self, random);
+            Item shield = (abyssMoon && random.nextFloat() < 0.35f)
+                    ? com.genshincraft.item.ModItems.ABYSSAL_SHIELD
+                    : ElementalShieldItem.pickRandomShieldForMob(self, random);
             self.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(shield));
         }
     }

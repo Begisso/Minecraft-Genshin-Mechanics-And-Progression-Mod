@@ -72,8 +72,11 @@ public abstract class ServerLevelMixin {
 
     @Inject(method = "addFreshEntity", at = @At("HEAD"))
     private void genshincraft$tagWorldGenPlantDrops(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+        ServerLevel self = (ServerLevel) (Object) this;
         if (entity instanceof ItemEntity ie) {
-            WorldGenPlantTracker.tagSpawnedItemIfFromWorldGenPlant((ServerLevel) (Object) this, ie);
+            WorldGenPlantTracker.tagSpawnedItemIfFromWorldGenPlant(self, ie);
+        } else if (entity instanceof Mob mob) {
+            com.genshincraft.world.AbyssalMoonManager.onMobSpawned(self, mob);
         }
     }
 }

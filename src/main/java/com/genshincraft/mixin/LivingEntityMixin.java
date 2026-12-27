@@ -148,11 +148,13 @@ public abstract class LivingEntityMixin extends Entity {
         var profile = genshincraft$classifyIncoming(source);
         Element incomingEl = profile.element();
 
-        // Abyssal Domain Empowered Arena Mobs: scale non-direct (ranged/magic/arrow/potion/fireball) damage by 10× too!
-        if (source.getEntity() instanceof LivingEntity arenaAttacker
-                && !source.isDirect()
-                && com.genshincraft.world.AbyssalDomainManager.isArenaMob(arenaAttacker)) {
-            amount *= (float) com.genshincraft.world.AbyssalDomainManager.MOB_STAT_MULTIPLIER;
+        // Abyssal Domain Empowered Arena Mobs (10×) & Weekly Abyssal Moon Mobs (2×): scale non-direct (ranged/magic/arrow/potion/fireball) damage too!
+        if (source.getEntity() instanceof LivingEntity rangedAttacker && !source.isDirect()) {
+            if (com.genshincraft.world.AbyssalDomainManager.isArenaMob(rangedAttacker)) {
+                amount *= (float) com.genshincraft.world.AbyssalDomainManager.MOB_STAT_MULTIPLIER;
+            } else if (com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonMob(rangedAttacker)) {
+                amount *= (float) com.genshincraft.world.AbyssalMoonManager.HOSTILE_DMG_MULTIPLIER;
+            }
         }
 
         // Abyss + Cryo (Disrupt) on ATTACKER: deals +100% more damage AND converts ALL damage to Cryo!

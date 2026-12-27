@@ -88,6 +88,22 @@ public final class GenshinCommands {
                                 com.genshincraft.world.ReactionShowcaseDirector.stop(ctx.getSource().getServer());
                                 return 1;
                             })))
+                    .then(Commands.literal("abyssmoon")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                com.genshincraft.world.AbyssalMoonManager.forceStart(p.level().getServer().overworld());
+                                return 1;
+                            })
+                            .then(Commands.literal("start").executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                com.genshincraft.world.AbyssalMoonManager.forceStart(p.level().getServer().overworld());
+                                return 1;
+                            }))
+                            .then(Commands.literal("stop").executes(ctx -> {
+                                com.genshincraft.world.AbyssalMoonManager.forceStop(ctx.getSource().getServer());
+                                return 1;
+                            })))
                     .then(Commands.literal("spawnslime")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .then(Commands.argument("element", StringArgument.word())

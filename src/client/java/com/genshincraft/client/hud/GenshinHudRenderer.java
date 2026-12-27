@@ -51,7 +51,18 @@ public final class GenshinHudRenderer {
             return;
         }
 
-        // === 0. ATMOSPHERIC SKY & AIM OVERLAYS (Lisa Hold E purple storm sky, Keqing Q dark night sky, Mika Hold E crossbow reticle!) ===
+        // === 0. ATMOSPHERIC SKY & AIM OVERLAYS (Lisa Hold E purple storm sky, Keqing Q dark night sky, Weekly Abyssal Moon, Mika Hold E crossbow reticle!) ===
+        if (ClientGenshinState.abyssalMoonActive && client.level != null
+                && net.minecraft.world.level.Level.OVERWORLD.equals(client.level.dimension())) {
+            g.fill(0, 0, w, h, 0x16240640);
+            String moonTxt = "☾ ABYSSAL MOON  ·  5× Spawns · 2× Mob HP/DMG · 2× Artifact Tier · 5× Tree Loot · No Sleep";
+            int mw = font.width(moonTxt) + 12;
+            int mx = (w - mw) / 2;
+            int my = 4;
+            g.fill(mx, my, mx + mw, my + 12, 0xCC18082C);
+            g.outline(mx, my, mw, 12, 0xFFAE52FF);
+            g.text(font, moonTxt, mx + 6, my + 2, 0xFFD898FF, true);
+        }
         if (data.lisaHoldAtmosphereTicks > 0) {
             g.fill(0, 0, w, h, 0x44320C55);
             g.fill(0, 0, w, h / 3, 0x38280648);

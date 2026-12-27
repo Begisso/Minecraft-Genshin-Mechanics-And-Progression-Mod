@@ -621,6 +621,17 @@ public final class GenshinNetworking {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    public record AbyssalMoonPayload(boolean active) implements CustomPacketPayload {
+        public static final Type<AbyssalMoonPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "abyssal_moon"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, AbyssalMoonPayload> CODEC = StreamCodec.of(
+                (buf, p) -> buf.writeBoolean(p.active),
+                buf -> new AbyssalMoonPayload(buf.readBoolean())
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public static void registerPayloadTypes() {
         PayloadTypeRegistry.clientboundPlay().register(SyncPlayerDataPayload.TYPE, SyncPlayerDataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncEntityAuraPayload.TYPE, SyncEntityAuraPayload.CODEC);
@@ -635,6 +646,7 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(SyncArtifactTreesPayload.TYPE, SyncArtifactTreesPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(UiSoundPayload.TYPE, UiSoundPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ShowcaseBannerPayload.TYPE, ShowcaseBannerPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(AbyssalMoonPayload.TYPE, AbyssalMoonPayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ViewfinderSkillPayload.TYPE, ViewfinderSkillPayload.CODEC);

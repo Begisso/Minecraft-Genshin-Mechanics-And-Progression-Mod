@@ -176,7 +176,11 @@ public class GenshinCraftMod implements ModInitializer {
 
                 double dropChance = maxHp >= 100f ? 1.0 : (maxHp >= 35f ? 0.65 : 0.38);
                 if (RNG.nextDouble() < dropChance) {
-                    int rarity = rollMobArtifactRarity(maxHp, RNG);
+                    boolean abyssMoon = com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonActive(world)
+                            || com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonMob(mob);
+                    float baseTierHp = com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonMob(mob)
+                            ? (maxHp * 0.5f) : maxHp;
+                    int rarity = rollMobArtifactRarity(baseTierHp, RNG, abyssMoon);
                     ArtifactSet[] sets = ArtifactSet.values();
                     ArtifactSet set = sets[RNG.nextInt(sets.length)];
                     ArtifactInstance dropped = ArtifactGenerator.generateRandom(set, rarity, RNG);
@@ -231,6 +235,11 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.IllugaPathlightManager.clearAll(server);
             com.genshincraft.world.LocalLegendManager.clearAll(server);
             com.genshincraft.world.AbyssalDomainManager.clearAll(server);
+            com.genshincraft.world.AbyssalMoonManager.clearAll(server);
+        });
+
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            com.genshincraft.world.AbyssalMoonManager.syncToPlayer(handler.player);
         });
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -278,6 +287,7 @@ public class GenshinCraftMod implements ModInitializer {
                 NightEventManager.tick(server);
                 com.genshincraft.world.LocalLegendManager.tick(server);
                 com.genshincraft.world.AbyssalDomainManager.tick(server);
+                com.genshincraft.world.AbyssalMoonManager.tick(server);
                 OculusWorldManager.tick(server);
             }
 
@@ -461,9 +471,31 @@ public class GenshinCraftMod implements ModInitializer {
     }
 
     public static int rollMobArtifactRarity(float mobMaxHp, Random rng) {
+        return rollMobArtifactRarity(mobMaxHp, rng, false);
+    }
+
+    /**
+     * Rolls mob Artifact drop rarity. During the Weekly Abyssal Moon, the chance of every higher
+     * artifact tier is doubled (Boss 5★: 40%->80%, Elite 4★: 30%->60%, Standard 4★: 5%->10% & 3★: 18%->36%)!
+     */
+    public static int rollMobArtifactRarity(float mobMaxHp, Random rng, boolean abyssalMoon) {
         double r = rng.nextDouble();
-        if (mobMaxHp >= 100f) return r < 0.40 ? 5 : 4;
-        if (mobMaxHp >= 35f) return r < 0.30 ? 4 : (r < 0.85 ? 3 : 2);
+        if (mobMaxHp >= 100f) {
+            double fiveStarChance = abyssalMoon ? 0.80 : 0.40;
+            return r < fiveStarChance ? 5 : 4;
+        }
+        if (mobMaxHp >= 35f) {
+            if (abyssalMoon) {
+                return r < 0.60 ? 4 : (r < 0.95 ? 3 : 2);
+            }
+            return r < 0.30 ? 4 : (r < 0.85 ? 3 : 2);
+        }
+        if (abyssalMoon) {
+            if (r < 0.20) return 1;
+            if (r < 0.54) return 2;
+            if (r < 0.90) return 3; // 36% (2x of 18%)
+            return 4;               // 10% (2x of 5%)
+        }
         if (r < 0.45) return 1;
         if (r < 0.77) return 2;
         if (r < 0.95) return 3;

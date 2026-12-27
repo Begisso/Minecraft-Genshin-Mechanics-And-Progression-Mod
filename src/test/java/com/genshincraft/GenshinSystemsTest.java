@@ -3902,5 +3902,56 @@ public class GenshinSystemsTest {
                 java.nio.file.Path.of("src/main/java/com/genshincraft/world/AbyssalDomainManager.java"));
         assertTrue(arenaSrc.contains("BuiltInRegistries.ENTITY_TYPE") && arenaSrc.contains("createElementalSlime"),
                 "AbyssalDomainManager must scan BuiltInRegistries.ENTITY_TYPE for modded mobs and spawn GenshinCraft Elemental Slimes!");
+
+        // 8. Weekly Abyssal Moon event (every 7th Minecraft day night):
+        //    5x hostile cap & rate, 2x HP & DMG, boosted gear, 2x night duration (0.5x clock rate), Abyssal moon tint, sleep disabled (set spawn preserved)!
+        assertEquals(7, com.genshincraft.world.AbyssalMoonManager.DAYS_PER_WEEK);
+        assertEquals(5, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_CAP_MULTIPLIER);
+        assertEquals(5, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_RATE_MULTIPLIER);
+        assertEquals(2.0, com.genshincraft.world.AbyssalMoonManager.HOSTILE_HP_MULTIPLIER, 0.001);
+        assertEquals(2.0, com.genshincraft.world.AbyssalMoonManager.HOSTILE_DMG_MULTIPLIER, 0.001);
+        assertEquals(0.5f, com.genshincraft.world.AbyssalMoonManager.NIGHT_CLOCK_RATE, 0.001f);
+
+        // Day 1..6 nights -> NOT Abyssal Moon; Day 7 night -> ACTIVE; Day 7 daytime -> NOT active; Day 14 night -> ACTIVE!
+        assertFalse(com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonTime(15_000L), "Night 1 must not be Abyssal Moon!");
+        assertFalse(com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonTime(5L * 24_000L + 15_000L), "Night 6 must not be Abyssal Moon!");
+        assertFalse(com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonTime(6L * 24_000L + 6_000L), "Day 7 noon must not be Abyssal Moon!");
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonTime(6L * 24_000L + 15_000L), "Night 7 must trigger Weekly Abyssal Moon!");
+        assertFalse(com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonTime(7L * 24_000L + 15_000L), "Night 8 must not be Abyssal Moon!");
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonTime(13L * 24_000L + 18_000L), "Night 14 must trigger Weekly Abyssal Moon!");
+
+        // Verify mixins registered & wired for moon tint, 5x cap/rate, and bed sleep block AFTER setRespawnPosition!
+        String mixinsJson = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/genshincraft.mixins.json"));
+        assertTrue(mixinsJson.contains("MobCategoryMixin") && mixinsJson.contains("NaturalSpawnerMixin") && mixinsJson.contains("ServerChunkCacheMixin"));
+        String clientMixinsJson = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
+        assertTrue(clientMixinsJson.contains("SkyRendererMixin"));
+        String sleepMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/ServerPlayerMixin.java"));
+        assertTrue(sleepMixinSrc.contains("setRespawnPosition") && sleepMixinSrc.contains("isAbyssalMoonActive"),
+                "Bed sleep block must fire AFTER setRespawnPosition so players can still set spawn!");
+
+        // Verify doubled higher-tier Artifact chances for mobs AND 5x drop amount + 2x higher-tier for Artifact Trees!
+        java.util.Random statRng = new java.util.Random(42L);
+        int normalBoss5 = 0, moonBoss5 = 0, normalStdHigh = 0, moonStdHigh = 0;
+        for (int i = 0; i < 4000; i++) {
+            if (com.genshincraft.GenshinCraftMod.rollMobArtifactRarity(120f, statRng, false) == 5) normalBoss5++;
+            if (com.genshincraft.GenshinCraftMod.rollMobArtifactRarity(120f, statRng, true) == 5) moonBoss5++;
+            if (com.genshincraft.GenshinCraftMod.rollMobArtifactRarity(20f, statRng, false) >= 3) normalStdHigh++;
+            if (com.genshincraft.GenshinCraftMod.rollMobArtifactRarity(20f, statRng, true) >= 3) moonStdHigh++;
+        }
+        assertTrue(moonBoss5 > normalBoss5 * 1.8 && moonBoss5 < normalBoss5 * 2.2,
+                "Abyssal Moon must double Boss 5★ Artifact rate (~40% -> ~80%)!");
+        assertTrue(moonStdHigh > normalStdHigh * 1.8 && moonStdHigh < normalStdHigh * 2.2,
+                "Abyssal Moon must double standard mob higher-tier (3★+4★) rate (~23% -> ~46%)!");
+
+        int[] normalTree = com.genshincraft.world.NightEventManager.rollTreeArtifactRarities(false, new java.util.Random(7L));
+        int[] moonTree = com.genshincraft.world.NightEventManager.rollTreeArtifactRarities(true, new java.util.Random(7L));
+        assertEquals(11, normalTree.length);
+        assertEquals(55, moonTree.length, "Abyssal Moon Artifact Tree must drop 5x artifacts (11 -> 55)!");
+        int moonTree5 = 0;
+        for (int r : moonTree) if (r == 5) moonTree5++;
+        assertTrue(moonTree5 >= 22, "Abyssal Moon Artifact Tree must have doubled 5★ chance (~54.5% of 55 -> ~30 5★), got " + moonTree5);
+        String nightTreeSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/NightEventManager.java"));
+        assertTrue(nightTreeSrc.contains("AbyssalMoonManager.empowerMobForAbyssalMoon(world, mob)"),
+                "Abyssal Moon mob buffs (2x HP/DMG & gear) must apply to all Artifact Tree wave guardians too!");
     }
 }
