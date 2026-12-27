@@ -4385,5 +4385,20 @@ public class GenshinSystemsTest {
         String abilityExecSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/character/AbilityExecutor.java"));
         assertTrue(abilityExecSrc.contains("isPlayerBlockingWithShieldItem(player)"),
                 "AbilityExecutor must also enforce shield-item attack lockout server-side!");
+
+        // 26. Plunge Attack must also be disabled when less than 2.0 blocks above a water surface!
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isWaterSurfaceBlockingPlunge(63.2, 62.8889),
+                "0.31 blocks above water surface must block Plunge Attack!");
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isWaterSurfaceBlockingPlunge(64.5, 62.8889),
+                "1.61 blocks above water surface must block Plunge Attack!");
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isWaterSurfaceBlockingPlunge(64.88, 62.8889),
+                "1.991 blocks above water surface must block Plunge Attack!");
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isWaterSurfaceBlockingPlunge(64.89, 62.8889),
+                ">= 2.0 blocks above water surface must allow Plunge Attack!");
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isWaterSurfaceBlockingPlunge(66.5, 62.8889),
+                "3.6 blocks above water surface must allow Plunge Attack!");
+        String plungeRulesSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/character/HoldAttackAndSprintRules.java"));
+        assertTrue(plungeRulesSrc.contains("hasWaterWithinPlungeClearance(level, clearanceBox, player.getY())"),
+                "hasPlungeMinHeightClearance must check water surface clearance in addition to solid block collisions!");
     }
 }

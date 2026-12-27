@@ -2,9 +2,13 @@ package com.genshincraft.character;
 
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.PlayerGenshinData;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 
 import java.util.function.IntPredicate;
@@ -54,7 +58,8 @@ public final class HoldAttackAndSprintRules {
 
     /**
      * Checks whether the player has at least {@link #PLUNGE_MIN_HEIGHT_BLOCKS} (2.0 blocks) of unobstructed
-     * vertical clearance beneath their feet above any solid collision shape (blocks, slabs, stairs, fences, etc.).
+     * vertical clearance beneath their feet above BOTH solid collision shapes (blocks, slabs, stairs, fences, etc.)
+     * AND water surfaces!
      * Strictly disabled while in Creative flight or Genshin flight states (Chasca, Ifa, Wanderer, Sandrone, Vesna)!
      */
     public static boolean hasPlungeMinHeightClearance(Level level, Player player) {
@@ -79,7 +84,45 @@ public final class HoldAttackAndSprintRules {
                 player.getY() - 0.001,
                 bb.maxZ - shrink
         );
-        return level.noCollision(player, clearanceBox);
+        if (!level.noCollision(player, clearanceBox)) {
+            return false;
+        }
+        return !hasWaterWithinPlungeClearance(level, clearanceBox, player.getY());
+    }
+
+    /**
+     * Pure helper: returns {@code true} if any water fluid surface beneath {@code clearanceBox}
+     * is less than {@link #PLUNGE_MIN_HEIGHT_BLOCKS} (2.0 blocks) below {@code playerY}.
+     */
+    public static boolean hasWaterWithinPlungeClearance(Level level, AABB clearanceBox, double playerY) {
+        if (level == null || clearanceBox == null) return false;
+        int minX = Mth.floor(clearanceBox.minX);
+        int maxX = Mth.floor(clearanceBox.maxX);
+        int minY = Mth.floor(clearanceBox.minY);
+        int maxY = Mth.floor(clearanceBox.maxY);
+        int minZ = Mth.floor(clearanceBox.minZ);
+        int maxZ = Mth.floor(clearanceBox.maxZ);
+
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int y = maxY; y >= minY; y--) {
+                    mpos.set(x, y, z);
+                    FluidState fs = level.getFluidState(mpos);
+                    if (!fs.is(FluidTags.WATER)) continue;
+                    double waterSurfaceY = y + fs.getHeight(level, mpos);
+                    if (isWaterSurfaceBlockingPlunge(playerY, waterSurfaceY)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Pure vertical clearance check against a water surface: blocks plunging whenever {@code playerY - waterSurfaceY < 2.0}. */
+    public static boolean isWaterSurfaceBlockingPlunge(double playerY, double waterSurfaceY) {
+        return !meetsPlungeMinHeight(playerY - waterSurfaceY);
     }
 
     /**
