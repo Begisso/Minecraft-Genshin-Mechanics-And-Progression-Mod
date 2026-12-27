@@ -830,6 +830,7 @@ public final class SandstormAndRimegrassManager {
         ElementalConstructAndProjectileManager.appendZoneSnapshots(world, snaps);
         LocalLegendManager.appendZoneSnapshots(world, snaps);
         AbyssalDomainManager.appendZoneSnapshots(world, snaps);
+        StygianDomainManager.appendZoneSnapshots(world, snaps);
 
         GenshinNetworking.SyncWorldZonesPayload payload = new GenshinNetworking.SyncWorldZonesPayload(snaps);
         for (ServerPlayer player : world.players()) {

@@ -11,6 +11,7 @@ import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -37,8 +38,11 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.cubemob.Slime;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -83,6 +87,9 @@ public final class AbyssalDomainManager {
     public static final int MAX_CONCURRENT_MOBS = 20;      // Exactly 20 active at once (summons excluded!)
     public static final double MOB_STAT_MULTIPLIER = 10.0; // 10x HP & 10x DMG!
     public static final long THREE_NIGHTS_TICKS = 72_000L; // 3 full Minecraft day/night cycles (3 * 24,000)!
+    public static final int ELIXIR_REWARD_COUNT = 3;       // 3x Sanctifying Elixirs!
+    public static final int ABYSS_CORE_REWARD_COUNT = 1;   // Exactly 1x Abyss Core!
+    public static final int RANDOM_BUNDLE_REWARD_COUNT = 6; // Bunch of 6 loot-filled random Bundles!
 
     private static final double RETURN_GATE_X = 0.0;
     private static final double RETURN_GATE_Y = ARENA_FLOOR_Y;
@@ -122,6 +129,61 @@ public final class AbyssalDomainManager {
 
     public static boolean isAbyssalDomain(Level level) {
         return level != null && ABYSSAL_DOMAIN_KEY.equals(level.dimension());
+    }
+
+    /** True if {@code level} is ANY pocket arena endgame dimension (Abyssal Domain OR Stygian Domain). */
+    public static boolean isPocketArenaDimension(Level level) {
+        return isAbyssalDomain(level) || StygianDomainManager.isStygianDomain(level);
+    }
+
+    /**
+     * Generates a bunch of colorful vanilla Bundles filled with random progression & treasure items
+     * (shared reward helper for both Abyssal Domain and Stygian Domain!).
+     */
+    public static List<ItemStack> createRandomTreasureBundles(Random rng, int bundleCount) {
+        List<ItemStack> bundles = new ArrayList<>();
+        List<Item> dyed = Items.DYED_BUNDLE.asList();
+        Item[] treasurePool = {
+                Items.DIAMOND, Items.EMERALD, Items.GOLD_INGOT, Items.IRON_INGOT, Items.COPPER_INGOT,
+                Items.LAPIS_LAZULI, Items.REDSTONE, Items.GLOWSTONE_DUST, Items.AMETHYST_SHARD, Items.QUARTZ,
+                Items.BLAZE_ROD, Items.ENDER_PEARL, Items.BREEZE_ROD, Items.PHANTOM_MEMBRANE, Items.GHAST_TEAR,
+                Items.COPPER_NUGGET, Items.GOLD_NUGGET, Items.SLIME_BALL, Items.BONE, Items.GUNPOWDER,
+                Items.GOLDEN_APPLE, Items.EXPERIENCE_BOTTLE, Items.NETHERITE_SCRAP, Items.PRISMARINE_CRYSTALS
+        };
+        int[] maxCounts = {
+                4, 8, 12, 16, 16,
+                16, 20, 16, 12, 20,
+                6, 6, 6, 6, 4,
+                24, 16, 12, 16, 16,
+                2, 12, 2, 12
+        };
+
+        for (int b = 0; b < bundleCount; b++) {
+            Item bundleItem = (!dyed.isEmpty() && rng.nextDouble() < 0.85)
+                    ? dyed.get(rng.nextInt(dyed.size()))
+                    : Items.BUNDLE;
+            ItemStack bundle = new ItemStack(bundleItem, 1);
+
+            List<ItemStackTemplate> contents = new ArrayList<>();
+            int usedWeight = 0; // Total weight <= 64 (standard stackable items weigh 1 per item)
+            int distinctItems = 3 + rng.nextInt(3); // 3..5 varied item stacks per bundle!
+            for (int k = 0; k < distinctItems && usedWeight < 56; k++) {
+                int idx = rng.nextInt(treasurePool.length);
+                Item pick = treasurePool[idx];
+                int maxStack = Math.min(maxCounts[idx], pick.getDefaultMaxStackSize());
+                int unitWeight = Math.max(1, 64 / Math.max(1, pick.getDefaultMaxStackSize()));
+                int maxFit = (60 - usedWeight) / unitWeight;
+                if (maxFit <= 0) continue;
+                int amt = 1 + rng.nextInt(Math.max(1, Math.min(maxStack, maxFit)));
+                contents.add(new ItemStackTemplate(pick, amt));
+                usedWeight += amt * unitWeight;
+            }
+            if (!contents.isEmpty()) {
+                bundle.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(contents));
+            }
+            bundles.add(bundle);
+        }
+        return bundles;
     }
 
     public static boolean isArenaMob(LivingEntity entity) {
@@ -164,7 +226,7 @@ public final class AbyssalDomainManager {
         for (ServerPlayer sp : overworld.players()) {
             if (sp.distanceToSqr(gate.x, gate.y, gate.z) <= 96.0 * 96.0 || sp == player) {
                 sp.sendSystemMessage(Component.literal("✦ A rare Abyssal Domain Gate has opened nearby at ["
-                        + gx + ", " + gy + ", " + gz + "]! (Reward: 1× Sanctifying Elixir)")
+                        + gx + ", " + gy + ", " + gz + "]! (Rewards: 3× Sanctifying Elixirs · 1× Abyss Core · Random Bundles)")
                         .withStyle(s -> s.withColor(0xC878FF)));
             }
         }
@@ -339,7 +401,7 @@ public final class AbyssalDomainManager {
                     SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0f, 0.72f);
             moved.sendSystemMessage(Component.literal("⚠ ENTERED ABYSSAL DOMAIN! Dangerous challenge: 200 enemies (10× HP & 10× DMG, 20 active at once).")
                     .withStyle(s -> s.withColor(0xFF6666)));
-            moved.sendSystemMessage(Component.literal("  ✦ You have 10 SECONDS to walk back through the gate behind you — after 10s it SEALS until all 200 are slain! Reward: 1× Sanctifying Elixir.")
+            moved.sendSystemMessage(Component.literal("  ✦ You have 10 SECONDS to walk back through the gate behind you — after 10s it SEALS until all 200 are slain! Rewards: 3× Sanctifying Elixirs + 1× Abyss Core + Random Bundles.")
                     .withStyle(s -> s.withColor(0xFFD966)));
             SandstormAndRimegrassManager.syncWorldZones(arena);
         }
@@ -379,7 +441,7 @@ public final class AbyssalDomainManager {
         }
         for (ServerPlayer sp : players) {
             arena.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.85f, 0.85f);
-            sp.sendSystemMessage(Component.literal("✦ THE ABYSSAL GATE HAS SEALED! Defeat 200 Empowered Enemies to unlock the exit & claim 1× Sanctifying Elixir!")
+            sp.sendSystemMessage(Component.literal("✦ THE ABYSSAL GATE HAS SEALED! Defeat 200 Empowered Enemies to unlock the exit & claim 3× Sanctifying Elixirs + 1× Abyss Core + Random Bundles!")
                     .withStyle(s -> s.withColor(0xDD88FF)));
         }
         if (!players.isEmpty()) {
@@ -419,7 +481,8 @@ public final class AbyssalDomainManager {
         runCompleted = true;
         gateSealed = false;
         setArenaReturnGateSeal(arena, false);
-        clearAllMobsInArena(arena);
+        // Preserve ALL regular mob item drops on the arena floor so players can loot them before exiting!
+        clearNonItemEntitiesInArena(arena);
 
         MinecraftServer server = arena.getServer();
         ServerLevel overworld = server.overworld();
@@ -438,15 +501,24 @@ public final class AbyssalDomainManager {
             domainBossBar.setProgress(1.0f);
         }
 
-        // Award 1× Sanctifying Elixir to the challenger!
+        // Award 3× Sanctifying Elixirs + exactly 1× Abyss Core + 6× Random Treasure Bundles!
         List<ServerPlayer> winners = new ArrayList<>(arena.players());
         if (winners.isEmpty() && killer != null) winners.add(killer);
         for (ServerPlayer sp : winners) {
             PlayerGenshinData data = GenshinAttachments.getPlayerData(sp);
-            data.sanctifyingElixirs += 1;
-            ItemStack elixir = new ItemStack(ModItems.SANCTIFYING_ELIXIR, 1);
-            if (!sp.getInventory().add(elixir)) {
-                arena.addFreshEntity(new ItemEntity(arena, sp.getX(), sp.getY() + 0.5, sp.getZ(), elixir));
+            data.sanctifyingElixirs += ELIXIR_REWARD_COUNT;
+            ItemStack elixirs = new ItemStack(ModItems.SANCTIFYING_ELIXIR, ELIXIR_REWARD_COUNT);
+            if (!sp.getInventory().add(elixirs)) {
+                arena.addFreshEntity(new ItemEntity(arena, sp.getX(), sp.getY() + 0.5, sp.getZ(), elixirs));
+            }
+            ItemStack abyssCore = new ItemStack(ModItems.ABYSS_CORE, ABYSS_CORE_REWARD_COUNT);
+            if (!sp.getInventory().add(abyssCore)) {
+                arena.addFreshEntity(new ItemEntity(arena, sp.getX(), sp.getY() + 0.5, sp.getZ(), abyssCore));
+            }
+            for (ItemStack bundle : createRandomTreasureBundles(RNG, RANDOM_BUNDLE_REWARD_COUNT)) {
+                ItemEntity ie = new ItemEntity(arena, sp.getX(), sp.getY() + 0.6, sp.getZ(), bundle);
+                ie.setDeltaMovement((RNG.nextDouble() - 0.5) * 0.25, 0.30, (RNG.nextDouble() - 0.5) * 0.25);
+                arena.addFreshEntity(ie);
             }
             PartyManager.syncToClient(sp);
             arena.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
@@ -454,7 +526,8 @@ public final class AbyssalDomainManager {
             arena.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, sp.getX(), sp.getY() + 1.2, sp.getZ(), 50, 1.5, 1.5, 1.5, 0.2);
             sp.sendSystemMessage(Component.literal("★ ABYSSAL DOMAIN CONQUERED (200 / 200)!")
                     .withStyle(s -> s.withColor(0xFFD740)));
-            sp.sendSystemMessage(Component.literal("  ✦ Reward: 1× Sanctifying Elixir! Walk through the open gate at (0, 64, -30) to return.")
+            sp.sendSystemMessage(Component.literal("  ✦ Rewards: " + ELIXIR_REWARD_COUNT + "× Sanctifying Elixirs · "
+                    + ABYSS_CORE_REWARD_COUNT + "× Abyss Core · " + RANDOM_BUNDLE_REWARD_COUNT + "× Random Treasure Bundles! Collect arena drops & exit at (0, 64, -30).")
                     .withStyle(s -> s.withColor(0xCC88FF)));
             sp.sendSystemMessage(Component.literal("  ✦ All other Abyssal Gates have closed for 3 Minecraft nights.")
                     .withStyle(s -> s.withColor(0xAAAAAA)));
@@ -751,6 +824,16 @@ public final class AbyssalDomainManager {
         arena.setBlock(new BlockPos(0, ARENA_FLOOR_Y, gz), state, 2);
         arena.setBlock(new BlockPos(0, ARENA_FLOOR_Y + 1, gz), state, 2);
         arena.setBlock(new BlockPos(0, ARENA_FLOOR_Y + 2, gz), state, 2);
+    }
+
+    private static void clearNonItemEntitiesInArena(ServerLevel arena) {
+        AABB box = new AABB(-ARENA_RADIUS - 10, ARENA_FLOOR_Y - 10, -ARENA_RADIUS - 10,
+                ARENA_RADIUS + 10, ARENA_FLOOR_Y + 40, ARENA_RADIUS + 10);
+        for (Entity e : arena.getEntities((Entity) null, box, ent -> !(ent instanceof ServerPlayer) && !(ent instanceof ItemEntity))) {
+            e.discard();
+        }
+        ACTIVE_ARENA_MOBS.clear();
+        AbyssalMoonManager.clearEmergingMobsInDimension(arena.dimension());
     }
 
     private static void clearAllMobsInArena(ServerLevel arena) {

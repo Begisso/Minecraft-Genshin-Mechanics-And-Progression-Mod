@@ -179,13 +179,21 @@ public final class GenshinCommands {
                                 com.genshincraft.world.AbyssalDomainManager.spawnGateNear(p.level().getServer().overworld(), p, true);
                                 return 1;
                             }))
+                    .then(Commands.literal("stygiangate")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                com.genshincraft.world.StygianDomainManager.spawnGateNear(p.level().getServer().overworld(), p, true);
+                                return 1;
+                            }))
                     .then(Commands.literal("elixir")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .executes(ctx -> {
                                 ServerPlayer p = ctx.getSource().getPlayerOrException();
-                                p.getInventory().add(new ItemStack(ModItems.SANCTIFYING_ELIXIR, 1));
-                                p.getInventory().add(new ItemStack(ModItems.DUST_OF_ENLIGHTENMENT, 1));
-                                p.sendSystemMessage(Component.literal("✦ Granted 1× Sanctifying Elixir + 1× Dust of Enlightenment!")
+                                p.getInventory().add(new ItemStack(ModItems.SANCTIFYING_ELIXIR, 3));
+                                p.getInventory().add(new ItemStack(ModItems.DUST_OF_ENLIGHTENMENT, 2));
+                                p.getInventory().add(new ItemStack(ModItems.ABYSS_CORE, 2));
+                                p.sendSystemMessage(Component.literal("✦ Granted 3× Sanctifying Elixirs + 2× Dust of Enlightenment + 2× Abyss Cores!")
                                         .withStyle(s -> s.withColor(0xFFD966)));
                                 return 1;
                             }))

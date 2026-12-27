@@ -499,7 +499,11 @@ public final class WorldOverlayRenderer {
                     } else if (z.kind() == GenshinNetworking.ZONE_ABYSSAL_GATE) {
                         // 2-Block-Tall See-Through Abyssal Domain Gate showing a camera-parallax expanded cosmic arena inside!
                         renderAbyssalSeeThroughGate(poseStack, collector, camera, font, camPos,
-                                z.x(), z.y(), z.z(), z.radius(), z.flags(), timeSec);
+                                z.x(), z.y(), z.z(), z.radius(), z.flags(), timeSec, false);
+                    } else if (z.kind() == GenshinNetworking.ZONE_STYGIAN_GATE) {
+                        // 2-Block-Tall See-Through Stygian Domain Gate showing a crimson-gold boss rush arena inside!
+                        renderAbyssalSeeThroughGate(poseStack, collector, camera, font, camPos,
+                                z.x(), z.y(), z.z(), z.radius(), z.flags(), timeSec, true);
                     }
                 }
             }
@@ -1040,7 +1044,7 @@ public final class WorldOverlayRenderer {
      */
     private static void renderAbyssalSeeThroughGate(PoseStack poseStack, SubmitNodeCollector collector,
                                                     CameraRenderState camera, Font font, Vec3 camPos,
-                                                    double gx, double gy, double gz, float yawDeg, int flags, float timeSec) {
+                                                    double gx, double gy, double gz, float yawDeg, int flags, float timeSec, boolean stygian) {
         boolean sealed = (flags == 2);
         boolean isExit = (flags == 1 || flags == 2);
         float halfW = 0.72f;
@@ -1064,22 +1068,22 @@ public final class WorldOverlayRenderer {
         poseStack.translate(gx - camPos.x, gy - camPos.y, gz - camPos.z);
         poseStack.rotate(new org.joml.Quaternionf().rotateY((float) Math.toRadians(-yawDeg)));
 
-        // 1. Deep dark cosmic portal backdrop + camera-parallax expanded arena interior vista (double-sided!)
-        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(FIELD_ABYSS_TEX), (pose, vc) -> {
-            int br = sealed ? 88 : (isExit ? 38 : 28);
-            int bg = sealed ? 16 : (isExit ? 52 : 14);
-            int bb = sealed ? 48 : (isExit ? 120 : 62);
+        // 1. Deep dark cosmic / Stygian portal backdrop + camera-parallax expanded arena interior vista (double-sided!)
+        collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(stygian ? FIELD_PYRO_TEX : FIELD_ABYSS_TEX), (pose, vc) -> {
+            int br = stygian ? (sealed ? 110 : (isExit ? 76 : 64)) : (sealed ? 88 : (isExit ? 38 : 28));
+            int bg = stygian ? (sealed ? 14 : (isExit ? 44 : 18)) : (sealed ? 16 : (isExit ? 52 : 14));
+            int bb = stygian ? (sealed ? 18 : (isExit ? 22 : 16)) : (sealed ? 48 : (isExit ? 120 : 62));
             emitDoubleSidedQuad(vc, pose,
                     -halfW, 0.04f, 0f, halfW, 0.04f, 0f, halfW, gateH, 0f, -halfW, gateH, 0f,
-                    br + 16, bg + 8, bb + 32, 235);
+                    br + 16, bg + 8, bb + 18, 235);
 
             // Parallax expanded arena floor perspective trapezoid inside the doorway!
             float zInner = depthSign * 0.04f;
             float horizonY = Math.max(0.45f, Math.min(1.45f, 0.96f + parY));
             float vanishX = parX;
-            int fr = sealed ? 220 : (isExit ? 120 : 178);
-            int fg = sealed ? 58 : (isExit ? 218 : 96);
-            int fb = sealed ? 96 : 255;
+            int fr = stygian ? (sealed ? 245 : (isExit ? 255 : 230)) : (sealed ? 220 : (isExit ? 120 : 178));
+            int fg = stygian ? (sealed ? 45 : (isExit ? 190 : 88)) : (sealed ? 58 : (isExit ? 218 : 96));
+            int fb = stygian ? (sealed ? 45 : (isExit ? 80 : 42)) : (sealed ? 96 : 255);
             emitDoubleSidedQuad(vc, pose,
                     -halfW + 0.05f, 0.06f, zInner,
                      halfW - 0.05f, 0.06f, zInner,
@@ -1087,7 +1091,10 @@ public final class WorldOverlayRenderer {
                     Math.max(-halfW + 0.06f, vanishX - 0.34f), horizonY, zInner,
                     fr, fg, fb, 210);
 
-            // Distant glowing cosmic pillars inside the expanded arena (shift smoothly with camera parallax!)
+            // Distant glowing pillars inside the expanded arena (shift smoothly with camera parallax!)
+            int pr = stygian ? 255 : 210;
+            int pg = stygian ? 182 : 145;
+            int pb = stygian ? 88 : 255;
             for (int p = -2; p <= 2; p++) {
                 if (p == 0) continue;
                 float px = vanishX + p * 0.22f;
@@ -1100,15 +1107,15 @@ public final class WorldOverlayRenderer {
                         px + pw, py0, zInner * 1.4f,
                         px + pw * 0.7f, py1, zInner * 1.4f,
                         px - pw * 0.7f, py1, zInner * 1.4f,
-                        210, 145, 255, 195);
+                        pr, pg, pb, 195);
             }
         });
 
-        // 2. Crisp 2-block-tall glowing Obsidian-Amethyst archway frame (+ crimson seal if locked!)
+        // 2. Crisp 2-block-tall glowing archway frame
         collector.submitCustomGeometry(poseStack, com.genshincraft.client.render.Genshin3DCharacterLayer.getGenshinVfxRenderType(BLOOM_GLOW_TEX), (pose, vc) -> {
-            int r = sealed ? 255 : (isExit ? 120 : 185);
-            int g = sealed ? 62 : (isExit ? 235 : 108);
-            int b = sealed ? 98 : 255;
+            int r = stygian ? (sealed ? 255 : (isExit ? 255 : 245)) : (sealed ? 255 : (isExit ? 120 : 185));
+            int g = stygian ? (sealed ? 48 : (isExit ? 205 : 102)) : (sealed ? 62 : (isExit ? 235 : 108));
+            int b = stygian ? (sealed ? 48 : (isExit ? 92 : 52)) : (sealed ? 98 : 255);
             emitDoubleSidedQuad(vc, pose,
                     -halfW - frameT, 0f, 0.02f, -halfW, 0f, 0.02f,
                     -halfW, gateH + frameT, 0.02f, -halfW - frameT, gateH + frameT, 0.02f,
@@ -1125,8 +1132,12 @@ public final class WorldOverlayRenderer {
         poseStack.popPose();
 
         // 3. Crisp floating label above the 2-block gate
-        String label = sealed ? "✖ GATE SEALED (Defeat 200 Enemies)" : (isExit ? "✦ EXIT ABYSSAL DOMAIN" : "✦ ABYSSAL DOMAIN (1× Elixir)");
-        int col = sealed ? 0xFFFF5566 : (isExit ? 0xFF88EEFF : 0xFFD088FF);
+        String label = stygian
+                ? (sealed ? "✖ STYGIAN SEALED (Defeat 10 Bosses)" : (isExit ? "✦ EXIT STYGIAN DOMAIN" : "✦ STYGIAN DOMAIN (10 Bosses · 1× Abyss Core)"))
+                : (sealed ? "✖ GATE SEALED (Defeat 200 Enemies)" : (isExit ? "✦ EXIT ABYSSAL DOMAIN" : "✦ ABYSSAL DOMAIN (3× Elixir · 1× Abyss Core)"));
+        int col = stygian
+                ? (sealed ? 0xFFFF4444 : (isExit ? 0xFFFFD966 : 0xFFFF8855))
+                : (sealed ? 0xFFFF5566 : (isExit ? 0xFF88EEFF : 0xFFD088FF));
         poseStack.pushPose();
         poseStack.translate(gx - camPos.x, gy + gateH + 0.55 - camPos.y, gz - camPos.z);
         poseStack.rotate(camera.orientation);

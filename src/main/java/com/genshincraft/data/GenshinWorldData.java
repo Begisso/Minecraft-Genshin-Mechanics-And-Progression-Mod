@@ -111,6 +111,7 @@ public final class GenshinWorldData {
     private final java.util.LinkedHashSet<String> claimedWorldGenPlants = new java.util.LinkedHashSet<>();
     private final java.util.LinkedHashSet<String> playerPlacedChests = new java.util.LinkedHashSet<>();
     private long abyssalDomainCooldownUntilDayTime = 0L;
+    private long stygianDomainCooldownUntilDayTime = 0L;
 
     public long getAbyssalDomainCooldownUntilDayTime() {
         return abyssalDomainCooldownUntilDayTime;
@@ -122,6 +123,18 @@ public final class GenshinWorldData {
 
     public boolean isAbyssalDomainOffCooldown(long currentDayTime) {
         return currentDayTime >= abyssalDomainCooldownUntilDayTime;
+    }
+
+    public long getStygianDomainCooldownUntilDayTime() {
+        return stygianDomainCooldownUntilDayTime;
+    }
+
+    public void setStygianDomainCooldownUntilDayTime(long dayTime) {
+        this.stygianDomainCooldownUntilDayTime = Math.max(0L, dayTime);
+    }
+
+    public boolean isStygianDomainOffCooldown(long currentDayTime) {
+        return currentDayTime >= stygianDomainCooldownUntilDayTime;
     }
 
     public static String plantKey(String dimensionId, BlockPos pos) {
@@ -310,6 +323,7 @@ public final class GenshinWorldData {
         for (String pck : playerPlacedChests) placedChestsList.add(net.minecraft.nbt.StringTag.valueOf(pck));
         nbt.put("placedChests", placedChestsList);
         nbt.putLong("abyssDomainCd", abyssalDomainCooldownUntilDayTime);
+        nbt.putLong("stygianDomainCd", stygianDomainCooldownUntilDayTime);
         return nbt;
     }
 
@@ -339,6 +353,7 @@ public final class GenshinWorldData {
             if (!s.isEmpty()) data.playerPlacedChests.add(s);
         }
         data.abyssalDomainCooldownUntilDayTime = Math.max(0L, nbt.getLongOr("abyssDomainCd", 0L));
+        data.stygianDomainCooldownUntilDayTime = Math.max(0L, nbt.getLongOr("stygianDomainCd", 0L));
         return data;
     }
 }

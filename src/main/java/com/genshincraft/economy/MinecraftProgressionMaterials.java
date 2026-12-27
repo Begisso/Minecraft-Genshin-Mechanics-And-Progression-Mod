@@ -213,6 +213,18 @@ public final class MinecraftProgressionMaterials {
         return 3 * Math.max(1, currentTalentLevel);
     }
 
+    /**
+     * Abyss Core cost replacing Weekly Boss materials for upgrading Talents past Lv.6:
+     * Lv.1->6: 0 | Lv.6->7: 1 | Lv.7->8: 1 | Lv.8->9: 2 | Lv.9->10: 2 (Total 6 Abyss Cores to crown a Talent!).
+     */
+    public static int talentAbyssCoreCost(int currentTalentLevel) {
+        return switch (currentTalentLevel) {
+            case 6, 7 -> 1;
+            case 8, 9 -> 2;
+            default -> 0;
+        };
+    }
+
     // === 4-TIER ELEMENTAL ASCENSION GEMS (Grains -> Shards -> Stones -> Gems) & DUST OF AZOTH POWDER ===
     public static final int TIER_GRAIN = 0; // Sliver
     public static final int TIER_SHARD = 1; // Fragment
@@ -380,6 +392,19 @@ public final class MinecraftProgressionMaterials {
             case 2 -> 9;
             case 3 -> 12;
             case 4 -> 16;
+            case 5 -> 20;
+            default -> 0;
+        };
+    }
+
+    /** Emeralds required to ascend ALL weapons across every Ascension tier (Asc 0->1 through Asc 5->6). */
+    public static int weaponAscensionEmeraldCost(int currentAscension) {
+        return switch (currentAscension) {
+            case 0 -> 2;
+            case 1 -> 4;
+            case 2 -> 6;
+            case 3 -> 10;
+            case 4 -> 14;
             case 5 -> 20;
             default -> 0;
         };

@@ -9,6 +9,7 @@ import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.character.ComputedStats;
 import com.genshincraft.character.StatCalculator;
+import com.genshincraft.character.StatType;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.element.AuraState;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -3904,11 +3906,11 @@ public class GenshinSystemsTest {
                 "AbyssalDomainManager must scan BuiltInRegistries.ENTITY_TYPE for modded mobs and spawn GenshinCraft Elemental Slimes!");
 
         // 8. Weekly Abyssal Moon event (every 7th Minecraft day night):
-        //    5x hostile cap & rate, 2x HP & DMG, boosted gear, 2x night duration (0.5x clock rate), Abyssal moon tint, sleep disabled (set spawn preserved)!
+        //    5x hostile cap, 10x hostile spawn rate, 4x HP, 2x DMG, elite enchanted gear, 2x night duration (0.5x clock rate), Abyssal moon tint, affects ALL dimensions!
         assertEquals(7, com.genshincraft.world.AbyssalMoonManager.DAYS_PER_WEEK);
         assertEquals(5, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_CAP_MULTIPLIER);
-        assertEquals(5, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_RATE_MULTIPLIER);
-        assertEquals(2.0, com.genshincraft.world.AbyssalMoonManager.HOSTILE_HP_MULTIPLIER, 0.001);
+        assertEquals(10, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_RATE_MULTIPLIER);
+        assertEquals(4.0, com.genshincraft.world.AbyssalMoonManager.HOSTILE_HP_MULTIPLIER, 0.001);
         assertEquals(2.0, com.genshincraft.world.AbyssalMoonManager.HOSTILE_DMG_MULTIPLIER, 0.001);
         assertEquals(0.5f, com.genshincraft.world.AbyssalMoonManager.NIGHT_CLOCK_RATE, 0.001f);
 
@@ -4415,5 +4417,160 @@ public class GenshinSystemsTest {
                         && livingMixinTotemSrc.contains("PartyManager.onVanillaTotemSavedActiveCharacter(sp)")
                         && livingMixinTotemSrc.contains("PartyManager.handlePotentialKo(sp)"),
                 "LivingEntityMixin must run free kit revives -> vanilla Totem of Undying -> party KO auto-swap!");
+
+        // 28. Abyssal Domain rewards: 3x Elixirs, 1x Abyss Core, random treasure bundles, and enemy regular drops preserved on victory!
+        assertEquals(3, com.genshincraft.world.AbyssalDomainManager.ELIXIR_REWARD_COUNT);
+        assertEquals(1, com.genshincraft.world.AbyssalDomainManager.ABYSS_CORE_REWARD_COUNT);
+        assertTrue(com.genshincraft.world.AbyssalDomainManager.RANDOM_BUNDLE_REWARD_COUNT >= 4,
+                "Abyssal Domain must award a bunch of random treasure bundles on clear!");
+        assertTrue(abyssDomainSrc.contains("clearNonItemEntitiesInArena(arena)")
+                        && abyssDomainSrc.contains("createRandomTreasureBundles")
+                        && abyssDomainSrc.contains("ModItems.ABYSS_CORE"),
+                "Abyssal Domain victory must preserve enemy drops on floor & award 3 Elixirs + 1 Abyss Core + random bundles!");
+
+        // 29. Stygian Domain endgame: 10 Local Legends / modded bosses, max 3 active, instant replacement, 1x Abyss Core + bundles + regular drops!
+        assertEquals(10, com.genshincraft.world.StygianDomainManager.GOAL_BOSSES);
+        assertEquals(3, com.genshincraft.world.StygianDomainManager.MAX_CONCURRENT_BOSSES);
+        assertEquals(1, com.genshincraft.world.StygianDomainManager.ABYSS_CORE_REWARD_COUNT);
+        assertTrue(com.genshincraft.world.StygianDomainManager.RANDOM_BUNDLE_REWARD_COUNT >= 4);
+        assertEquals(101, com.genshincraft.network.GenshinNetworking.ZONE_STYGIAN_GATE);
+        assertTrue(com.genshincraft.world.StygianDomainManager.isEligibleModdedStygianBoss(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("cataclysm", "ignis_boss"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 1.8f, 3.6f));
+        assertFalse(com.genshincraft.world.StygianDomainManager.isEligibleModdedStygianBoss(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "warden"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 0.9f, 2.9f),
+                "Vanilla mobs are covered by Local Legends; modded boss detector targets non-vanilla bosses!");
+        assertFalse(com.genshincraft.world.StygianDomainManager.isEligibleModdedStygianBoss(
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("othermod", "weak_goblin"),
+                net.minecraft.world.entity.MobCategory.MONSTER, true, 0.6f, 1.4f),
+                "Non-boss modded mobs must not enter Stygian boss pool!");
+        var stygianWd = new com.genshincraft.data.GenshinWorldData();
+        assertTrue(stygianWd.isStygianDomainOffCooldown(10_000L));
+        stygianWd.setStygianDomainCooldownUntilDayTime(82_000L);
+        assertFalse(stygianWd.isStygianDomainOffCooldown(50_000L));
+        assertTrue(stygianWd.isStygianDomainOffCooldown(82_000L));
+        var stygianWdReload = com.genshincraft.data.GenshinWorldData.fromNbt(stygianWd.toNbt());
+        assertEquals(82_000L, stygianWdReload.getStygianDomainCooldownUntilDayTime());
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/dimension/stygian_domain.json")),
+                "Stygian Domain dimension JSON must exist!");
+
+        // 30. Abyss Core item & assets + Talents past Lv.6 cost Abyss Core + Weapon Ascensions require Emeralds!
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/abyss_core.png")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/items/abyss_core.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/models/item/abyss_core.json")));
+        for (int lv = 1; lv <= 5; lv++) {
+            assertEquals(0, com.genshincraft.economy.MinecraftProgressionMaterials.talentAbyssCoreCost(lv),
+                    "Talents Lv.1..5->6 must NOT require Abyss Cores!");
+        }
+        assertEquals(1, com.genshincraft.economy.MinecraftProgressionMaterials.talentAbyssCoreCost(6));
+        assertEquals(1, com.genshincraft.economy.MinecraftProgressionMaterials.talentAbyssCoreCost(7));
+        assertEquals(2, com.genshincraft.economy.MinecraftProgressionMaterials.talentAbyssCoreCost(8));
+        assertEquals(2, com.genshincraft.economy.MinecraftProgressionMaterials.talentAbyssCoreCost(9));
+        for (int asc = 0; asc <= 5; asc++) {
+            assertTrue(com.genshincraft.economy.MinecraftProgressionMaterials.weaponAscensionEmeraldCost(asc) >= 2,
+                    "Every Weapon Ascension tier must require Emeralds!");
+        }
+        String srvHandlerSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/network/GenshinServerHandler.java"));
+        assertTrue(srvHandlerSrc.contains("ModItems.ABYSS_CORE") && srvHandlerSrc.contains("weaponAscensionEmeraldCost"),
+                "GenshinServerHandler must enforce Abyss Cores for Talents > Lv.6 and Emeralds for Weapon Ascensions!");
+
+        // 31. Abyssal Moon across ALL dimensions (excluding pocket arenas) + Double Artifact Tree guards + Tree Mob Spawn Height clamp!
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(net.minecraft.world.level.Level.OVERWORLD));
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(net.minecraft.world.level.Level.NETHER));
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(net.minecraft.world.level.Level.END));
+        var customModDim = net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath("twilightforest", "twilight_forest"));
+        assertTrue(com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(customModDim),
+                "Abyssal Moon must affect modded dimensions too!");
+        assertFalse(com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(
+                com.genshincraft.world.AbyssalDomainManager.ABYSSAL_DOMAIN_KEY));
+        assertFalse(com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(
+                com.genshincraft.world.StygianDomainManager.STYGIAN_DOMAIN_KEY));
+
+        assertEquals(8, com.genshincraft.world.NightEventManager.waveGuardianCount(1, false));
+        assertEquals(10, com.genshincraft.world.NightEventManager.waveGuardianCount(2, false));
+        assertEquals(12, com.genshincraft.world.NightEventManager.waveGuardianCount(3, false));
+        assertEquals(16, com.genshincraft.world.NightEventManager.waveGuardianCount(1, true), "Abyssal Moon must double Wave 1 tree guards!");
+        assertEquals(20, com.genshincraft.world.NightEventManager.waveGuardianCount(2, true), "Abyssal Moon must double Wave 2 tree guards!");
+        assertEquals(24, com.genshincraft.world.NightEventManager.waveGuardianCount(3, true), "Abyssal Moon must double Wave 3 tree guards!");
+        assertEquals(75, com.genshincraft.world.NightEventManager.clampGuardianSpawnY(112, 70),
+                "Tree guardian spawn Y must be clamped near tree base so mobs never spawn high atop cliffs or canopy!");
+        assertEquals(66, com.genshincraft.world.NightEventManager.clampGuardianSpawnY(42, 70));
+        assertEquals(72, com.genshincraft.world.NightEventManager.clampGuardianSpawnY(72, 70));
+
+        // 32. Interactive Artifact Shaper: choose ANY artifact & choose WHICH substat to replace + WHAT to change it into (+ Elixir custom 5★ transmute)!
+        ArtifactInstance shaperArt = new ArtifactInstance(
+                UUID.randomUUID(), ArtifactSet.CRIMSON_WITCH, ArtifactSlot.GOBLET, 5, 20, StatType.PYRO_DMG);
+        shaperArt.locked = true;
+        shaperArt.substats.put(StatType.CRIT_RATE, 0.070);
+        shaperArt.substats.put(StatType.DEF_FLAT, 63.0);
+        shaperArt.substats.put(StatType.ATK_PCT, 0.053);
+        shaperArt.substats.put(StatType.ER_PCT, 0.058);
+
+        List<StatType> validRepl = com.genshincraft.item.DustOfEnlightenmentItem.validReplacementSubstats(shaperArt, StatType.DEF_FLAT);
+        assertTrue(validRepl.contains(StatType.CRIT_DMG));
+        assertFalse(validRepl.contains(StatType.CRIT_RATE), "Existing substats must not appear as duplicate replacement choices!");
+        assertFalse(validRepl.contains(StatType.DEF_FLAT), "Same substat must not appear as replacement choice!");
+
+        ArtifactInstance replacedArt = com.genshincraft.item.DustOfEnlightenmentItem.replaceArtifactSubstat(
+                shaperArt, StatType.DEF_FLAT, StatType.CRIT_DMG, new Random(123L));
+        assertNotNull(replacedArt);
+        assertEquals(shaperArt.uuid, replacedArt.uuid);
+        assertTrue(replacedArt.locked, "Replacing a substat must preserve lock status!");
+        assertFalse(replacedArt.substats.containsKey(StatType.DEF_FLAT));
+        assertTrue(replacedArt.substats.containsKey(StatType.CRIT_DMG));
+        assertTrue(replacedArt.substats.get(StatType.CRIT_DMG) > 0.18,
+                "3x DEF_FLAT roll investment must convert cleanly into equivalent CRIT_DMG roll investment!");
+        assertNull(com.genshincraft.item.DustOfEnlightenmentItem.replaceArtifactSubstat(
+                shaperArt, StatType.DEF_FLAT, StatType.CRIT_RATE, new Random(123L)),
+                "Must reject duplicate substat replacement!");
+
+        ArtifactInstance targetedReroll = com.genshincraft.item.DustOfEnlightenmentItem.reshapeArtifactWithTargetSubstats(
+                replacedArt, StatType.CRIT_RATE, StatType.CRIT_DMG, new Random(456L));
+        assertTrue(targetedReroll.locked);
+        assertTrue(targetedReroll.substats.get(StatType.CRIT_RATE) > 0.035
+                || targetedReroll.substats.get(StatType.CRIT_DMG) > 0.070);
+
+        ArtifactInstance transmutedArt = com.genshincraft.item.SanctifyingElixirItem.transmuteCustomArtifact(
+                ArtifactSet.EMBLEM_OF_SEVERED_FATE, ArtifactSlot.SANDS, StatType.ER_PCT,
+                StatType.CRIT_RATE, StatType.CRIT_DMG, new Random(789L));
+        assertEquals(5, transmutedArt.rarity);
+        assertEquals(ArtifactSet.EMBLEM_OF_SEVERED_FATE, transmutedArt.set);
+        assertEquals(ArtifactSlot.SANDS, transmutedArt.slot);
+        assertEquals(StatType.ER_PCT, transmutedArt.mainStat);
+        assertTrue(transmutedArt.substats.containsKey(StatType.CRIT_RATE));
+        assertTrue(transmutedArt.substats.containsKey(StatType.CRIT_DMG));
+        assertEquals(4, transmutedArt.substats.size());
+
+        // 33. Artifact Menu Anti-Flicker signature guard & Current Team First roster ordering!
+        PlayerGenshinData uiData = new PlayerGenshinData();
+        uiData.ensureInitialized();
+        long sig1 = PlayerGenshinData.computeMenuSyncSignature(uiData);
+        // Periodic sync where only runtime timers/HP tick (no structural gear/roster change) must keep SAME signature!
+        uiData.getActiveCharacter().currentHp = 12.5f;
+        uiData.getActiveCharacter().currentEnergy = 42.0f;
+        long sig2 = PlayerGenshinData.computeMenuSyncSignature(uiData);
+        assertEquals(sig1, sig2, "Runtime HP/energy sync must NOT alter menu signature (prevents 0.5s Artifact menu flicker!)");
+        // Adding/locking/reshaping an artifact MUST change signature so UI refreshes immediately!
+        uiData.artifacts.put(shaperArt.uuid, shaperArt);
+        long sig3 = PlayerGenshinData.computeMenuSyncSignature(uiData);
+        assertNotEquals(sig2, sig3, "Artifact bag change must trigger UI refresh!");
+        shaperArt.locked = false;
+        long sig4 = PlayerGenshinData.computeMenuSyncSignature(uiData);
+        assertNotEquals(sig3, sig4, "Artifact lock toggle must trigger UI refresh!");
+
+        List<String> unsortedRoster = List.of("amber", "diluc", "furina", "kaeya", "nahida", "raiden_shogun");
+        String[] currentTeam = new String[]{"nahida", "raiden_shogun", "furina", "diluc"};
+        List<String> sortedTeamFirst = PlayerGenshinData.sortRosterTeamFirst(unsortedRoster, currentTeam);
+        assertEquals(List.of("nahida", "raiden_shogun", "furina", "diluc", "amber", "kaeya"), sortedTeamFirst,
+                "Current team characters must ALWAYS appear first in menu list in exact party order [1..4]!");
+
+        String charMenuSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/client/screen/CharacterMenuScreen.java"));
+        assertTrue(charMenuSrc.contains("computeMenuSyncSignature") && charMenuSrc.contains("sortRosterTeamFirst")
+                        && charMenuSrc.contains("SHAPER_REPLACE_SUBSTAT") && charMenuSrc.contains("SHAPER_TRANSMUTE_ELIXIR"),
+                "CharacterMenuScreen must wire anti-flicker signature, team-first sorting, and interactive Artifact Shaper!");
     }
 }

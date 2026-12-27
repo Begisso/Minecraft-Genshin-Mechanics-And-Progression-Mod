@@ -97,6 +97,10 @@ public final class ModItems {
             DustOfEnlightenmentItem::new,
             new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
 
+    public static final AbyssCoreItem ABYSS_CORE = register("abyss_core",
+            AbyssCoreItem::new,
+            new Item.Properties().stacksTo(64).rarity(Rarity.EPIC));
+
     public static final Item WEAPON_ORE = register("weapon_ore",
             p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.WEAPON_ORE, p),
             new Item.Properties().stacksTo(64).rarity(Rarity.UNCOMMON));
@@ -206,6 +210,7 @@ public final class ModItems {
                         entries.accept(CROWN_OF_INSIGHT);
                         entries.accept(SANCTIFYING_ELIXIR);
                         entries.accept(DUST_OF_ENLIGHTENMENT);
+                        entries.accept(ABYSS_CORE);
                         entries.accept(ARTIFACT_ESSENCE);
                         entries.accept(WEAPON_ORE);
                         entries.accept(ELEMENTAL_GEM_BUNDLE);

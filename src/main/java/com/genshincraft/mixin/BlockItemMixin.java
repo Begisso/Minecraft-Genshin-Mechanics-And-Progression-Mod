@@ -24,11 +24,12 @@ public abstract class BlockItemMixin {
     private void genshincraft$blockPlayerPlacementInAbyssalDomain(BlockPlaceContext ctx, BlockState state,
                                                                   CallbackInfoReturnable<Boolean> cir) {
         if (ctx != null && ctx.getLevel() instanceof ServerLevel sw
-                && com.genshincraft.world.AbyssalDomainManager.isAbyssalDomain(sw)) {
+                && com.genshincraft.world.AbyssalDomainManager.isPocketArenaDimension(sw)) {
             if (ctx.getPlayer() instanceof net.minecraft.server.level.ServerPlayer sp) {
+                boolean stygian = com.genshincraft.world.StygianDomainManager.isStygianDomain(sw);
                 sp.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
-                        "✦ Blocks cannot be placed in the Abyssal Domain (Genshin character kits only)!")
-                        .withStyle(s -> s.withColor(0xC878FF)));
+                        "✦ Blocks cannot be placed in the " + (stygian ? "Stygian" : "Abyssal") + " Domain (Genshin character kits only)!")
+                        .withStyle(s -> s.withColor(stygian ? 0xFF7755 : 0xC878FF)));
             }
             cir.setReturnValue(false);
         }

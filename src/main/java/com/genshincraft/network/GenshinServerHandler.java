@@ -481,6 +481,7 @@ public final class GenshinServerHandler {
                 Item mobDrop = MinecraftProgressionMaterials.monsterDropFor(el);
                 String mobDropName = MinecraftProgressionMaterials.monsterDropNameFor(el);
                 int mobDropCost = MinecraftProgressionMaterials.talentMonsterDropCost(cur);
+                int abyssCoreCost = MinecraftProgressionMaterials.talentAbyssCoreCost(cur);
                 boolean needsCrown = (cur == 9);
                 if (!player.isCreative()) {
                     if (data.talentBooks < bookCost) {
@@ -491,6 +492,15 @@ public final class GenshinServerHandler {
                     if (ownedDrops < mobDropCost) {
                         player.sendOverlayMessage(Component.literal("Need " + mobDropCost + " " + mobDropName + " (have " + ownedDrops + ")!").withStyle(s -> s.withColor(0xFF7766)));
                         return;
+                    }
+                    if (abyssCoreCost > 0) {
+                        int ownedCores = countItem(player.getInventory(), ModItems.ABYSS_CORE);
+                        if (ownedCores < abyssCoreCost) {
+                            player.sendOverlayMessage(Component.literal("Talents past Lv.6 require " + abyssCoreCost
+                                    + " Abyss Core(s) (have " + ownedCores + ")! Earned from Abyssal & Stygian Domains!")
+                                    .withStyle(s -> s.withColor(0xD488FF)));
+                            return;
+                        }
                     }
                     if (needsCrown && countItem(player.getInventory(), Items.DRAGON_HEAD) < 1) {
                         player.sendOverlayMessage(Component.literal("Lv.10 Talent requires 1 Ender Dragon Head (Crown)!").withStyle(s -> s.withColor(0xFFD740)));
@@ -510,6 +520,7 @@ public final class GenshinServerHandler {
                         data.talentBooks -= bookCost;
                     }
                     consumeItem(player.getInventory(), mobDrop, mobDropCost);
+                    if (abyssCoreCost > 0) consumeItem(player.getInventory(), ModItems.ABYSS_CORE, abyssCoreCost);
                     if (needsCrown) consumeItem(player.getInventory(), Items.DRAGON_HEAD, 1);
                 }
                 switch (action) {
@@ -634,6 +645,7 @@ public final class GenshinServerHandler {
                     Item metal = MinecraftProgressionMaterials.weaponAscensionMetal(w.ascension);
                     String metalName = MinecraftProgressionMaterials.weaponAscensionMetalName(w.ascension);
                     int metalCost = MinecraftProgressionMaterials.weaponAscensionMetalCost(w.ascension);
+                    int emeraldCost = MinecraftProgressionMaterials.weaponAscensionEmeraldCost(w.ascension);
                     Item drop = MinecraftProgressionMaterials.weaponAscensionDrop(w.def().weaponType());
                     String dropName = MinecraftProgressionMaterials.weaponAscensionDropName(w.def().weaponType());
                     int dropCost = MinecraftProgressionMaterials.weaponAscensionDropCost(w.ascension);
@@ -644,6 +656,12 @@ public final class GenshinServerHandler {
                         if (ownedMetal < metalCost) {
                             player.sendOverlayMessage(Component.literal("Need " + metalCost + " " + metalName
                                     + " (have " + ownedMetal + ") to Ascend weapon!").withStyle(s -> s.withColor(0xFF7766)));
+                            return;
+                        }
+                        int ownedEmeralds = countItem(player.getInventory(), Items.EMERALD);
+                        if (ownedEmeralds < emeraldCost) {
+                            player.sendOverlayMessage(Component.literal("Need " + emeraldCost + " Emeralds"
+                                    + " (have " + ownedEmeralds + ") to Ascend weapon!").withStyle(s -> s.withColor(0x55FF88)));
                             return;
                         }
                         int ownedDrop = countItem(player.getInventory(), drop);
@@ -661,6 +679,7 @@ public final class GenshinServerHandler {
                     }
                     if (!player.isCreative()) {
                         consumeItem(player.getInventory(), metal, metalCost);
+                        consumeItem(player.getInventory(), Items.EMERALD, emeraldCost);
                         boolean refunded = com.genshincraft.character.CharacterSpecialPassives.hasMaterialRefundPassive(data)
                                 && RNG.nextDouble() < 0.15;
                         if (refunded) {
@@ -862,6 +881,117 @@ public final class GenshinServerHandler {
                 } else {
                     player.sendOverlayMessage(Component.literal("Strongbox needs 3 unequipped, unlocked +0 5★ Artifacts!").withStyle(s -> s.withColor(0xFF7766)));
                 }
+            }
+            case "SHAPER_REPLACE_SUBSTAT" -> {
+                try {
+                    UUID artId = UUID.fromString(payload.targetId());
+                    ArtifactInstance target = data.artifacts.get(artId);
+                    if (target == null) {
+                        player.sendOverlayMessage(Component.literal("Select an Artifact to shape first!").withStyle(s -> s.withColor(0xFF7766)));
+                        return;
+                    }
+                    String[] parts = payload.extraId().split("\\|");
+                    if (parts.length < 2) return;
+                    StatType oldSub = StatType.valueOf(parts[0]);
+                    StatType newSub = StatType.valueOf(parts[1]);
+                    ArtifactInstance replaced = com.genshincraft.item.DustOfEnlightenmentItem.replaceArtifactSubstat(target, oldSub, newSub, RNG);
+                    if (replaced == null) {
+                        player.sendOverlayMessage(Component.literal("Cannot replace " + oldSub.label() + " with " + newSub.label()
+                                + " (already present or matches Main Stat)!").withStyle(s -> s.withColor(0xFF7766)));
+                        return;
+                    }
+                    if (!player.isCreative()) {
+                        int feathers = countItem(player.getInventory(), ModItems.DUST_OF_ENLIGHTENMENT);
+                        int elixirs = countItem(player.getInventory(), ModItems.SANCTIFYING_ELIXIR);
+                        if (feathers > 0) {
+                            consumeItem(player.getInventory(), ModItems.DUST_OF_ENLIGHTENMENT, 1);
+                        } else if (elixirs > 0) {
+                            consumeItem(player.getInventory(), ModItems.SANCTIFYING_ELIXIR, 1);
+                        } else {
+                            player.sendOverlayMessage(Component.literal("Need 1 Dust of Enlightenment (Local Legends) or 1 Sanctifying Elixir (Abyssal Domain)!")
+                                    .withStyle(s -> s.withColor(0xFF7766)));
+                            return;
+                        }
+                    }
+                    data.artifacts.put(replaced.uuid, replaced);
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                    sendSuccessSound(player, "forge");
+                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                            SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.9f, 1.3f);
+                    double newVal = replaced.substats.getOrDefault(newSub, 0.0);
+                    player.sendSystemMessage(Component.literal("✦ ARTIFACT SHAPER: " + replaced.set.displayName() + " " + replaced.slot.name()
+                            + " (+" + replaced.level + ") — Replaced " + oldSub.label() + " -> +" + newSub.formatValue(newVal) + " " + newSub.label() + "!")
+                            .withStyle(s -> s.withColor(0x88EEFF)));
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "SHAPER_REROLL_SUBSTATS" -> {
+                try {
+                    UUID artId = UUID.fromString(payload.targetId());
+                    ArtifactInstance target = data.artifacts.get(artId);
+                    if (target == null || target.substats.isEmpty()) {
+                        player.sendOverlayMessage(Component.literal("Select an Artifact with substats to reroll!").withStyle(s -> s.withColor(0xFF7766)));
+                        return;
+                    }
+                    String[] parts = payload.extraId().split("\\|");
+                    StatType p1 = parts.length >= 1 && !parts[0].isEmpty() ? StatType.valueOf(parts[0]) : null;
+                    StatType p2 = parts.length >= 2 && !parts[1].isEmpty() ? StatType.valueOf(parts[1]) : null;
+                    if (!player.isCreative()) {
+                        int feathers = countItem(player.getInventory(), ModItems.DUST_OF_ENLIGHTENMENT);
+                        int elixirs = countItem(player.getInventory(), ModItems.SANCTIFYING_ELIXIR);
+                        if (feathers > 0) {
+                            consumeItem(player.getInventory(), ModItems.DUST_OF_ENLIGHTENMENT, 1);
+                        } else if (elixirs > 0) {
+                            consumeItem(player.getInventory(), ModItems.SANCTIFYING_ELIXIR, 1);
+                        } else {
+                            player.sendOverlayMessage(Component.literal("Need 1 Dust of Enlightenment (Local Legends) or 1 Sanctifying Elixir (Abyssal Domain)!")
+                                    .withStyle(s -> s.withColor(0xFF7766)));
+                            return;
+                        }
+                    }
+                    ArtifactInstance reshaped = com.genshincraft.item.DustOfEnlightenmentItem.reshapeArtifactWithTargetSubstats(target, p1, p2, RNG);
+                    data.artifacts.put(reshaped.uuid, reshaped);
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                    sendSuccessSound(player, "forge");
+                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                            SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.9f, 1.35f);
+                    StringBuilder sb = new StringBuilder();
+                    for (var e : reshaped.substats.entrySet()) {
+                        if (!sb.isEmpty()) sb.append(" · ");
+                        sb.append(e.getKey().formatValue(e.getValue())).append(" ").append(e.getKey().label());
+                    }
+                    player.sendSystemMessage(Component.literal("✦ ARTIFACT SHAPER REROLLED " + reshaped.set.displayName() + " "
+                            + reshaped.slot.name() + " (+" + reshaped.level + "): " + sb)
+                            .withStyle(s -> s.withColor(0x88EEFF)));
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "SHAPER_TRANSMUTE_ELIXIR" -> {
+                String[] parts = payload.extraId().split("\\|");
+                if (parts.length < 5) return;
+                try {
+                    ArtifactSet set = ArtifactSet.fromId(parts[0]);
+                    int slotIdx = Math.max(0, Math.min(4, Integer.parseInt(parts[1])));
+                    ArtifactSlot slot = ArtifactSlot.byIndex(slotIdx);
+                    StatType mainStat = StatType.valueOf(parts[2]);
+                    StatType sub1 = StatType.valueOf(parts[3]);
+                    StatType sub2 = StatType.valueOf(parts[4]);
+                    if (!player.isCreative()) {
+                        int elixirs = countItem(player.getInventory(), ModItems.SANCTIFYING_ELIXIR);
+                        if (elixirs < 1) {
+                            player.sendOverlayMessage(Component.literal("Need 1 Sanctifying Elixir (3× per Abyssal Domain victory) to forge a custom 5★ Artifact!")
+                                    .withStyle(s -> s.withColor(0xCC88FF)));
+                            return;
+                        }
+                        consumeItem(player.getInventory(), ModItems.SANCTIFYING_ELIXIR, 1);
+                    }
+                    ArtifactInstance created = com.genshincraft.item.SanctifyingElixirItem.transmuteCustomArtifact(set, slot, mainStat, sub1, sub2, RNG);
+                    data.artifacts.put(created.uuid, created);
+                    sendSuccessSound(player, "ascend");
+                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                            SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.95f, 1.25f);
+                    player.sendSystemMessage(Component.literal("★ SANCTIFYING ELIXIR FORGED: 5★ " + created.set.displayName() + " "
+                            + created.slot.name() + " (" + created.mainStat.label() + " · " + sub1.label() + " + " + sub2.label() + ")!")
+                            .withStyle(s -> s.withColor(0xFFD740)));
+                } catch (IllegalArgumentException ignored) {}
             }
             case "CREATIVE_SPAWN_ARTIFACT" -> {
                 if (!player.isCreative()) return;

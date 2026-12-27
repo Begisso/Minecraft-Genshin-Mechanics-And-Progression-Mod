@@ -235,6 +235,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ctx.client().gui.setScreen(new WishScreen(payload.extraId()));
                 } else if ("character".equals(payload.screenName())) {
                     ctx.client().gui.setScreen(new CharacterMenuScreen());
+                } else if ("artifact_shaper".equals(payload.screenName())) {
+                    ctx.client().gui.setScreen(CharacterMenuScreen.openArtifactShaper(payload.extraId()));
                 } else if ("cook".equals(payload.screenName())) {
                     ctx.client().gui.setScreen(new CookingBookScreen(null));
                 } else if ("guide".equals(payload.screenName())) {

@@ -59,12 +59,13 @@ public final class AbyssalMoonManager {
     public static final long NIGHT_END_TIME = 23_500L;
 
     public static final int HOSTILE_SPAWN_CAP_MULTIPLIER = 5;
-    public static final int HOSTILE_SPAWN_RATE_MULTIPLIER = 5;
-    public static final double HOSTILE_HP_MULTIPLIER = 2.0;
-    public static final double HOSTILE_DMG_MULTIPLIER = 2.0;
+    public static final int HOSTILE_SPAWN_RATE_MULTIPLIER = 10;     // Doubled (5x -> 10x)!
+    public static final double HOSTILE_HP_MULTIPLIER = 4.0;         // Doubled (2x -> 4x)!
+    public static final double HOSTILE_DMG_MULTIPLIER = 2.0;        // Stays 2x!
     public static final float NIGHT_CLOCK_RATE = 0.5f;
     public static final double ARTIFACT_HIGHER_TIER_MULTIPLIER = 2.0;
     public static final int TREE_DROP_AMOUNT_MULTIPLIER = 5;
+    public static final int TREE_GUARDIAN_COUNT_MULTIPLIER = 2;     // Double Artifact Tree guards during Abyssal Moon!
 
     /** Purple rift portal & mob upward emergence timing (ticks / seconds). */
     public static final int PORTAL_OPEN_TICKS = 5;
@@ -123,10 +124,23 @@ public final class AbyssalMoonManager {
         return isAbyssalMoonDay(totalDayTime) && isNightTimeOfDay(totalDayTime);
     }
 
-    /** True if the Abyssal Moon is currently active in {@code level} (Overworld only). */
+    /**
+     * Pure rule: Abyssal Moon affects Overworld, Nether, The End, AND all modded dimensions,
+     * excluding ONLY pocket arena challenge dimensions (Abyssal Domain & Stygian Domain).
+     */
+    public static boolean isDimensionAffectedByAbyssalMoon(ResourceKey<Level> dimension) {
+        if (dimension == null) return false;
+        return !AbyssalDomainManager.ABYSSAL_DOMAIN_KEY.equals(dimension)
+                && !StygianDomainManager.STYGIAN_DOMAIN_KEY.equals(dimension);
+    }
+
+    /** True if the Weekly Abyssal Moon is currently active in {@code level} (Overworld, Nether, End & modded dimensions!). */
     public static boolean isAbyssalMoonActive(ServerLevel level) {
-        if (level == null || !Level.OVERWORLD.equals(level.dimension())) return false;
-        long dayTime = level.getOverworldClockTime();
+        if (level == null || !isDimensionAffectedByAbyssalMoon(level.dimension())) return false;
+        MinecraftServer server = level.getServer();
+        ServerLevel overworld = server != null ? server.overworld() : level;
+        if (overworld == null) return false;
+        long dayTime = overworld.getOverworldClockTime();
         if (forcedActive) {
             if (!isNightTimeOfDay(dayTime)) {
                 forcedActive = false;
@@ -233,11 +247,11 @@ public final class AbyssalMoonManager {
                 if (activeNow) {
                     p.level().playSound(null, p.getX(), p.getY(), p.getZ(),
                             SoundEvents.WITHER_SPAWN, SoundSource.AMBIENT, 0.55f, 0.52f);
-                    p.sendSystemMessage(Component.literal("☾ THE ABYSSAL MOON RISES!")
+                    p.sendSystemMessage(Component.literal("☾ THE ABYSSAL MOON RISES ACROSS ALL REALMS!")
                             .withStyle(s -> s.withColor(0xC868FF)));
-                    p.sendSystemMessage(Component.literal("  ✦ Night 2× longer · Hostile spawns 5× cap & rate · 2× Mob HP/DMG · Heavy gear · Sleep impossible!")
+                    p.sendSystemMessage(Component.literal("  ✦ Night 2× longer · 10× Spawn Rate (5× Cap) · 4× Mob HP · 2× DMG · Elite Enchanted Gear · All Dimensions · Sleep impossible!")
                             .withStyle(s -> s.withColor(0xDDA8FF)));
-                    p.sendSystemMessage(Component.literal("  ✦ Rewards: 2× Higher-Tier Artifact drop chance · Artifact Trees empowered & drop 5× loot!")
+                    p.sendSystemMessage(Component.literal("  ✦ Rewards: 2× Higher-Tier Artifact drop chance · Artifact Trees spawn 2× Guards & drop 5× loot!")
                             .withStyle(s -> s.withColor(0xFFD966)));
                 } else {
                     p.sendSystemMessage(Component.literal("☀ Dawn breaks — the Abyssal Moon fades and the night returns to peace.")
@@ -267,6 +281,7 @@ public final class AbyssalMoonManager {
         if (mob.getType().getCategory() != MobCategory.MONSTER) return;
         if (mob.entityTags().contains(ABYSSAL_MOON_MOB_TAG)) return;
         if (AbyssalDomainManager.isArenaMob(mob)
+                || StygianDomainManager.isStygianBoss(mob)
                 || LocalLegendManager.isLocalLegend(mob)
                 || mob instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
                 || mob instanceof net.minecraft.world.entity.boss.wither.WitherBoss
@@ -443,43 +458,44 @@ public final class AbyssalMoonManager {
                 || mob instanceof AbstractPiglin || mob instanceof AbstractIllager);
         if (!humanoid) return;
 
-        // 72% chance to roll a full Abyssal armor pass (vs vanilla's ~5-15%!)
-        if (rng.nextFloat() < 0.72f) {
-            int tier = rollArmorTier(rng); // 0=chain, 1=iron, 2=gold, 3=diamond
+        // 94% chance to roll an elite Abyssal armor pass (heavily armored & enchanted!)
+        if (rng.nextFloat() < 0.94f) {
+            int tier = rollArmorTier(rng); // 0=chain, 1=iron, 2=gold, 3=diamond, 4=netherite
             EquipmentSlot[] armorSlots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
             for (EquipmentSlot slot : armorSlots) {
-                if (mob.getItemBySlot(slot).isEmpty() && rng.nextFloat() < 0.68f) {
+                if (mob.getItemBySlot(slot).isEmpty() && rng.nextFloat() < 0.88f) {
                     ItemStack piece = new ItemStack(armorItemFor(tier, slot));
-                    if (rng.nextFloat() < 0.45f) {
-                        piece = EnchantmentHelper.enchantItem(rng, piece, 10 + rng.nextInt(14), level.registryAccess(), Optional.empty());
+                    if (rng.nextFloat() < 0.72f) {
+                        piece = EnchantmentHelper.enchantItem(rng, piece, 16 + rng.nextInt(15), level.registryAccess(), Optional.empty());
                     }
                     mob.setItemSlot(slot, piece);
                 }
             }
         }
 
-        // 65% chance for empty-handed zombies/husks/drowned to spawn armed with Iron/Diamond melee weapons (50% enchanted!)
-        if (mob.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty() && mob instanceof Zombie && rng.nextFloat() < 0.65f) {
+        // 90% chance for empty-handed zombies/husks/drowned to spawn armed with Iron/Diamond/Netherite melee weapons (78% enchanted!)
+        if (mob.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty() && mob instanceof Zombie && rng.nextFloat() < 0.90f) {
             float wr = rng.nextFloat();
-            Item weapon = wr < 0.22f ? Items.DIAMOND_SWORD : (wr < 0.55f ? Items.IRON_SWORD : Items.IRON_AXE);
+            Item weapon = wr < 0.14f ? Items.NETHERITE_SWORD
+                    : (wr < 0.48f ? Items.DIAMOND_SWORD : (wr < 0.78f ? Items.IRON_SWORD : Items.DIAMOND_AXE));
             ItemStack stack = new ItemStack(weapon);
-            if (rng.nextFloat() < 0.50f) {
-                stack = EnchantmentHelper.enchantItem(rng, stack, 12 + rng.nextInt(14), level.registryAccess(), Optional.empty());
+            if (rng.nextFloat() < 0.78f) {
+                stack = EnchantmentHelper.enchantItem(rng, stack, 16 + rng.nextInt(15), level.registryAccess(), Optional.empty());
             }
             mob.setItemSlot(EquipmentSlot.MAINHAND, stack);
         } else if (!mob.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()
                 && !mob.getItemBySlot(EquipmentSlot.MAINHAND).isEnchanted()
-                && rng.nextFloat() < 0.45f) {
-            // Enchant existing skeleton bows / vindicator axes / pillager crossbows!
+                && rng.nextFloat() < 0.78f) {
+            // Enchant existing skeleton bows / vindicator axes / pillager crossbows / piglin weapons!
             ItemStack ench = EnchantmentHelper.enchantItem(
                     rng, mob.getItemBySlot(EquipmentSlot.MAINHAND).copy(),
-                    12 + rng.nextInt(14), level.registryAccess(), Optional.empty());
+                    16 + rng.nextInt(15), level.registryAccess(), Optional.empty());
             mob.setItemSlot(EquipmentSlot.MAINHAND, ench);
         }
 
-        // 42% chance for empty offhand humanoids to carry an Elemental Shield (35% Abyssal Shield, 65% any other!)
-        if (mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty() && rng.nextFloat() < 0.42f) {
-            Item shield = rng.nextFloat() < 0.35f
+        // 65% chance for empty offhand humanoids to carry an Elemental Shield (40% Abyssal Shield, 60% any other!)
+        if (mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty() && rng.nextFloat() < 0.65f) {
+            Item shield = rng.nextFloat() < 0.40f
                     ? ModItems.ABYSSAL_SHIELD
                     : ElementalShieldItem.itemForElement(Element.nineElements()[rng.nextInt(Element.nineElements().length)]);
             mob.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(shield));
@@ -488,14 +504,21 @@ public final class AbyssalMoonManager {
 
     private static int rollArmorTier(RandomSource rng) {
         float r = rng.nextFloat();
-        if (r < 0.14f) return 3; // Diamond (14%)
-        if (r < 0.56f) return 1; // Iron (42%)
-        if (r < 0.80f) return 0; // Chainmail (24%)
-        return 2;                // Gold (20%)
+        if (r < 0.10f) return 4; // Netherite (10%)
+        if (r < 0.44f) return 3; // Diamond (34%)
+        if (r < 0.84f) return 1; // Iron (40%)
+        if (r < 0.94f) return 2; // Gold (10%)
+        return 0;                // Chainmail (6%)
     }
 
     private static Item armorItemFor(int tier, EquipmentSlot slot) {
         return switch (tier) {
+            case 4 -> switch (slot) {
+                case HEAD -> Items.NETHERITE_HELMET;
+                case CHEST -> Items.NETHERITE_CHESTPLATE;
+                case LEGS -> Items.NETHERITE_LEGGINGS;
+                default -> Items.NETHERITE_BOOTS;
+            };
             case 3 -> switch (slot) {
                 case HEAD -> Items.DIAMOND_HELMET;
                 case CHEST -> Items.DIAMOND_CHESTPLATE;

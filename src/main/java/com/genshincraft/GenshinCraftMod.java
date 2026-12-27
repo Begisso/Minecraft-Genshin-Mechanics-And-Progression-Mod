@@ -103,6 +103,7 @@ public class GenshinCraftMod implements ModInitializer {
                 }
                 com.genshincraft.world.LocalLegendManager.onLegendKilled(sw, entity, killer);
                 com.genshincraft.world.AbyssalDomainManager.onMobKilled(sw, entity, killer);
+            com.genshincraft.world.StygianDomainManager.onMobKilled(sw, entity, killer);
             }
         });
 
@@ -241,6 +242,7 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.LocalLegendManager.clearAll(server);
             com.genshincraft.world.NightEventManager.clearAll(server);
             com.genshincraft.world.AbyssalDomainManager.clearAll(server);
+            com.genshincraft.world.StygianDomainManager.clearAll(server);
             com.genshincraft.world.AbyssalMoonManager.clearAll(server);
         });
 
@@ -255,8 +257,8 @@ public class GenshinCraftMod implements ModInitializer {
         // While on Genshin Team hotbar slots 1-4 (indices 0..3), players CANNOT break blocks!
         // Also records unclaimed natural world-gen plant breaks so Baizhu's Herbal Nourishment triggers ONCE on item pickup!
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
-            // Abyssal Domain arena blocks can NEVER be destroyed!
-            if (com.genshincraft.world.AbyssalDomainManager.isAbyssalDomain(world)) return false;
+            // Abyssal & Stygian Domain arena blocks can NEVER be destroyed!
+            if (com.genshincraft.world.AbyssalDomainManager.isPocketArenaDimension(world)) return false;
             int sel = player.getInventory().getSelectedSlot();
             if (sel >= 0 && sel < 4) return false;
             if (world instanceof ServerLevel sw) {
@@ -293,6 +295,7 @@ public class GenshinCraftMod implements ModInitializer {
                 NightEventManager.tick(server);
                 com.genshincraft.world.LocalLegendManager.tick(server);
                 com.genshincraft.world.AbyssalDomainManager.tick(server);
+                com.genshincraft.world.StygianDomainManager.tick(server);
                 com.genshincraft.world.AbyssalMoonManager.tick(server);
                 OculusWorldManager.tick(server);
             }

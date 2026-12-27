@@ -734,7 +734,7 @@ public final class LocalLegendManager {
                 if (player.isSpectator()) continue;
                 ServerLevel sw = player.level();
                 String dimId = sw.dimension().identifier().toString();
-                if (AbyssalDomainManager.isAbyssalDomain(sw)) continue;
+                if (AbyssalDomainManager.isPocketArenaDimension(sw)) continue;
                 if (hasActiveLegendNear(dimId, player.getX(), player.getZ(), 140.0)) continue;
                 if (ACTIVE_LEGENDS.size() >= 4) continue;
                 if (RNG.nextDouble() < 0.010) {
@@ -1588,9 +1588,88 @@ public final class LocalLegendManager {
         ServerPlayer killer = (leg.lastKillerUuid != null && world.getServer() != null)
                 ? world.getServer().getPlayerList().getPlayer(leg.lastKillerUuid) : null;
         grantEncounterRewards(world, leg, killer, rx, ry, rz);
+        UUID defeatedId = leg.encounterId;
         cleanupEncounterReferences(leg);
-        ACTIVE_LEGENDS.remove(leg.encounterId);
+        ACTIVE_LEGENDS.remove(defeatedId);
+        if (StygianDomainManager.isStygianDomain(world)) {
+            StygianDomainManager.onLegendEncounterDefeated(world, defeatedId, killer);
+        }
         return true;
+    }
+
+    /** Cleanly removes a Local Legend encounter (and all its live members/summons & BossBar) by encounterId (used on Stygian arena reset). */
+    public static void removeEncounterById(ServerLevel world, UUID encounterId) {
+        if (encounterId == null) return;
+        ActiveLegend leg = ACTIVE_LEGENDS.remove(encounterId);
+        if (leg == null) return;
+        if (world != null) {
+            for (UUID mid : new ArrayList<>(leg.memberUuids)) {
+                Entity e = world.getEntity(mid);
+                if (e != null) {
+                    if (e instanceof LivingEntity le) stripLegendTags(le);
+                    e.discard();
+                }
+            }
+        }
+        cleanupEncounterReferences(leg);
+    }
+
+    /** Spawns a random (or specified) 2,500 HP Local Legend inside the Stygian Domain arena rising out of a purple portal! */
+    public static UUID spawnLocalLegendForStygianArena(ServerLevel arena, double sx, double sy, double sz,
+                                                       LegendType type, ServerPlayer target) {
+        if (arena == null) return null;
+        if (type == null) type = LegendType.values()[RNG.nextInt(LegendType.values().length)];
+        BlockPos pos = new BlockPos((int) Math.floor(sx), (int) Math.floor(sy), (int) Math.floor(sz));
+        boolean duo = isDuoLegend(type);
+        double bodyHp = duo ? (LOCAL_LEGEND_MAX_HP * 0.5) : LOCAL_LEGEND_MAX_HP;
+        UUID encounterId = UUID.randomUUID();
+        long nowDayTime = currentOverworldDayTime(arena);
+        long despawnAt = computeDespawnDeadline(nowDayTime);
+
+        Mob primary = createConfiguredLegendBody(arena, pos, type, encounterId, bodyHp, despawnAt, duo ? 0 : -1);
+        if (primary == null) return null;
+        primary.snapTo(sx, sy, sz, RNG.nextFloat() * 360f, 0f);
+        var fAttr = primary.getAttribute(Attributes.FOLLOW_RANGE);
+        if (fAttr != null) fAttr.setBaseValue(96.0);
+        if (target != null) primary.setTarget(target);
+
+        ActiveLegend active = new ActiveLegend(encounterId, primary.getUUID(), arena.dimension().identifier().toString(),
+                type, sx, sy, sz, nowDayTime, despawnAt);
+        ACTIVE_LEGENDS.put(encounterId, active);
+        MEMBER_TO_ENCOUNTER.put(primary.getUUID(), encounterId);
+
+        AbyssalMoonManager.beginMobPortalEmergence(arena, primary);
+        if (!arena.addFreshEntity(primary)) {
+            AbyssalMoonManager.cancelMobPortalEmergence(primary.getUUID());
+            ACTIVE_LEGENDS.remove(encounterId);
+            MEMBER_TO_ENCOUNTER.remove(primary.getUUID());
+            return null;
+        }
+
+        if (duo) {
+            double px = sx + (sx > 0 ? -3.0 : 3.0);
+            double pz = sz + (sz > 0 ? -2.0 : 2.0);
+            Mob partner = createConfiguredLegendBody(arena, pos, type, encounterId, bodyHp, despawnAt, 1);
+            if (partner != null) {
+                partner.snapTo(px, sy, pz, RNG.nextFloat() * 360f, 0f);
+                var pfAttr = partner.getAttribute(Attributes.FOLLOW_RANGE);
+                if (pfAttr != null) pfAttr.setBaseValue(96.0);
+                if (target != null) partner.setTarget(target);
+                active.memberUuids.add(partner.getUUID());
+                MEMBER_TO_ENCOUNTER.put(partner.getUUID(), encounterId);
+                AbyssalMoonManager.beginMobPortalEmergence(arena, partner);
+                if (arena.addFreshEntity(partner)) {
+                    active.bossBar.setName(buildBossBarTitle(type, active.memberUuids.size()));
+                } else {
+                    AbyssalMoonManager.cancelMobPortalEmergence(partner.getUUID());
+                    active.memberUuids.remove(partner.getUUID());
+                    MEMBER_TO_ENCOUNTER.remove(partner.getUUID());
+                }
+            }
+        }
+
+        SandstormAndRimegrassManager.syncWorldZones(arena);
+        return encounterId;
     }
 
     private static void cleanupEncounterReferences(ActiveLegend leg) {

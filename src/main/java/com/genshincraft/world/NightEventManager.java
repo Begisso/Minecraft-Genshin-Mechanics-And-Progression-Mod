@@ -69,6 +69,8 @@ public final class NightEventManager {
     public static final int COPPER_NUGGET_COST = MinecraftProgressionMaterials.ARTIFACT_TREE_COPPER_NUGGET_COST;
     public static final int TOTAL_WAVES = 3;
     public static final int[] WAVE_MOB_COUNTS = {8, 10, 12};
+    public static final int MAX_GUARDIAN_SPAWN_ABOVE_BASE = 5;
+    public static final int MAX_GUARDIAN_SPAWN_BELOW_BASE = 4;
     public static final double GUARDIAN_AGGRO_RANGE = 128.0;
     /** Full bounding-box scan radii covering the widest boughs, canopy leaves & hanging tendrils of a Monumental Artifact Tree. */
     public static final int TREE_SCAN_HORIZONTAL_RADIUS = 12;
@@ -957,7 +959,7 @@ public final class NightEventManager {
 
         if (site.abyssalMoonEmpowered) {
             player.sendSystemMessage(Component.literal("   ☾ ABYSSAL MOON ARTIFACT TREE AWAKENED (-" + COPPER_NUGGET_COST
-                    + " Copper Nuggets)! Guardians empowered (2× HP/DMG & gear) — Reward: 5× Drops & 2× Higher-Tier "
+                    + " Copper Nuggets)! 2× Guardians empowered (4× HP · 2× DMG · Heavy Gear) — Reward: 5× Drops & 2× Higher-Tier "
                     + site.treeSet.displayName() + " Artifacts!").withStyle(s -> s.withColor(0xD478FF)));
         } else {
             player.sendSystemMessage(Component.literal("   ✦ Artifact Tree Awakened (-" + COPPER_NUGGET_COST
@@ -968,6 +970,52 @@ public final class NightEventManager {
         broadcastTrees(player.level());
     }
 
+    /** Pure rule: returns guardian wave count — DOUBLED (16 / 20 / 24 = 60 total!) during Abyssal Moon! */
+    public static int waveGuardianCount(int wave, boolean abyssalMoon) {
+        int waveIdx = Math.max(0, Math.min(WAVE_MOB_COUNTS.length - 1, wave - 1));
+        int base = WAVE_MOB_COUNTS[waveIdx];
+        return abyssalMoon ? base * AbyssalMoonManager.TREE_GUARDIAN_COUNT_MULTIPLIER : base;
+    }
+
+    /** Pure rule: clamps a ground guardian's spawn Y so mobs NEVER spawn atop high tree boughs or distant cliffs! */
+    public static int clampGuardianSpawnY(int candidateY, int treeBaseY) {
+        return Math.max(treeBaseY - MAX_GUARDIAN_SPAWN_BELOW_BASE,
+                Math.min(treeBaseY + MAX_GUARDIAN_SPAWN_ABOVE_BASE, candidateY));
+    }
+
+    /** Finds real non-petrified ground near {@code treeBaseY} within [-4..+5] blocks so guardians spawn around the tree, never on its high canopy! */
+    private static double findGroundSpawnYNearTreeBase(ServerLevel world, double sx, double sz, int treeBaseY) {
+        int ix = (int) Math.floor(sx);
+        int iz = (int) Math.floor(sz);
+        int minY = Math.max(world.getMinY() + 1, treeBaseY - MAX_GUARDIAN_SPAWN_BELOW_BASE);
+        int maxY = Math.min(world.getMaxY() - 3, treeBaseY + MAX_GUARDIAN_SPAWN_ABOVE_BASE);
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+
+        // Scan closest vertical offsets around treeBaseY first (0, +1, -1, +2, -2, ...)
+        for (int delta = 0; delta <= Math.max(MAX_GUARDIAN_SPAWN_ABOVE_BASE, MAX_GUARDIAN_SPAWN_BELOW_BASE); delta++) {
+            for (int sign = 0; sign < (delta == 0 ? 1 : 2); sign++) {
+                int y = treeBaseY + (sign == 0 ? delta : -delta);
+                if (y < minY || y > maxY) continue;
+                mp.set(ix, y - 1, iz);
+                BlockState floor = world.getBlockState(mp);
+                if (!floor.isSolidRender() || floor.is(ModBlocks.PETRIFIED_LOG) || floor.is(ModBlocks.PETRIFIED_LEAVES)) {
+                    continue;
+                }
+                mp.set(ix, y, iz);
+                BlockState feet = world.getBlockState(mp);
+                boolean feetClear = feet.getCollisionShape(world, mp).isEmpty() && world.getFluidState(mp).isEmpty();
+                mp.set(ix, y + 1, iz);
+                BlockState head = world.getBlockState(mp);
+                boolean headClear = head.getCollisionShape(world, mp).isEmpty();
+                if (feetClear && headClear) {
+                    return y + 0.1;
+                }
+            }
+        }
+        int heightY = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ix, iz);
+        return clampGuardianSpawnY(heightY, treeBaseY) + 0.1;
+    }
+
     private static void spawnWave(ServerLevel world, ArtifactTreeSite site, ServerPlayer player) {
         site.wave++;
         site.waveMobs.clear();
@@ -976,23 +1024,21 @@ public final class NightEventManager {
             site.abyssalMoonEmpowered = true;
         }
         Element[] elems = Element.sevenElements();
-        int waveIdx = Math.max(0, Math.min(WAVE_MOB_COUNTS.length - 1, site.wave - 1));
-        int count = WAVE_MOB_COUNTS[waveIdx];
+        int count = waveGuardianCount(site.wave, abyssMoonWave);
 
         for (int i = 0; i < count; i++) {
-            double ringRadius = (i % 2 == 0) ? 7.5 : 10.5;
+            double ringRadius = (i % 2 == 0) ? 8.0 : 11.0;
             double angle = (Math.PI * 2.0 * i) / count + RNG.nextDouble() * 0.25;
             double sx = site.corePos.getX() + 0.5 + Math.cos(angle) * ringRadius;
             double sz = site.corePos.getZ() + 0.5 + Math.sin(angle) * ringRadius;
-            int surfaceY = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(sx), (int) Math.floor(sz));
-            double sy = Math.max(site.basePos.getY(), surfaceY) + 0.2;
+            double sy = findGroundSpawnYNearTreeBase(world, sx, sz, site.basePos.getY());
 
             Mob mob = createWaveGuardian(world, site.wave, i);
             if (mob == null) continue;
 
             boolean aerial = (mob.getType() == EntityTypes.PHANTOM || mob.getType() == EntityTypes.BLAZE || mob.getType() == EntityTypes.BREEZE);
             if (aerial) {
-                sy = site.corePos.getY() + (mob.getType() == EntityTypes.PHANTOM ? 4.5 : 3.0);
+                sy = site.basePos.getY() + (mob.getType() == EntityTypes.PHANTOM ? 4.5 : 3.2);
             }
 
             mob.snapTo(sx, sy, sz, RNG.nextFloat() * 360f, 0);
@@ -1009,13 +1055,13 @@ public final class NightEventManager {
             mob.setCustomNameVisible(true);
             highlightGuardian(world, mob, el, isWarden);
 
-            // Equip ~35% (or ~55% during Abyssal Moon!) of eligible bipedal guardians with a matching Elemental Shield!
-            double shieldChance = abyssMoonWave ? 0.55 : 0.35;
+            // Equip ~35% (or ~65% during Abyssal Moon!) of eligible bipedal guardians with a matching Elemental Shield!
+            double shieldChance = abyssMoonWave ? 0.65 : 0.35;
             if (canCarryElementalShield(mob) && RNG.nextDouble() < shieldChance && mob.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
                 mob.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ElementalShieldItem.itemForElement(el)));
             }
 
-            // Apply full Weekly Abyssal Moon mob buffs (2× HP, 2× Melee/Ranged DMG, heavy enchanted gear & shields) to every Tree guardian!
+            // Apply full Weekly Abyssal Moon mob buffs (4× HP, 2× Melee/Ranged DMG, ultra-heavy enchanted gear & shields) to every Tree guardian!
             if (abyssMoonWave) {
                 AbyssalMoonManager.empowerMobForAbyssalMoon(world, mob);
             }
@@ -1031,7 +1077,7 @@ public final class NightEventManager {
                 GenshinSounds.WORLD_DOMAIN_START, SoundSource.PLAYERS, 0.95f, 1.0f + (site.wave - 1) * 0.05f);
         if (abyssMoonWave) {
             player.sendOverlayMessage(Component.literal("☾ Abyssal Wave " + site.wave + "/" + TOTAL_WAVES
-                    + " — " + site.waveMobs.size() + " Empowered Guardians (2× HP/DMG · 5× Loot)!")
+                    + " — " + site.waveMobs.size() + " Empowered Guardians (2× Guards · 4× HP · 2× DMG · 5× Loot)!")
                     .withStyle(s -> s.withColor(0xD888FF)));
         } else {
             player.sendOverlayMessage(Component.literal("⚔ Wave " + site.wave + "/" + TOTAL_WAVES

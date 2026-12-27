@@ -23,6 +23,8 @@ import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
 import com.genshincraft.economy.MinecraftProgressionMaterials;
 import com.genshincraft.element.Element;
+import com.genshincraft.item.DustOfEnlightenmentItem;
+import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.network.GenshinServerHandler;
 import com.genshincraft.weapon.WeaponDef;
@@ -55,11 +57,14 @@ import java.util.UUID;
  */
 public class CharacterMenuScreen extends Screen {
     private enum Tab { OVERVIEW, WEAPONS, ARTIFACTS, TALENTS, CONSTELLATIONS, TEAMS }
-    private enum ArtifactSubTab { EQUIP, ENHANCE, STRONGBOX, CREATIVE }
+    private enum ArtifactSubTab { EQUIP, ENHANCE, STRONGBOX, SHAPER, CREATIVE }
 
     private static final int BAG_GRID_COLS = 6;
     private static final int BAG_GRID_ROWS = 4;
     private static final int BAG_GRID_PER_PAGE = BAG_GRID_COLS * BAG_GRID_ROWS;
+    private static final int SHAPER_GRID_COLS = 4;
+    private static final int SHAPER_GRID_ROWS = 5;
+    private static final int SHAPER_GRID_PER_PAGE = SHAPER_GRID_COLS * SHAPER_GRID_ROWS;
     private static final int CREATIVE_GRID_COLS = 8;
     private static final int CREATIVE_GRID_ROWS = 3;
     private static final int CREATIVE_GRID_PER_PAGE = CREATIVE_GRID_COLS * CREATIVE_GRID_ROWS;
@@ -80,6 +85,18 @@ public class CharacterMenuScreen extends Screen {
     private int strongboxSetIdx = 0;
     private int selectedEnhanceSlot = 0;
     private boolean filterBagBySlot = true;
+    private boolean shaperTransmuteMode = false;
+    private boolean shaperOnlyEquipped = false;
+    private int shaperGridPage = 0;
+    private UUID shaperSelectedArtifactUuid = null;
+    private int shaperOldSubIdx = 0;
+    private int shaperNewSubIdx = 0;
+    private int shaperPriority2Idx = 1;
+    private int shaperElixirSetIdx = 0;
+    private int shaperElixirSlotIdx = 3; // Default Goblet
+    private int shaperElixirMainIdx = 0;
+    private int shaperElixirSub1Idx = 0; // CRIT Rate
+    private int shaperElixirSub2Idx = 1; // CRIT DMG
     private int creativeSetPage = 0;
     private int creativeSetIdx = 0;
     private int creativeSlotIdx = 0;
@@ -89,6 +106,7 @@ public class CharacterMenuScreen extends Screen {
     private final List<ArtifactGridTile> activeBagGridTiles = new ArrayList<>();
     private final List<CreativeSetTile> activeCreativeSetTiles = new ArrayList<>();
     private boolean playedOpenSound = false;
+    private long lastUiSyncSignature = Long.MIN_VALUE;
 
     private boolean isCreativePlayer() {
         return this.minecraft != null && this.minecraft.player != null && this.minecraft.player.isCreative();
@@ -98,6 +116,30 @@ public class CharacterMenuScreen extends Screen {
         super(Component.literal("GenshinCraft — Characters & Party"));
         PlayerGenshinData data = ClientGenshinState.playerData;
         this.selectedCharId = data != null ? data.getActiveCharacter().characterId : "traveler_anemo";
+    }
+
+    /** Opens directly onto the Artifacts -> Artifact Shaper sub-tab (used by Dust of Enlightenment & Sanctifying Elixir). */
+    public static CharacterMenuScreen openArtifactShaper(String mode) {
+        CharacterMenuScreen screen = new CharacterMenuScreen();
+        screen.activeTab = Tab.ARTIFACTS;
+        screen.artifactSubTab = ArtifactSubTab.SHAPER;
+        screen.shaperTransmuteMode = "transmute".equalsIgnoreCase(mode);
+        PlayerGenshinData data = ClientGenshinState.playerData;
+        if (data != null) {
+            CharacterInstance act = data.getActiveCharacter();
+            if (act != null) {
+                for (UUID aid : act.equippedArtifactUuids) {
+                    if (aid != null && data.artifacts.containsKey(aid)) {
+                        screen.shaperSelectedArtifactUuid = aid;
+                        break;
+                    }
+                }
+            }
+            if (screen.shaperSelectedArtifactUuid == null && !data.artifacts.isEmpty()) {
+                screen.shaperSelectedArtifactUuid = data.artifacts.keySet().iterator().next();
+            }
+        }
+        return screen;
     }
 
     @Override
@@ -115,7 +157,12 @@ public class CharacterMenuScreen extends Screen {
         super.onClose();
     }
 
-    public void refreshAfterSync() {
+    public static long computeUiSyncSignature(PlayerGenshinData data) {
+        return PlayerGenshinData.computeMenuSyncSignature(data);
+    }
+
+    /** Always rebuilds menu widgets after a local UI click, filter, tab switch, or page flip. */
+    private void rebuildMenu() {
         boolean searchHadFocus = (searchBox != null && searchBox.isFocused());
         boolean presetHadFocus = (presetNameBox != null && presetNameBox.isFocused());
         clearWidgets();
@@ -129,10 +176,27 @@ public class CharacterMenuScreen extends Screen {
         }
     }
 
+    /**
+     * Called on periodic server sync packets: skips widget teardown/recreation when nothing
+     * structurally changed so hovered artifact tiles and inspection panels never flicker!
+     */
+    public void refreshAfterSync() {
+        PlayerGenshinData data = ClientGenshinState.playerData;
+        long sig = computeUiSyncSignature(data);
+        if (sig == lastUiSyncSignature) {
+            return;
+        }
+        rebuildMenu();
+    }
+
     private Element currentElementFilter() {
         if (elementFilterIdx <= 0) return null;
         Element[] seven = Element.sevenElements();
         return seven[(elementFilterIdx - 1) % seven.length];
+    }
+
+    public static List<String> sortRosterTeamFirst(List<String> characterIds, String[] party) {
+        return PlayerGenshinData.sortRosterTeamFirst(characterIds, party);
     }
 
     private List<String> filteredRoster(PlayerGenshinData data) {
@@ -150,7 +214,7 @@ public class CharacterMenuScreen extends Screen {
             }
             out.add(cid);
         }
-        return out;
+        return sortRosterTeamFirst(out, data.party);
     }
 
     private static final int SIDEBAR_CONTENT_W = 108;
@@ -176,6 +240,7 @@ public class CharacterMenuScreen extends Screen {
         activeCreativeSetTiles.clear();
         PlayerGenshinData data = ClientGenshinState.playerData;
         if (data == null) return;
+        lastUiSyncSignature = computeUiSyncSignature(data);
         if (!data.roster.containsKey(selectedCharId)) {
             selectedCharId = data.getActiveCharacter().characterId;
         }
@@ -196,7 +261,7 @@ public class CharacterMenuScreen extends Screen {
             if (!val.equals(searchQuery)) {
                 searchQuery = val;
                 rosterPage = 0;
-                refreshAfterSync();
+                rebuildMenu();
             }
         });
         addRenderableWidget(searchBox);
@@ -209,7 +274,7 @@ public class CharacterMenuScreen extends Screen {
             elementFilterIdx = (elementFilterIdx + 1) % 8;
             rosterPage = 0;
             GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
-            refreshAfterSync();
+            rebuildMenu();
         }).bounds(filterBtnX, top + 34, filterBtnW, 15).build());
 
         List<String> owned = filteredRoster(data);
@@ -232,7 +297,7 @@ public class CharacterMenuScreen extends Screen {
                 listScroll = 0;
                 talentScrollPx = 0;
                 GenshinClientSounds.playUi(GenshinSounds.UI_CHAR_SELECT);
-                refreshAfterSync();
+                rebuildMenu();
             }).bounds(charBtnX, listY + i * 20, charBtnW, 18).build();
             if (cid.equals(selectedCharId)) {
                 btn.active = false;
@@ -243,11 +308,11 @@ public class CharacterMenuScreen extends Screen {
         int pageY = top + panelH - 22;
         addRenderableWidget(Button.builder(Component.literal("<"), b -> {
             rosterPage = (rosterPage - 1 + totalPages) % totalPages;
-            refreshAfterSync();
+            rebuildMenu();
         }).bounds(left + 6, pageY, 24, 16).build());
         addRenderableWidget(Button.builder(Component.literal(">"), b -> {
             rosterPage = (rosterPage + 1) % totalPages;
-            refreshAfterSync();
+            rebuildMenu();
         }).bounds(left + 6 + SIDEBAR_CONTENT_W - 24, pageY, 24, 16).build());
 
         // === RIGHT CONTENT AREA ===
@@ -268,7 +333,7 @@ public class CharacterMenuScreen extends Screen {
                 listScroll = 0;
                 talentScrollPx = 0;
                 GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
-                refreshAfterSync();
+                rebuildMenu();
             }).bounds(bx, top + 6, bw, 18).build();
             if (t == activeTab) {
                 tabBtn.active = false;
@@ -417,11 +482,11 @@ public class CharacterMenuScreen extends Screen {
                     int scrollX = contentX + contentW - 20;
                     addRenderableWidget(Button.builder(Component.literal("^"), b -> {
                         listScroll = Math.max(0, listScroll - 3);
-                        refreshAfterSync();
+                        rebuildMenu();
                     }).bounds(scrollX, rowY, 20, 17).build());
                     addRenderableWidget(Button.builder(Component.literal("v"), b -> {
                         listScroll = Math.min(compatible.size() - 1, listScroll + 3);
-                        refreshAfterSync();
+                        rebuildMenu();
                     }).bounds(scrollX, rowY + (visibleSlots - 1) * rowStep, 20, 17).build());
                 }
             }
@@ -431,11 +496,11 @@ public class CharacterMenuScreen extends Screen {
                     artifactSubTab = ArtifactSubTab.EQUIP;
                 }
                 ArtifactSubTab[] subTabs = creative
-                        ? new ArtifactSubTab[]{ArtifactSubTab.EQUIP, ArtifactSubTab.ENHANCE, ArtifactSubTab.STRONGBOX, ArtifactSubTab.CREATIVE}
-                        : new ArtifactSubTab[]{ArtifactSubTab.EQUIP, ArtifactSubTab.ENHANCE, ArtifactSubTab.STRONGBOX};
+                        ? new ArtifactSubTab[]{ArtifactSubTab.EQUIP, ArtifactSubTab.ENHANCE, ArtifactSubTab.STRONGBOX, ArtifactSubTab.SHAPER, ArtifactSubTab.CREATIVE}
+                        : new ArtifactSubTab[]{ArtifactSubTab.EQUIP, ArtifactSubTab.ENHANCE, ArtifactSubTab.STRONGBOX, ArtifactSubTab.SHAPER};
                 String[] subNames = creative
-                        ? new String[]{"1. Equip Grid", "2. Level Up", "3. Strongbox", "4. Creative All"}
-                        : new String[]{"1. Equip Grid", "2. Level Up", "3. Strongbox (3->1)"};
+                        ? new String[]{"1. Equip", "2. Level Up", "3. Strongbox", "4. Shaper", "5. Creative"}
+                        : new String[]{"1. Equip Grid", "2. Level Up", "3. Strongbox", "4. Shaper"};
                 int subGap = 3;
                 int subCount = subTabs.length;
                 int subW = (contentW - subGap * (subCount - 1)) / subCount;
@@ -447,7 +512,7 @@ public class CharacterMenuScreen extends Screen {
                         artifactSubTab = st;
                         listScroll = 0;
                         artifactGridPage = 0;
-                        refreshAfterSync();
+                        rebuildMenu();
                     }).bounds(sx, bodyY, bw, 16).build();
                     if (st == artifactSubTab) sb.active = false;
                     addRenderableWidget(sb);
@@ -475,7 +540,7 @@ public class CharacterMenuScreen extends Screen {
                             Button slotBtn = Button.builder(Component.literal(btnLbl), b -> {
                                 selectedEnhanceSlot = slotIdx;
                                 artifactGridPage = 0;
-                                refreshAfterSync();
+                                rebuildMenu();
                             }).bounds(contentX + 20, subBodyY + 12 + s * 22, leftColW - 20, 19).build();
                             if (selectedEnhanceSlot == slotIdx) slotBtn.active = false;
                             addRenderableWidget(slotBtn);
@@ -491,19 +556,19 @@ public class CharacterMenuScreen extends Screen {
                         addRenderableWidget(Button.builder(Component.literal(filterBagBySlot ? "Slot" : "All"), b -> {
                             filterBagBySlot = !filterBagBySlot;
                             artifactGridPage = 0;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(navRight - 84, subBodyY - 1, 34, 12).build());
 
                         Button prevBtn = Button.builder(Component.literal("<"), b -> {
                             artifactGridPage = (artifactGridPage - 1 + bagTotalPages) % bagTotalPages;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(navRight - 48, subBodyY - 1, 14, 12).build();
                         prevBtn.active = bagTotalPages > 1;
                         addRenderableWidget(prevBtn);
 
                         Button nextBtn = Button.builder(Component.literal(">"), b -> {
                             artifactGridPage = (artifactGridPage + 1) % bagTotalPages;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(navRight - 14, subBodyY - 1, 14, 12).build();
                         nextBtn.active = bagTotalPages > 1;
                         addRenderableWidget(nextBtn);
@@ -524,6 +589,7 @@ public class CharacterMenuScreen extends Screen {
                             String ownerId = ownerIdOfArtifact(data, art.uuid);
                             boolean wornHere = ci.characterId.equals(ownerId);
                             ArtifactGridTile tile = new ArtifactGridTile(cx, cy, cellW, cellH, art, ownerId, wornHere,
+                                    false, false,
                                     () -> sendAction("EQUIP_ARTIFACT", selectedCharId, art.uuid.toString(), 0),
                                     () -> sendAction("TOGGLE_ARTIFACT_LOCK", selectedCharId, art.uuid.toString(), 0)
                             );
@@ -546,12 +612,12 @@ public class CharacterMenuScreen extends Screen {
                         addRenderableWidget(Button.builder(Component.literal("< Prev Slot"), b -> {
                             selectedEnhanceSlot = (selectedEnhanceSlot + 4) % 5;
                             listScroll = 0;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX, subBodyY, 66, 15).build());
                         addRenderableWidget(Button.builder(Component.literal("Next Slot >"), b -> {
                             selectedEnhanceSlot = (selectedEnhanceSlot + 1) % 5;
                             listScroll = 0;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX + contentW - 66, subBodyY, 66, 15).build());
 
                         UUID targetUuid = ci.equippedArtifactUuids[Math.max(0, Math.min(4, selectedEnhanceSlot))];
@@ -601,11 +667,11 @@ public class CharacterMenuScreen extends Screen {
                                 int sx = contentX + contentW - 18;
                                 addRenderableWidget(Button.builder(Component.literal("^"), b -> {
                                     listScroll = Math.max(0, listScroll - 3);
-                                    refreshAfterSync();
+                                    rebuildMenu();
                                 }).bounds(sx, fRowY, 18, 17).build());
                                 addRenderableWidget(Button.builder(Component.literal("v"), b -> {
                                     listScroll = Math.min(fodder.size() - 1, listScroll + 3);
-                                    refreshAfterSync();
+                                    rebuildMenu();
                                 }).bounds(sx, fRowY + 2 * 19, 18, 17).build());
                             }
                         }
@@ -616,11 +682,11 @@ public class CharacterMenuScreen extends Screen {
                         int navY = subBodyY + 112;
                         addRenderableWidget(Button.builder(Component.literal("< Prev Set"), b -> {
                             strongboxSetIdx = (strongboxSetIdx - 1 + sets.length) % sets.length;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX, navY, 72, 18).build());
                         addRenderableWidget(Button.builder(Component.literal("Next Set >"), b -> {
                             strongboxSetIdx = (strongboxSetIdx + 1) % sets.length;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX + 76, navY, 72, 18).build());
 
                         int eligible = countStrongboxFodder(data);
@@ -629,6 +695,223 @@ public class CharacterMenuScreen extends Screen {
                                 .bounds(contentX + 154, navY, contentW - 154, 18).build();
                         if (eligible < 3) forgeBtn.active = false;
                         addRenderableWidget(forgeBtn);
+                    }
+                    case SHAPER -> {
+                        Button reshapeModeBtn = Button.builder(Component.literal("Reshape Substats"), b -> {
+                            shaperTransmuteMode = false;
+                            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
+                            rebuildMenu();
+                        }).bounds(contentX, subBodyY, 102, 14).build();
+                        if (!shaperTransmuteMode) reshapeModeBtn.active = false;
+                        addRenderableWidget(reshapeModeBtn);
+
+                        Button transmuteModeBtn = Button.builder(Component.literal("Transmute 5★"), b -> {
+                            shaperTransmuteMode = true;
+                            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
+                            rebuildMenu();
+                        }).bounds(contentX + 104, subBodyY, 86, 14).build();
+                        if (shaperTransmuteMode) transmuteModeBtn.active = false;
+                        addRenderableWidget(transmuteModeBtn);
+
+                        if (!shaperTransmuteMode) {
+                            int leftW = 132;
+                            int rx = contentX + leftW + 5;
+                            int rw = contentW - leftW - 5;
+
+                            List<ArtifactInstance> pool = shaperCandidateArtifacts(data, ci, shaperOnlyEquipped);
+                            int shaperTotalPages = Math.max(1, (pool.size() + SHAPER_GRID_PER_PAGE - 1) / SHAPER_GRID_PER_PAGE);
+                            shaperGridPage = Math.max(0, Math.min(shaperGridPage, shaperTotalPages - 1));
+
+                            // Keep selected artifact valid
+                            if (shaperSelectedArtifactUuid == null || !data.artifacts.containsKey(shaperSelectedArtifactUuid)) {
+                                shaperSelectedArtifactUuid = pool.isEmpty() ? null : pool.get(0).uuid;
+                            }
+
+                            addRenderableWidget(Button.builder(Component.literal(shaperOnlyEquipped ? "Eq" : "All"), b -> {
+                                shaperOnlyEquipped = !shaperOnlyEquipped;
+                                shaperGridPage = 0;
+                                rebuildMenu();
+                            }).bounds(contentX + leftW - 56, subBodyY + 18, 24, 12).build());
+
+                            Button pBtn = Button.builder(Component.literal("<"), b -> {
+                                shaperGridPage = (shaperGridPage - 1 + shaperTotalPages) % shaperTotalPages;
+                                rebuildMenu();
+                            }).bounds(contentX + leftW - 30, subBodyY + 18, 14, 12).build();
+                            pBtn.active = shaperTotalPages > 1;
+                            addRenderableWidget(pBtn);
+
+                            Button nBtn = Button.builder(Component.literal(">"), b -> {
+                                shaperGridPage = (shaperGridPage + 1) % shaperTotalPages;
+                                rebuildMenu();
+                            }).bounds(contentX + leftW - 14, subBodyY + 18, 14, 12).build();
+                            nBtn.active = shaperTotalPages > 1;
+                            addRenderableWidget(nBtn);
+
+                            int cellGap = 2;
+                            int cellW = Math.max(24, (leftW - cellGap * (SHAPER_GRID_COLS - 1)) / SHAPER_GRID_COLS);
+                            int cellH = 26;
+                            int gridY = subBodyY + 33;
+                            int startIdxSh = shaperGridPage * SHAPER_GRID_PER_PAGE;
+                            int showCnt = Math.min(SHAPER_GRID_PER_PAGE, Math.max(0, pool.size() - startIdxSh));
+                            for (int i = 0; i < showCnt; i++) {
+                                ArtifactInstance art = pool.get(startIdxSh + i);
+                                int col = i % SHAPER_GRID_COLS;
+                                int row = i / SHAPER_GRID_COLS;
+                                int cx = contentX + col * (cellW + cellGap);
+                                int cy = gridY + row * (cellH + cellGap);
+                                String ownerId = ownerIdOfArtifact(data, art.uuid);
+                                boolean wornHere = ci.characterId.equals(ownerId);
+                                boolean isSelected = art.uuid.equals(shaperSelectedArtifactUuid);
+                                ArtifactGridTile tile = new ArtifactGridTile(cx, cy, cellW, cellH, art, ownerId, wornHere,
+                                        true, isSelected,
+                                        () -> {
+                                            shaperSelectedArtifactUuid = art.uuid;
+                                            shaperOldSubIdx = 0;
+                                            shaperNewSubIdx = 0;
+                                            shaperPriority2Idx = 1;
+                                            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
+                                            rebuildMenu();
+                                        },
+                                        () -> sendAction("TOGGLE_ARTIFACT_LOCK", selectedCharId, art.uuid.toString(), 0)
+                                );
+                                addRenderableWidget(tile);
+                                activeBagGridTiles.add(tile);
+                            }
+
+                            ArtifactInstance selArt = shaperSelectedArtifactUuid == null ? null : data.artifacts.get(shaperSelectedArtifactUuid);
+                            if (selArt != null && !selArt.substats.isEmpty()) {
+                                List<StatType> curSubs = new ArrayList<>(selArt.substats.keySet());
+                                shaperOldSubIdx = Math.floorMod(shaperOldSubIdx, curSubs.size());
+                                StatType oldSub = curSubs.get(shaperOldSubIdx);
+
+                                // 1. Choose WHICH substat on this artifact to change (2x2 clickable buttons)
+                                int subBtnW = (rw - 3) / 2;
+                                for (int s = 0; s < curSubs.size() && s < 4; s++) {
+                                    int idx = s;
+                                    StatType st = curSubs.get(s);
+                                    double val = selArt.substats.getOrDefault(st, 0.0);
+                                    int col = s % 2;
+                                    int row = s / 2;
+                                    String mark = (s == shaperOldSubIdx) ? "▶ " : "";
+                                    String lbl = fit(mark + shortStat(st) + " +" + st.formatValue(val), subBtnW - 4);
+                                    Button subBtn = Button.builder(Component.literal(lbl), b -> {
+                                        shaperOldSubIdx = idx;
+                                        shaperNewSubIdx = 0;
+                                        GenshinClientSounds.playUi(GenshinSounds.UI_CLICK);
+                                        rebuildMenu();
+                                    }).bounds(rx + col * (subBtnW + 3), subBodyY + 63 + row * 18, subBtnW, 16).build();
+                                    if (s == shaperOldSubIdx) subBtn.active = false;
+                                    addRenderableWidget(subBtn);
+                                }
+
+                                // 2. Choose WHAT substat to change it into
+                                List<StatType> repl = DustOfEnlightenmentItem.validReplacementSubstats(selArt, oldSub);
+                                if (!repl.isEmpty()) {
+                                    shaperNewSubIdx = Math.floorMod(shaperNewSubIdx, repl.size());
+                                    StatType newSub = repl.get(shaperNewSubIdx);
+                                    addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+                                        shaperNewSubIdx = (shaperNewSubIdx - 1 + repl.size()) % repl.size();
+                                        rebuildMenu();
+                                    }).bounds(rx, subBodyY + 111, 18, 16).build());
+                                    addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+                                        shaperNewSubIdx = (shaperNewSubIdx + 1) % repl.size();
+                                        rebuildMenu();
+                                    }).bounds(rx + rw - 18, subBodyY + 111, 18, 16).build());
+
+                                    String repLbl = "★ Change " + shortStat(oldSub) + " -> " + shortStat(newSub);
+                                    addRenderableWidget(new IconActionButton(rx, subBodyY + 131, rw, 18, repLbl,
+                                            ModItems.DUST_OF_ENLIGHTENMENT, null,
+                                            () -> sendAction("SHAPER_REPLACE_SUBSTAT", selArt.uuid.toString(),
+                                                    oldSub.name() + "|" + newSub.name(), 0)));
+                                }
+
+                                // 3. Optional Targeted Upgrade Roll Reroll (focuses rolls into oldSub + chosen 2nd substat)
+                                int p2Idx = Math.floorMod(shaperPriority2Idx, curSubs.size());
+                                if (curSubs.size() > 1 && p2Idx == shaperOldSubIdx) {
+                                    p2Idx = (shaperOldSubIdx + 1) % curSubs.size();
+                                    shaperPriority2Idx = p2Idx;
+                                }
+                                StatType pri2 = curSubs.get(p2Idx);
+                                int p2BtnW = 72;
+                                addRenderableWidget(Button.builder(Component.literal(fit("2nd: " + shortStat(pri2), p2BtnW - 4)), b -> {
+                                    shaperPriority2Idx = (shaperPriority2Idx + 1) % curSubs.size();
+                                    if (curSubs.size() > 1 && shaperPriority2Idx == shaperOldSubIdx) {
+                                        shaperPriority2Idx = (shaperPriority2Idx + 1) % curSubs.size();
+                                    }
+                                    rebuildMenu();
+                                }).bounds(rx, subBodyY + 153, p2BtnW, 17).build());
+                                addRenderableWidget(new IconActionButton(rx + p2BtnW + 3, subBodyY + 153, rw - p2BtnW - 3, 17,
+                                        "✦ Reroll Rolls", ModItems.DUST_OF_ENLIGHTENMENT, null,
+                                        () -> sendAction("SHAPER_REROLL_SUBSTATS", selArt.uuid.toString(),
+                                                oldSub.name() + "|" + pri2.name(), 0)));
+                            }
+                        } else {
+                            // TRANSMUTE NEW 5★ ARTIFACT (1× Sanctifying Elixir — choose Set, Slot, Main Stat & 2 Substats!)
+                            ArtifactSet[] allSets = ArtifactSet.values();
+                            shaperElixirSetIdx = Math.floorMod(shaperElixirSetIdx, allSets.length);
+                            ArtifactSet chosenSet = allSets[shaperElixirSetIdx];
+                            ArtifactSlot chosenSlot = ArtifactSlot.byIndex(Math.floorMod(shaperElixirSlotIdx, 5));
+                            StatType[] validMains = ArtifactGenerator.validMainStatsFor(chosenSlot);
+                            shaperElixirMainIdx = Math.floorMod(shaperElixirMainIdx, validMains.length);
+                            StatType chosenMain = validMains[shaperElixirMainIdx];
+
+                            List<StatType> validSubs = new ArrayList<>();
+                            for (StatType st : DustOfEnlightenmentItem.VALID_SUBSTATS) {
+                                if (st != chosenMain) validSubs.add(st);
+                            }
+                            shaperElixirSub1Idx = Math.floorMod(shaperElixirSub1Idx, validSubs.size());
+                            StatType sub1 = validSubs.get(shaperElixirSub1Idx);
+                            shaperElixirSub2Idx = Math.floorMod(shaperElixirSub2Idx, validSubs.size());
+                            if (shaperElixirSub2Idx == shaperElixirSub1Idx && validSubs.size() > 1) {
+                                shaperElixirSub2Idx = (shaperElixirSub1Idx + 1) % validSubs.size();
+                            }
+                            StatType sub2 = validSubs.get(shaperElixirSub2Idx);
+
+                            int row1Y = subBodyY + 80;
+                            addRenderableWidget(Button.builder(Component.literal("< Prev Set"), b -> {
+                                shaperElixirSetIdx = (shaperElixirSetIdx - 1 + allSets.length) % allSets.length;
+                                rebuildMenu();
+                            }).bounds(contentX, row1Y, 72, 17).build());
+                            addRenderableWidget(Button.builder(Component.literal("Next Set >"), b -> {
+                                shaperElixirSetIdx = (shaperElixirSetIdx + 1) % allSets.length;
+                                rebuildMenu();
+                            }).bounds(contentX + 75, row1Y, 72, 17).build());
+                            addRenderableWidget(Button.builder(Component.literal(fit("Slot: " + slotDisplay(chosenSlot), contentW - 154)), b -> {
+                                shaperElixirSlotIdx = (shaperElixirSlotIdx + 1) % 5;
+                                shaperElixirMainIdx = 0;
+                                rebuildMenu();
+                            }).bounds(contentX + 150, row1Y, contentW - 150, 17).build());
+
+                            int row2Y = subBodyY + 101;
+                            addRenderableWidget(Button.builder(Component.literal(fit("Main Stat: " + chosenMain.label() + " (Click to cycle)", contentW - 8)), b -> {
+                                shaperElixirMainIdx = (shaperElixirMainIdx + 1) % validMains.length;
+                                rebuildMenu();
+                            }).bounds(contentX, row2Y, contentW, 17).build());
+
+                            int row3Y = subBodyY + 122;
+                            int halfW = (contentW - 4) / 2;
+                            addRenderableWidget(Button.builder(Component.literal(fit("Substat #1: " + sub1.label(), halfW - 6)), b -> {
+                                shaperElixirSub1Idx = (shaperElixirSub1Idx + 1) % validSubs.size();
+                                if (shaperElixirSub1Idx == shaperElixirSub2Idx && validSubs.size() > 1) {
+                                    shaperElixirSub1Idx = (shaperElixirSub1Idx + 1) % validSubs.size();
+                                }
+                                rebuildMenu();
+                            }).bounds(contentX, row3Y, halfW, 17).build());
+                            addRenderableWidget(Button.builder(Component.literal(fit("Substat #2: " + sub2.label(), contentW - halfW - 10)), b -> {
+                                shaperElixirSub2Idx = (shaperElixirSub2Idx + 1) % validSubs.size();
+                                if (shaperElixirSub2Idx == shaperElixirSub1Idx && validSubs.size() > 1) {
+                                    shaperElixirSub2Idx = (shaperElixirSub2Idx + 1) % validSubs.size();
+                                }
+                                rebuildMenu();
+                            }).bounds(contentX + halfW + 4, row3Y, contentW - halfW - 4, 17).build());
+
+                            String spec = chosenSet.id() + "|" + chosenSlot.index() + "|" + chosenMain.name()
+                                    + "|" + sub1.name() + "|" + sub2.name();
+                            String forgeLbl = "★ Forge 5★ " + slotDisplay(chosenSlot) + " (" + shortStat(sub1) + " + " + shortStat(sub2) + ") [1× Elixir]";
+                            addRenderableWidget(new IconActionButton(contentX, subBodyY + 145, contentW, 20, forgeLbl,
+                                    ModItems.SANCTIFYING_ELIXIR, null,
+                                    () -> sendAction("SHAPER_TRANSMUTE_ELIXIR", selectedCharId, spec, 0)));
+                        }
                     }
                     case CREATIVE -> {
                         ArtifactSet[] allSets = ArtifactSet.values();
@@ -639,11 +922,11 @@ public class CharacterMenuScreen extends Screen {
                         int navRight = contentX + contentW;
                         addRenderableWidget(Button.builder(Component.literal("<"), b -> {
                             creativeSetPage = (creativeSetPage - 1 + totalSetPages) % totalSetPages;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(navRight - 50, subBodyY - 1, 15, 13).build());
                         addRenderableWidget(Button.builder(Component.literal(">"), b -> {
                             creativeSetPage = (creativeSetPage + 1) % totalSetPages;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(navRight - 15, subBodyY - 1, 15, 13).build());
 
                         ArtifactSlot chosenSlot = ArtifactSlot.byIndex(creativeSlotIdx);
@@ -664,7 +947,7 @@ public class CharacterMenuScreen extends Screen {
                                     creativeRarity, idx == creativeSetIdx, () -> {
                                 creativeSetIdx = idx;
                                 GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
-                                refreshAfterSync();
+                                rebuildMenu();
                             });
                             addRenderableWidget(tile);
                             activeCreativeSetTiles.add(tile);
@@ -686,19 +969,19 @@ public class CharacterMenuScreen extends Screen {
                         addRenderableWidget(Button.builder(Component.literal(fit("Slot: " + slotDisplay(chosenSlot), wSlot - 4)), b -> {
                             creativeSlotIdx = (creativeSlotIdx + 1) % 5;
                             creativeMainStatIdx = 0;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX, ctrlY, wSlot, 17).build());
                         addRenderableWidget(Button.builder(Component.literal(fit("Main: " + chosenMain.label(), wMain - 4)), b -> {
                             creativeMainStatIdx = (creativeMainStatIdx + 1) % validMains.length;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX + wSlot + 3, ctrlY, wMain, 17).build());
                         addRenderableWidget(Button.builder(Component.literal(creativeMaxLevel ? ("Lv.+" + maxLvForRar) : "Lv.+0"), b -> {
                             creativeMaxLevel = !creativeMaxLevel;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX + wSlot + 3 + wMain + 3, ctrlY, wLv, 17).build());
                         addRenderableWidget(Button.builder(Component.literal(creativeRarity + "★"), b -> {
                             creativeRarity = (creativeRarity == 5) ? 4 : 5;
-                            refreshAfterSync();
+                            rebuildMenu();
                         }).bounds(contentX + contentW - wRar, ctrlY, wRar, 17).build());
 
                         // Row 2: Spawn & Equip | + Add to Bag | ★ Full 5pc Set
@@ -731,24 +1014,24 @@ public class CharacterMenuScreen extends Screen {
 
                 IconActionButton upNa = new IconActionButton(contentX, bodyY, bW, 18,
                         ci.normalTalent >= 10 ? "NA Lv.10" : "NA Lv." + ci.normalTalent + " +",
-                        ci.normalTalent == 9 ? Items.DRAGON_HEAD : null,
-                        ci.normalTalent == 9 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
+                        ci.normalTalent == 9 ? Items.DRAGON_HEAD : (ci.normalTalent >= 6 ? ModItems.ABYSS_CORE : null),
+                        ci.normalTalent >= 6 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
                         () -> sendAction("TALENT_NA", selectedCharId, "", 1));
                 upNa.active = ci.normalTalent < 10;
                 addRenderableWidget(upNa);
 
                 IconActionButton upSk = new IconActionButton(contentX + bW + gap, bodyY, bW, 18,
                         ci.skillTalent >= 10 ? "E Lv.10" : "E Lv." + ci.skillTalent + " +",
-                        ci.skillTalent == 9 ? Items.DRAGON_HEAD : null,
-                        ci.skillTalent == 9 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
+                        ci.skillTalent == 9 ? Items.DRAGON_HEAD : (ci.skillTalent >= 6 ? ModItems.ABYSS_CORE : null),
+                        ci.skillTalent >= 6 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
                         () -> sendAction("TALENT_SKILL", selectedCharId, "", 1));
                 upSk.active = ci.skillTalent < 10;
                 addRenderableWidget(upSk);
 
                 IconActionButton upBu = new IconActionButton(contentX + (bW + gap) * 2, bodyY, bW3, 18,
                         ci.burstTalent >= 10 ? "Q Lv.10" : "Q Lv." + ci.burstTalent + " +",
-                        ci.burstTalent == 9 ? Items.DRAGON_HEAD : null,
-                        ci.burstTalent == 9 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
+                        ci.burstTalent == 9 ? Items.DRAGON_HEAD : (ci.burstTalent >= 6 ? ModItems.ABYSS_CORE : null),
+                        ci.burstTalent >= 6 ? null : CharacterSkinManager.TALENT_BOOK_ICON,
                         () -> sendAction("TALENT_BURST", selectedCharId, "", 1));
                 upBu.active = ci.burstTalent < 10;
                 addRenderableWidget(upBu);
@@ -1061,6 +1344,7 @@ public class CharacterMenuScreen extends Screen {
             if (eq.canAscend()) {
                 String ascReq = "★ Ascend: " + MinecraftProgressionMaterials.weaponAscensionMetalCost(eq.ascension) + " "
                         + MinecraftProgressionMaterials.weaponAscensionMetalName(eq.ascension) + " + "
+                        + MinecraftProgressionMaterials.weaponAscensionEmeraldCost(eq.ascension) + " Emeralds + "
                         + MinecraftProgressionMaterials.weaponAscensionDropCost(eq.ascension) + " "
                         + MinecraftProgressionMaterials.weaponAscensionDropName(wDef.weaponType()) + " + "
                         + GoldMoraEconomy.formatMora(MinecraftProgressionMaterials.weaponAscensionMoraCost(eq.ascension)) + " Mora";
@@ -1076,12 +1360,15 @@ public class CharacterMenuScreen extends Screen {
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.GLOWSTONE_DUST) : 0;
         int amCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.AMETHYST_SHARD) : 0;
+        int emCount = (this.minecraft != null && this.minecraft.player != null)
+                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.EMERALD) : 0;
         List<WeaponInstance> compatible = sortedCompatibleWeapons(data, ci);
-        String wepHdr = fit("Your " + def.weaponType().displayName() + "s (" + compatible.size() + ") — Click to Equip:", Math.max(100, w - 95));
+        String wepHdr = fit("Your " + def.weaponType().displayName() + "s (" + compatible.size() + ") — Equip:", Math.max(85, w - 135));
         g.text(font, wepHdr, x, y + 65, 0xFFFFD966, true);
         int matX = x + font.width(wepHdr) + 6;
         matX = drawItemMatChip(g, matX, y + 63, Items.GLOWSTONE_DUST, String.valueOf(glowCount), 0xFFFFE077, x + w);
-        drawItemMatChip(g, matX, y + 63, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
+        matX = drawItemMatChip(g, matX, y + 63, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
+        drawItemMatChip(g, matX, y + 63, Items.EMERALD, String.valueOf(emCount), 0xFF55FF88, x + w);
 
         int rowY = y + 77;
         int rowStep = 19;
@@ -1105,7 +1392,7 @@ public class CharacterMenuScreen extends Screen {
     private void renderArtifacts(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
                                  PlayerGenshinData data, CharacterInstance ci, ComputedStats stats) {
         boolean creative = isCreativePlayer();
-        int subCount = creative ? 4 : 3;
+        int subCount = creative ? 5 : 4;
         int subGap = 3;
         int subW = (w - subGap * (subCount - 1)) / subCount;
         int activeSubIdx = Math.min(artifactSubTab.ordinal(), subCount - 1);
@@ -1309,6 +1596,103 @@ public class CharacterMenuScreen extends Screen {
                 drawWrapped(g, sbSet.twoPieceDesc(), tx, cardY + 19, tw, 2, 0xFFCCEEFF);
                 drawWrapped(g, sbSet.fourPieceDesc(), tx, cardY + 37, tw, 2, 0xFFFFE088);
             }
+            case SHAPER -> {
+                int feathers = (this.minecraft != null && this.minecraft.player != null)
+                        ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), ModItems.DUST_OF_ENLIGHTENMENT) : 0;
+                int elixirs = (this.minecraft != null && this.minecraft.player != null)
+                        ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), ModItems.SANCTIFYING_ELIXIR) : 0;
+                int chipX = x + 196;
+                chipX = drawItemMatChip(g, chipX, sy + 1, ModItems.DUST_OF_ENLIGHTENMENT, String.valueOf(feathers), 0xFF88EEFF, x + w);
+                drawItemMatChip(g, chipX, sy + 1, ModItems.SANCTIFYING_ELIXIR, String.valueOf(elixirs), 0xFFD499FF, x + w);
+
+                if (!shaperTransmuteMode) {
+                    int leftW = 132;
+                    int rx = x + leftW + 5;
+                    int rw = w - leftW - 5;
+
+                    List<ArtifactInstance> pool = shaperCandidateArtifacts(data, ci, shaperOnlyEquipped);
+                    int totalPages = Math.max(1, (pool.size() + SHAPER_GRID_PER_PAGE - 1) / SHAPER_GRID_PER_PAGE);
+                    int curPage = Math.max(0, Math.min(shaperGridPage, totalPages - 1));
+                    g.text(font, fit("Pick (" + pool.size() + ") " + (curPage + 1) + "/" + totalPages, leftW - 58),
+                            x, sy + 20, 0xFF99EEFF, true);
+
+                    int gridY = sy + 33;
+                    int gridH = SHAPER_GRID_ROWS * 26 + (SHAPER_GRID_ROWS - 1) * 2;
+                    g.fill(x - 1, gridY - 1, x + leftW + 1, gridY + gridH + 1, 0x66101522);
+                    g.outline(x - 1, gridY - 1, leftW + 2, gridH + 2, 0x5556688A);
+                    if (pool.isEmpty()) {
+                        drawWrapped(g, "No artifacts found! Farm mobs, Artifact Trees, or transmute a 5★ piece.",
+                                x + 4, gridY + 12, leftW - 8, 5, 0xFF99AABB);
+                    }
+
+                    ArtifactInstance selArt = shaperSelectedArtifactUuid == null ? null : data.artifacts.get(shaperSelectedArtifactUuid);
+                    int cardY = sy + 18;
+                    int cardH = 32;
+                    g.fill(rx, cardY, rx + rw, cardY + cardH, 0xCC182032);
+                    if (selArt != null) {
+                        int rCol = rarityBorderColor(selArt.rarity);
+                        g.outline(rx, cardY, rw, cardH, rCol);
+                        drawRarityIconFrame(g, rx + 3, cardY + 3, 26, selArt.rarity,
+                                CharacterSkinManager.getArtifactIcon(selArt.set, selArt.slot), rCol);
+                        int tx = rx + 33;
+                        int tw = rw - 36;
+                        g.text(font, fit(selArt.set.displayName() + " " + slotShort(selArt.slot) + " +" + selArt.level, tw),
+                                tx, cardY + 4, rCol, true);
+                        g.text(font, fit("Main: " + selArt.mainStat.label() + " +" + selArt.mainStat.formatValue(selArt.mainStatValue()), tw),
+                                tx, cardY + 15, 0xFF99FFCC, false);
+                        String ownerId = ownerIdOfArtifact(data, selArt.uuid);
+                        String ownerLabel = ownerId.isEmpty() ? "In Bag" : ("Equipped: " + shortCharName(CharacterRegistry.get(ownerId).displayName()));
+                        g.text(font, fit(ownerLabel + " · " + selArt.rarity + "★", tw), tx, cardY + 23, 0xFFBBBBCC, false);
+
+                        if (!selArt.substats.isEmpty()) {
+                            g.text(font, fit("1. Select Substat to Change:", rw), rx, sy + 53, 0xFFFFD966, true);
+                            List<StatType> curSubs = new ArrayList<>(selArt.substats.keySet());
+                            StatType oldSub = curSubs.get(Math.floorMod(shaperOldSubIdx, curSubs.size()));
+                            List<StatType> repl = DustOfEnlightenmentItem.validReplacementSubstats(selArt, oldSub);
+
+                            g.text(font, fit("2. Choose Replacement Substat:", rw), rx, sy + 101, 0xFF88EEFF, true);
+                            int boxX = rx + 20;
+                            int boxW = rw - 40;
+                            g.fill(boxX, sy + 111, boxX + boxW, sy + 127, 0xCC141C2E);
+                            g.outline(boxX, sy + 111, boxW, 16, 0xFF66CCFF);
+                            String newLabel = repl.isEmpty() ? "None" : repl.get(Math.floorMod(shaperNewSubIdx, repl.size())).label();
+                            String midTxt = fit("-> " + newLabel, boxW - 6);
+                            g.text(font, midTxt, boxX + (boxW - font.width(midTxt)) / 2, sy + 115, 0xFFFFFFFF, true);
+                        } else {
+                            drawWrapped(g, "This artifact has no substats yet — level it up first!", rx + 4, sy + 64, rw - 8, 3, 0xFFAAAAAA);
+                        }
+                    } else {
+                        g.outline(rx, cardY, rw, cardH, 0x66667788);
+                        drawWrapped(g, "Click any Artifact on the left to choose which substat to change!",
+                                rx + 6, cardY + 8, rw - 12, 2, 0xFFAAAAAA);
+                    }
+                } else {
+                    // Transmute 5★ Artifact Preview Card
+                    ArtifactSet[] allSets = ArtifactSet.values();
+                    ArtifactSet chosenSet = allSets[Math.floorMod(shaperElixirSetIdx, allSets.length)];
+                    ArtifactSlot chosenSlot = ArtifactSlot.byIndex(Math.floorMod(shaperElixirSlotIdx, 5));
+                    int cardY = sy + 19;
+                    int cardH = 57;
+                    int setCol = chosenSet.color() | 0xFF000000;
+                    g.fill(x, cardY, x + w, cardY + cardH, 0xCC1A2134);
+                    g.outline(x, cardY, w, cardH, 0xFFD488FF);
+
+                    drawRarityIconFrame(g, x + 6, cardY + 6, 32, 5,
+                            CharacterSkinManager.getArtifactIcon(chosenSet, chosenSlot), 0xFFFFD740);
+                    ArtifactSlot[] allSlots = ArtifactSlot.values();
+                    for (int s = 0; s < 5; s++) {
+                        int bCol = (s == chosenSlot.index()) ? 0xFFFFFFFF : 0xFFFFD740;
+                        drawRarityIconFrame(g, x + 6 + s * 17, cardY + 40, 14, 5,
+                                CharacterSkinManager.getArtifactIcon(chosenSet, allSlots[s]), bCol);
+                    }
+                    int tx = x + 44;
+                    int tw = w - 50;
+                    String hdr = "Elixir Transmuter (" + (Math.floorMod(shaperElixirSetIdx, allSets.length) + 1) + "/" + allSets.length + "): " + chosenSet.displayName();
+                    g.text(font, fit(hdr, tw), tx, cardY + 5, setCol, true);
+                    g.text(font, fit(chosenSet.twoPieceDesc(), tw), tx, cardY + 17, 0xFFCCEEFF, false);
+                    drawWrapped(g, chosenSet.fourPieceDesc(), tx, cardY + 28, tw, 2, 0xFFFFE088);
+                }
+            }
             case CREATIVE -> {
                 ArtifactSet[] allSets = ArtifactSet.values();
                 int totalSetPages = Math.max(1, (allSets.length + CREATIVE_GRID_PER_PAGE - 1) / CREATIVE_GRID_PER_PAGE);
@@ -1411,7 +1795,9 @@ public class CharacterMenuScreen extends Screen {
             if (aEq != bEq) return aEq ? -1 : 1;
             int rCmp = Integer.compare(b.def().rarity(), a.def().rarity());
             if (rCmp != 0) return rCmp;
-            return Integer.compare(b.level, a.level);
+            int lCmp = Integer.compare(b.level, a.level);
+            if (lCmp != 0) return lCmp;
+            return a.uuid.compareTo(b.uuid);
         });
         return list;
     }
@@ -1428,7 +1814,40 @@ public class CharacterMenuScreen extends Screen {
             if (aEq != bEq) return aEq ? -1 : 1;
             int rCmp = Integer.compare(b.rarity, a.rarity);
             if (rCmp != 0) return rCmp;
-            return Integer.compare(b.level, a.level);
+            int lCmp = Integer.compare(b.level, a.level);
+            if (lCmp != 0) return lCmp;
+            int sCmp = Integer.compare(a.set.ordinal(), b.set.ordinal());
+            if (sCmp != 0) return sCmp;
+            int slCmp = Integer.compare(a.slot.index(), b.slot.index());
+            if (slCmp != 0) return slCmp;
+            return a.uuid.compareTo(b.uuid);
+        });
+        return list;
+    }
+
+    private List<ArtifactInstance> shaperCandidateArtifacts(PlayerGenshinData data, CharacterInstance ci, boolean onlyEquipped) {
+        var allEquipped = data.getAllEquippedArtifactUuids();
+        List<ArtifactInstance> list = new ArrayList<>();
+        for (ArtifactInstance a : data.artifacts.values()) {
+            if (onlyEquipped && !allEquipped.contains(a.uuid)) continue;
+            list.add(a);
+        }
+        list.sort((a, b) -> {
+            boolean aHere = a.uuid.equals(ci.equippedArtifactUuids[a.slot.index()]);
+            boolean bHere = b.uuid.equals(ci.equippedArtifactUuids[b.slot.index()]);
+            if (aHere != bHere) return aHere ? -1 : 1;
+            boolean aEq = allEquipped.contains(a.uuid);
+            boolean bEq = allEquipped.contains(b.uuid);
+            if (aEq != bEq) return aEq ? -1 : 1;
+            int rCmp = Integer.compare(b.rarity, a.rarity);
+            if (rCmp != 0) return rCmp;
+            int lCmp = Integer.compare(b.level, a.level);
+            if (lCmp != 0) return lCmp;
+            int sCmp = Integer.compare(a.set.ordinal(), b.set.ordinal());
+            if (sCmp != 0) return sCmp;
+            int slCmp = Integer.compare(a.slot.index(), b.slot.index());
+            if (slCmp != 0) return slCmp;
+            return a.uuid.compareTo(b.uuid);
         });
         return list;
     }
@@ -1443,7 +1862,10 @@ public class CharacterMenuScreen extends Screen {
         }
         list.sort((a, b) -> {
             int rCmp = Integer.compare(a.rarity, b.rarity);
-            return rCmp != 0 ? rCmp : Integer.compare(a.level, b.level);
+            if (rCmp != 0) return rCmp;
+            int lCmp = Integer.compare(a.level, b.level);
+            if (lCmp != 0) return lCmp;
+            return a.uuid.compareTo(b.uuid);
         });
         return list;
     }
@@ -1919,9 +2341,12 @@ public class CharacterMenuScreen extends Screen {
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), tDrop) : 0;
         int dragonHeads = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.DRAGON_HEAD) : 0;
+        int abyssCores = (this.minecraft != null && this.minecraft.player != null)
+                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), ModItems.ABYSS_CORE) : 0;
         int tMatX = x;
         tMatX = drawTexMatChip(g, tMatX, matY, CharacterSkinManager.TALENT_BOOK_ICON, "Books " + data.talentBooks, 0xFFFFD966, x + w);
-        tMatX = drawItemMatChip(g, tMatX, matY, Items.DRAGON_HEAD, "Crown " + dragonHeads, 0xFFD499FF, x + w);
+        tMatX = drawItemMatChip(g, tMatX, matY, ModItems.ABYSS_CORE, "Core " + abyssCores, 0xFFD488FF, x + w);
+        tMatX = drawItemMatChip(g, tMatX, matY, Items.DRAGON_HEAD, "Crown " + dragonHeads, 0xFFFFE066, x + w);
         drawItemMatChip(g, tMatX, matY, tDrop, tDropName + " " + tDropCnt, 0xFF99FFCC, x + w);
     }
 
@@ -2113,7 +2538,7 @@ public class CharacterMenuScreen extends Screen {
                 int pages = Math.max(1, (filteredRoster(data).size() + perPage - 1) / perPage);
                 if (pages > 1) {
                     rosterPage = Math.max(0, Math.min(pages - 1, rosterPage + dir));
-                    refreshAfterSync();
+                    rebuildMenu();
                     return true;
                 }
             }
@@ -2125,14 +2550,23 @@ public class CharacterMenuScreen extends Screen {
                     int pages = Math.max(1, (count + BAG_GRID_PER_PAGE - 1) / BAG_GRID_PER_PAGE);
                     if (pages > 1) {
                         artifactGridPage = Math.max(0, Math.min(pages - 1, artifactGridPage + dir));
-                        refreshAfterSync();
+                        rebuildMenu();
+                        return true;
+                    }
+                } else if (artifactSubTab == ArtifactSubTab.SHAPER && !shaperTransmuteMode) {
+                    CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
+                    int count = shaperCandidateArtifacts(data, ci, shaperOnlyEquipped).size();
+                    int pages = Math.max(1, (count + SHAPER_GRID_PER_PAGE - 1) / SHAPER_GRID_PER_PAGE);
+                    if (pages > 1) {
+                        shaperGridPage = Math.max(0, Math.min(pages - 1, shaperGridPage + dir));
+                        rebuildMenu();
                         return true;
                     }
                 } else if (artifactSubTab == ArtifactSubTab.CREATIVE) {
                     int pages = Math.max(1, (ArtifactSet.values().length + CREATIVE_GRID_PER_PAGE - 1) / CREATIVE_GRID_PER_PAGE);
                     if (pages > 1) {
                         creativeSetPage = Math.max(0, Math.min(pages - 1, creativeSetPage + dir));
-                        refreshAfterSync();
+                        rebuildMenu();
                         return true;
                     }
                 }
@@ -2146,7 +2580,7 @@ public class CharacterMenuScreen extends Screen {
                 int count = sortedCompatibleWeapons(data, ci).size();
                 if (count > 3) {
                     listScroll = Math.max(0, Math.min(count - 1, listScroll + dir));
-                    refreshAfterSync();
+                    rebuildMenu();
                     return true;
                 }
             }
@@ -2214,20 +2648,25 @@ public class CharacterMenuScreen extends Screen {
         return code.toString();
     }
 
-    /** Genshin-style rarity-framed Bag Grid tile for a single owned ArtifactInstance (Left-Click: Equip, Right-Click: Lock/Unlock). */
+    /** Genshin-style rarity-framed Bag Grid tile for a single owned ArtifactInstance (Left-Click: Equip/Select, Right-Click: Lock/Unlock). */
     private final class ArtifactGridTile extends AbstractButton {
         final ArtifactInstance artifact;
         final String ownerId;
         final boolean wornHere;
+        final boolean allowClickWhenWorn;
+        final boolean selectedHighlight;
         private final Runnable onClickAction;
         private final Runnable onToggleLockAction;
 
         ArtifactGridTile(int x, int y, int width, int height, ArtifactInstance artifact,
-                         String ownerId, boolean wornHere, Runnable onClickAction, Runnable onToggleLockAction) {
+                         String ownerId, boolean wornHere, boolean allowClickWhenWorn, boolean selectedHighlight,
+                         Runnable onClickAction, Runnable onToggleLockAction) {
             super(x, y, width, height, Component.empty());
             this.artifact = artifact;
             this.ownerId = ownerId;
             this.wornHere = wornHere;
+            this.allowClickWhenWorn = allowClickWhenWorn;
+            this.selectedHighlight = selectedHighlight;
             this.onClickAction = onClickAction;
             this.onToggleLockAction = onToggleLockAction;
         }
@@ -2244,7 +2683,7 @@ public class CharacterMenuScreen extends Screen {
 
         @Override
         public void onPress(InputWithModifiers input) {
-            if (!wornHere) {
+            if (allowClickWhenWorn || !wornHere) {
                 onClickAction.run();
             }
         }
@@ -2284,13 +2723,16 @@ public class CharacterMenuScreen extends Screen {
             g.fill(lx - 1, ly - 1, x + w - 1, y + h - 1, 0xCC0D121D);
             g.text(font, lvTxt, lx, ly, artifact.level >= artifact.maxLevel() ? 0xFFFFE066 : 0xFFEEEEEE, false);
 
-            if (isHovered()) {
-                g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x2AFFFFFF);
+            if (isHovered() || selectedHighlight) {
+                g.fill(x + 1, y + 1, x + w - 1, y + h - 1, selectedHighlight ? 0x3388EEFF : 0x2AFFFFFF);
             }
-            int border = isHovered() ? 0xFFFFFFFF
+            int border = (isHovered() || selectedHighlight) ? 0xFFFFFFFF
                     : (artifact.locked ? 0xFFFF7766
                     : (wornHere ? 0xFF66FF99 : (ownerId != null && !ownerId.isEmpty() ? 0xFF55DDFF : rarityBorderColor(artifact.rarity))));
             g.outline(x, y, w, h, border);
+            if (selectedHighlight) {
+                g.outline(x + 1, y + 1, w - 2, h - 2, 0xFF66EEFF);
+            }
         }
 
         @Override

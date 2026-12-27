@@ -2276,4 +2276,98 @@ public class PlayerGenshinData {
         data.ensureInitialized();
         return data;
     }
+
+    /**
+     * Sorts character IDs so current active party members ALWAYS appear first in slot order [1], [2], [3], [4],
+     * followed by all remaining owned characters in their original order.
+     */
+    public static List<String> sortRosterTeamFirst(List<String> characterIds, String[] party) {
+        if (characterIds == null || characterIds.size() <= 1 || party == null) return characterIds;
+        List<String> sorted = new ArrayList<>(characterIds);
+        sorted.sort((a, b) -> {
+            int pa = -1;
+            int pb = -1;
+            for (int i = 0; i < party.length; i++) {
+                if (a != null && a.equals(party[i]) && pa < 0) pa = i;
+                if (b != null && b.equals(party[i]) && pb < 0) pb = i;
+            }
+            boolean aIn = pa >= 0;
+            boolean bIn = pb >= 0;
+            if (aIn != bIn) return aIn ? -1 : 1;
+            if (aIn) return Integer.compare(pa, pb);
+            return 0;
+        });
+        return sorted;
+    }
+
+    /**
+     * Order-independent structural fingerprint of player progression & equipment state for UI menus.
+     * Prevents periodic 0.5s server sync packets from needlessly tearing down and rebuilding
+     * Artifact Grid widgets when nothing structurally changed (eliminates Artifact menu flicker!).
+     */
+    public static long computeMenuSyncSignature(PlayerGenshinData data) {
+        if (data == null) return 0L;
+        long h = 0x9E3779B97F4A7C15L;
+        h = h * 31L + data.activePartyIndex;
+        h = h * 31L + (data.combatSwapLockTicks > 0 ? 1L : 0L);
+        h = h * 31L + data.talentBooks;
+        h = h * 31L + data.dustOfAzoth;
+        h = h * 31L + data.roster.size();
+        h = h * 31L + data.weapons.size();
+        h = h * 31L + data.artifacts.size();
+        for (int i = 0; i < 4; i++) {
+            h = h * 31L + (data.party[i] == null ? 0L : data.party[i].hashCode());
+        }
+        for (int p = 0; p < TEAM_PRESET_COUNT; p++) {
+            h = h * 31L + (data.teamPresetNames[p] == null ? 0L : data.teamPresetNames[p].hashCode());
+            for (int s = 0; s < 4; s++) {
+                String cid = data.teamPresets[p][s];
+                h = h * 31L + (cid == null ? 0L : cid.hashCode());
+            }
+        }
+        long rosterMix = 0L;
+        for (CharacterInstance c : data.roster.values()) {
+            long ch = c.characterId.hashCode();
+            ch = ch * 31L + c.level;
+            ch = ch * 31L + c.ascension;
+            ch = ch * 31L + c.constellation;
+            ch = ch * 31L + c.normalTalent;
+            ch = ch * 31L + c.skillTalent;
+            ch = ch * 31L + c.burstTalent;
+            ch = ch * 31L + (c.useAlternateSkin ? 1 : 0);
+            ch = ch * 31L + (c.equippedWeaponUuid == null ? 0L : c.equippedWeaponUuid.hashCode());
+            for (UUID aid : c.equippedArtifactUuids) {
+                ch = ch * 31L + (aid == null ? 0L : aid.hashCode());
+            }
+            rosterMix ^= Long.rotateLeft(ch * 0xBF58476D1CE4E5B9L, 17);
+        }
+        h ^= rosterMix;
+
+        long wepMix = 0L;
+        for (WeaponInstance w : data.weapons.values()) {
+            long wh = w.uuid.hashCode();
+            wh = wh * 31L + w.level;
+            wh = wh * 31L + w.ascension;
+            wh = wh * 31L + w.refinement;
+            wepMix ^= Long.rotateLeft(wh * 0x94D049BB133111EBL, 11);
+        }
+        h ^= wepMix;
+
+        long artMix = 0L;
+        for (ArtifactInstance a : data.artifacts.values()) {
+            long ah = a.uuid.hashCode();
+            ah = ah * 31L + a.set.ordinal();
+            ah = ah * 31L + a.slot.index();
+            ah = ah * 31L + a.rarity;
+            ah = ah * 31L + a.level;
+            ah = ah * 31L + (a.mainStat == null ? 0 : a.mainStat.ordinal());
+            ah = ah * 31L + (a.locked ? 1 : 0);
+            for (Map.Entry<com.genshincraft.character.StatType, Double> sub : a.substats.entrySet()) {
+                ah = ah * 31L + sub.getKey().ordinal();
+                ah = ah * 31L + Math.round(sub.getValue() * 10000.0);
+            }
+            artMix ^= Long.rotateLeft(ah * 0xD6E8FEB86659FD93L, 23);
+        }
+        return h ^ artMix;
+    }
 }
