@@ -244,6 +244,7 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.AbyssalDomainManager.clearAll(server);
             com.genshincraft.world.StygianDomainManager.clearAll(server);
             com.genshincraft.world.AbyssalMoonManager.clearAll(server);
+            PartyManager.clearAllSyncTracking();
         });
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -252,6 +253,7 @@ public class GenshinCraftMod implements ModInitializer {
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             com.genshincraft.world.IllugaPathlightManager.clearLight(server, handler.player.getUUID());
+            PartyManager.clearSyncTracking(handler.player.getUUID());
         });
 
         // While on Genshin Team hotbar slots 1-4 (indices 0..3), players CANNOT break blocks!
@@ -374,7 +376,7 @@ public class GenshinCraftMod implements ModInitializer {
                 }
 
                 if (time % 10 == 0) {
-                    PartyManager.syncToClient(player);
+                    PartyManager.syncPeriodicToClient(player);
                 }
             }
         });

@@ -1133,7 +1133,7 @@ public final class WorldOverlayRenderer {
 
         // 3. Crisp floating label above the 2-block gate
         String label = stygian
-                ? (sealed ? "✖ STYGIAN SEALED (Defeat 10 Bosses)" : (isExit ? "✦ EXIT STYGIAN DOMAIN" : "✦ STYGIAN DOMAIN (10 Bosses · 1× Abyss Core)"))
+                ? (sealed ? "✖ STYGIAN SEALED (Defeat 12 Bosses)" : (isExit ? "✦ EXIT STYGIAN DOMAIN" : "✦ STYGIAN DOMAIN (12 Bosses · 4 Active · 1× Abyss Core)"))
                 : (sealed ? "✖ GATE SEALED (Defeat 200 Enemies)" : (isExit ? "✦ EXIT ABYSSAL DOMAIN" : "✦ ABYSSAL DOMAIN (3× Elixir · 1× Abyss Core)"));
         int col = stygian
                 ? (sealed ? 0xFFFF4444 : (isExit ? 0xFFFFD966 : 0xFFFF8855))

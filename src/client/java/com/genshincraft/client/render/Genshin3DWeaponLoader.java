@@ -1,6 +1,7 @@
 package com.genshincraft.client.render;
 
 import com.genshincraft.GenshinCraftMod;
+import com.genshincraft.model3d.BoundedLruCache;
 import com.genshincraft.model3d.Genshin3DAnchorData;
 import com.genshincraft.model3d.Genshin3DModelData;
 import com.genshincraft.model3d.Genshin3DWeaponData;
@@ -12,25 +13,32 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Lazily loads and caches all 60 Blender-exported 3D Genshin Impact weapon models
+ * Lazily loads and LRU-caches all 60 Blender-exported 3D Genshin Impact weapon models
  * ({@code models3d/weapons/<id>.gcweapon} + bit-exact Ascended diffuse textures
  * {@code textures/models3d/weapons/<id>.png}) as well as per-character 3D hand/back anchors
- * ({@code models3d/character_anchors.json}).
+ * ({@code models3d/character_anchors.json}), releasing evicted GPU textures cleanly!
  */
 public final class Genshin3DWeaponLoader {
     public record LoadedWeaponModel(String weaponId, Genshin3DWeaponData mesh, Identifier textureId) {}
 
-    private static final Map<String, Optional<LoadedWeaponModel>> WEAPON_CACHE = new ConcurrentHashMap<>();
+    public static final int MAX_CACHED_WEAPONS = 16;
+
+    private static final BoundedLruCache<String, Optional<LoadedWeaponModel>> WEAPON_CACHE =
+            new BoundedLruCache<>(MAX_CACHED_WEAPONS, (id, opt) -> {
+                if (opt != null && opt.isPresent()) {
+                    Genshin3DModelLoader.releaseTextureSafely(opt.get().textureId());
+                }
+            });
     private static volatile Map<String, Genshin3DAnchorData.CharacterAnchor> ANCHORS = null;
 
     private Genshin3DWeaponLoader() {}
 
     public static LoadedWeaponModel getWeapon(String weaponId) {
         if (weaponId == null || weaponId.isEmpty()) return null;
-        return WEAPON_CACHE.computeIfAbsent(weaponId, Genshin3DWeaponLoader::loadWeaponInternal).orElse(null);
+        Optional<LoadedWeaponModel> cached = WEAPON_CACHE.getOrLoad(weaponId, Genshin3DWeaponLoader::loadWeaponInternal);
+        return cached != null ? cached.orElse(null) : null;
     }
 
     public static Genshin3DAnchorData.CharacterAnchor getAnchor(String modelKey, Genshin3DModelData fallbackMesh) {

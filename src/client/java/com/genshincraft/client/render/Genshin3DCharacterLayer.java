@@ -112,6 +112,16 @@ public final class Genshin3DCharacterLayer extends RenderLayer<AvatarRenderState
         });
     }
 
+    public static void evictCelRenderType(Identifier textureId) {
+        if (textureId != null) {
+            CEL_RENDER_TYPES.remove(textureId);
+        }
+    }
+
+    public static void clearRenderTypeCache() {
+        CEL_RENDER_TYPES.clear();
+    }
+
     /**
      * Clean native MC 26.4.1 translucent VFX RenderType:
      * - Proper Reverse-Z depth test ({@code GREATER_THAN_OR_EQUAL}, {@code writeDepth = false}) so blocks, mobs,

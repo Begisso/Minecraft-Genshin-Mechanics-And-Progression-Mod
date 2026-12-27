@@ -52,8 +52,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * - Same Overworld spawn rate (~0.6% every 200 ticks when off cooldown), 2-block-tall see-through gate,
  *   3-night global cooldown, 72-block circular indestructible arena, and 10-second grace warning timer
  *   as the Abyssal Domain.
- * - Instead of 200 mobs: 10 random Local Legends (or Bosses from third-party installed mods when present!).
- * - Max 3 active Boss encounters at once; the instant 1 is defeated, the next spawns far away through an
+ * - Instead of 200 mobs: 12 random Local Legends (or Bosses from third-party installed mods when present!).
+ * - Max 4 active Boss encounters at once; the instant 1 is defeated, the next spawns far away through an
  *   opening purple portal!
  * - Every Local Legend / modded boss drops its own full regular items & rewards (preserved on victory!).
  * - Completion drops exactly 1× Abyss Core (needed for Talents past Lv.6) + 6× Random Treasure Bundles!
@@ -66,8 +66,8 @@ public final class StygianDomainManager {
     public static final int ARENA_RADIUS = AbyssalDomainManager.ARENA_RADIUS;
     public static final int ARENA_FLOOR_Y = AbyssalDomainManager.ARENA_FLOOR_Y;
     public static final int GRACE_TIMER_TICKS = AbyssalDomainManager.GRACE_TIMER_TICKS; // 10 seconds!
-    public static final int GOAL_BOSSES = 10;              // 10 random Local Legends / Modded Bosses!
-    public static final int MAX_CONCURRENT_BOSSES = 3;     // Max 3 active at once; instant replacement on kill!
+    public static final int GOAL_BOSSES = 12;              // 12 random Local Legends / Modded Bosses!
+    public static final int MAX_CONCURRENT_BOSSES = 4;     // Max 4 active at once; instant replacement on kill!
     public static final long THREE_NIGHTS_TICKS = AbyssalDomainManager.THREE_NIGHTS_TICKS;
     public static final int ABYSS_CORE_REWARD_COUNT = 1;   // Exactly 1x Abyss Core!
     public static final int RANDOM_BUNDLE_REWARD_COUNT = 6; // Bunch of 6 random treasure bundles!
@@ -200,7 +200,7 @@ public final class StygianDomainManager {
         for (ServerPlayer sp : overworld.players()) {
             if (sp.distanceToSqr(gate.x, gate.y, gate.z) <= 96.0 * 96.0 || sp == player) {
                 sp.sendSystemMessage(Component.literal("✦ A rare STYGIAN DOMAIN Gate has opened nearby at ["
-                        + gx + ", " + gy + ", " + gz + "]! (10 Local Legends / Modded Bosses · Rewards: 1× Abyss Core · Random Bundles)")
+                        + gx + ", " + gy + ", " + gz + "]! (" + GOAL_BOSSES + " Local Legends / Modded Bosses · Max " + MAX_CONCURRENT_BOSSES + " Active · Rewards: 1× Abyss Core · Random Bundles)")
                         .withStyle(s -> s.withColor(0xFF6644)));
             }
         }
@@ -295,7 +295,7 @@ public final class StygianDomainManager {
                 if (domainBossBar != null) {
                     float sec = graceTicksLeft / 20.0f;
                     domainBossBar.setName(Component.literal(String.format(
-                            "⚠ DANGER: STYGIAN DOMAIN — Exit Gate seals in %.1fs! (10 Bosses · Max 3 Active)", Math.max(0f, sec)))
+                            "⚠ DANGER: STYGIAN DOMAIN — Exit Gate seals in %.1fs! (" + GOAL_BOSSES + " Bosses · Max " + MAX_CONCURRENT_BOSSES + " Active)", Math.max(0f, sec)))
                             .withStyle(s -> s.withColor(0xFF7755)));
                     domainBossBar.setProgress(Math.max(0f, graceTicksLeft / (float) GRACE_TIMER_TICKS));
                     domainBossBar.setColor(BossEvent.BossBarColor.RED);
@@ -364,9 +364,9 @@ public final class StygianDomainManager {
             if (domainBossBar != null) domainBossBar.addPlayer(moved);
             arena.playSound(null, entryPos.x, entryPos.y + 1.0, entryPos.z,
                     SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0f, 0.65f);
-            moved.sendSystemMessage(Component.literal("⚠ ENTERED STYGIAN DOMAIN! Boss Rush: 10 Random Local Legends / Modded Bosses (Max 3 Active at once!).")
+            moved.sendSystemMessage(Component.literal("⚠ ENTERED STYGIAN DOMAIN! Boss Rush: " + GOAL_BOSSES + " Random Local Legends / Modded Bosses (Max " + MAX_CONCURRENT_BOSSES + " Active at once!).")
                     .withStyle(s -> s.withColor(0xFF5544)));
-            moved.sendSystemMessage(Component.literal("  ✦ You have 10 SECONDS to walk back through the gate behind you — after 10s it SEALS until all 10 Bosses fall! Rewards: 1× Abyss Core + Random Bundles + Boss Loot.")
+            moved.sendSystemMessage(Component.literal("  ✦ You have 10 SECONDS to walk back through the gate behind you — after 10s it SEALS until all " + GOAL_BOSSES + " Bosses fall! Rewards: 1× Abyss Core + Random Bundles + Boss Loot.")
                     .withStyle(s -> s.withColor(0xFFD966)));
             SandstormAndRimegrassManager.syncWorldZones(arena);
         }
@@ -405,7 +405,7 @@ public final class StygianDomainManager {
         }
         for (ServerPlayer sp : players) {
             arena.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.9f, 0.72f);
-            sp.sendSystemMessage(Component.literal("✦ THE STYGIAN GATE HAS SEALED! Defeat 10 Bosses (Max 3 Active) to unlock the exit & claim 1× Abyss Core + Random Bundles!")
+            sp.sendSystemMessage(Component.literal("✦ THE STYGIAN GATE HAS SEALED! Defeat " + GOAL_BOSSES + " Bosses (Max " + MAX_CONCURRENT_BOSSES + " Active) to unlock the exit & claim 1× Abyss Core + Random Bundles!")
                     .withStyle(s -> s.withColor(0xFF7744)));
         }
         if (!players.isEmpty()) {
@@ -470,7 +470,7 @@ public final class StygianDomainManager {
         SandstormAndRimegrassManager.syncWorldZones(arena);
 
         if (domainBossBar != null) {
-            domainBossBar.setName(Component.literal("★ STYGIAN DOMAIN CONQUERED (10/10)! Exit Gate Open ★")
+            domainBossBar.setName(Component.literal("★ STYGIAN DOMAIN CONQUERED (" + GOAL_BOSSES + "/" + GOAL_BOSSES + ")! Exit Gate Open ★")
                     .withStyle(s -> s.withColor(0xFFD740)));
             domainBossBar.setColor(BossEvent.BossBarColor.YELLOW);
             domainBossBar.setProgress(1.0f);
@@ -492,7 +492,7 @@ public final class StygianDomainManager {
             arena.playSound(null, sp.getX(), sp.getY(), sp.getZ(),
                     SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 0.95f);
             arena.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, sp.getX(), sp.getY() + 1.2, sp.getZ(), 60, 1.8, 1.6, 1.8, 0.22);
-            sp.sendSystemMessage(Component.literal("★ STYGIAN DOMAIN CONQUERED (10 / 10 BOSSES)!")
+            sp.sendSystemMessage(Component.literal("★ STYGIAN DOMAIN CONQUERED (" + GOAL_BOSSES + " / " + GOAL_BOSSES + " BOSSES)!")
                     .withStyle(s -> s.withColor(0xFFD740)));
             sp.sendSystemMessage(Component.literal("  ✦ Rewards: " + ABYSS_CORE_REWARD_COUNT + "× Abyss Core · "
                     + RANDOM_BUNDLE_REWARD_COUNT + "× Random Treasure Bundles (+ all Boss drops on the floor)! Exit at (0, 64, -30).")
@@ -504,7 +504,7 @@ public final class StygianDomainManager {
 
     private static void topUpArenaBosses(ServerLevel arena, ServerPlayer player) {
         int safety = 0;
-        while (totalSpawned < GOAL_BOSSES && getActiveBossCount() < MAX_CONCURRENT_BOSSES && safety++ < 6) {
+        while (totalSpawned < GOAL_BOSSES && getActiveBossCount() < MAX_CONCURRENT_BOSSES && safety++ < 8) {
             spawnOneBossFarAway(arena, player);
         }
     }
@@ -543,7 +543,7 @@ public final class StygianDomainManager {
             picked = all[RNG.nextInt(all.length)];
         }
         RECENT_LEGENDS.add(picked);
-        if (RECENT_LEGENDS.size() > 10) RECENT_LEGENDS.remove(0);
+        if (RECENT_LEGENDS.size() > GOAL_BOSSES) RECENT_LEGENDS.remove(0);
 
         UUID encId = LocalLegendManager.spawnLocalLegendForStygianArena(arena, sx, ARENA_FLOOR_Y, sz, picked, player);
         if (encId != null) {

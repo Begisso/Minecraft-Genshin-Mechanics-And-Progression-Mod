@@ -4428,9 +4428,9 @@ public class GenshinSystemsTest {
                         && abyssDomainSrc.contains("ModItems.ABYSS_CORE"),
                 "Abyssal Domain victory must preserve enemy drops on floor & award 3 Elixirs + 1 Abyss Core + random bundles!");
 
-        // 29. Stygian Domain endgame: 10 Local Legends / modded bosses, max 3 active, instant replacement, 1x Abyss Core + bundles + regular drops!
-        assertEquals(10, com.genshincraft.world.StygianDomainManager.GOAL_BOSSES);
-        assertEquals(3, com.genshincraft.world.StygianDomainManager.MAX_CONCURRENT_BOSSES);
+        // 29. Stygian Domain endgame: 12 Local Legends / modded bosses, max 4 active, instant replacement, 1x Abyss Core + bundles + regular drops!
+        assertEquals(12, com.genshincraft.world.StygianDomainManager.GOAL_BOSSES);
+        assertEquals(4, com.genshincraft.world.StygianDomainManager.MAX_CONCURRENT_BOSSES);
         assertEquals(1, com.genshincraft.world.StygianDomainManager.ABYSS_CORE_REWARD_COUNT);
         assertTrue(com.genshincraft.world.StygianDomainManager.RANDOM_BUNDLE_REWARD_COUNT >= 4);
         assertEquals(101, com.genshincraft.network.GenshinNetworking.ZONE_STYGIAN_GATE);
@@ -4572,5 +4572,64 @@ public class GenshinSystemsTest {
         assertTrue(charMenuSrc.contains("computeMenuSyncSignature") && charMenuSrc.contains("sortRosterTeamFirst")
                         && charMenuSrc.contains("SHAPER_REPLACE_SUBSTAT") && charMenuSrc.contains("SHAPER_TRANSMUTE_ELIXIR"),
                 "CharacterMenuScreen must wire anti-flicker signature, team-first sorting, and interactive Artifact Shaper!");
+
+        // 34. Memory-optimized Delta HUD Sync (zero full-bag reallocation on 0.5s ticks) & Bounded 3D LRU Cache!
+        PlayerGenshinData syncSrc = new PlayerGenshinData();
+        syncSrc.ensureInitialized();
+        syncSrc.artifacts.put(shaperArt.uuid, shaperArt);
+        long fullSigA = PlayerGenshinData.computeFullSyncSignature(syncSrc);
+        long rtSigA = PlayerGenshinData.computeRuntimeHudSignature(syncSrc, 0f, 0f, "geo", "");
+
+        // Runtime-only HP / energy / cooldown / timer changes keep fullSyncSignature identical while changing runtimeSignature!
+        syncSrc.getActiveCharacter().currentHp = 14.5f;
+        syncSrc.getActiveCharacter().currentEnergy = 55.0f;
+        syncSrc.getActiveCharacter().skillCooldownTicks = 90;
+        syncSrc.combatSwapLockTicks = 240;
+        syncSrc.illugaPathlightActive = true;
+        long fullSigB = PlayerGenshinData.computeFullSyncSignature(syncSrc);
+        long rtSigB = PlayerGenshinData.computeRuntimeHudSignature(syncSrc, 12.0f, 20.0f, "geo", "zhongli");
+        assertEquals(fullSigA, fullSigB, "Runtime HP/CD/timer ticks must NOT trigger full NBT sync!");
+        assertNotEquals(rtSigA, rtSigB, "Runtime HP/CD/shield changes must trigger lightweight delta HUD sync!");
+
+        var deltaTag = syncSrc.toRuntimeHudNbt();
+        assertTrue(deltaTag.getBooleanOr(PlayerGenshinData.DELTA_TAG_KEY, false));
+        assertFalse(deltaTag.contains("artifacts"), "Delta HUD NBT must NOT serialize the artifact bag!");
+        assertFalse(deltaTag.contains("weapons"), "Delta HUD NBT must NOT serialize weapons!");
+        assertFalse(deltaTag.contains("roster"), "Delta HUD NBT must NOT serialize full 130-char roster!");
+
+        PlayerGenshinData clientCopy = PlayerGenshinData.fromNbt(syncSrc.toNbt());
+        clientCopy.getActiveCharacter().currentHp = 20.0f;
+        clientCopy.getActiveCharacter().currentEnergy = 0.0f;
+        clientCopy.getActiveCharacter().skillCooldownTicks = 0;
+        clientCopy.combatSwapLockTicks = 0;
+        clientCopy.illugaPathlightActive = false;
+        var origArtifactRef = clientCopy.artifacts.get(shaperArt.uuid);
+        clientCopy.applyRuntimeHudNbt(deltaTag);
+        assertSame(origArtifactRef, clientCopy.artifacts.get(shaperArt.uuid),
+                "Delta applyRuntimeHudNbt must update IN-PLACE with ZERO artifact/roster reallocation!");
+        assertEquals(14.5f, clientCopy.getActiveCharacter().currentHp, 0.01f);
+        assertEquals(55.0f, clientCopy.getActiveCharacter().currentEnergy, 0.01f);
+        assertEquals(90, clientCopy.getActiveCharacter().skillCooldownTicks);
+        assertEquals(240, clientCopy.combatSwapLockTicks);
+        assertTrue(clientCopy.illugaPathlightActive);
+
+        // BoundedLruCache eviction order + eviction callback verification
+        List<String> evictedKeys = new java.util.ArrayList<>();
+        var lru = new com.genshincraft.model3d.BoundedLruCache<String, String>(3, (k, v) -> evictedKeys.add(k));
+        lru.getOrLoad("a", k -> "A");
+        lru.getOrLoad("b", k -> "B");
+        lru.getOrLoad("c", k -> "C");
+        lru.getOrLoad("a", k -> "A_RELOADED"); // Touch 'a' so 'b' becomes least-recently-used!
+        lru.getOrLoad("d", k -> "D");
+        assertEquals(3, lru.size());
+        assertEquals(List.of("b"), evictedKeys, "LRU cache must evict least-recently-used entry ('b'), keeping touched 'a'!");
+        assertTrue(lru.containsKey("a") && lru.containsKey("c") && lru.containsKey("d"));
+        lru.clear();
+        assertEquals(0, lru.size());
+        assertEquals(4, evictedKeys.size(), "clear() must invoke eviction callback for all remaining cached entries!");
+
+        // Confirm Abyssal Moon mob cap was NOT modified (preserved per user request!)
+        assertEquals(5, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_CAP_MULTIPLIER);
+        assertEquals(10, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_RATE_MULTIPLIER);
     }
 }

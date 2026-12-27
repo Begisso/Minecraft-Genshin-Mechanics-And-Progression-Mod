@@ -285,7 +285,12 @@ public final class ClientGenshinState {
     }
 
     public static void updatePlayer(CompoundTag dataTag, int activeSlot, float sHp, float sMax, String sEl, String sOwner) {
-        playerData = PlayerGenshinData.fromNbt(dataTag);
+        if (dataTag != null && dataTag.getBooleanOr(PlayerGenshinData.DELTA_TAG_KEY, false)
+                && playerData != null && !playerData.roster.isEmpty()) {
+            playerData.applyRuntimeHudNbt(dataTag);
+        } else {
+            playerData = PlayerGenshinData.fromNbt(dataTag);
+        }
         playerData.activePartyIndex = Math.max(0, Math.min(3, activeSlot));
         shieldHp = sHp;
         shieldMaxHp = sMax;

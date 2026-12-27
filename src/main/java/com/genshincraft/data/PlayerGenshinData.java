@@ -1730,12 +1730,301 @@ public class PlayerGenshinData {
         nbt.putInt("aEss", artifactEssence);
         nbt.putInt("mora", mora);
         nbt.putInt("azoth", dustOfAzoth);
+        writeRuntimeHudFields(nbt);
+
+        CompoundTag gemsTag = new CompoundTag();
+        for (Element el : Element.sevenElements()) {
+            int[] arr = elementalGemTiers.computeIfAbsent(el, k -> new int[4]);
+            gemsTag.putIntArray(el.id(), arr);
+        }
+        nbt.put("gemTiers", gemsTag);
+
+        CompoundTag oculiTag = new CompoundTag();
+        for (Element el : Element.sevenElements()) {
+            oculiTag.putInt(el.id(), getOculiCount(el));
+        }
+        nbt.put("oculi", oculiTag);
+        nbt.putFloat("statueHeal", statueStoredHeal);
+
+        ListTag presetList = new ListTag();
+        for (int i = 0; i < TEAM_PRESET_COUNT; i++) {
+            CompoundTag pt = new CompoundTag();
+            pt.putString("name", teamPresetNames[i] == null ? ("Team " + (i + 1)) : teamPresetNames[i]);
+            ListTag members = new ListTag();
+            for (int s = 0; s < 4; s++) {
+                members.add(StringTag.valueOf(teamPresets[i][s] == null ? "" : teamPresets[i][s]));
+            }
+            pt.put("m", members);
+            presetList.add(pt);
+        }
+        nbt.put("teamPresets", presetList);
+        return nbt;
+    }
+
+    public static PlayerGenshinData fromNbt(CompoundTag nbt) {
+        PlayerGenshinData data = new PlayerGenshinData();
+        data.roster.clear();
+        data.weapons.clear();
+        data.artifacts.clear();
+        data.unlockedBanners.clear();
+
+        ListTag rosterList = nbt.getListOrEmpty("roster");
+        for (int i = 0; i < rosterList.size(); i++) {
+            CharacterInstance ci = CharacterInstance.fromNbt(rosterList.getCompoundOrEmpty(i));
+            if (CharacterRegistry.exists(ci.characterId)) {
+                data.roster.put(ci.characterId, ci);
+            }
+        }
+        ListTag partyList = nbt.getListOrEmpty("party");
+        for (int i = 0; i < Math.min(4, partyList.size()); i++) {
+            String s = partyList.getStringOr(i, "");
+            if (!s.isEmpty()) data.party[i] = s;
+        }
+        data.activePartyIndex = nbt.getIntOr("activeIdx", 0);
+
+        ListTag weapList = nbt.getListOrEmpty("weapons");
+        for (int i = 0; i < weapList.size(); i++) {
+            WeaponInstance w = WeaponInstance.fromNbt(weapList.getCompoundOrEmpty(i));
+            data.weapons.put(w.uuid, w);
+        }
+        ListTag artList = nbt.getListOrEmpty("artifacts");
+        for (int i = 0; i < artList.size(); i++) {
+            ArtifactInstance a = ArtifactInstance.fromNbt(artList.getCompoundOrEmpty(i));
+            data.artifacts.put(a.uuid, a);
+        }
+        ListTag bannerList = nbt.getListOrEmpty("banners");
+        for (int i = 0; i < bannerList.size(); i++) {
+            String raw = bannerList.getStringOr(i, "");
+            String migrated = com.genshincraft.gacha.BannerRegistry.migrateLegacyBannerId(raw);
+            if (migrated != null && com.genshincraft.gacha.BannerRegistry.exists(migrated)) {
+                data.unlockedBanners.add(migrated);
+            }
+        }
+        data.unlockedRecipes.clear();
+        ListTag recipeList = nbt.getListOrEmpty("recipes");
+        for (int i = 0; i < recipeList.size(); i++) {
+            String rid = recipeList.getStringOr(i, "");
+            if (com.genshincraft.food.FoodRegistry.exists(rid)) {
+                data.unlockedRecipes.add(rid);
+            }
+        }
+        data.unlockedRecipes.addAll(com.genshincraft.food.FoodRegistry.starterRecipeIds());
+        if (nbt.contains("pity")) {
+            data.pity = PityState.fromNbt(nbt.getCompoundOrEmpty("pity"));
+        }
+        data.characterExpPool = nbt.getIntOr("expPool", data.characterExpPool);
+        data.talentBooks = nbt.getIntOr("tBooks", data.talentBooks);
+        data.crowns = nbt.getIntOr("crowns", data.crowns);
+        data.weaponOre = nbt.getIntOr("wOre", data.weaponOre);
+        data.artifactEssence = nbt.getIntOr("aEss", data.artifactEssence);
+        data.mora = nbt.getIntOr("mora", data.mora);
+        data.dustOfAzoth = Math.max(0, nbt.getIntOr("azoth", data.dustOfAzoth));
+        data.readRuntimeHudFields(nbt);
+        if (nbt.contains("gemTiers")) {
+            CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
+            for (Element el : Element.sevenElements()) {
+                int[] raw = gemsTag.getIntArray(el.id()).orElse(new int[]{0, 0, 0, 0});
+                int[] fixed = new int[4];
+                for (int t = 0; t < Math.min(4, raw.length); t++) {
+                    fixed[t] = Math.max(0, raw[t]);
+                }
+                data.elementalGemTiers.put(el, fixed);
+            }
+        } else if (nbt.contains("gems")) {
+            // Migrate legacy single-tier gem counts into Tier 0 Grains so existing players keep their gems
+            CompoundTag gemsTag = nbt.getCompoundOrEmpty("gems");
+            for (Element el : Element.sevenElements()) {
+                data.elementalGemTiers.put(el, new int[]{Math.max(0, gemsTag.getIntOr(el.id(), 0)), 0, 0, 0});
+            }
+        }
+        if (nbt.contains("oculi")) {
+            CompoundTag oculiTag = nbt.getCompoundOrEmpty("oculi");
+            for (Element el : Element.sevenElements()) {
+                data.oculiCollected.put(el, Math.max(0, oculiTag.getIntOr(el.id(), 0)));
+            }
+        }
+        int mastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(data);
+        float defaultHeal = com.genshincraft.progression.TravelerOculiProgression.statueMaxStoredHeal(mastery);
+        data.statueStoredHeal = Math.max(0f, Math.min(defaultHeal, nbt.getFloatOr("statueHeal", defaultHeal)));
+
+        ListTag presetList = nbt.getListOrEmpty("teamPresets");
+        for (int i = 0; i < Math.min(TEAM_PRESET_COUNT, presetList.size()); i++) {
+            CompoundTag pt = presetList.getCompoundOrEmpty(i);
+            String pname = pt.getStringOr("name", "Team " + (i + 1));
+            data.teamPresetNames[i] = pname.isBlank() ? ("Team " + (i + 1)) : pname;
+            ListTag members = pt.getListOrEmpty("m");
+            for (int s = 0; s < Math.min(4, members.size()); s++) {
+                String cid = members.getStringOr(s, "");
+                data.teamPresets[i][s] = cid.isEmpty() ? null : cid;
+            }
+        }
+
+        data.ensureInitialized();
+        return data;
+    }
+
+    /**
+     * Sorts character IDs so current active party members ALWAYS appear first in slot order [1], [2], [3], [4],
+     * followed by all remaining owned characters in their original order.
+     */
+    public static List<String> sortRosterTeamFirst(List<String> characterIds, String[] party) {
+        if (characterIds == null || characterIds.size() <= 1 || party == null) return characterIds;
+        List<String> sorted = new ArrayList<>(characterIds);
+        sorted.sort((a, b) -> {
+            int pa = -1;
+            int pb = -1;
+            for (int i = 0; i < party.length; i++) {
+                if (a != null && a.equals(party[i]) && pa < 0) pa = i;
+                if (b != null && b.equals(party[i]) && pb < 0) pb = i;
+            }
+            boolean aIn = pa >= 0;
+            boolean bIn = pb >= 0;
+            if (aIn != bIn) return aIn ? -1 : 1;
+            if (aIn) return Integer.compare(pa, pb);
+            return 0;
+        });
+        return sorted;
+    }
+
+    /**
+     * Order-independent structural fingerprint of player progression & equipment state for UI menus.
+     * Prevents periodic 0.5s server sync packets from needlessly tearing down and rebuilding
+     * Artifact Grid widgets when nothing structurally changed (eliminates Artifact menu flicker!).
+     */
+    public static long computeMenuSyncSignature(PlayerGenshinData data) {
+        if (data == null) return 0L;
+        return computePersistentUiSignature(data) * 31L + (data.combatSwapLockTicks > 0 ? 1L : 0L);
+    }
+
+    private static long computePersistentUiSignature(PlayerGenshinData data) {
+        long h = 0x9E3779B97F4A7C15L;
+        h = h * 31L + data.activePartyIndex;
+        h = h * 31L + data.talentBooks;
+        h = h * 31L + data.dustOfAzoth;
+        h = h * 31L + data.roster.size();
+        h = h * 31L + data.weapons.size();
+        h = h * 31L + data.artifacts.size();
+        for (int i = 0; i < 4; i++) {
+            h = h * 31L + (data.party[i] == null ? 0L : data.party[i].hashCode());
+        }
+        for (int p = 0; p < TEAM_PRESET_COUNT; p++) {
+            h = h * 31L + (data.teamPresetNames[p] == null ? 0L : data.teamPresetNames[p].hashCode());
+            for (int s = 0; s < 4; s++) {
+                String cid = data.teamPresets[p][s];
+                h = h * 31L + (cid == null ? 0L : cid.hashCode());
+            }
+        }
+        long rosterMix = 0L;
+        for (CharacterInstance c : data.roster.values()) {
+            long ch = c.characterId.hashCode();
+            ch = ch * 31L + c.level;
+            ch = ch * 31L + c.ascension;
+            ch = ch * 31L + c.constellation;
+            ch = ch * 31L + c.normalTalent;
+            ch = ch * 31L + c.skillTalent;
+            ch = ch * 31L + c.burstTalent;
+            ch = ch * 31L + (c.useAlternateSkin ? 1 : 0);
+            ch = ch * 31L + (c.equippedWeaponUuid == null ? 0L : c.equippedWeaponUuid.hashCode());
+            for (UUID aid : c.equippedArtifactUuids) {
+                ch = ch * 31L + (aid == null ? 0L : aid.hashCode());
+            }
+            rosterMix ^= Long.rotateLeft(ch * 0xBF58476D1CE4E5B9L, 17);
+        }
+        h ^= rosterMix;
+
+        long wepMix = 0L;
+        for (WeaponInstance w : data.weapons.values()) {
+            long wh = w.uuid.hashCode();
+            wh = wh * 31L + w.level;
+            wh = wh * 31L + w.ascension;
+            wh = wh * 31L + w.refinement;
+            wepMix ^= Long.rotateLeft(wh * 0x94D049BB133111EBL, 11);
+        }
+        h ^= wepMix;
+
+        long artMix = 0L;
+        for (ArtifactInstance a : data.artifacts.values()) {
+            long ah = a.uuid.hashCode();
+            ah = ah * 31L + a.set.ordinal();
+            ah = ah * 31L + a.slot.index();
+            ah = ah * 31L + a.rarity;
+            ah = ah * 31L + a.level;
+            ah = ah * 31L + (a.mainStat == null ? 0 : a.mainStat.ordinal());
+            ah = ah * 31L + (a.locked ? 1 : 0);
+            for (Map.Entry<com.genshincraft.character.StatType, Double> sub : a.substats.entrySet()) {
+                ah = ah * 31L + sub.getKey().ordinal();
+                ah = ah * 31L + Math.round(sub.getValue() * 10000.0);
+            }
+            artMix ^= Long.rotateLeft(ah * 0xD6E8FEB86659FD93L, 23);
+        }
+        return h ^ artMix;
+    }
+
+    public static final String DELTA_TAG_KEY = "__delta";
+
+    /**
+     * Lightweight runtime-only delta NBT for periodic 0.5s HUD ticks (~300 bytes instead of 100+ KB!).
+     * Serializes ONLY the 4 active party members' live HP/energy/cooldowns + active combat/HUD timers,
+     * completely skipping the 130-character roster, weapons, artifacts, presets, banners, and recipes!
+     */
+    public CompoundTag toRuntimeHudNbt() {
+        CompoundTag nbt = new CompoundTag();
+        nbt.putBoolean(DELTA_TAG_KEY, true);
+        nbt.putInt("activeIdx", activePartyIndex);
+        nbt.putFloat("statueHeal", statueStoredHeal);
+        ListTag partyRt = new ListTag();
+        for (int i = 0; i < 4; i++) {
+            String cid = party[i];
+            CharacterInstance ci = cid == null ? null : roster.get(cid);
+            if (ci == null) continue;
+            CompoundTag ct = new CompoundTag();
+            ct.putString("id", ci.characterId);
+            ct.putFloat("hp", ci.currentHp);
+            ct.putFloat("en", ci.currentEnergy);
+            ct.putInt("scd", ci.skillCooldownTicks);
+            ct.putInt("bcd", ci.burstCooldownTicks);
+            ct.putInt("inf", ci.infusionTicks);
+            ct.putBoolean("ko", ci.ko);
+            ct.putInt("srs", ci.skillRecastStep);
+            ct.putInt("srw", ci.skillRecastWindowTicks);
+            ct.putInt("sch", ci.skillCharges);
+            partyRt.add(ct);
+        }
+        nbt.put("partyRt", partyRt);
+        writeRuntimeHudFields(nbt);
+        return nbt;
+    }
+
+    /** Applies a lightweight runtime-only delta NBT IN-PLACE without reallocating roster/weapons/artifacts! */
+    public void applyRuntimeHudNbt(CompoundTag nbt) {
+        if (nbt == null) return;
+        this.activePartyIndex = Math.max(0, Math.min(3, nbt.getIntOr("activeIdx", this.activePartyIndex)));
+        this.statueStoredHeal = Math.max(0f, nbt.getFloatOr("statueHeal", this.statueStoredHeal));
+        ListTag partyRt = nbt.getListOrEmpty("partyRt");
+        for (int i = 0; i < partyRt.size(); i++) {
+            CompoundTag ct = partyRt.getCompoundOrEmpty(i);
+            String cid = ct.getStringOr("id", "");
+            CharacterInstance ci = roster.get(cid);
+            if (ci == null) continue;
+            ci.currentHp = ct.getFloatOr("hp", ci.currentHp);
+            ci.currentEnergy = ct.getFloatOr("en", ci.currentEnergy);
+            ci.skillCooldownTicks = Math.max(0, ct.getIntOr("scd", 0));
+            ci.burstCooldownTicks = Math.max(0, ct.getIntOr("bcd", 0));
+            ci.infusionTicks = Math.max(0, ct.getIntOr("inf", 0));
+            ci.ko = ct.getBooleanOr("ko", false);
+            ci.skillRecastStep = Math.max(0, ct.getIntOr("srs", 0));
+            ci.skillRecastWindowTicks = Math.max(0, ct.getIntOr("srw", 0));
+            ci.skillCharges = Math.max(0, ct.getIntOr("sch", 0));
+        }
+        readRuntimeHudFields(nbt);
+    }
+
+    private void writeRuntimeHudFields(CompoundTag nbt) {
         nbt.putInt("swapLock", combatSwapLockTicks);
         nbt.putInt("barbC6Cd", barbaraC6CooldownTicks);
         nbt.putInt("burstAnim", burstAnimTicks);
         nbt.putInt("foodStamTicks", foodStaminaBuffTicks);
         nbt.putDouble("foodStamRed", foodStaminaReduction);
-        // Sync live persistent combat aura & Verdant Dew HUD/3D VFX state
         nbt.putInt("vDew", verdantDewStacks);
         nbt.putInt("paleHymn", laumaPaleHymnStacks);
         nbt.putInt("paleHymnT", laumaPaleHymnTicks);
@@ -1743,14 +2032,18 @@ public class PlayerGenshinData {
         nbt.putInt("nilouRing", nilouWaterRingTicks);
         nbt.putInt("barbLoop", barbaraLoopTicks);
         nbt.putInt("nahidaShrine", nahidaShrineTicks);
-        nbt.putDouble("nSX", nahidaShrineX);
-        nbt.putDouble("nSY", nahidaShrineY);
-        nbt.putDouble("nSZ", nahidaShrineZ);
+        if (nahidaShrineTicks > 0) {
+            nbt.putDouble("nSX", nahidaShrineX);
+            nbt.putDouble("nSY", nahidaShrineY);
+            nbt.putDouble("nSZ", nahidaShrineZ);
+        }
         nbt.putInt("benFld", bennettFieldTicks);
-        nbt.putString("benOwn", bennettFieldOwnerCharId == null ? "" : bennettFieldOwnerCharId);
-        nbt.putDouble("benX", bennettFieldX);
-        nbt.putDouble("benY", bennettFieldY);
-        nbt.putDouble("benZ", bennettFieldZ);
+        if (bennettFieldTicks > 0) {
+            nbt.putString("benOwn", bennettFieldOwnerCharId == null ? "" : bennettFieldOwnerCharId);
+            nbt.putDouble("benX", bennettFieldX);
+            nbt.putDouble("benY", bennettFieldY);
+            nbt.putDouble("benZ", bennettFieldZ);
+        }
         nbt.putInt("raidenEye", raidenEyeTicks);
         nbt.putInt("anemoTornT", anemoTornadoTicks);
         if (anemoTornadoTicks > 0) {
@@ -1790,7 +2083,6 @@ public class PlayerGenshinData {
             nbt.putInt("kaeyaBA", kaeyaBurstAgeTicks);
             nbt.putInt("kaeyaIC", kaeyaIcicleCount);
         }
-        // Sync Nod-Krai Lunar HUD & 3D World Construct state (Zibai / Columbina / Ineffa / Moondrift / Thundercloud)
         nbt.putInt("zibaiPhase", zibaiPhaseTicks);
         nbt.putFloat("zibaiRad", zibaiRadiance);
         nbt.putInt("zibaiStrides", zibaiStridesUsed);
@@ -1798,22 +2090,30 @@ public class PlayerGenshinData {
         nbt.putFloat("colGrav", columbinaGravity);
         nbt.putInt("colDomType", columbinaDominantLunar);
         nbt.putInt("colDomT", columbinaDomainTicks);
-        nbt.putDouble("colDX", columbinaDomainX);
-        nbt.putDouble("colDY", columbinaDomainY);
-        nbt.putDouble("colDZ", columbinaDomainZ);
+        if (columbinaDomainTicks > 0) {
+            nbt.putDouble("colDX", columbinaDomainX);
+            nbt.putDouble("colDY", columbinaDomainY);
+            nbt.putDouble("colDZ", columbinaDomainZ);
+        }
         nbt.putInt("inefBirgT", ineffaBirgittaTicks);
-        nbt.putDouble("inefBX", ineffaBirgittaX);
-        nbt.putDouble("inefBY", ineffaBirgittaY);
-        nbt.putDouble("inefBZ", ineffaBirgittaZ);
+        if (ineffaBirgittaTicks > 0) {
+            nbt.putDouble("inefBX", ineffaBirgittaX);
+            nbt.putDouble("inefBY", ineffaBirgittaY);
+            nbt.putDouble("inefBZ", ineffaBirgittaZ);
+        }
         nbt.putInt("mdTicks", moondriftTicks);
         nbt.putInt("mdCnt", moondriftTriggerCount);
-        nbt.putDouble("mdX", moondriftX);
-        nbt.putDouble("mdY", moondriftY);
-        nbt.putDouble("mdZ", moondriftZ);
+        if (moondriftTicks > 0) {
+            nbt.putDouble("mdX", moondriftX);
+            nbt.putDouble("mdY", moondriftY);
+            nbt.putDouble("mdZ", moondriftZ);
+        }
         nbt.putInt("tcTicks", thundercloudTicks);
-        nbt.putDouble("tcX", thundercloudX);
-        nbt.putDouble("tcY", thundercloudY);
-        nbt.putDouble("tcZ", thundercloudZ);
+        if (thundercloudTicks > 0) {
+            nbt.putDouble("tcX", thundercloudX);
+            nbt.putDouble("tcY", thundercloudY);
+            nbt.putDouble("tcZ", thundercloudZ);
+        }
         if (gcsim.hudGaugeLabel != null && !gcsim.hudGaugeLabel.isEmpty() && gcsim.hudGaugeValue > 0f) {
             nbt.putString("gHudL", gcsim.hudGaugeLabel);
             nbt.putFloat("gHudV", gcsim.hudGaugeValue);
@@ -1945,284 +2245,199 @@ public class PlayerGenshinData {
             }
             if (!depList.isEmpty()) nbt.put("deps", depList);
         }
-
-        CompoundTag gemsTag = new CompoundTag();
-        for (Element el : Element.sevenElements()) {
-            int[] arr = elementalGemTiers.computeIfAbsent(el, k -> new int[4]);
-            gemsTag.putIntArray(el.id(), arr);
-        }
-        nbt.put("gemTiers", gemsTag);
-
-        CompoundTag oculiTag = new CompoundTag();
-        for (Element el : Element.sevenElements()) {
-            oculiTag.putInt(el.id(), getOculiCount(el));
-        }
-        nbt.put("oculi", oculiTag);
-        nbt.putFloat("statueHeal", statueStoredHeal);
-
-        ListTag presetList = new ListTag();
-        for (int i = 0; i < TEAM_PRESET_COUNT; i++) {
-            CompoundTag pt = new CompoundTag();
-            pt.putString("name", teamPresetNames[i] == null ? ("Team " + (i + 1)) : teamPresetNames[i]);
-            ListTag members = new ListTag();
-            for (int s = 0; s < 4; s++) {
-                members.add(StringTag.valueOf(teamPresets[i][s] == null ? "" : teamPresets[i][s]));
-            }
-            pt.put("m", members);
-            presetList.add(pt);
-        }
-        nbt.put("teamPresets", presetList);
-        return nbt;
     }
 
-    public static PlayerGenshinData fromNbt(CompoundTag nbt) {
-        PlayerGenshinData data = new PlayerGenshinData();
-        data.roster.clear();
-        data.weapons.clear();
-        data.artifacts.clear();
-        data.unlockedBanners.clear();
-
-        ListTag rosterList = nbt.getListOrEmpty("roster");
-        for (int i = 0; i < rosterList.size(); i++) {
-            CharacterInstance ci = CharacterInstance.fromNbt(rosterList.getCompoundOrEmpty(i));
-            if (CharacterRegistry.exists(ci.characterId)) {
-                data.roster.put(ci.characterId, ci);
-            }
-        }
-        ListTag partyList = nbt.getListOrEmpty("party");
-        for (int i = 0; i < Math.min(4, partyList.size()); i++) {
-            String s = partyList.getStringOr(i, "");
-            if (!s.isEmpty()) data.party[i] = s;
-        }
-        data.activePartyIndex = nbt.getIntOr("activeIdx", 0);
-
-        ListTag weapList = nbt.getListOrEmpty("weapons");
-        for (int i = 0; i < weapList.size(); i++) {
-            WeaponInstance w = WeaponInstance.fromNbt(weapList.getCompoundOrEmpty(i));
-            data.weapons.put(w.uuid, w);
-        }
-        ListTag artList = nbt.getListOrEmpty("artifacts");
-        for (int i = 0; i < artList.size(); i++) {
-            ArtifactInstance a = ArtifactInstance.fromNbt(artList.getCompoundOrEmpty(i));
-            data.artifacts.put(a.uuid, a);
-        }
-        ListTag bannerList = nbt.getListOrEmpty("banners");
-        for (int i = 0; i < bannerList.size(); i++) {
-            String raw = bannerList.getStringOr(i, "");
-            String migrated = com.genshincraft.gacha.BannerRegistry.migrateLegacyBannerId(raw);
-            if (migrated != null && com.genshincraft.gacha.BannerRegistry.exists(migrated)) {
-                data.unlockedBanners.add(migrated);
-            }
-        }
-        data.unlockedRecipes.clear();
-        ListTag recipeList = nbt.getListOrEmpty("recipes");
-        for (int i = 0; i < recipeList.size(); i++) {
-            String rid = recipeList.getStringOr(i, "");
-            if (com.genshincraft.food.FoodRegistry.exists(rid)) {
-                data.unlockedRecipes.add(rid);
-            }
-        }
-        data.unlockedRecipes.addAll(com.genshincraft.food.FoodRegistry.starterRecipeIds());
-        if (nbt.contains("pity")) {
-            data.pity = PityState.fromNbt(nbt.getCompoundOrEmpty("pity"));
-        }
-        data.characterExpPool = nbt.getIntOr("expPool", data.characterExpPool);
-        data.talentBooks = nbt.getIntOr("tBooks", data.talentBooks);
-        data.crowns = nbt.getIntOr("crowns", data.crowns);
-        data.weaponOre = nbt.getIntOr("wOre", data.weaponOre);
-        data.artifactEssence = nbt.getIntOr("aEss", data.artifactEssence);
-        data.mora = nbt.getIntOr("mora", data.mora);
-        data.dustOfAzoth = Math.max(0, nbt.getIntOr("azoth", data.dustOfAzoth));
-        data.combatSwapLockTicks = Math.max(0, nbt.getIntOr("swapLock", 0));
-        data.barbaraC6CooldownTicks = Math.max(0, nbt.getIntOr("barbC6Cd", 0));
-        data.burstAnimTicks = Math.max(0, nbt.getIntOr("burstAnim", 0));
-        data.foodStaminaBuffTicks = Math.max(0, nbt.getIntOr("foodStamTicks", 0));
-        data.foodStaminaReduction = Math.max(0.0, Math.min(0.60, nbt.getDoubleOr("foodStamRed", 0.0)));
-        data.verdantDewStacks = Math.max(0, Math.min(3, nbt.getIntOr("vDew", 0)));
-        data.laumaPaleHymnStacks = Math.max(0, Math.min(36, nbt.getIntOr("paleHymn", 0)));
-        data.laumaPaleHymnTicks = Math.max(0, nbt.getIntOr("paleHymnT", 0));
-        data.laumaSanctuaryTicks = Math.max(0, nbt.getIntOr("laumaSanc", 0));
-        data.nilouWaterRingTicks = Math.max(0, nbt.getIntOr("nilouRing", 0));
-        data.barbaraLoopTicks = Math.max(0, nbt.getIntOr("barbLoop", 0));
-        data.nahidaShrineTicks = Math.max(0, nbt.getIntOr("nahidaShrine", 0));
-        data.nahidaShrineX = nbt.getDoubleOr("nSX", 0.0);
-        data.nahidaShrineY = nbt.getDoubleOr("nSY", 0.0);
-        data.nahidaShrineZ = nbt.getDoubleOr("nSZ", 0.0);
-        data.bennettFieldTicks = Math.max(0, nbt.getIntOr("benFld", 0));
-        data.bennettFieldOwnerCharId = nbt.getStringOr("benOwn", "");
-        data.bennettFieldX = nbt.getDoubleOr("benX", 0.0);
-        data.bennettFieldY = nbt.getDoubleOr("benY", 0.0);
-        data.bennettFieldZ = nbt.getDoubleOr("benZ", 0.0);
-        data.raidenEyeTicks = Math.max(0, nbt.getIntOr("raidenEye", 0));
-        data.anemoTornadoTicks = Math.max(0, nbt.getIntOr("anemoTornT", 0));
-        if (data.anemoTornadoTicks > 0) {
-            data.anemoTornadoX = nbt.getDoubleOr("aTX", 0.0);
-            data.anemoTornadoY = nbt.getDoubleOr("aTY", 0.0);
-            data.anemoTornadoZ = nbt.getDoubleOr("aTZ", 0.0);
-            data.anemoTornadoDirX = nbt.getDoubleOr("aTDX", 0.0);
-            data.anemoTornadoDirZ = nbt.getDoubleOr("aTDZ", 1.0);
+    private void readRuntimeHudFields(CompoundTag nbt) {
+        this.combatSwapLockTicks = Math.max(0, nbt.getIntOr("swapLock", 0));
+        this.barbaraC6CooldownTicks = Math.max(0, nbt.getIntOr("barbC6Cd", 0));
+        this.burstAnimTicks = Math.max(0, nbt.getIntOr("burstAnim", 0));
+        this.foodStaminaBuffTicks = Math.max(0, nbt.getIntOr("foodStamTicks", 0));
+        this.foodStaminaReduction = Math.max(0.0, Math.min(0.60, nbt.getDoubleOr("foodStamRed", 0.0)));
+        this.verdantDewStacks = Math.max(0, Math.min(3, nbt.getIntOr("vDew", 0)));
+        this.laumaPaleHymnStacks = Math.max(0, Math.min(36, nbt.getIntOr("paleHymn", 0)));
+        this.laumaPaleHymnTicks = Math.max(0, nbt.getIntOr("paleHymnT", 0));
+        this.laumaSanctuaryTicks = Math.max(0, nbt.getIntOr("laumaSanc", 0));
+        this.nilouWaterRingTicks = Math.max(0, nbt.getIntOr("nilouRing", 0));
+        this.barbaraLoopTicks = Math.max(0, nbt.getIntOr("barbLoop", 0));
+        this.nahidaShrineTicks = Math.max(0, nbt.getIntOr("nahidaShrine", 0));
+        this.nahidaShrineX = nbt.getDoubleOr("nSX", 0.0);
+        this.nahidaShrineY = nbt.getDoubleOr("nSY", 0.0);
+        this.nahidaShrineZ = nbt.getDoubleOr("nSZ", 0.0);
+        this.bennettFieldTicks = Math.max(0, nbt.getIntOr("benFld", 0));
+        this.bennettFieldOwnerCharId = nbt.getStringOr("benOwn", "");
+        this.bennettFieldX = nbt.getDoubleOr("benX", 0.0);
+        this.bennettFieldY = nbt.getDoubleOr("benY", 0.0);
+        this.bennettFieldZ = nbt.getDoubleOr("benZ", 0.0);
+        this.raidenEyeTicks = Math.max(0, nbt.getIntOr("raidenEye", 0));
+        this.anemoTornadoTicks = Math.max(0, nbt.getIntOr("anemoTornT", 0));
+        if (this.anemoTornadoTicks > 0) {
+            this.anemoTornadoX = nbt.getDoubleOr("aTX", 0.0);
+            this.anemoTornadoY = nbt.getDoubleOr("aTY", 0.0);
+            this.anemoTornadoZ = nbt.getDoubleOr("aTZ", 0.0);
+            this.anemoTornadoDirX = nbt.getDoubleOr("aTDX", 0.0);
+            this.anemoTornadoDirZ = nbt.getDoubleOr("aTDZ", 1.0);
             try {
-                data.anemoTornadoElement = Element.valueOf(nbt.getStringOr("aTEl", "ANEMO"));
+                this.anemoTornadoElement = Element.valueOf(nbt.getStringOr("aTEl", "ANEMO"));
             } catch (IllegalArgumentException ignored) {
-                data.anemoTornadoElement = Element.ANEMO;
+                this.anemoTornadoElement = Element.ANEMO;
             }
         } else {
-            data.anemoTornadoElement = Element.ANEMO;
+            this.anemoTornadoElement = Element.ANEMO;
         }
-        data.bowFastChargeTicks = Math.max(0, nbt.getIntOr("bowFcT", 0));
-        data.bowFastChargeCharges = Math.max(0, nbt.getIntOr("bowFcC", 0));
-        data.bowFastChargeCharId = data.bowFastChargeTicks > 0 ? nbt.getStringOr("bowFcId", "") : "";
-        data.dionaBurstTicks = Math.max(0, nbt.getIntOr("dionaBT", 0));
-        data.chongyunFieldTicks = Math.max(0, nbt.getIntOr("chongFld", 0));
-        data.candaceInfusionTicks = Math.max(0, nbt.getIntOr("candInf", 0));
-        data.wandererFlyingActive = nbt.getBooleanOr("wandFly", false);
-        data.wandererFlightPoints = Math.max(0f, nbt.getFloatOr("wandPts", 0f));
-        data.wandererFlightMaxPoints = Math.max(100f, nbt.getFloatOr("wandMax", 100f));
-        data.polestarFieldTicks = Math.max(0, nbt.getIntOr("poleT", 0));
-        if (data.polestarFieldTicks > 0) {
-            data.polestarFieldX = nbt.getDoubleOr("poleX", 0.0);
-            data.polestarFieldY = nbt.getDoubleOr("poleY", 0.0);
-            data.polestarFieldZ = nbt.getDoubleOr("poleZ", 0.0);
+        this.bowFastChargeTicks = Math.max(0, nbt.getIntOr("bowFcT", 0));
+        this.bowFastChargeCharges = Math.max(0, nbt.getIntOr("bowFcC", 0));
+        this.bowFastChargeCharId = this.bowFastChargeTicks > 0 ? nbt.getStringOr("bowFcId", "") : "";
+        this.dionaBurstTicks = Math.max(0, nbt.getIntOr("dionaBT", 0));
+        this.chongyunFieldTicks = Math.max(0, nbt.getIntOr("chongFld", 0));
+        this.candaceInfusionTicks = Math.max(0, nbt.getIntOr("candInf", 0));
+        this.wandererFlyingActive = nbt.getBooleanOr("wandFly", false);
+        this.wandererFlightPoints = Math.max(0f, nbt.getFloatOr("wandPts", 0f));
+        this.wandererFlightMaxPoints = Math.max(100f, nbt.getFloatOr("wandMax", 100f));
+        this.polestarFieldTicks = Math.max(0, nbt.getIntOr("poleT", 0));
+        if (this.polestarFieldTicks > 0) {
+            this.polestarFieldX = nbt.getDoubleOr("poleX", 0.0);
+            this.polestarFieldY = nbt.getDoubleOr("poleY", 0.0);
+            this.polestarFieldZ = nbt.getDoubleOr("poleZ", 0.0);
         }
-        data.amberRainTicks = Math.max(0, nbt.getIntOr("ambRainT", 0));
-        if (data.amberRainTicks > 0) {
-            data.amberRainX = nbt.getDoubleOr("ambRX", 0.0);
-            data.amberRainY = nbt.getDoubleOr("ambRY", 0.0);
-            data.amberRainZ = nbt.getDoubleOr("ambRZ", 0.0);
-            data.amberRainRadius = Math.max(2.5f, nbt.getFloatOr("ambRR", 5.4f));
+        this.amberRainTicks = Math.max(0, nbt.getIntOr("ambRainT", 0));
+        if (this.amberRainTicks > 0) {
+            this.amberRainX = nbt.getDoubleOr("ambRX", 0.0);
+            this.amberRainY = nbt.getDoubleOr("ambRY", 0.0);
+            this.amberRainZ = nbt.getDoubleOr("ambRZ", 0.0);
+            this.amberRainRadius = Math.max(2.5f, nbt.getFloatOr("ambRR", 5.4f));
         }
-        data.kaeyaBurstTicks = Math.max(0, nbt.getIntOr("kaeyaBT", 0));
-        if (data.kaeyaBurstTicks > 0) {
-            data.kaeyaBurstAgeTicks = Math.max(0, nbt.getIntOr("kaeyaBA", 0));
-            data.kaeyaIcicleCount = Math.max(3, Math.min(4, nbt.getIntOr("kaeyaIC", 3)));
+        this.kaeyaBurstTicks = Math.max(0, nbt.getIntOr("kaeyaBT", 0));
+        if (this.kaeyaBurstTicks > 0) {
+            this.kaeyaBurstAgeTicks = Math.max(0, nbt.getIntOr("kaeyaBA", 0));
+            this.kaeyaIcicleCount = Math.max(3, Math.min(4, nbt.getIntOr("kaeyaIC", 3)));
         } else {
-            data.kaeyaBurstAgeTicks = 0;
-            data.kaeyaIcicleCount = 3;
+            this.kaeyaBurstAgeTicks = 0;
+            this.kaeyaIcicleCount = 3;
         }
-        data.zibaiPhaseTicks = Math.max(0, nbt.getIntOr("zibaiPhase", 0));
-        data.zibaiRadiance = Math.max(0f, Math.min(100f, nbt.getFloatOr("zibaiRad", 0f)));
-        data.zibaiStridesUsed = Math.max(0, nbt.getIntOr("zibaiStrides", 0));
-        data.columbinaRippleTicks = Math.max(0, nbt.getIntOr("colRipple", 0));
-        data.columbinaGravity = Math.max(0f, Math.min(60f, nbt.getFloatOr("colGrav", 0f)));
-        data.columbinaDominantLunar = Math.max(0, Math.min(2, nbt.getIntOr("colDomType", 0)));
-        data.columbinaDomainTicks = Math.max(0, nbt.getIntOr("colDomT", 0));
-        data.columbinaDomainX = nbt.getDoubleOr("colDX", 0.0);
-        data.columbinaDomainY = nbt.getDoubleOr("colDY", 0.0);
-        data.columbinaDomainZ = nbt.getDoubleOr("colDZ", 0.0);
-        data.ineffaBirgittaTicks = Math.max(0, nbt.getIntOr("inefBirgT", 0));
-        data.ineffaBirgittaX = nbt.getDoubleOr("inefBX", 0.0);
-        data.ineffaBirgittaY = nbt.getDoubleOr("inefBY", 0.0);
-        data.ineffaBirgittaZ = nbt.getDoubleOr("inefBZ", 0.0);
-        data.moondriftTicks = Math.max(0, nbt.getIntOr("mdTicks", 0));
-        data.moondriftTriggerCount = Math.max(0, Math.min(6, nbt.getIntOr("mdCnt", 0)));
-        data.moondriftX = nbt.getDoubleOr("mdX", 0.0);
-        data.moondriftY = nbt.getDoubleOr("mdY", 0.0);
-        data.moondriftZ = nbt.getDoubleOr("mdZ", 0.0);
-        data.thundercloudTicks = Math.max(0, nbt.getIntOr("tcTicks", 0));
-        data.thundercloudX = nbt.getDoubleOr("tcX", 0.0);
-        data.thundercloudY = nbt.getDoubleOr("tcY", 0.0);
-        data.thundercloudZ = nbt.getDoubleOr("tcZ", 0.0);
-        data.gcsim.hudGaugeLabel = nbt.getStringOr("gHudL", "");
-        data.gcsim.hudGaugeValue = Math.max(0f, nbt.getFloatOr("gHudV", 0f));
-        data.gcsim.hudGaugeMax = Math.max(1f, nbt.getFloatOr("gHudM", 100f));
-        data.gcsim.hudGaugeRgb = nbt.getIntOr("gHudC", 0xFFFFFF);
-        data.gcsim.activeNightsoulValue = Math.max(0f, nbt.getFloatOr("nsVal", 0f));
-        data.gcsim.activeNightsoulMax = Math.max(1f, nbt.getFloatOr("nsMax", 100f));
-        data.gcsim.activeNightsoulBlessing = data.gcsim.activeNightsoulValue > 0f;
-        data.electroMcBurstTicks = Math.max(0, nbt.getIntOr("emcQ", 0));
-        data.pyroMcRingTicks = Math.max(0, nbt.getIntOr("pmcE", 0));
-        data.fischlOzBirdTicks = Math.max(0, nbt.getIntOr("fischlBird", 0));
-        data.noelleBurstTicks = Math.max(0, nbt.getIntOr("noelleQ", 0));
-        data.noelleSpinTicks = Math.max(0, nbt.getIntOr("noelleSpin", 0));
-        data.razorWolfBurstTicks = Math.max(0, nbt.getIntOr("razorQ", 0));
-        data.eulaLightfallTicks = Math.max(0, nbt.getIntOr("eulaQT", 0));
-        data.eulaLightfallStacks = Math.max(0, nbt.getIntOr("eulaQS", 0));
-        data.xianglingPyronadoTicks = Math.max(0, nbt.getIntOr("xlQ", 0));
-        data.xingqiuSkillSwordTicks = Math.max(0, nbt.getIntOr("xqE", 0));
-        data.xingqiuRaincutterTicks = Math.max(0, nbt.getIntOr("xqQ", 0));
-        data.yanfeiSealCount = Math.max(0, nbt.getIntOr("yfSeals", 0));
-        data.yanfeiSealTicks = data.yanfeiSealCount > 0 ? 120 : 0;
-        data.yunjinFlagTicks = Math.max(0, nbt.getIntOr("yjQ", 0));
-        data.yunjinHoldFlagTicks = Math.max(0, nbt.getIntOr("yjHold", 0));
-        data.qiqiHeraldTicks = Math.max(0, nbt.getIntOr("qiqiE", 0));
-        data.qiqiHeraldSpinTicks = Math.max(0, nbt.getIntOr("qiqiSpin", 0));
-        data.lisaHoldAtmosphereTicks = Math.max(0, nbt.getIntOr("lisaSky", 0));
-        data.keqingUltDarkSkyTicks = Math.max(0, nbt.getIntOr("kqSky", 0));
-        data.beidouBurstTicks = Math.max(0, nbt.getIntOr("beidouQ", 0));
-        data.ningguangPassThroughBuffTicks = Math.max(0, nbt.getIntOr("ningGeo", 0));
-        data.yelanLifelineTicks = Math.max(0, nbt.getIntOr("yelanE", 0));
-        data.yelanDiceTicks = Math.max(0, nbt.getIntOr("yelanQ", 0));
-        data.sayuRollTicks = Math.max(0, nbt.getIntOr("sayuRoll", 0));
-        data.sayuRollElement = data.sayuRollTicks > 0 ? Element.fromId(nbt.getStringOr("sayuEl", "anemo")) : Element.ANEMO;
-        data.saraWingsTicks = Math.max(0, nbt.getIntOr("saraW", 0));
-        data.gorouQMovingTicks = Math.max(0, nbt.getIntOr("gorouQ", 0));
-        data.kukiRingTicks = Math.max(0, nbt.getIntOr("kukiE", 0));
-        data.kukiRingPulseTicks = Math.max(0, nbt.getIntOr("kukiP", 0));
-        data.kiraraCatboxTicks = Math.max(0, nbt.getIntOr("kiraraBox", 0));
-        data.ayakaSprintInvisTicks = Math.max(0, nbt.getIntOr("ayakaInv", 0));
-        data.monaSprintInvisTicks = Math.max(0, nbt.getIntOr("monaInv", 0));
-        data.candaceHoldShieldTicks = Math.max(0, nbt.getIntOr("candShd", 0));
-        data.laylaStarCount = Math.max(0, Math.min(4, nbt.getIntOr("laylaSt", 0)));
-        data.cynoEndseerTicks = Math.max(0, nbt.getIntOr("cynoEye", 0));
-        data.alhaithamMirrorCount = Math.max(0, Math.min(3, nbt.getIntOr("alhMir", 0)));
-        data.dehyaFlurryTicks = Math.max(0, nbt.getIntOr("dehyaQ", 0));
-        data.lynetteShadowTicks = Math.max(0, nbt.getIntOr("lynE", 0));
-        data.freminetPersTicks = Math.max(0, nbt.getIntOr("fremQ", 0));
-        data.lyneyHatCrawlTicks = Math.max(0, nbt.getIntOr("lyneyQ", 0));
-        data.neuvChargeTicks = Math.max(0, nbt.getIntOr("neuvCh", 0));
-        data.neuvBeamTicks = Math.max(0, nbt.getIntOr("neuvBm", 0));
-        data.kachinaMountedTicks = Math.max(0, nbt.getIntOr("kachMnt", 0));
-        data.mualaniSurfTicks = Math.max(0, nbt.getIntOr("mualSurf", 0));
-        data.mualaniWaveStacks = data.mualaniSurfTicks > 0 ? Math.max(0, Math.min(3, nbt.getIntOr("mualWave", 0))) : 0;
-        data.chascaFlightTicks = Math.max(0, nbt.getIntOr("chascFly", 0));
-        data.chascaBulletsLoaded = Math.max(0, Math.min(6, nbt.getIntOr("chascB", 0)));
-        data.chascaBulletElements = nbt.getIntOr("chascBE", 0);
-        data.ifaFlightTicks = Math.max(0, nbt.getIntOr("ifaFly", 0));
-        data.mavuikaSunringTicks = Math.max(0, nbt.getIntOr("mavSun", 0));
-        data.mavuikaBikeTicks = Math.max(0, nbt.getIntOr("mavBike", 0));
-        data.varesaPlungeReadyTicks = Math.max(0, nbt.getIntOr("varRdy", 0));
-        data.flinsMiniBurstReadyTicks = Math.max(0, nbt.getIntOr("flinRdy", 0));
-        data.anastasyaMode = Math.max(0, Math.min(2, nbt.getIntOr("anasM", 0)));
-        data.anastasyaStellarRemaining = Math.max(0, nbt.getIntOr("anasSt", 0));
-        data.anastasyaModeTicks = Math.max(0, nbt.getIntOr("anasT", 0));
-        data.sandroneMechTicks = Math.max(0, nbt.getIntOr("sandM", 0));
-        data.vesnaFlightTicks = Math.max(0, nbt.getIntOr("vesnFly", 0));
-        data.vesnaStellarInfusionTicks = Math.max(0, nbt.getIntOr("vesnInf", 0));
-        data.vesnaSpecialEReadyTicks = Math.max(0, nbt.getIntOr("vesnSpE", 0));
-        data.neferStrikeCharges = Math.max(0, Math.min(3, nbt.getIntOr("neferCh", 0)));
-        data.durinForm = Math.max(0, Math.min(2, nbt.getIntOr("durinF", 0)));
-        data.durinFormWindowTicks = Math.max(0, nbt.getIntOr("durinFT", 0));
-        data.columbinaHaloTicks = Math.max(0, nbt.getIntOr("colHalo", 0));
-        data.mizukiFloatTicks = Math.max(0, nbt.getIntOr("mizFlt", 0));
-        data.tartagliaMeleeTicks = Math.max(0, nbt.getIntOr("tartMel", 0));
-        data.freminetPersTimerTicks = Math.max(0, nbt.getIntOr("fremPT", 0));
-        data.freminetPersLevel = data.freminetPersTimerTicks > 0 ? Math.max(0, Math.min(4, nbt.getIntOr("fremPL", 0))) : 0;
-        data.skirkVoidRifts = Math.max(0, Math.min(3, nbt.getIntOr("skirkVR", 0)));
-        data.skirkStanceTicks = Math.max(0, nbt.getIntOr("skirkSt", 0));
-        data.iansanBurstTicks = Math.max(0, nbt.getIntOr("ianQT", 0));
-        data.iansanKineticScore = data.iansanBurstTicks > 0 ? Math.max(0f, Math.min(100f, nbt.getFloatOr("ianKin", 0f))) : 0f;
-        data.citlaliItzpapaTicks = Math.max(0, nbt.getIntOr("citItz", 0));
-        data.nicoleChestActive = nbt.getBooleanOr("nicCh", false);
-        if (data.nicoleChestActive) {
-            data.nicoleChestX = nbt.getIntOr("nicCx", 0);
-            data.nicoleChestY = nbt.getIntOr("nicCy", 0);
-            data.nicoleChestZ = nbt.getIntOr("nicCz", 0);
-            data.nicoleChestDim = nbt.getStringOr("nicCd", "");
-            if (data.nicoleChestDim.isEmpty()) data.nicoleChestActive = false;
+        this.zibaiPhaseTicks = Math.max(0, nbt.getIntOr("zibaiPhase", 0));
+        this.zibaiRadiance = Math.max(0f, Math.min(100f, nbt.getFloatOr("zibaiRad", 0f)));
+        this.zibaiStridesUsed = Math.max(0, nbt.getIntOr("zibaiStrides", 0));
+        this.columbinaRippleTicks = Math.max(0, nbt.getIntOr("colRipple", 0));
+        this.columbinaGravity = Math.max(0f, Math.min(60f, nbt.getFloatOr("colGrav", 0f)));
+        this.columbinaDominantLunar = Math.max(0, Math.min(2, nbt.getIntOr("colDomType", 0)));
+        this.columbinaDomainTicks = Math.max(0, nbt.getIntOr("colDomT", 0));
+        this.columbinaDomainX = nbt.getDoubleOr("colDX", 0.0);
+        this.columbinaDomainY = nbt.getDoubleOr("colDY", 0.0);
+        this.columbinaDomainZ = nbt.getDoubleOr("colDZ", 0.0);
+        this.ineffaBirgittaTicks = Math.max(0, nbt.getIntOr("inefBirgT", 0));
+        this.ineffaBirgittaX = nbt.getDoubleOr("inefBX", 0.0);
+        this.ineffaBirgittaY = nbt.getDoubleOr("inefBY", 0.0);
+        this.ineffaBirgittaZ = nbt.getDoubleOr("inefBZ", 0.0);
+        this.moondriftTicks = Math.max(0, nbt.getIntOr("mdTicks", 0));
+        this.moondriftTriggerCount = Math.max(0, Math.min(6, nbt.getIntOr("mdCnt", 0)));
+        this.moondriftX = nbt.getDoubleOr("mdX", 0.0);
+        this.moondriftY = nbt.getDoubleOr("mdY", 0.0);
+        this.moondriftZ = nbt.getDoubleOr("mdZ", 0.0);
+        this.thundercloudTicks = Math.max(0, nbt.getIntOr("tcTicks", 0));
+        this.thundercloudX = nbt.getDoubleOr("tcX", 0.0);
+        this.thundercloudY = nbt.getDoubleOr("tcY", 0.0);
+        this.thundercloudZ = nbt.getDoubleOr("tcZ", 0.0);
+        this.gcsim.hudGaugeLabel = nbt.getStringOr("gHudL", "");
+        this.gcsim.hudGaugeValue = Math.max(0f, nbt.getFloatOr("gHudV", 0f));
+        this.gcsim.hudGaugeMax = Math.max(1f, nbt.getFloatOr("gHudM", 100f));
+        this.gcsim.hudGaugeRgb = nbt.getIntOr("gHudC", 0xFFFFFF);
+        this.gcsim.activeNightsoulValue = Math.max(0f, nbt.getFloatOr("nsVal", 0f));
+        this.gcsim.activeNightsoulMax = Math.max(1f, nbt.getFloatOr("nsMax", 100f));
+        this.gcsim.activeNightsoulBlessing = this.gcsim.activeNightsoulValue > 0f;
+        this.electroMcBurstTicks = Math.max(0, nbt.getIntOr("emcQ", 0));
+        this.pyroMcRingTicks = Math.max(0, nbt.getIntOr("pmcE", 0));
+        this.fischlOzBirdTicks = Math.max(0, nbt.getIntOr("fischlBird", 0));
+        this.noelleBurstTicks = Math.max(0, nbt.getIntOr("noelleQ", 0));
+        this.noelleSpinTicks = Math.max(0, nbt.getIntOr("noelleSpin", 0));
+        this.razorWolfBurstTicks = Math.max(0, nbt.getIntOr("razorQ", 0));
+        this.eulaLightfallTicks = Math.max(0, nbt.getIntOr("eulaQT", 0));
+        this.eulaLightfallStacks = Math.max(0, nbt.getIntOr("eulaQS", 0));
+        this.xianglingPyronadoTicks = Math.max(0, nbt.getIntOr("xlQ", 0));
+        this.xingqiuSkillSwordTicks = Math.max(0, nbt.getIntOr("xqE", 0));
+        this.xingqiuRaincutterTicks = Math.max(0, nbt.getIntOr("xqQ", 0));
+        this.yanfeiSealCount = Math.max(0, nbt.getIntOr("yfSeals", 0));
+        this.yanfeiSealTicks = this.yanfeiSealCount > 0 ? 120 : 0;
+        this.yunjinFlagTicks = Math.max(0, nbt.getIntOr("yjQ", 0));
+        this.yunjinHoldFlagTicks = Math.max(0, nbt.getIntOr("yjHold", 0));
+        this.qiqiHeraldTicks = Math.max(0, nbt.getIntOr("qiqiE", 0));
+        this.qiqiHeraldSpinTicks = Math.max(0, nbt.getIntOr("qiqiSpin", 0));
+        this.lisaHoldAtmosphereTicks = Math.max(0, nbt.getIntOr("lisaSky", 0));
+        this.keqingUltDarkSkyTicks = Math.max(0, nbt.getIntOr("kqSky", 0));
+        this.beidouBurstTicks = Math.max(0, nbt.getIntOr("beidouQ", 0));
+        this.ningguangPassThroughBuffTicks = Math.max(0, nbt.getIntOr("ningGeo", 0));
+        this.yelanLifelineTicks = Math.max(0, nbt.getIntOr("yelanE", 0));
+        this.yelanDiceTicks = Math.max(0, nbt.getIntOr("yelanQ", 0));
+        this.sayuRollTicks = Math.max(0, nbt.getIntOr("sayuRoll", 0));
+        this.sayuRollElement = this.sayuRollTicks > 0 ? Element.fromId(nbt.getStringOr("sayuEl", "anemo")) : Element.ANEMO;
+        this.saraWingsTicks = Math.max(0, nbt.getIntOr("saraW", 0));
+        this.gorouQMovingTicks = Math.max(0, nbt.getIntOr("gorouQ", 0));
+        this.kukiRingTicks = Math.max(0, nbt.getIntOr("kukiE", 0));
+        this.kukiRingPulseTicks = Math.max(0, nbt.getIntOr("kukiP", 0));
+        this.kiraraCatboxTicks = Math.max(0, nbt.getIntOr("kiraraBox", 0));
+        this.ayakaSprintInvisTicks = Math.max(0, nbt.getIntOr("ayakaInv", 0));
+        this.monaSprintInvisTicks = Math.max(0, nbt.getIntOr("monaInv", 0));
+        this.candaceHoldShieldTicks = Math.max(0, nbt.getIntOr("candShd", 0));
+        this.laylaStarCount = Math.max(0, Math.min(4, nbt.getIntOr("laylaSt", 0)));
+        this.cynoEndseerTicks = Math.max(0, nbt.getIntOr("cynoEye", 0));
+        this.alhaithamMirrorCount = Math.max(0, Math.min(3, nbt.getIntOr("alhMir", 0)));
+        this.dehyaFlurryTicks = Math.max(0, nbt.getIntOr("dehyaQ", 0));
+        this.lynetteShadowTicks = Math.max(0, nbt.getIntOr("lynE", 0));
+        this.freminetPersTicks = Math.max(0, nbt.getIntOr("fremQ", 0));
+        this.lyneyHatCrawlTicks = Math.max(0, nbt.getIntOr("lyneyQ", 0));
+        this.neuvChargeTicks = Math.max(0, nbt.getIntOr("neuvCh", 0));
+        this.neuvBeamTicks = Math.max(0, nbt.getIntOr("neuvBm", 0));
+        this.kachinaMountedTicks = Math.max(0, nbt.getIntOr("kachMnt", 0));
+        this.mualaniSurfTicks = Math.max(0, nbt.getIntOr("mualSurf", 0));
+        this.mualaniWaveStacks = this.mualaniSurfTicks > 0 ? Math.max(0, Math.min(3, nbt.getIntOr("mualWave", 0))) : 0;
+        this.chascaFlightTicks = Math.max(0, nbt.getIntOr("chascFly", 0));
+        this.chascaBulletsLoaded = Math.max(0, Math.min(6, nbt.getIntOr("chascB", 0)));
+        this.chascaBulletElements = nbt.getIntOr("chascBE", 0);
+        this.ifaFlightTicks = Math.max(0, nbt.getIntOr("ifaFly", 0));
+        this.mavuikaSunringTicks = Math.max(0, nbt.getIntOr("mavSun", 0));
+        this.mavuikaBikeTicks = Math.max(0, nbt.getIntOr("mavBike", 0));
+        this.varesaPlungeReadyTicks = Math.max(0, nbt.getIntOr("varRdy", 0));
+        this.flinsMiniBurstReadyTicks = Math.max(0, nbt.getIntOr("flinRdy", 0));
+        this.anastasyaMode = Math.max(0, Math.min(2, nbt.getIntOr("anasM", 0)));
+        this.anastasyaStellarRemaining = Math.max(0, nbt.getIntOr("anasSt", 0));
+        this.anastasyaModeTicks = Math.max(0, nbt.getIntOr("anasT", 0));
+        this.sandroneMechTicks = Math.max(0, nbt.getIntOr("sandM", 0));
+        this.vesnaFlightTicks = Math.max(0, nbt.getIntOr("vesnFly", 0));
+        this.vesnaStellarInfusionTicks = Math.max(0, nbt.getIntOr("vesnInf", 0));
+        this.vesnaSpecialEReadyTicks = Math.max(0, nbt.getIntOr("vesnSpE", 0));
+        this.neferStrikeCharges = Math.max(0, Math.min(3, nbt.getIntOr("neferCh", 0)));
+        this.durinForm = Math.max(0, Math.min(2, nbt.getIntOr("durinF", 0)));
+        this.durinFormWindowTicks = Math.max(0, nbt.getIntOr("durinFT", 0));
+        this.columbinaHaloTicks = Math.max(0, nbt.getIntOr("colHalo", 0));
+        this.mizukiFloatTicks = Math.max(0, nbt.getIntOr("mizFlt", 0));
+        this.tartagliaMeleeTicks = Math.max(0, nbt.getIntOr("tartMel", 0));
+        this.freminetPersTimerTicks = Math.max(0, nbt.getIntOr("fremPT", 0));
+        this.freminetPersLevel = this.freminetPersTimerTicks > 0 ? Math.max(0, Math.min(4, nbt.getIntOr("fremPL", 0))) : 0;
+        this.skirkVoidRifts = Math.max(0, Math.min(3, nbt.getIntOr("skirkVR", 0)));
+        this.skirkStanceTicks = Math.max(0, nbt.getIntOr("skirkSt", 0));
+        this.iansanBurstTicks = Math.max(0, nbt.getIntOr("ianQT", 0));
+        this.iansanKineticScore = this.iansanBurstTicks > 0 ? Math.max(0f, Math.min(100f, nbt.getFloatOr("ianKin", 0f))) : 0f;
+        this.citlaliItzpapaTicks = Math.max(0, nbt.getIntOr("citItz", 0));
+        this.nicoleChestActive = nbt.getBooleanOr("nicCh", false);
+        if (this.nicoleChestActive) {
+            this.nicoleChestX = nbt.getIntOr("nicCx", 0);
+            this.nicoleChestY = nbt.getIntOr("nicCy", 0);
+            this.nicoleChestZ = nbt.getIntOr("nicCz", 0);
+            this.nicoleChestDim = nbt.getStringOr("nicCd", "");
+            if (this.nicoleChestDim.isEmpty()) this.nicoleChestActive = false;
         }
-        data.illugaPathlightActive = nbt.getBooleanOr("ilPath", false);
-        data.sanctifyingElixirs = Math.max(0, nbt.getIntOr("elixirs", 0));
-        data.kinichGrappleTicks = Math.max(0, nbt.getIntOr("kinGr", 0));
-        data.kinichNightsoulCannonPts = data.kinichGrappleTicks > 0 ? Math.max(0, Math.min(20, nbt.getIntOr("kinPts", 0))) : 0;
-        data.mikaDetectorStacks = Math.max(0, Math.min(4, nbt.getIntOr("mikaDet", 0)));
-        data.deployables.clear();
+        this.illugaPathlightActive = nbt.getBooleanOr("ilPath", false);
+        this.sanctifyingElixirs = Math.max(0, nbt.getIntOr("elixirs", 0));
+        this.kinichGrappleTicks = Math.max(0, nbt.getIntOr("kinGr", 0));
+        this.kinichNightsoulCannonPts = this.kinichGrappleTicks > 0 ? Math.max(0, Math.min(20, nbt.getIntOr("kinPts", 0))) : 0;
+        this.mikaDetectorStacks = Math.max(0, Math.min(4, nbt.getIntOr("mikaDet", 0)));
+        this.deployables.clear();
         if (nbt.contains("deps")) {
             ListTag depList = nbt.getListOrEmpty("deps");
             for (int i = 0; i < depList.size(); i++) {
                 CompoundTag dt = depList.getCompoundOrEmpty(i);
                 int rem = Math.max(0, dt.getIntOr("t", 0));
                 if (rem <= 0) continue;
-                data.deployables.add(new ActiveDeployable(
+                this.deployables.add(new ActiveDeployable(
                         dt.getStringOr("k", ""),
                         dt.getStringOr("o", ""),
                         Element.fromId(dt.getStringOr("e", "anemo")),
@@ -2234,140 +2449,106 @@ public class PlayerGenshinData {
                 ));
             }
         }
-        if (nbt.contains("gemTiers")) {
-            CompoundTag gemsTag = nbt.getCompoundOrEmpty("gemTiers");
-            for (Element el : Element.sevenElements()) {
-                int[] raw = gemsTag.getIntArray(el.id()).orElse(new int[]{0, 0, 0, 0});
-                int[] fixed = new int[4];
-                for (int t = 0; t < Math.min(4, raw.length); t++) {
-                    fixed[t] = Math.max(0, raw[t]);
-                }
-                data.elementalGemTiers.put(el, fixed);
-            }
-        } else if (nbt.contains("gems")) {
-            // Migrate legacy single-tier gem counts into Tier 0 Grains so existing players keep their gems
-            CompoundTag gemsTag = nbt.getCompoundOrEmpty("gems");
-            for (Element el : Element.sevenElements()) {
-                data.elementalGemTiers.put(el, new int[]{Math.max(0, gemsTag.getIntOr(el.id(), 0)), 0, 0, 0});
-            }
-        }
-        if (nbt.contains("oculi")) {
-            CompoundTag oculiTag = nbt.getCompoundOrEmpty("oculi");
-            for (Element el : Element.sevenElements()) {
-                data.oculiCollected.put(el, Math.max(0, oculiTag.getIntOr(el.id(), 0)));
-            }
-        }
-        int mastery = com.genshincraft.progression.TravelerOculiProgression.computeTravelerMasteryPoints(data);
-        float defaultHeal = com.genshincraft.progression.TravelerOculiProgression.statueMaxStoredHeal(mastery);
-        data.statueStoredHeal = Math.max(0f, Math.min(defaultHeal, nbt.getFloatOr("statueHeal", defaultHeal)));
-
-        ListTag presetList = nbt.getListOrEmpty("teamPresets");
-        for (int i = 0; i < Math.min(TEAM_PRESET_COUNT, presetList.size()); i++) {
-            CompoundTag pt = presetList.getCompoundOrEmpty(i);
-            String pname = pt.getStringOr("name", "Team " + (i + 1));
-            data.teamPresetNames[i] = pname.isBlank() ? ("Team " + (i + 1)) : pname;
-            ListTag members = pt.getListOrEmpty("m");
-            for (int s = 0; s < Math.min(4, members.size()); s++) {
-                String cid = members.getStringOr(s, "");
-                data.teamPresets[i][s] = cid.isEmpty() ? null : cid;
-            }
-        }
-
-        data.ensureInitialized();
-        return data;
     }
 
     /**
-     * Sorts character IDs so current active party members ALWAYS appear first in slot order [1], [2], [3], [4],
-     * followed by all remaining owned characters in their original order.
+     * Full progression fingerprint (menu signature + gems, oculi, banners, recipes, pity, XP, materials).
+     * When unchanged during periodic 0.5s ticks, the server skips full NBT serialization completely!
      */
-    public static List<String> sortRosterTeamFirst(List<String> characterIds, String[] party) {
-        if (characterIds == null || characterIds.size() <= 1 || party == null) return characterIds;
-        List<String> sorted = new ArrayList<>(characterIds);
-        sorted.sort((a, b) -> {
-            int pa = -1;
-            int pb = -1;
-            for (int i = 0; i < party.length; i++) {
-                if (a != null && a.equals(party[i]) && pa < 0) pa = i;
-                if (b != null && b.equals(party[i]) && pb < 0) pb = i;
-            }
-            boolean aIn = pa >= 0;
-            boolean bIn = pb >= 0;
-            if (aIn != bIn) return aIn ? -1 : 1;
-            if (aIn) return Integer.compare(pa, pb);
-            return 0;
-        });
-        return sorted;
-    }
-
-    /**
-     * Order-independent structural fingerprint of player progression & equipment state for UI menus.
-     * Prevents periodic 0.5s server sync packets from needlessly tearing down and rebuilding
-     * Artifact Grid widgets when nothing structurally changed (eliminates Artifact menu flicker!).
-     */
-    public static long computeMenuSyncSignature(PlayerGenshinData data) {
+    public static long computeFullSyncSignature(PlayerGenshinData data) {
         if (data == null) return 0L;
-        long h = 0x9E3779B97F4A7C15L;
-        h = h * 31L + data.activePartyIndex;
-        h = h * 31L + (data.combatSwapLockTicks > 0 ? 1L : 0L);
-        h = h * 31L + data.talentBooks;
-        h = h * 31L + data.dustOfAzoth;
-        h = h * 31L + data.roster.size();
-        h = h * 31L + data.weapons.size();
-        h = h * 31L + data.artifacts.size();
-        for (int i = 0; i < 4; i++) {
-            h = h * 31L + (data.party[i] == null ? 0L : data.party[i].hashCode());
-        }
-        for (int p = 0; p < TEAM_PRESET_COUNT; p++) {
-            h = h * 31L + (data.teamPresetNames[p] == null ? 0L : data.teamPresetNames[p].hashCode());
-            for (int s = 0; s < 4; s++) {
-                String cid = data.teamPresets[p][s];
-                h = h * 31L + (cid == null ? 0L : cid.hashCode());
+        long h = computePersistentUiSignature(data);
+        h = h * 31L + data.characterExpPool;
+        h = h * 31L + data.crowns;
+        h = h * 31L + data.weaponOre;
+        h = h * 31L + data.artifactEssence;
+        h = h * 31L + data.mora;
+        h = h * 31L + data.sanctifyingElixirs;
+        h = h * 31L + data.unlockedBanners.size();
+        h = h * 31L + data.unlockedRecipes.size();
+        h = h * 31L + data.pity.starglitter;
+        h = h * 31L + data.pity.stardust;
+        h = h * 31L + data.pity.shared.fiveStarPity;
+        h = h * 31L + data.pity.shared.fourStarPity;
+        h = h * 31L + data.pity.shared.totalPulls;
+        for (Element el : Element.sevenElements()) {
+            h = h * 31L + data.getOculiCount(el);
+            int[] tiers = data.elementalGemTiers.get(el);
+            if (tiers != null) {
+                for (int t : tiers) h = h * 31L + t;
             }
         }
-        long rosterMix = 0L;
+        long xpMix = 0L;
         for (CharacterInstance c : data.roster.values()) {
-            long ch = c.characterId.hashCode();
-            ch = ch * 31L + c.level;
-            ch = ch * 31L + c.ascension;
-            ch = ch * 31L + c.constellation;
-            ch = ch * 31L + c.normalTalent;
-            ch = ch * 31L + c.skillTalent;
-            ch = ch * 31L + c.burstTalent;
-            ch = ch * 31L + (c.useAlternateSkin ? 1 : 0);
-            ch = ch * 31L + (c.equippedWeaponUuid == null ? 0L : c.equippedWeaponUuid.hashCode());
-            for (UUID aid : c.equippedArtifactUuids) {
-                ch = ch * 31L + (aid == null ? 0L : aid.hashCode());
-            }
-            rosterMix ^= Long.rotateLeft(ch * 0xBF58476D1CE4E5B9L, 17);
+            xpMix ^= Long.rotateLeft((c.characterId.hashCode() * 31L + c.xp) * 0x9E3779B97F4A7C15L, 7);
         }
-        h ^= rosterMix;
+        return h ^ xpMix;
+    }
 
-        long wepMix = 0L;
-        for (WeaponInstance w : data.weapons.values()) {
-            long wh = w.uuid.hashCode();
-            wh = wh * 31L + w.level;
-            wh = wh * 31L + w.ascension;
-            wh = wh * 31L + w.refinement;
-            wepMix ^= Long.rotateLeft(wh * 0x94D049BB133111EBL, 11);
+    /**
+     * Lightweight runtime HUD/combat fingerprint for periodic 0.5s sync deduplication.
+     * When identical to the previous tick (e.g., player standing idle out of combat), ZERO packets are sent!
+     */
+    public static long computeRuntimeHudSignature(PlayerGenshinData data, float shieldHp, float shieldMaxHp,
+                                                  String shieldEl, String shieldOwner) {
+        if (data == null) return 0L;
+        long h = 0x517CC1B727220A95L;
+        h = h * 31L + data.activePartyIndex;
+        h = h * 31L + Math.round(shieldHp * 10f);
+        h = h * 31L + Math.round(shieldMaxHp * 10f);
+        h = h * 31L + (shieldEl == null ? 0 : shieldEl.hashCode());
+        h = h * 31L + (shieldOwner == null ? 0 : shieldOwner.hashCode());
+        h = h * 31L + Math.round(data.statueStoredHeal * 10f);
+        h = h * 31L + data.combatSwapLockTicks;
+        h = h * 31L + data.barbaraC6CooldownTicks;
+        h = h * 31L + data.burstAnimTicks;
+        h = h * 31L + data.foodStaminaBuffTicks;
+        h = h * 31L + data.verdantDewStacks;
+        h = h * 31L + data.laumaPaleHymnStacks + data.laumaPaleHymnTicks * 37L + data.laumaSanctuaryTicks * 13L;
+        h = h * 31L + data.nilouWaterRingTicks + data.barbaraLoopTicks * 7L + data.nahidaShrineTicks * 17L;
+        h = h * 31L + data.bennettFieldTicks + data.raidenEyeTicks * 11L + data.anemoTornadoTicks * 19L;
+        h = h * 31L + data.bowFastChargeTicks + data.bowFastChargeCharges * 23L + data.dionaBurstTicks * 29L;
+        h = h * 31L + data.chongyunFieldTicks + data.candaceInfusionTicks * 31L + (data.wandererFlyingActive ? 1 : 0);
+        h = h * 31L + Math.round(data.wandererFlightPoints * 2f) + data.polestarFieldTicks * 7L + data.amberRainTicks * 13L;
+        h = h * 31L + data.kaeyaBurstTicks + data.kaeyaBurstAgeTicks * 5L + data.zibaiPhaseTicks * 17L + Math.round(data.zibaiRadiance);
+        h = h * 31L + data.columbinaRippleTicks + Math.round(data.columbinaGravity) + data.columbinaDomainTicks * 7L;
+        h = h * 31L + data.ineffaBirgittaTicks + data.moondriftTicks * 11L + data.thundercloudTicks * 13L;
+        h = h * 31L + Math.round(data.gcsim.hudGaugeValue * 4f) + Math.round(data.gcsim.activeNightsoulValue * 4f);
+        h = h * 31L + (data.gcsim.hudGaugeLabel == null ? 0 : data.gcsim.hudGaugeLabel.hashCode());
+        h = h * 31L + data.electroMcBurstTicks + data.pyroMcRingTicks + data.fischlOzBirdTicks + data.noelleBurstTicks + data.noelleSpinTicks;
+        h = h * 31L + data.razorWolfBurstTicks + data.eulaLightfallTicks + data.eulaLightfallStacks * 17L + data.xianglingPyronadoTicks;
+        h = h * 31L + data.xingqiuSkillSwordTicks + data.xingqiuRaincutterTicks + data.yanfeiSealCount * 13L + data.yunjinFlagTicks + data.yunjinHoldFlagTicks;
+        h = h * 31L + data.qiqiHeraldTicks + data.qiqiHeraldSpinTicks + data.lisaHoldAtmosphereTicks + data.keqingUltDarkSkyTicks + data.beidouBurstTicks;
+        h = h * 31L + data.ningguangPassThroughBuffTicks + data.yelanLifelineTicks + data.yelanDiceTicks + data.sayuRollTicks + data.saraWingsTicks;
+        h = h * 31L + data.gorouQMovingTicks + data.kukiRingTicks + data.kiraraCatboxTicks + data.ayakaSprintInvisTicks + data.monaSprintInvisTicks;
+        h = h * 31L + data.candaceHoldShieldTicks + data.laylaStarCount * 11L + data.cynoEndseerTicks + data.alhaithamMirrorCount * 13L + data.dehyaFlurryTicks;
+        h = h * 31L + data.lynetteShadowTicks + data.freminetPersTicks + data.lyneyHatCrawlTicks + data.neuvChargeTicks + data.neuvBeamTicks + data.kachinaMountedTicks;
+        h = h * 31L + data.mualaniSurfTicks + data.mualaniWaveStacks * 7L + data.chascaFlightTicks + data.chascaBulletsLoaded * 19L + data.ifaFlightTicks;
+        h = h * 31L + data.mavuikaSunringTicks + data.mavuikaBikeTicks + data.varesaPlungeReadyTicks + data.flinsMiniBurstReadyTicks;
+        h = h * 31L + data.anastasyaMode * 31L + data.anastasyaStellarRemaining * 13L + data.anastasyaModeTicks + data.sandroneMechTicks;
+        h = h * 31L + data.vesnaFlightTicks + data.vesnaStellarInfusionTicks + data.vesnaSpecialEReadyTicks + data.neferStrikeCharges * 7L;
+        h = h * 31L + data.durinForm * 17L + data.durinFormWindowTicks + data.columbinaHaloTicks + data.mizukiFloatTicks + data.tartagliaMeleeTicks;
+        h = h * 31L + data.freminetPersTimerTicks + data.freminetPersLevel * 13L + data.skirkVoidRifts * 19L + data.skirkStanceTicks;
+        h = h * 31L + data.iansanBurstTicks + Math.round(data.iansanKineticScore) + data.citlaliItzpapaTicks;
+        h = h * 31L + (data.nicoleChestActive ? (data.nicoleChestX * 31L + data.nicoleChestY * 17L + data.nicoleChestZ * 13L) : 0L);
+        h = h * 31L + (data.illugaPathlightActive ? 1L : 0L) + data.kinichGrappleTicks * 7L + data.kinichNightsoulCannonPts * 13L + data.mikaDetectorStacks * 17L;
+        h = h * 31L + data.deployables.size();
+        for (int i = 0; i < data.deployables.size(); i++) {
+            ActiveDeployable dep = data.deployables.get(i);
+            h = h * 31L + dep.remainingTicks + Math.round(dep.x) * 7L + Math.round(dep.z) * 13L;
         }
-        h ^= wepMix;
-
-        long artMix = 0L;
-        for (ArtifactInstance a : data.artifacts.values()) {
-            long ah = a.uuid.hashCode();
-            ah = ah * 31L + a.set.ordinal();
-            ah = ah * 31L + a.slot.index();
-            ah = ah * 31L + a.rarity;
-            ah = ah * 31L + a.level;
-            ah = ah * 31L + (a.mainStat == null ? 0 : a.mainStat.ordinal());
-            ah = ah * 31L + (a.locked ? 1 : 0);
-            for (Map.Entry<com.genshincraft.character.StatType, Double> sub : a.substats.entrySet()) {
-                ah = ah * 31L + sub.getKey().ordinal();
-                ah = ah * 31L + Math.round(sub.getValue() * 10000.0);
-            }
-            artMix ^= Long.rotateLeft(ah * 0xD6E8FEB86659FD93L, 23);
+        for (int i = 0; i < 4; i++) {
+            String cid = data.party[i];
+            CharacterInstance ci = cid == null ? null : data.roster.get(cid);
+            if (ci == null) continue;
+            h = h * 31L + Math.round(ci.currentHp * 20f);
+            h = h * 31L + Math.round(ci.currentEnergy * 10f);
+            h = h * 31L + ci.skillCooldownTicks;
+            h = h * 31L + ci.burstCooldownTicks;
+            h = h * 31L + ci.infusionTicks;
+            h = h * 31L + (ci.ko ? 1 : 0);
+            h = h * 31L + ci.skillRecastStep * 7L + ci.skillRecastWindowTicks + ci.skillCharges * 13L;
         }
-        return h ^ artMix;
+        return h;
     }
 }

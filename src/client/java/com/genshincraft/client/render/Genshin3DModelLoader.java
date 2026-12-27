@@ -1,26 +1,32 @@
 package com.genshincraft.client.render;
 
 import com.genshincraft.GenshinCraftMod;
+import com.genshincraft.model3d.BoundedLruCache;
 import com.genshincraft.model3d.Genshin3DModelData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
 import java.io.InputStream;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Lazily loads and caches Blender-exported 3D articulated Genshin Impact character models
+ * Lazily loads and LRU-caches Blender-exported 3D articulated Genshin Impact character models
  * ({@code models3d/<id>.gcmodel} + official 2x2 diffuse atlas {@code textures/models3d/<id>.png}),
- * supporting Lv.100 Alternate Outfits ({@code <id>_alt}) with clean fallback to default models
- * or HD skins for unreleased/Nod-Krai characters without FBX files.
+ * automatically evicting least-recently-used meshes & releasing their 4-16 MB GPU diffuse textures
+ * so memory and VRAM stay strictly bounded across long sessions!
  */
 public final class Genshin3DModelLoader {
     public record LoadedCharacterModel(String key, Genshin3DModelData mesh, Identifier textureId) {}
 
-    private static final Map<String, Optional<LoadedCharacterModel>> CACHE = new ConcurrentHashMap<>();
+    public static final int MAX_CACHED_MODELS = 12;
+
+    private static final BoundedLruCache<String, Optional<LoadedCharacterModel>> CACHE =
+            new BoundedLruCache<>(MAX_CACHED_MODELS, (key, opt) -> {
+                if (opt != null && opt.isPresent()) {
+                    releaseTextureSafely(opt.get().textureId());
+                }
+            });
 
     private Genshin3DModelLoader() {}
 
@@ -41,9 +47,22 @@ public final class Genshin3DModelLoader {
         CACHE.clear();
     }
 
+    /** Safely releases an evicted 3D diffuse texture on the next render-thread tick (never mid-frame!). */
+    static void releaseTextureSafely(Identifier textureId) {
+        if (textureId == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        mc.execute(() -> {
+            Genshin3DCharacterLayer.evictCelRenderType(textureId);
+            if (mc.getTextureManager() != null) {
+                mc.getTextureManager().release(textureId);
+            }
+        });
+    }
+
     private static LoadedCharacterModel getByKey(String key) {
-        Optional<LoadedCharacterModel> cached = CACHE.computeIfAbsent(key, Genshin3DModelLoader::loadInternal);
-        return cached.orElse(null);
+        Optional<LoadedCharacterModel> cached = CACHE.getOrLoad(key, Genshin3DModelLoader::loadInternal);
+        return cached != null ? cached.orElse(null) : null;
     }
 
     private static Optional<LoadedCharacterModel> loadInternal(String key) {

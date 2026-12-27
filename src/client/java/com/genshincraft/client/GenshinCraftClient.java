@@ -126,6 +126,10 @@ public class GenshinCraftClient implements ClientModInitializer {
             ClientGenshinState.abyssalMoonActive = false;
             lastClientDimension = null;
             com.genshincraft.client.hud.WorldSenseOverlay.clearCache();
+            com.genshincraft.client.render.Genshin3DModelLoader.clearCache();
+            com.genshincraft.client.render.Genshin3DWeaponLoader.clearCache();
+            com.genshincraft.client.render.Genshin3DSkillObjLoader.clearCache();
+            com.genshincraft.client.render.Genshin3DCharacterLayer.clearRenderTypeCache();
             GitUpdateChecker.onDisconnect();
         });
 

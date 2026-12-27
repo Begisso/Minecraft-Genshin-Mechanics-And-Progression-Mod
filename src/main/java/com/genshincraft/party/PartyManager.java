@@ -548,6 +548,26 @@ public final class PartyManager {
     }
 
     private static final java.util.Map<java.util.UUID, Long> LAST_SYNC_TICK = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<java.util.UUID, Long> LAST_FULL_SYNC_TICK = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<java.util.UUID, Long> LAST_FULL_SYNC_SIG = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<java.util.UUID, Long> LAST_RUNTIME_SYNC_SIG = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Periodic safety full-sync cadence (30s) when progression has not changed; regular 0.5s ticks use lightweight delta sync! */
+    public static final long FULL_SYNC_SAFETY_INTERVAL_TICKS = 600L;
+
+    public static void clearSyncTracking(java.util.UUID playerUuid) {
+        if (playerUuid == null) return;
+        LAST_SYNC_TICK.remove(playerUuid);
+        LAST_FULL_SYNC_TICK.remove(playerUuid);
+        LAST_FULL_SYNC_SIG.remove(playerUuid);
+        LAST_RUNTIME_SYNC_SIG.remove(playerUuid);
+    }
+
+    public static void clearAllSyncTracking() {
+        LAST_SYNC_TICK.clear();
+        LAST_FULL_SYNC_TICK.clear();
+        LAST_FULL_SYNC_SIG.clear();
+        LAST_RUNTIME_SYNC_SIG.clear();
+    }
 
     /** Throttled sync for high-frequency events (e.g. Dragon Breath / DoT ticks on shields) to avoid NBT serialization spam. */
     public static void syncToClientThrottled(ServerPlayer player, int minIntervalTicks) {
@@ -555,25 +575,77 @@ public final class PartyManager {
         long now = player.level().getGameTime();
         Long last = LAST_SYNC_TICK.get(player.getUUID());
         if (last != null && (now - last) < minIntervalTicks) return;
-        syncToClient(player);
+        syncPeriodicToClient(player);
     }
 
-    public static void syncToClient(ServerPlayer player) {
+    /**
+     * Memory-optimized periodic 0.5s sync:
+     * - Sends a FULL NBT sync ONLY if progression/roster/weapons/artifacts/materials changed (or every 30s safety refresh).
+     * - Otherwise sends a tiny ~300-byte runtime-only delta NBT (applied IN-PLACE on client with zero roster/bag allocation),
+     *   or skips the packet completely when the player is idle and nothing changed!
+     */
+    public static void syncPeriodicToClient(ServerPlayer player) {
         if (player == null) return;
-        LAST_SYNC_TICK.put(player.getUUID(), player.level().getGameTime());
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance active = data.getActiveCharacter();
         if (!active.ko && player.isAlive()) {
             active.currentHp = player.getHealth();
         }
         AuraState aura = GenshinAttachments.getAura(player);
+        long now = player.level().getGameTime();
+        java.util.UUID uid = player.getUUID();
+
+        long fullSig = PlayerGenshinData.computeFullSyncSignature(data);
+        Long prevFullSig = LAST_FULL_SYNC_SIG.get(uid);
+        Long prevFullTick = LAST_FULL_SYNC_TICK.get(uid);
+        if (prevFullSig == null || prevFullSig != fullSig
+                || prevFullTick == null || (now - prevFullTick) >= FULL_SYNC_SAFETY_INTERVAL_TICKS) {
+            syncToClient(player);
+            return;
+        }
+
+        float sHp = aura.hasShield() ? aura.getShieldHp() : 0f;
+        float sMax = aura.hasShield() ? aura.getShieldMaxHp() : 0f;
+        String sEl = aura.getShieldElement().id();
+        String sOwn = aura.hasShield() ? aura.getShieldOwnerCharId() : "";
+        long rtSig = PlayerGenshinData.computeRuntimeHudSignature(data, sHp, sMax, sEl, sOwn);
+        Long prevRtSig = LAST_RUNTIME_SYNC_SIG.get(uid);
+        if (prevRtSig != null && prevRtSig == rtSig) {
+            return; // 100% idle — skip serialization & packet completely!
+        }
+
+        LAST_SYNC_TICK.put(uid, now);
+        LAST_RUNTIME_SYNC_SIG.put(uid, rtSig);
+        ServerPlayNetworking.send(player, new GenshinNetworking.SyncPlayerDataPayload(
+                data.toRuntimeHudNbt(),
+                data.activePartyIndex,
+                sHp, sMax, sEl, sOwn
+        ));
+    }
+
+    public static void syncToClient(ServerPlayer player) {
+        if (player == null) return;
+        long now = player.level().getGameTime();
+        java.util.UUID uid = player.getUUID();
+        LAST_SYNC_TICK.put(uid, now);
+        LAST_FULL_SYNC_TICK.put(uid, now);
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance active = data.getActiveCharacter();
+        if (!active.ko && player.isAlive()) {
+            active.currentHp = player.getHealth();
+        }
+        AuraState aura = GenshinAttachments.getAura(player);
+        float sHp = aura.hasShield() ? aura.getShieldHp() : 0f;
+        float sMax = aura.hasShield() ? aura.getShieldMaxHp() : 0f;
+        String sEl = aura.getShieldElement().id();
+        String sOwn = aura.hasShield() ? aura.getShieldOwnerCharId() : "";
+
+        LAST_FULL_SYNC_SIG.put(uid, PlayerGenshinData.computeFullSyncSignature(data));
+        LAST_RUNTIME_SYNC_SIG.put(uid, PlayerGenshinData.computeRuntimeHudSignature(data, sHp, sMax, sEl, sOwn));
         ServerPlayNetworking.send(player, new GenshinNetworking.SyncPlayerDataPayload(
                 data.toNbt(),
                 data.activePartyIndex,
-                aura.hasShield() ? aura.getShieldHp() : 0f,
-                aura.hasShield() ? aura.getShieldMaxHp() : 0f,
-                aura.getShieldElement().id(),
-                aura.hasShield() ? aura.getShieldOwnerCharId() : ""
+                sHp, sMax, sEl, sOwn
         ));
     }
 }
