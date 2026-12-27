@@ -170,7 +170,8 @@ public class AuraState {
     private int photosynthesisSourceLevel = 1;
     private double photosynthesisSourceEm = 0.0;
 
-    // 4. Luminescence (Photo + Cryo): light-blue transparent, cannot deal or take DMG, still moves/acts
+    // 4. Luminescence (Photo + Cryo): light-blue transparent, cannot deal DMG, allows elemental applications, takes ONLY Transformative reaction DMG (+50%)
+    public static final double LUMINESCENCE_TRANSFORMATIVE_MULTIPLIER = 1.50;
     private int luminescenceTicks = 0;
 
     // 5. Purify (Photo + Abyss): 1.5x Photo (or Abyss) DMG taken for 4 + 0.01*EM seconds
@@ -699,6 +700,17 @@ public class AuraState {
     public int getLuminescenceTicks() { return luminescenceTicks; }
     public void applyLuminescence(int durationTicks) {
         this.luminescenceTicks = Math.max(this.luminescenceTicks, Math.max(1, durationTicks));
+    }
+    /**
+     * While Luminescent, a target is immune to direct/non-transformative damage (0.0x),
+     * still allows elemental applications, and takes +50% DMG (1.5x) from Transformative reactions!
+     */
+    public double getLuminescenceTransformativeMultiplier(ReactionType reactionType) {
+        if (luminescenceTicks <= 0) return 1.0;
+        if (reactionType != null && reactionType.category() == ReactionType.Category.TRANSFORMATIVE) {
+            return LUMINESCENCE_TRANSFORMATIVE_MULTIPLIER;
+        }
+        return 0.0;
     }
 
     // 5. Purify (Photo + Abyss)

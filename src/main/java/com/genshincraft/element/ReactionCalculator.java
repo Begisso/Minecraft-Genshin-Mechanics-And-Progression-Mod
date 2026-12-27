@@ -285,11 +285,26 @@ public final class ReactionCalculator {
                         ReactionType.SWIRL, Element.CRYO, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;
             }
+            if (target.hasAura(Element.GEO)) {
+                // Sandstorm (Anemo -> innate Geo entity / Geo-Infused Dummy)
+                target.consumeAura(Element.GEO, 0.5f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.SANDSTORM, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.SANDSTORM, Element.GEO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
             return new ApplicationResult(false, reactions);
         }
 
-        // 2. GEO -> Crystallize (on Pyro/Hydro/Electro/Cryo/Abyss!) OR Root (on Dendro/Quicken!)
+        // 2. GEO -> Crystallize (on Pyro/Hydro/Electro/Cryo/Abyss!) OR Root (on Dendro/Quicken!) OR Sandstorm (on innate Anemo!)
         if (trigger == Element.GEO) {
+            if (target.hasAura(Element.ANEMO)) {
+                target.consumeAura(Element.ANEMO, 0.5f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.SANDSTORM, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.SANDSTORM, Element.GEO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
             if (target.hasAura(Element.DENDRO) || target.isQuickened()) {
                 float existingDendro = target.hasAura(Element.DENDRO) ? target.getGauge(Element.DENDRO) : target.getQuickenGauge();
                 float minGauge = Math.min(existingDendro, gaugeUnits);
@@ -367,6 +382,28 @@ public final class ReactionCalculator {
                         ReactionType.CORRUPT, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
                 reacted = true;
             }
+            if (target.hasAura(Element.PHOTO)) {
+                // Reverse Infrared (Pyro -> innate Photo enemy / Photo-Infused Dummy)
+                target.consumeAura(Element.PHOTO, 1.0f * gaugeUnits);
+                double irDmg = 3.0 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.INFRARED, Element.PYRO, 1.0, 0.0, irDmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ANEMO)) {
+                target.consumeAura(Element.ANEMO, 0.5f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.SWIRL, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.SWIRL, Element.PYRO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.GEO)) {
+                target.consumeAura(Element.GEO, 0.5f * gaugeUnits);
+                float shield = computeCrystallizeShield(attackerLevel, attackerEm);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.CRYSTALLIZE, Element.PYRO, 1.0, 0.0, 0.0, shield, false, false, false));
+                reacted = true;
+            }
         }
 
         // 4. HYDRO trigger
@@ -413,6 +450,28 @@ public final class ReactionCalculator {
                 target.consumeAura(Element.ABYSS, 1.0f * gaugeUnits);
                 reactions.add(new ReactionOutcome(
                         ReactionType.REPLICA, Element.HYDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.PHOTO)) {
+                // Reverse Dispersion (Hydro -> innate Photo enemy / Photo-Infused Dummy)
+                target.clearAura(Element.PHOTO);
+                double swirlDmg = computeTransformativeDamage(ReactionType.SWIRL, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.DISPERSION, Element.PHOTO, 1.0, 0.0, swirlDmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ANEMO)) {
+                target.consumeAura(Element.ANEMO, 0.5f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.SWIRL, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.SWIRL, Element.HYDRO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.GEO)) {
+                target.consumeAura(Element.GEO, 0.5f * gaugeUnits);
+                float shield = computeCrystallizeShield(attackerLevel, attackerEm);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.CRYSTALLIZE, Element.HYDRO, 1.0, 0.0, 0.0, shield, false, false, false));
                 reacted = true;
             }
         }
@@ -465,6 +524,28 @@ public final class ReactionCalculator {
                         ReactionType.DISRUPT, Element.CRYO, 1.0, 0.0, 0.0, 0f, false, false, false));
                 reacted = true;
             }
+            if (target.hasAura(Element.PHOTO)) {
+                // Reverse Luminescence (Cryo -> innate Photo enemy / Photo-Infused Dummy)
+                target.consumeAura(Element.PHOTO, 1.0f * gaugeUnits);
+                target.applyLuminescence(computeLuminescenceDurationTicks(attackerEm));
+                reactions.add(new ReactionOutcome(
+                        ReactionType.LUMINESCENCE, Element.CRYO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ANEMO)) {
+                target.consumeAura(Element.ANEMO, 0.5f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.SWIRL, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.SWIRL, Element.CRYO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.GEO)) {
+                target.consumeAura(Element.GEO, 0.5f * gaugeUnits);
+                float shield = computeCrystallizeShield(attackerLevel, attackerEm);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.CRYSTALLIZE, Element.CRYO, 1.0, 0.0, 0.0, shield, false, false, false));
+                reacted = true;
+            }
         }
 
         // 6. ELECTRO trigger
@@ -509,6 +590,29 @@ public final class ReactionCalculator {
                 target.applyQuicken(Math.max(0.8f, qGauge));
                 reactions.add(new ReactionOutcome(
                         ReactionType.QUICKEN, Element.DENDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.PHOTO)) {
+                // Reverse Ultraviolet (Electro -> innate Photo enemy / Photo-Infused Dummy)
+                target.consumeAura(Element.PHOTO, 1.0f * gaugeUnits);
+                target.applyUltraviolet(240, computeUltravioletBonus(attackerEm));
+                double uvDmg = computeTransformativeDamage(ReactionType.SUPERCONDUCT, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.ULTRAVIOLET, Element.ELECTRO, 1.0, 0.0, uvDmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ANEMO)) {
+                target.consumeAura(Element.ANEMO, 0.5f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.SWIRL, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.SWIRL, Element.ELECTRO, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.GEO)) {
+                target.consumeAura(Element.GEO, 0.5f * gaugeUnits);
+                float shield = computeCrystallizeShield(attackerLevel, attackerEm);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.CRYSTALLIZE, Element.ELECTRO, 1.0, 0.0, 0.0, shield, false, false, false));
                 reacted = true;
             }
         }
@@ -561,6 +665,23 @@ public final class ReactionCalculator {
                 double dmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
                 reactions.add(new ReactionOutcome(
                         ReactionType.WITHER, Element.ABYSS, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.PHOTO)) {
+                // Reverse Photosynthesis (Dendro -> innate Photo enemy / Photo-Infused Dummy)
+                target.consumeAura(Element.PHOTO, 0.5f * gaugeUnits);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.PHOTOSYNTHESIS, Element.DENDRO, 1.0, 0.0, 0.0, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.GEO)) {
+                // Reverse Root (Dendro -> innate Geo enemy / Geo-Infused Dummy)
+                float minGauge = Math.min(target.getGauge(Element.GEO), gaugeUnits);
+                target.consumeAura(Element.GEO, 0.5f * gaugeUnits);
+                target.applyRoot(computeRootDurationTicks(minGauge, targetIsPlayer));
+                double rootDmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.ROOT, Element.GEO, 1.0, 0.0, rootDmg, 0f, false, false, false));
                 reacted = true;
             }
         }
@@ -664,6 +785,20 @@ public final class ReactionCalculator {
                 double dmg = 0.5 * computeTransformativeDamage(ReactionType.BURNING, attackerLevel, attackerEm, reactionDmgBonus);
                 reactions.add(new ReactionOutcome(
                         ReactionType.WITHER, Element.ABYSS, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.ANEMO)) {
+                target.consumeAura(Element.ANEMO, 0.5f * gaugeUnits);
+                double dmg = computeTransformativeDamage(ReactionType.SWIRL, attackerLevel, attackerEm, reactionDmgBonus);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.SWIRL, Element.ABYSS, 1.0, 0.0, dmg, 0f, false, false, false));
+                reacted = true;
+            }
+            if (target.hasAura(Element.GEO)) {
+                target.consumeAura(Element.GEO, 0.5f * gaugeUnits);
+                float shield = computeCrystallizeShield(attackerLevel, attackerEm);
+                reactions.add(new ReactionOutcome(
+                        ReactionType.CRYSTALLIZE, Element.ABYSS, 1.0, 0.0, 0.0, shield, false, false, false));
                 reacted = true;
             }
             // Note: Electro does NOT react on a single target — Abyss applies and coexists so Absorb pairs can form!

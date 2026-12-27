@@ -74,15 +74,34 @@ public abstract class LivingEntityMixin extends Entity {
     private void genshincraft$counterGuardImmortal(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (!source.is(DamageTypes.FELL_OUT_OF_WORLD) && !source.is(DamageTypes.GENERIC_KILL)) {
-            // Photo + Cryo (Luminescence): affected entities CANNOT take damage AND CANNOT deal damage!
-            AuraState selfAura = GenshinAttachments.getAuraIfPresent(self);
-            if (selfAura != null && selfAura.isLuminescent()) {
-                cir.setReturnValue(false);
-                return;
-            }
+            // Photo + Cryo (Luminescence):
+            // - Luminescent attacker CANNOT deal damage.
+            // - Luminescent target STILL allows elemental applications & reactions, is immune to direct/non-transformative DMG,
+            //   and takes ONLY Transformative reaction DMG (+50%)!
             if (source.getEntity() instanceof LivingEntity attacker) {
                 AuraState atkAura = GenshinAttachments.getAuraIfPresent(attacker);
                 if (atkAura != null && atkAura.isLuminescent()) {
+                    cir.setReturnValue(false);
+                    return;
+                }
+            }
+            AuraState selfAura = GenshinAttachments.getAuraIfPresent(self);
+            if (selfAura != null && selfAura.isLuminescent()) {
+                if (!ElementalCombatEngine.isInternalTransformativeReactionDamage()) {
+                    // Still allow Aspect swords, Elemental Arrows, and elemental mob/env hits to apply their aura & trigger reactions!
+                    if (!ElementalCombatEngine.isInternalGenshinDamage()) {
+                        com.genshincraft.enchantment.ElementalEnchantments.processEnchantedDamageHit(level, source, self, amount);
+                        LivingEntity causer = source.getEntity() instanceof LivingEntity le ? le : null;
+                        if (!(causer instanceof ServerPlayer) && !(causer instanceof com.genshincraft.entity.ReplicaEntity)) {
+                            var profile = genshincraft$classifyIncoming(source);
+                            Element incomingEl = profile.element();
+                            if (incomingEl != Element.PHYSICAL) {
+                                int srcLv = causer != null ? ElementalCombatEngine.estimateMobLevel(causer) : 30;
+                                String icdKey = "ext_" + incomingEl.id() + "_" + (causer != null ? causer.getId() : "env");
+                                ElementalCombatEngine.applyExternalElement(level, self, causer, incomingEl, 1.0f, srcLv, icdKey);
+                            }
+                        }
+                    }
                     cir.setReturnValue(false);
                     return;
                 }

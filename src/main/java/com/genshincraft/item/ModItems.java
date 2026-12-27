@@ -41,6 +41,42 @@ public final class ModItems {
     public static final TrainingDummyItem TRAINING_DUMMY = register("training_dummy",
             TrainingDummyItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
 
+    // === 9 CREATIVE-EXCLUSIVE ELEMENT-INFUSED TARGET DUMMIES (Uncraftable!) ===
+    public static final TrainingDummyItem TRAINING_DUMMY_PYRO = register("training_dummy_pyro",
+            p -> new TrainingDummyItem(Element.PYRO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_HYDRO = register("training_dummy_hydro",
+            p -> new TrainingDummyItem(Element.HYDRO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_CRYO = register("training_dummy_cryo",
+            p -> new TrainingDummyItem(Element.CRYO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_ELECTRO = register("training_dummy_electro",
+            p -> new TrainingDummyItem(Element.ELECTRO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_ANEMO = register("training_dummy_anemo",
+            p -> new TrainingDummyItem(Element.ANEMO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_GEO = register("training_dummy_geo",
+            p -> new TrainingDummyItem(Element.GEO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_DENDRO = register("training_dummy_dendro",
+            p -> new TrainingDummyItem(Element.DENDRO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_PHOTO = register("training_dummy_photo",
+            p -> new TrainingDummyItem(Element.PHOTO, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+    public static final TrainingDummyItem TRAINING_DUMMY_ABYSS = register("training_dummy_abyss",
+            p -> new TrainingDummyItem(Element.ABYSS, p), new Item.Properties().stacksTo(16).rarity(Rarity.EPIC));
+
+    public static TrainingDummyItem trainingDummyItemFor(Element element) {
+        if (element == null) return TRAINING_DUMMY;
+        return switch (element) {
+            case PYRO -> TRAINING_DUMMY_PYRO;
+            case HYDRO -> TRAINING_DUMMY_HYDRO;
+            case CRYO -> TRAINING_DUMMY_CRYO;
+            case ELECTRO -> TRAINING_DUMMY_ELECTRO;
+            case ANEMO -> TRAINING_DUMMY_ANEMO;
+            case GEO -> TRAINING_DUMMY_GEO;
+            case DENDRO -> TRAINING_DUMMY_DENDRO;
+            case PHOTO -> TRAINING_DUMMY_PHOTO;
+            case ABYSS -> TRAINING_DUMMY_ABYSS;
+            default -> TRAINING_DUMMY;
+        };
+    }
+
     public static final Item TALENT_BOOK = register("talent_book",
             p -> new ResourceConsumableItem(ResourceConsumableItem.Kind.TALENT_BOOK, p),
             new Item.Properties().stacksTo(64).rarity(Rarity.UNCOMMON));
@@ -155,6 +191,15 @@ public final class ModItems {
                             entries.accept(OculusItem.createStack(el, 1));
                         }
                         entries.accept(TRAINING_DUMMY);
+                        entries.accept(TRAINING_DUMMY_PYRO);
+                        entries.accept(TRAINING_DUMMY_HYDRO);
+                        entries.accept(TRAINING_DUMMY_CRYO);
+                        entries.accept(TRAINING_DUMMY_ELECTRO);
+                        entries.accept(TRAINING_DUMMY_ANEMO);
+                        entries.accept(TRAINING_DUMMY_GEO);
+                        entries.accept(TRAINING_DUMMY_DENDRO);
+                        entries.accept(TRAINING_DUMMY_PHOTO);
+                        entries.accept(TRAINING_DUMMY_ABYSS);
                         entries.accept(INTERTWINED_FATE);
                         entries.accept(DOMAIN_SEAL);
                         entries.accept(TALENT_BOOK);

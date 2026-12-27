@@ -28,6 +28,8 @@ import java.util.List;
  *   — mutually exclusive with each other and vanilla Flame!
  */
 public final class ElementalEnchantments {
+    private static final ThreadLocal<Boolean> IN_ENCHANT_HIT = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     private ElementalEnchantments() {}
 
     public record AspectRoll(Element element, int level) {}
@@ -161,24 +163,32 @@ public final class ElementalEnchantments {
      */
     public static float processEnchantedDamageHit(ServerLevel world, DamageSource source, LivingEntity target, float amount) {
         if (world == null || source == null || target == null || !target.isAlive() || amount <= 0f) return amount;
-
-        // 1. Bow / Arrow Elemental Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Arrow + Flame)
-        if (source.getDirectEntity() instanceof AbstractArrow arrow) {
-            Element el = resolveArrowElement(arrow);
-            if (el != null && el != Element.PHYSICAL) {
-                return applyArrowHitElement(world, arrow, target, el, amount);
-            }
+        // Never recurse or hijack internal Genshin/reaction damage (prevents StackOverflowError on Overloaded/etc.!)
+        if (ElementalCombatEngine.isInternalGenshinDamage() || Boolean.TRUE.equals(IN_ENCHANT_HIT.get())) {
+            return amount;
         }
-
-        // 2. Direct Melee Aspect Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Aspect + Fire Aspect)
-        if (source.isDirect() && source.getEntity() instanceof LivingEntity attacker
-                && !(attacker instanceof com.genshincraft.entity.ReplicaEntity)) {
-            AspectRoll roll = detectMeleeAspect(attacker.getMainHandItem());
-            if (roll != null) {
-                return applyAspectMeleeHit(world, attacker, target, roll, amount);
+        IN_ENCHANT_HIT.set(Boolean.TRUE);
+        try {
+            // 1. Bow / Arrow Elemental Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Arrow + Flame)
+            if (source.getDirectEntity() instanceof AbstractArrow arrow) {
+                Element el = resolveArrowElement(arrow);
+                if (el != null && el != Element.PHYSICAL) {
+                    return applyArrowHitElement(world, arrow, target, el, amount);
+                }
             }
+
+            // 2. Direct Melee Aspect Enchantments (Cryo/Hydro/Abyssal/Photo/Dendro/Geo/Electro/Anemo Aspect + Fire Aspect)
+            if (source.isDirect() && source.getEntity() instanceof LivingEntity attacker
+                    && !(attacker instanceof com.genshincraft.entity.ReplicaEntity)) {
+                AspectRoll roll = detectMeleeAspect(attacker.getMainHandItem());
+                if (roll != null) {
+                    return applyAspectMeleeHit(world, attacker, target, roll, amount);
+                }
+            }
+            return amount;
+        } finally {
+            IN_ENCHANT_HIT.set(Boolean.FALSE);
         }
-        return amount;
     }
 
     /** Backwards-compatible helper applying Aspect elemental gauge/reactions without altering caller damage. */
@@ -248,6 +258,15 @@ public final class ElementalEnchantments {
         ElementalCombatEngine.spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), el, isMelee ? 8 : 10);
 
         // Apply Aspect/Arrow elemental bonus damage + Amplifying (Vaporize/Melt) & Additive (Aggravate/Spread) scaling!
+        var targetAura = com.genshincraft.data.GenshinAttachments.getAuraIfPresent(target);
+        if (targetAura != null && targetAura.isLuminescent()) {
+            if (res == null || res.reactions().isEmpty()) {
+                GenshinNetworking.broadcastPopup(world,
+                        target.getX(), target.getY() + target.getBbHeight() + 0.55, target.getZ(),
+                        "✧ LUMINESCENT", com.genshincraft.element.ReactionType.LUMINESCENCE.argbColor(), false, true);
+            }
+            return 0f;
+        }
         float modified = baseAmount;
         if (baseAmount > 0f) {
             // Subtle elemental infusion bonus per enchantment level (+15% for Lv.1, +30% for Lv.2)

@@ -3744,4 +3744,126 @@ public class GenshinSystemsTest {
         com.genshincraft.data.GenshinWorldData wdReload = com.genshincraft.data.GenshinWorldData.fromNbt(wd.toNbt());
         assertEquals(82_000L, wdReload.getAbyssalDomainCooldownUntilDayTime());
     }
+
+    @Test
+    void testCrashRecursionGuardInfraredSingleTargetAndCreativeInfusedDummies() throws Exception {
+        // 1. Aspect/Reaction StackOverflowError recursion guard
+        assertFalse(com.genshincraft.element.ElementalCombatEngine.isInternalGenshinDamage(),
+                "Internal Genshin damage flag must default to false outside combat dispatch!");
+        assertFalse(com.genshincraft.element.ElementalCombatEngine.isInternalTransformativeReactionDamage(),
+                "Internal transformative reaction damage flag must default to false outside combat dispatch!");
+        String enchSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/enchantment/ElementalEnchantments.java"));
+        assertTrue(enchSrc.contains("ElementalCombatEngine.isInternalGenshinDamage()"),
+                "ElementalEnchantments must skip internal Genshin/reaction hurtServer calls!");
+        assertTrue(enchSrc.contains("IN_ENCHANT_HIT"),
+                "ElementalEnchantments must guard against re-entrant enchanted hits!");
+
+        String engineSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/element/ElementalCombatEngine.java"));
+        assertTrue(engineSrc.contains("INTERNAL_GENSHIN_DAMAGE_DEPTH"),
+                "ElementalCombatEngine must track internal hurtServer depth!");
+        assertTrue(engineSrc.contains("if (hadInfraredBefore && element != Element.PHYSICAL && (icdKey == null || !icdKey.startsWith(\"infrared_1u_\")))"),
+                "applyExternalElement must consume Infrared charges on Aspect/Arrow/external elemental hits!");
+
+        // 2. Reverse Photo reactions onto innate Photo aura (Stray/Shulker/Guardian/Photo-Infused Dummy)
+        AuraState revIr = new AuraState();
+        revIr.setInnateAura(Element.PHOTO, 1.0f, 0.04f);
+        var revIrRes = ReactionCalculator.applyElement(revIr, Element.PYRO, 1.0f, 80, 200, 0, false);
+        assertEquals(1, revIrRes.reactions().size());
+        assertEquals(ReactionType.INFRARED, revIrRes.reactions().get(0).type(), "Pyro -> Photo must trigger Infrared!");
+
+        AuraState revDisp = new AuraState();
+        revDisp.setInnateAura(Element.PHOTO, 1.0f, 0.04f);
+        var revDispRes = ReactionCalculator.applyElement(revDisp, Element.HYDRO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.DISPERSION, revDispRes.reactions().get(0).type(), "Hydro -> Photo must trigger Dispersion!");
+
+        AuraState revLum = new AuraState();
+        revLum.setInnateAura(Element.PHOTO, 1.0f, 0.04f);
+        var revLumRes = ReactionCalculator.applyElement(revLum, Element.CRYO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.LUMINESCENCE, revLumRes.reactions().get(0).type(), "Cryo -> Photo must trigger Luminescence!");
+
+        AuraState revUv = new AuraState();
+        revUv.setInnateAura(Element.PHOTO, 1.0f, 0.04f);
+        var revUvRes = ReactionCalculator.applyElement(revUv, Element.ELECTRO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.ULTRAVIOLET, revUvRes.reactions().get(0).type(), "Electro -> Photo must trigger Ultraviolet!");
+
+        AuraState revPs = new AuraState();
+        revPs.setInnateAura(Element.PHOTO, 1.0f, 0.04f);
+        var revPsRes = ReactionCalculator.applyElement(revPs, Element.DENDRO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.PHOTOSYNTHESIS, revPsRes.reactions().get(0).type(), "Dendro -> Photo must trigger Photosynthesis!");
+
+        // 3. Innate Anemo & Geo aura reactions (Anemo/Geo-Infused Dummies & Slimes)
+        AuraState anemoAura = new AuraState();
+        anemoAura.setInnateAura(Element.ANEMO, 1.0f, 0.04f);
+        var swirlRev = ReactionCalculator.applyElement(anemoAura, Element.PYRO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.SWIRL, swirlRev.reactions().get(0).type(), "Pyro -> Anemo must trigger Swirl!");
+
+        AuraState anemoGeoAura = new AuraState();
+        anemoGeoAura.setInnateAura(Element.ANEMO, 1.0f, 0.04f);
+        var sand1 = ReactionCalculator.applyElement(anemoGeoAura, Element.GEO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.SANDSTORM, sand1.reactions().get(0).type(), "Geo -> Anemo must trigger Sandstorm!");
+
+        AuraState geoAura = new AuraState();
+        geoAura.setInnateAura(Element.GEO, 1.0f, 0.04f);
+        var crystRev = ReactionCalculator.applyElement(geoAura, Element.HYDRO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.CRYSTALLIZE, crystRev.reactions().get(0).type(), "Hydro -> Geo must trigger Crystallize!");
+
+        AuraState geoDendroAura = new AuraState();
+        geoDendroAura.setInnateAura(Element.GEO, 1.0f, 0.04f);
+        var rootRev = ReactionCalculator.applyElement(geoDendroAura, Element.DENDRO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.ROOT, rootRev.reactions().get(0).type(), "Dendro -> Geo must trigger Root!");
+
+        // 4. All 9 Creative-exclusive Element-Infused Target Dummies have full assets & lang, and ZERO crafting recipes!
+        String langJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/assets/genshincraft/lang/en_us.json"));
+        for (Element el : Element.nineElements()) {
+            String itemId = "training_dummy_" + el.id();
+            assertTrue(java.nio.file.Files.exists(
+                    java.nio.file.Path.of("src/main/resources/assets/genshincraft/items/" + itemId + ".json")),
+                    "Missing item def for " + itemId);
+            assertTrue(java.nio.file.Files.exists(
+                    java.nio.file.Path.of("src/main/resources/assets/genshincraft/models/item/" + itemId + ".json")),
+                    "Missing item model for " + itemId);
+            assertTrue(java.nio.file.Files.exists(
+                    java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/" + itemId + ".png")),
+                    "Missing item texture for " + itemId);
+            assertTrue(langJson.contains("\"item.genshincraft." + itemId + "\""),
+                    "Missing en_us lang entry for " + itemId);
+            assertFalse(java.nio.file.Files.exists(
+                    java.nio.file.Path.of("src/main/resources/data/genshincraft/recipe/" + itemId + ".json")),
+                    itemId + " must be Creative-exclusive with NO crafting recipe!");
+        }
+
+        // 5. Luminescence rework: allows elemental applications, blocks direct/non-transformative DMG (0x),
+        //    amplifies Transformative reaction DMG by +50% (1.5x), and turns TrainingDummyRenderer transparent!
+        AuraState lumTest = new AuraState();
+        assertEquals(1.0, lumTest.getLuminescenceTransformativeMultiplier(ReactionType.OVERLOADED), 0.001);
+        lumTest.applyLuminescence(100);
+        assertEquals(1.50, lumTest.getLuminescenceTransformativeMultiplier(ReactionType.OVERLOADED), 0.001,
+                "Transformative Overloaded must get +50% DMG while Luminescent!");
+        assertEquals(1.50, lumTest.getLuminescenceTransformativeMultiplier(ReactionType.HYPERBLOOM), 0.001,
+                "Transformative Hyperbloom must get +50% DMG while Luminescent!");
+        assertEquals(1.50, lumTest.getLuminescenceTransformativeMultiplier(ReactionType.INFRARED), 0.001,
+                "Transformative Infrared must get +50% DMG while Luminescent!");
+        assertEquals(1.50, lumTest.getLuminescenceTransformativeMultiplier(ReactionType.SWIRL), 0.001,
+                "Transformative Swirl must get +50% DMG while Luminescent!");
+        assertEquals(0.0, lumTest.getLuminescenceTransformativeMultiplier(ReactionType.VAPORIZE), 0.001,
+                "Amplifying Vaporize must deal 0x while Luminescent!");
+        assertEquals(0.0, lumTest.getLuminescenceTransformativeMultiplier(ReactionType.SPREAD), 0.001,
+                "Additive Spread must deal 0x while Luminescent!");
+        assertEquals(0.0, lumTest.getLuminescenceTransformativeMultiplier(null), 0.001,
+                "Direct non-reaction hit must deal 0x while Luminescent!");
+
+        // Elemental applications & reactions still occur cleanly on a Luminescent aura!
+        lumTest.setAura(Element.PYRO, 1.0f, 0.05f);
+        var lumOv = ReactionCalculator.applyElement(lumTest, Element.ELECTRO, 1.0f, 80, 200, 0, false);
+        assertEquals(ReactionType.OVERLOADED, lumOv.reactions().get(0).type(),
+                "Luminescent target must still allow elemental applications and trigger transformative reactions!");
+
+        String dummyRenderSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/client/render/TrainingDummyRenderer.java"));
+        assertTrue(dummyRenderSrc.contains("AURA_FLAG_LUMINESCENT") && dummyRenderSrc.contains("getGenshinVfxRenderType"),
+                "TrainingDummyRenderer must switch to translucent VFX render type when Luminescent!");
+    }
 }

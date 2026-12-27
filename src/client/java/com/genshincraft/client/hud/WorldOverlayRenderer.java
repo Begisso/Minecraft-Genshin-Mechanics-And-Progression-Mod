@@ -151,6 +151,10 @@ public final class WorldOverlayRenderer {
             // Photo & Abyss status visual halos around affected enemies (UV glow, Photosynthesis sun-ring, Disrupt icy-violet ring, Wither decay ring!)
             float eTime = (now % 60_000L) / 1000.0f;
             float ringR = Math.max(0.75f, mob.getBbWidth() * 0.85f);
+            if (snap.infrared()) {
+                renderHorizontalRing(poseStack, collector, camPos, mobPos.x, mobPos.y + 0.18, mobPos.z,
+                        ringR * 1.18f, 0.24f, 20, eTime * 3.0f, 255, 88, 42, 220);
+            }
             if (snap.ultraviolet()) {
                 renderHorizontalRing(poseStack, collector, camPos, mobPos.x, mobPos.y + 0.14, mobPos.z,
                         ringR, 0.22f, 20, eTime * 2.4f, 198, 92, 255, 205);

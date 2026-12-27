@@ -2,6 +2,7 @@ package com.genshincraft.element;
 
 import com.genshincraft.entity.ElementalSlimeAccess;
 import com.genshincraft.entity.ReplicaEntity;
+import com.genshincraft.entity.TrainingDummyEntity;
 import com.genshincraft.item.ElementalShieldItem;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -205,9 +206,12 @@ public final class MobElementalDamageRules {
         return new MobAttackProfile(Element.PHYSICAL, AttackKind.STANDARD);
     }
 
-    /** Returns the innate elemental aura carried passively by elemental mobs (including Photo-elemental mobs & Slimes!). */
+    /** Returns the innate elemental aura carried passively by elemental mobs (including Photo-elemental mobs, Infused Dummies & Slimes!). */
     public static Element innateAuraOf(LivingEntity entity) {
         if (entity == null) return null;
+        if (entity instanceof TrainingDummyEntity dummy) {
+            return dummy.getInfusedElement();
+        }
         if (entity instanceof ReplicaEntity) return Element.HYDRO;
         if (entity instanceof MagmaCube || entity instanceof Blaze) return Element.PYRO;
         if (entity instanceof Slime slime && slime instanceof ElementalSlimeAccess acc) {

@@ -45,8 +45,40 @@ public final class ElementalCombatEngine {
     private static final Random RNG = new Random();
     /** Vanilla Minecraft Knockback I horizontal impulse strength (0.5). */
     public static final double OVERLOAD_KNOCKBACK_STRENGTH = 0.5;
+    private static final ThreadLocal<Integer> INTERNAL_GENSHIN_DAMAGE_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Integer> INTERNAL_TRANSFORMATIVE_REACTION_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private ElementalCombatEngine() {}
+
+    /** True while ElementalCombatEngine is dispatching internal skill, burst, reaction, or Lunar damage. */
+    public static boolean isInternalGenshinDamage() {
+        return INTERNAL_GENSHIN_DAMAGE_DEPTH.get() > 0;
+    }
+
+    /** True while ElementalCombatEngine is dispatching Transformative Reaction damage (allowed & +50% on Luminescent targets!). */
+    public static boolean isInternalTransformativeReactionDamage() {
+        return INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.get() > 0;
+    }
+
+    private static boolean applyInternalGenshinHurt(ServerLevel world, LivingEntity target, DamageSource source, float amount) {
+        INTERNAL_GENSHIN_DAMAGE_DEPTH.set(INTERNAL_GENSHIN_DAMAGE_DEPTH.get() + 1);
+        try {
+            return target.hurtServer(world, source, amount);
+        } finally {
+            INTERNAL_GENSHIN_DAMAGE_DEPTH.set(Math.max(0, INTERNAL_GENSHIN_DAMAGE_DEPTH.get() - 1));
+        }
+    }
+
+    private static boolean applyInternalTransformativeHurt(ServerLevel world, LivingEntity target, DamageSource source, float amount) {
+        INTERNAL_GENSHIN_DAMAGE_DEPTH.set(INTERNAL_GENSHIN_DAMAGE_DEPTH.get() + 1);
+        INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.set(INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.get() + 1);
+        try {
+            return target.hurtServer(world, source, amount);
+        } finally {
+            INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.set(Math.max(0, INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.get() - 1));
+            INTERNAL_GENSHIN_DAMAGE_DEPTH.set(Math.max(0, INTERNAL_GENSHIN_DAMAGE_DEPTH.get() - 1));
+        }
+    }
 
     /** True for Bosses (Ender Dragon, Wither, Warden, Elder Guardian, or >= 150 HP boss mobs) which are immune to Freeze! TrainingDummyEntity and Players are NOT freeze-immune so Freeze can be tested cleanly on Dummies! */
     public static boolean isFreezeImmune(LivingEntity mob) {
@@ -283,13 +315,17 @@ public final class ElementalCombatEngine {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
 
-        // Photo + Cryo (Luminescence): target cannot take damage while Luminescent, and attacker cannot deal damage if Luminescent!
+        // Photo + Cryo (Luminescence):
+        // - Luminescent ATTACKER cannot deal damage.
+        // - Luminescent TARGET still allows elemental applications & reactions, is immune to direct DMG,
+        //   and takes ONLY Transformative reaction damage (+50% DMG)!
         AuraState aura = GenshinAttachments.getAura(target);
-        if (aura.isLuminescent() || (attacker != null && GenshinAttachments.getAura(attacker).isLuminescent())) {
+        if (attacker != null && GenshinAttachments.getAura(attacker).isLuminescent()) {
             GenshinNetworking.broadcastPopup(world, target.getX(), target.getY() + target.getBbHeight() + 0.55, target.getZ(),
                     "✧ LUMINESCENT", ReactionType.LUMINESCENCE.argbColor(), false, true);
             return 0.0;
         }
+        boolean targetLuminescent = aura.isLuminescent();
         // Optional OP sandbox imbue (/genshin imbue photo|abyss) for testing Photo & Abyss reactions directly
         if (attacker != null && element != Element.PHYSICAL) {
             String imbue = GenshinAttachments.getPlayerData(attacker).sandboxImbueElement;
@@ -463,16 +499,18 @@ public final class ElementalCombatEngine {
             }
         }
 
-        target.setInvulnerableTime(0);
-        DamageSource source = attacker != null
-                ? world.damageSources().playerAttack(attacker)
-                : world.damageSources().magic();
-        target.hurtServer(world, source, (float) finalDmg);
-        if (com.genshincraft.world.LocalLegendManager.isLocalLegend(target)) {
-            com.genshincraft.world.LocalLegendManager.onLegendDamaged(world, target, attacker, element, isBlunt);
+        if (!targetLuminescent) {
+            target.setInvulnerableTime(0);
+            DamageSource source = attacker != null
+                    ? world.damageSources().playerAttack(attacker)
+                    : world.damageSources().magic();
+            applyInternalGenshinHurt(world, target, source, (float) finalDmg);
+            if (com.genshincraft.world.LocalLegendManager.isLocalLegend(target)) {
+                com.genshincraft.world.LocalLegendManager.onLegendDamaged(world, target, attacker, element, isBlunt);
+            }
+            // Photosynthesis records taken damage for its 3-second 10% Dendro burst!
+            aura.recordPhotosynthesisDamage(finalDmg);
         }
-        // Photosynthesis records taken damage for its 3-second 10% Dendro burst!
-        aura.recordPhotosynthesisDamage(finalDmg);
         // Infrared: next 3 elemental DMG instances queue a 1-second delayed 1U Pyro + 3x Burn AoE flare!
         if (hadInfraredBefore && element != Element.PHYSICAL) {
             aura.consumeInfraredOnElementalHit();
@@ -483,22 +521,30 @@ public final class ElementalCombatEngine {
                     world, attacker, target, charInst.level, stats.em(), reactionDmgBonus);
         }
         GenshinSounds.playHitImpact(world, target.position(), charInst.def().weaponType(), roll.isCrit() || isBurst);
-        if (pDataBridge != null) {
+        if (!targetLuminescent && pDataBridge != null) {
             com.genshincraft.gcsim.GcsimCombatBridge.onHitLanded(
                     world, attacker, pDataBridge, charInst, stats, target, aura, element, gcsimKind, roll.isCrit());
         }
 
         spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(), element, 8);
-        if (bowHeadshot) {
-            world.playSound(null, target.getX(), target.getEyeY(), target.getZ(),
-                    net.minecraft.sounds.SoundEvents.ARROW_HIT_PLAYER, SoundSource.PLAYERS, 0.55f, 1.45f);
+        if (targetLuminescent) {
+            if (appResult.reactions().isEmpty()) {
+                GenshinNetworking.broadcastPopup(world,
+                        target.getX(), target.getY() + target.getBbHeight() + 0.55, target.getZ(),
+                        "✧ LUMINESCENT", ReactionType.LUMINESCENCE.argbColor(), false, true);
+            }
+        } else {
+            if (bowHeadshot) {
+                world.playSound(null, target.getX(), target.getEyeY(), target.getZ(),
+                        net.minecraft.sounds.SoundEvents.ARROW_HIT_PLAYER, SoundSource.PLAYERS, 0.55f, 1.45f);
+            }
+            String dmgLabel = String.format("%s%.1f%s", bowHeadshot ? "✦ " : "", finalDmg, roll.isCrit() ? "!" : "");
+            GenshinNetworking.broadcastPopup(world,
+                    target.getX() + (RNG.nextDouble() - 0.5) * 0.6,
+                    target.getY() + target.getBbHeight() + 0.35,
+                    target.getZ() + (RNG.nextDouble() - 0.5) * 0.6,
+                    dmgLabel, element.argbColor(), roll.isCrit(), false);
         }
-        String dmgLabel = String.format("%s%.1f%s", bowHeadshot ? "✦ " : "", finalDmg, roll.isCrit() ? "!" : "");
-        GenshinNetworking.broadcastPopup(world,
-                target.getX() + (RNG.nextDouble() - 0.5) * 0.6,
-                target.getY() + target.getBbHeight() + 0.35,
-                target.getZ() + (RNG.nextDouble() - 0.5) * 0.6,
-                dmgLabel, element.argbColor(), roll.isCrit(), false);
 
         if (element == Element.GEO && attacker != null && gaugeUnits >= 0.5f) {
             double geoOreRadius = isBurst ? 3.6 : (gaugeUnits >= 1.5f ? 2.6 : 1.8);
@@ -825,7 +871,7 @@ public final class ElementalCombatEngine {
         }
 
         syncEntityAura(world, target, aura);
-        return roll.finalDamage();
+        return targetLuminescent ? 0.0 : roll.finalDamage();
     }
 
     public static void triggerNearbyDendroCores(ServerLevel world, ServerPlayer attacker, Vec3 center,
@@ -1245,8 +1291,11 @@ public final class ElementalCombatEngine {
     public static void dealRawReactionDamage(ServerLevel world, ServerPlayer attacker, LivingEntity target,
                                              double rawDamage, Element element, ReactionType reactionType) {
         if (target == null || !target.isAlive() || isProtectedTamedDog(target) || rawDamage <= 0.05) return;
+        if (attacker != null && GenshinAttachments.getAura(attacker).isLuminescent()) return;
         AuraState aura = GenshinAttachments.getAura(target);
-        if (aura.isLuminescent()) return;
+        boolean isTransformative = reactionType != null && reactionType.category() == ReactionType.Category.TRANSFORMATIVE;
+        double lumMult = aura.getLuminescenceTransformativeMultiplier(reactionType);
+        if (lumMult <= 0.0) return;
         if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
         }
@@ -1255,6 +1304,7 @@ public final class ElementalCombatEngine {
         finalDmg *= aura.getPurifyDmgMultiplier(element);
         finalDmg *= aura.getUltravioletElementalDmgMultiplier(element);
         if (aura.isDisrupted()) finalDmg *= 1.60;
+        finalDmg *= lumMult; // Luminescence: +50% DMG from Transformative reactions!
 
         if (element == Element.CRYO) {
             freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), 2);
@@ -1263,7 +1313,11 @@ public final class ElementalCombatEngine {
         DamageSource source = attacker != null
                 ? world.damageSources().playerAttack(attacker)
                 : world.damageSources().magic();
-        target.hurtServer(world, source, (float) finalDmg);
+        if (isTransformative) {
+            applyInternalTransformativeHurt(world, target, source, (float) finalDmg);
+        } else {
+            applyInternalGenshinHurt(world, target, source, (float) finalDmg);
+        }
         aura.recordPhotosynthesisDamage(finalDmg);
         if (element != Element.PHYSICAL && reactionType != ReactionType.INFRARED && aura.getInfraredCharges() > 0) {
             aura.consumeInfraredOnElementalHit();
@@ -1300,6 +1354,10 @@ public final class ElementalCombatEngine {
                                          Element element, double baseScaledValue, double extraReactBonus,
                                          int popupColorArgb) {
         if (target == null || !target.isAlive() || isProtectedTamedDog(target) || baseScaledValue <= 0.02) return 0.0;
+        if (GenshinAttachments.getAura(target).isLuminescent()
+                || (attacker != null && GenshinAttachments.getAura(attacker).isLuminescent())) {
+            return 0.0;
+        }
         double effectiveBase = scaleLunarBaseDamage(element, baseScaledValue);
         if (attacker != null && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
@@ -1365,7 +1423,11 @@ public final class ElementalCombatEngine {
         DamageSource source = attacker != null
                 ? world.damageSources().playerAttack(attacker)
                 : world.damageSources().magic();
-        target.hurtServer(world, source, (float) finalDmg);
+        applyInternalGenshinHurt(world, target, source, (float) finalDmg);
+        aura.recordPhotosynthesisDamage(finalDmg);
+        if (element != Element.PHYSICAL && aura.getInfraredCharges() > 0) {
+            aura.consumeInfraredOnElementalHit();
+        }
         spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), element, 10);
         GenshinNetworking.broadcastPopup(world,
                 target.getX() + (RNG.nextDouble() - 0.5) * 0.7,
@@ -1540,17 +1602,28 @@ public final class ElementalCombatEngine {
             freezeWaterLayerAround(world, target.getX(), target.getY(), target.getZ(), 2);
         }
         boolean isPlayerTarget = target instanceof Player;
+        boolean hadInfraredBefore = aura.getInfraredCharges() > 0;
         boolean suppressReplica = (target instanceof com.genshincraft.entity.ReplicaEntity)
                 || (causer instanceof com.genshincraft.entity.ReplicaEntity);
+        int effectiveLevel = Math.max(1, sourceLevel);
         ReactionCalculator.ApplicationResult res = ReactionCalculator.applyElement(
-                aura, element, gaugeUnits, Math.max(1, sourceLevel), 0.0, 0.0, false, isPlayerTarget, suppressReplica);
+                aura, element, gaugeUnits, effectiveLevel, 0.0, 0.0, false, isPlayerTarget, suppressReplica);
 
         if (res.auraApplied() || !res.reactions().isEmpty()) {
             spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(), element, 6);
         }
 
         for (ReactionCalculator.ReactionOutcome r : res.reactions()) {
-            handleExternalReactionEffect(world, target, causer, aura, r, isPlayerTarget);
+            handleExternalReactionEffect(world, target, causer, aura, r, effectiveLevel, isPlayerTarget);
+        }
+
+        // Infrared: next 3 elemental DMG instances (including Aspect swords, Elemental Arrows & external hits)
+        // queue a 1-second delayed 1U Pyro + 3x Burn AoE flare on this target!
+        if (hadInfraredBefore && element != Element.PHYSICAL && (icdKey == null || !icdKey.startsWith("infrared_1u_"))) {
+            if (aura.consumeInfraredOnElementalHit()) {
+                world.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0xFF4520, 1.35f),
+                        target.getX(), target.getY() + target.getBbHeight() * 0.65, target.getZ(), 8, 0.35, 0.35, 0.35, 0.03);
+            }
         }
 
         syncEntityAura(world, target, aura);
@@ -1638,7 +1711,7 @@ public final class ElementalCombatEngine {
 
     private static void handleExternalReactionEffect(
             ServerLevel world, LivingEntity target, LivingEntity causer,
-            AuraState targetAura, ReactionCalculator.ReactionOutcome r, boolean isPlayerTarget
+            AuraState targetAura, ReactionCalculator.ReactionOutcome r, int sourceLevel, boolean isPlayerTarget
     ) {
         if (!(r.type() == ReactionType.FROZEN && isFreezeImmune(target))) {
             GenshinNetworking.broadcastPopup(world,
@@ -1713,7 +1786,7 @@ public final class ElementalCombatEngine {
             case SANDSTORM -> {
                 dealRawReactionDamage(world, spCauser, target, rxDmg, Element.GEO, ReactionType.SANDSTORM);
                 com.genshincraft.world.SandstormAndRimegrassManager.tryTriggerSandstorm(
-                        world, spCauser, target.position(), 5.2, 25, 0.0, 0.0);
+                        world, spCauser, target.position(), 5.2, sourceLevel, 0.0, 0.0);
             }
             case SHATTER, BURNING, SWIRL -> {
                 dealRawReactionDamage(world, spCauser, target, rxDmg, r.type().defaultDamageElement(), r.type());
@@ -1725,7 +1798,7 @@ public final class ElementalCombatEngine {
             }
             case RIMEQUOD -> {
                 boolean rootable = !isFreezeImmune(target);
-                targetAura.applyRimequod(120, rootable, spCauser != null ? spCauser.getUUID() : null, 25, 0.0, 0.0);
+                targetAura.applyRimequod(120, rootable, spCauser != null ? spCauser.getUUID() : null, sourceLevel, 0.0, 0.0);
                 targetAura.applyNamedResShred("rimequod", Element.DENDRO, 0.30, 120);
                 targetAura.applyNamedResShred("rimequod", Element.CRYO, 0.30, 120);
                 targetAura.applyNamedResShred("rimequod", Element.ELECTRO, 0.30, 120);
@@ -1734,13 +1807,17 @@ public final class ElementalCombatEngine {
             case RIMELINE -> {
                 dealRawReactionDamage(world, spCauser, target, rxDmg, Element.CRYO, ReactionType.RIMELINE);
                 com.genshincraft.world.SandstormAndRimegrassManager.spawnRimelineSporefield(
-                        world, spCauser, target.position(), 25, 0.0, 0.0);
+                        world, spCauser, target.position(), sourceLevel, 0.0, 0.0);
             }
             case DISPERSION -> com.genshincraft.world.SandstormAndRimegrassManager.triggerDispersion(
-                    world, causer, target, rxDmg, 25, 0.0);
-            case INFRARED -> targetAura.applyInfrared(3, spCauser != null ? spCauser.getUUID() : null, 25, 0.0, 0.0);
+                    world, causer, target, rxDmg, sourceLevel, 0.0);
+            case INFRARED -> {
+                targetAura.applyInfrared(3, spCauser != null ? spCauser.getUUID() : null, sourceLevel, 0.0, 0.0);
+                world.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0xFF4520, 1.7f),
+                        target.getX(), target.getY() + 0.8, target.getZ(), 18, 0.5, 0.5, 0.5, 0.05);
+            }
             case ULTRAVIOLET -> dealRawReactionDamage(world, spCauser, target, rxDmg, Element.ELECTRO, ReactionType.ULTRAVIOLET);
-            case PHOTOSYNTHESIS -> targetAura.applyPhotosynthesis(240, spCauser != null ? spCauser.getUUID() : null, 25, 0.0);
+            case PHOTOSYNTHESIS -> targetAura.applyPhotosynthesis(240, spCauser != null ? spCauser.getUUID() : null, sourceLevel, 0.0);
             case PURIFY -> {
                 if (r.swirledOrShardElement() == Element.PHOTO) {
                     com.genshincraft.world.SandstormAndRimegrassManager.triggerPurifyAoe(world, target, 0.0);
@@ -1748,10 +1825,10 @@ public final class ElementalCombatEngine {
             }
             case CORRUPT -> {
                 dealRawReactionDamage(world, spCauser, target, rxDmg, Element.PYRO, ReactionType.CORRUPT);
-                com.genshincraft.world.SandstormAndRimegrassManager.spawnCorruptScorch(world, spCauser, target.position(), 25, 0.0, 0.0);
+                com.genshincraft.world.SandstormAndRimegrassManager.spawnCorruptScorch(world, spCauser, target.position(), sourceLevel, 0.0, 0.0);
             }
             case WITHER -> {
-                targetAura.startWither(ReactionCalculator.WITHER_DURATION_TICKS, 25, 0.0, spCauser != null ? spCauser.getUUID() : null);
+                targetAura.startWither(ReactionCalculator.WITHER_DURATION_TICKS, sourceLevel, 0.0, spCauser != null ? spCauser.getUUID() : null);
                 dealRawReactionDamage(world, spCauser, target, rxDmg, Element.ABYSS, ReactionType.WITHER);
             }
             case REPLICA -> {
@@ -1805,13 +1882,13 @@ public final class ElementalCombatEngine {
                 }
                 envChanged = true;
             }
-            // Innate elemental mob auras (including Photo-elemental enemies, Abyssal mobs & all 9 Elemental Slimes!)
+            // Innate elemental mob auras (including Photo/Anemo/Geo enemies, Abyssal mobs, Infused Dummies & all 9 Elemental Slimes!)
             Element innate = MobElementalDamageRules.innateAuraOf(entity);
             if (innate != null && innate != Element.PHYSICAL) {
                 aura = GenshinAttachments.getAura(entity);
                 if (!aura.hasAura(innate)) {
-                    if (innate == Element.PHOTO) {
-                        aura.setInnateAura(Element.PHOTO, 0.8f, 0.04f);
+                    if (innate == Element.PHOTO || innate == Element.ANEMO || innate == Element.GEO) {
+                        aura.setInnateAura(innate, 0.8f, 0.04f);
                     } else if (innate.canPersistAsAura()) {
                         aura.setAura(innate, 0.8f, 0.04f);
                     }
@@ -1832,6 +1909,7 @@ public final class ElementalCombatEngine {
         boolean wasRooted = aura.isRooted();
         boolean wasRimequod = aura.isRimequodActive();
         boolean wasUv = aura.isUltraviolet();
+        boolean wasInfrared = aura.getInfraredCharges() > 0;
         boolean wasLum = aura.isLuminescent();
         boolean wasDisrupt = aura.isDisrupted();
         boolean wasWither = aura.isWithering();
@@ -1841,7 +1919,8 @@ public final class ElementalCombatEngine {
         if (hadVisibleClientState != hasVisibleClientState
                 || wasFrozen != aura.isFrozen() || wasStunned != aura.isElectroStunned()
                 || wasRooted != aura.isRooted() || wasRimequod != aura.isRimequodActive()
-                || wasUv != aura.isUltraviolet() || wasLum != aura.isLuminescent()
+                || wasUv != aura.isUltraviolet() || wasInfrared != (aura.getInfraredCharges() > 0)
+                || wasLum != aura.isLuminescent()
                 || wasDisrupt != aura.isDisrupted() || wasWither != aura.isWithering()) {
             envChanged = true;
         }
@@ -1920,9 +1999,11 @@ public final class ElementalCombatEngine {
         }
         if (events.triggerInfrared()) {
             // Photo + Pyro (Infrared): after 1s delay, apply extra 1U Pyro on THIS target + deal 3x Burning AoE DMG (NO Pyro on AoE!)
+            int irIdx = 0;
             for (AuraState.DelayedInfrared ir : aura.drainReadyInfrareds()) {
                 ServerPlayer owner = ir.ownerUuid == null ? null : world.getServer().getPlayerList().getPlayer(ir.ownerUuid);
-                applyExternalElement(world, entity, owner, Element.PYRO, 1.0f, ir.level, "infrared_1u_" + world.getGameTime());
+                applyExternalElement(world, entity, owner, Element.PYRO, 1.0f, ir.level,
+                        "infrared_1u_" + world.getGameTime() + "_" + (irIdx++));
                 double irAoeDmg = 3.0 * ReactionCalculator.computeTransformativeDamage(
                         ReactionType.BURNING, ir.level, ir.em, ir.bonus);
                 AABB aoe = entity.getBoundingBox().inflate(4.5);
