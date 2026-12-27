@@ -4107,5 +4107,33 @@ public class GenshinSystemsTest {
         String overlaySrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldSenseOverlay.java"));
         assertTrue(overlaySrc.contains("tree.y() + 17.5") && overlaySrc.contains("cy + 0.92"),
                 "Inactive Artifact Trees must show Artifact icon unobstructed above canopy AND inside open altar above Core!");
+
+        // 13. Unified Local Legend grouping for Slime splits, Duo Legends, and Summons (count as ONE Local Legend, single reward payout)!
+        assertFalse(com.genshincraft.world.LocalLegendManager.isEncounterDefeated(2, 0, false));
+        assertFalse(com.genshincraft.world.LocalLegendManager.isEncounterDefeated(0, 1, false),
+                "Slime Local Legend must NOT pay out before its split copies finish spawning!");
+        assertTrue(com.genshincraft.world.LocalLegendManager.isEncounterDefeated(0, 0, false));
+        assertFalse(com.genshincraft.world.LocalLegendManager.isEncounterDefeated(0, 0, true),
+                "Local Legend rewards must NEVER trigger more than once per encounter!");
+        assertEquals(320.0, com.genshincraft.world.LocalLegendManager.computeSlimeSplitChildHp(2), 0.01);
+        assertEquals(120.0, com.genshincraft.world.LocalLegendManager.computeSlimeSplitChildHp(1), 0.01);
+        assertTrue(com.genshincraft.world.LocalLegendManager.isDuoLegend(com.genshincraft.world.LocalLegendManager.LegendType.FAIRY_KNIGHT_TWINS));
+        assertTrue(com.genshincraft.world.LocalLegendManager.isDuoLegend(com.genshincraft.world.LocalLegendManager.LegendType.CHIZHANG_RULERS));
+        assertFalse(com.genshincraft.world.LocalLegendManager.isDuoLegend(com.genshincraft.world.LocalLegendManager.LegendType.COCIJO));
+        java.util.UUID sampleGroup = java.util.UUID.randomUUID();
+        assertEquals(sampleGroup, com.genshincraft.world.LocalLegendManager.parseGroupTag(
+                java.util.List.of("genshincraft_local_legend", "gc_ll_group:" + sampleGroup)));
+        String slimeMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/SlimeMixin.java"));
+        assertTrue(slimeMixinSrc.contains("registerSlimeSplitChild") && slimeMixinSrc.contains("onSlimeSplitComplete")
+                        && slimeMixinSrc.contains("RemovalReason.KILLED"),
+                "SlimeMixin must unify split slime copies into the parent Local Legend encounter without triggering on chunk unload!");
+        String updatedLegendSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/LocalLegendManager.java"));
+        assertTrue(updatedLegendSrc.contains("Math.atan2(diff.x, diff.z)") && !updatedLegendSrc.contains("Math.atan2(-diff.x, diff.z)"),
+                "Local Legend directional beam yaw must not be inverted!");
+        assertTrue(updatedLegendSrc.contains("isPlayerShieldedOrBlocking")
+                        && updatedLegendSrc.contains("HERMIT SEED DETONATED")
+                        && updatedLegendSrc.contains("DUO COLLISION")
+                        && updatedLegendSrc.contains("FALLEN TWIN RESURRECTED"),
+                "Local Legend combat mechanics must include shield counters, Crab Tsar Hermit Seeds, Battlegoat collision, and Chizhang Twin Revive!");
     }
 }

@@ -81,9 +81,24 @@ public abstract class SlimeMixin implements ElementalSlimeAccess {
     @Inject(method = "setUpSplitCube", at = @At("TAIL"))
     private void genshincraft$copyElementToSplitChild(AbstractCubeMob child, int size, float xOff, float zOff, CallbackInfo ci) {
         AbstractCubeMob self = (AbstractCubeMob) (Object) this;
-        if (!(self instanceof Slime) || self instanceof MagmaCube) return;
-        if (child instanceof ElementalSlimeAccess childAcc && this.genshincraft$hasAssignedSlimeElement()) {
-            childAcc.genshincraft$setSlimeElement(this.genshincraft$getSlimeElement());
+        if (self instanceof Slime && !(self instanceof MagmaCube)) {
+            if (child instanceof ElementalSlimeAccess childAcc && this.genshincraft$hasAssignedSlimeElement()) {
+                childAcc.genshincraft$setSlimeElement(this.genshincraft$getSlimeElement());
+            }
+        }
+        if (self.level() instanceof ServerLevel sw && com.genshincraft.world.LocalLegendManager.isLocalLegend(self)) {
+            com.genshincraft.world.LocalLegendManager.registerSlimeSplitChild(sw, self, child);
+        }
+    }
+
+    @Inject(method = "remove", at = @At("TAIL"))
+    private void genshincraft$finishLocalLegendSlimeSplit(net.minecraft.world.entity.Entity.RemovalReason reason, CallbackInfo ci) {
+        AbstractCubeMob self = (AbstractCubeMob) (Object) this;
+        if (self.level() instanceof ServerLevel sw
+                && self.getSize() > 1
+                && (reason == net.minecraft.world.entity.Entity.RemovalReason.KILLED || self.isDeadOrDying())
+                && com.genshincraft.world.LocalLegendManager.isLocalLegend(self)) {
+            com.genshincraft.world.LocalLegendManager.onSlimeSplitComplete(sw, self);
         }
     }
 

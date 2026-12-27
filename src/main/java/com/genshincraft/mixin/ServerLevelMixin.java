@@ -77,6 +77,12 @@ public abstract class ServerLevelMixin {
         if (entity instanceof ItemEntity ie) {
             WorldGenPlantTracker.tagSpawnedItemIfFromWorldGenPlant(self, ie);
         } else if (entity instanceof Mob mob) {
+            // Attach vanilla Vex summons spawned by an Evoker Local Legend (e.g. Potapo) to the SAME single Local Legend encounter!
+            if (mob instanceof net.minecraft.world.entity.monster.Vex vex
+                    && vex.getOwner() != null
+                    && com.genshincraft.world.LocalLegendManager.isLocalLegend(vex.getOwner())) {
+                com.genshincraft.world.LocalLegendManager.registerLegendSummon(self, vex.getOwner(), vex);
+            }
             com.genshincraft.world.AbyssalMoonManager.onMobSpawned(self, mob);
         }
     }
