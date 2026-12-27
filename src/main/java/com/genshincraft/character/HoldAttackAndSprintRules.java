@@ -352,6 +352,34 @@ public final class HoldAttackAndSprintRules {
         return true;
     }
 
+    /**
+     * Pure rule: true while actively raising or blocking with a Shield item (vanilla Shield,
+     * any GenshinCraft Elemental Shield, or any item with {@code BLOCKS_ATTACKS}).
+     * Distinct from Genshin character elemental shields (Zhongli, Noelle, Lan Yan, etc.), which still allow attacks!
+     */
+    public static boolean isBlockingWithShieldItem(boolean isBlocking, boolean isUsingItem, boolean useItemIsShield) {
+        return isBlocking || (isUsingItem && useItemIsShield);
+    }
+
+    /** True if {@code item} is a vanilla Shield or GenshinCraft Elemental Shield. */
+    public static boolean isShieldItem(net.minecraft.world.item.Item item) {
+        return item instanceof net.minecraft.world.item.ShieldItem;
+    }
+
+    /** True if {@code stack} is a vanilla Shield, Elemental Shield, or any shield-like item with {@code BLOCKS_ATTACKS}. */
+    public static boolean isShieldItemStack(net.minecraft.world.item.ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        return isShieldItem(stack.getItem())
+                || stack.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
+    }
+
+    /** Shared client + server check: disables Genshin basic, hold/charged, and plunge attacks while shielded with a shield item. */
+    public static boolean isPlayerBlockingWithShieldItem(Player player) {
+        if (player == null) return false;
+        boolean using = player.isUsingItem();
+        return isBlockingWithShieldItem(player.isBlocking(), using, using && isShieldItemStack(player.getUseItem()));
+    }
+
     public static String holdAttackLabel(String charId) {
         return switch (holdAttackStyle(charId)) {
             case SPIRIT_ENVOY_MORPH -> "Hold LMB: Spirit Envoy Stag Morph (1× Double-Jump + Water-Run + Dendro Burst!)";

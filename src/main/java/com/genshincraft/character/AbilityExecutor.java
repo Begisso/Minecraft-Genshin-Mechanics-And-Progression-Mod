@@ -79,7 +79,7 @@ public final class AbilityExecutor {
     }
 
     public static void performNormalAttack(ServerPlayer player, boolean charged) {
-        if (isPlayerIncapacitated(player)) return;
+        if (isPlayerIncapacitated(player) || HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         // Snappy Hold Attack cancel window: allow Charged Attacks to cancel Normal recovery (eliminates sluggish polearm/sword hold delay!)
         if (data.normalAttackCooldownTicks > (charged ? 4 : 0)) return;
@@ -1374,7 +1374,7 @@ public final class AbilityExecutor {
      * - Claymore Spinners (Noelle/Razor/Beidou/Xinyan/Chongyun/Mavuika): 360° Spinning Cyclone!
      */
     public static void handleChargedHoldTick(ServerPlayer player) {
-        if (isPlayerIncapacitated(player)) return;
+        if (isPlayerIncapacitated(player) || HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko || !HoldAttackAndSprintRules.isContinuousHoldAttack(ci.characterId)) return;
@@ -1516,6 +1516,10 @@ public final class AbilityExecutor {
         }
         if (data.activeChannelTicks <= 0) return;
         data.activeChannelTicks = 0;
+        if (HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) {
+            PartyManager.syncToClient(player);
+            return;
+        }
 
         CharacterInstance ci = data.getActiveCharacter();
         if (ci.ko) return;
@@ -3991,7 +3995,7 @@ public final class AbilityExecutor {
      * Requires at least {@link HoldAttackAndSprintRules#PLUNGE_MIN_HEIGHT_BLOCKS} (2.0 blocks) clearance above ground.
      */
     public static void performPlungeAttack(ServerPlayer player) {
-        if (isPlayerIncapacitated(player) || player.isSpectator()) return;
+        if (isPlayerIncapacitated(player) || player.isSpectator() || HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         // Disable Plunge Attack while in Genshin flight states (Chasca, Ifa, Wanderer, Sandrone, Vesna)!
         if (data.isInGenshinFlight()) return;

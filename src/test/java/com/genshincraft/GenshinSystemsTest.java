@@ -4361,5 +4361,29 @@ public class GenshinSystemsTest {
                         && nightTreeSweepSrc.contains("findVerifiedShrineAltarCenter")
                         && nightTreeSweepSrc.contains("sec.maybeHas("),
                 "NightEventManager must run a palette-accelerated sweep removing coreless Artifact Trees & their altar dais!");
+
+        // 25. Shield-item blocking disables Genshin basic, hold/charged, and plunge attacks (client + server)!
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isBlockingWithShieldItem(true, false, false),
+                "Active shield blocking must prevent basic/hold attacks!");
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isBlockingWithShieldItem(false, true, true),
+                "Raising a shield item (during 0.25s raise window) must immediately prevent basic/hold attacks!");
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isBlockingWithShieldItem(false, true, false),
+                "Using non-shield items (e.g. food) must NOT be treated as shield-item blocking!");
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isBlockingWithShieldItem(false, false, false));
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        assertTrue(net.minecraft.world.item.ShieldItem.class.isAssignableFrom(com.genshincraft.item.ElementalShieldItem.class),
+                "All GenshinCraft Elemental Shields extend ShieldItem so isShieldItemStack recognizes them automatically!");
+        assertTrue(com.genshincraft.character.HoldAttackAndSprintRules.isShieldItem(net.minecraft.world.item.Items.SHIELD));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isShieldItem(net.minecraft.world.item.Items.BREAD));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isShieldItemStack(null));
+        assertFalse(com.genshincraft.character.HoldAttackAndSprintRules.isShieldItemStack(
+                net.minecraft.world.item.ItemStack.EMPTY));
+        assertTrue(clientEntrySrc.contains("isPlayerBlockingWithShieldItem(client.player)")
+                        && clientEntrySrc.contains("!shieldItemBlocking"),
+                "GenshinCraftClient must disable basic/hold attacks & cancel in-progress charges when blocking with a shield item!");
+        String abilityExecSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/character/AbilityExecutor.java"));
+        assertTrue(abilityExecSrc.contains("isPlayerBlockingWithShieldItem(player)"),
+                "AbilityExecutor must also enforce shield-item attack lockout server-side!");
     }
 }

@@ -645,7 +645,8 @@ public class GenshinCraftClient implements ClientModInitializer {
 
             ItemStack held = client.player.getMainHandItem();
             boolean inCombatSlot = sel >= 0 && sel < 4 && held.getItem() instanceof CharacterSlotItem;
-            boolean attackHeld = inCombatSlot && client.gui.screen() == null && client.options.keyAttack.isDown();
+            boolean shieldItemBlocking = HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(client.player);
+            boolean attackHeld = inCombatSlot && !shieldItemBlocking && client.gui.screen() == null && client.options.keyAttack.isDown();
             CharacterInstance curChar = ClientGenshinState.playerData != null
                     ? ClientGenshinState.playerData.getActiveCharacter() : null;
             String curCharId = curChar != null ? curChar.characterId : "";
@@ -770,17 +771,17 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHARGED));
                 }
             } else {
-                if (isChascaAirHold && ClientGenshinState.activeHoldAttackChannel && curPd != null && curPd.chascaBulletsLoaded > 0) {
+                if (isChascaAirHold && !shieldItemBlocking && ClientGenshinState.activeHoldAttackChannel && curPd != null && curPd.chascaBulletsLoaded > 0) {
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.CHASCA_FIRE_VOLLEY));
                 }
-                if (usesCatalystHold && !plungedThisPress && attackHoldTicks > 0
+                if (usesCatalystHold && !shieldItemBlocking && !plungedThisPress && attackHoldTicks > 0
                         && attackHoldTicks < HoldAttackAndSprintRules.CATALYST_HOLD_CHARGE_TICKS
                         && inCombatSlot && client.gui.screen() == null) {
                     ClientGenshinState.triggerAttackAnim(false);
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                     ClientPlayNetworking.send(new GenshinNetworking.CastAbilityPayload(GenshinNetworking.CastAbilityPayload.NORMAL));
                 }
-                if (ClientGenshinState.bowChargeActive && !plungedThisPress && inCombatSlot && client.gui.screen() == null) {
+                if (ClientGenshinState.bowChargeActive && !shieldItemBlocking && !plungedThisPress && inCombatSlot && client.gui.screen() == null) {
                     boolean fullyCharged = ClientGenshinState.bowChargeTicks >= ClientGenshinState.bowChargeRequiredTicks;
                     ClientGenshinState.triggerAttackAnim(fullyCharged);
                     client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);

@@ -76,14 +76,26 @@ public final class GenshinServerHandler {
                             com.genshincraft.character.CharacterKitSpecialExecutorPart2.cancelSayuRoll(player);
                     case GenshinNetworking.CastAbilityPayload.KIRARA_CATBOX_JUMP ->
                             com.genshincraft.character.CharacterKitSpecialExecutorPart2.onKiraraCatboxJump(player);
-                    case GenshinNetworking.CastAbilityPayload.NEUVILLETTE_CHARGE_TICK ->
+                    case GenshinNetworking.CastAbilityPayload.NEUVILLETTE_CHARGE_TICK -> {
+                        if (!com.genshincraft.character.HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) {
                             com.genshincraft.character.CharacterKitSpecialExecutorPart2.tickNeuvilletteCharge(player);
-                    case GenshinNetworking.CastAbilityPayload.CHASCA_CHARGE_TICK ->
+                        }
+                    }
+                    case GenshinNetworking.CastAbilityPayload.CHASCA_CHARGE_TICK -> {
+                        if (!com.genshincraft.character.HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) {
                             com.genshincraft.character.CharacterKitSpecialExecutorPart2.tickChascaBulletCharge(player);
-                    case GenshinNetworking.CastAbilityPayload.CHASCA_FIRE_VOLLEY ->
+                        }
+                    }
+                    case GenshinNetworking.CastAbilityPayload.CHASCA_FIRE_VOLLEY -> {
+                        if (!com.genshincraft.character.HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) {
                             com.genshincraft.character.CharacterKitSpecialExecutorPart2.fireChascaLoadedVolley(player);
-                    case GenshinNetworking.CastAbilityPayload.KACHINA_BOUNCE_TICK ->
+                        }
+                    }
+                    case GenshinNetworking.CastAbilityPayload.KACHINA_BOUNCE_TICK -> {
+                        if (!com.genshincraft.character.HoldAttackAndSprintRules.isPlayerBlockingWithShieldItem(player)) {
                             com.genshincraft.character.CharacterKitSpecialExecutorPart2.tickKachinaMountedBounce(player);
+                        }
+                    }
                     case GenshinNetworking.CastAbilityPayload.YAE_DASH_SKILL ->
                             com.genshincraft.character.CharacterKitSpecialExecutorPart2.castYaeDirectionalSkill(player, payload.dirX(), payload.dirZ());
                     case GenshinNetworking.CastAbilityPayload.VESNA_FLIGHT_INPUT ->
