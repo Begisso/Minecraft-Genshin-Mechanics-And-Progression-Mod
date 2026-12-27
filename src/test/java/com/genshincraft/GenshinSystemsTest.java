@@ -4400,5 +4400,20 @@ public class GenshinSystemsTest {
         String plungeRulesSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/character/HoldAttackAndSprintRules.java"));
         assertTrue(plungeRulesSrc.contains("hasWaterWithinPlungeClearance(level, clearanceBox, player.getY())"),
                 "hasPlungeMinHeightClearance must check water surface clearance in addition to solid block collisions!");
+
+        // 27. Totem of Undying in hand saves ANY active character from getting KO'd (before party auto-swap)!
+        assertTrue(com.genshincraft.party.PartyManager.shouldTotemSaveBeforePartyKoSwap(false, true, false),
+                "Held Totem of Undying must save the active character before KO/auto-swap when no free kit revive is available!");
+        assertFalse(com.genshincraft.party.PartyManager.shouldTotemSaveBeforePartyKoSwap(true, true, false),
+                "Free kit self-revive (Hu Tao C6 / Kuki C6 / Barbara C6) must trigger before consuming a held Totem!");
+        assertFalse(com.genshincraft.party.PartyManager.shouldTotemSaveBeforePartyKoSwap(false, false, false),
+                "Without a held Totem, lethal hit proceeds to party KO auto-swap!");
+        assertFalse(com.genshincraft.party.PartyManager.shouldTotemSaveBeforePartyKoSwap(false, true, true),
+                "Damage bypassing invulnerability (void / /kill) does not trigger Totem!");
+        String livingMixinTotemSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/LivingEntityMixin.java"));
+        assertTrue(livingMixinTotemSrc.contains("PartyManager.tryFreeKitSaveBeforeTotem(sp)")
+                        && livingMixinTotemSrc.contains("PartyManager.onVanillaTotemSavedActiveCharacter(sp)")
+                        && livingMixinTotemSrc.contains("PartyManager.handlePotentialKo(sp)"),
+                "LivingEntityMixin must run free kit revives -> vanilla Totem of Undying -> party KO auto-swap!");
     }
 }

@@ -1281,10 +1281,13 @@ public class PlayerGenshinData {
      * 2) Marking active character KO'd and auto-swapping to the next alive party member.
      * 3) If all 4 party members are KO'd -> player death.
      */
-    public KoResolution resolvePotentialKo() {
+    /**
+     * Checks whether an off-field alive C6 Barbara can revive the active character for free (15m CD)
+     * without consuming a held Totem of Undying or KO'ing the character.
+     */
+    public KoResolution tryBarbaraC6Revive() {
         ensureInitialized();
         CharacterInstance fallen = getActiveCharacter();
-
         if (barbaraC6CooldownTicks <= 0) {
             for (int i = 0; i < 4; i++) {
                 if (i == activePartyIndex) continue; // Barbara must be in party and OFF-FIELD!
@@ -1299,6 +1302,16 @@ public class PlayerGenshinData {
                 }
             }
         }
+        return null;
+    }
+
+    public KoResolution resolvePotentialKo() {
+        ensureInitialized();
+        KoResolution barbRevive = tryBarbaraC6Revive();
+        if (barbRevive != null) {
+            return barbRevive;
+        }
+        CharacterInstance fallen = getActiveCharacter();
 
         fallen.ko = true;
         fallen.currentHp = 0f;

@@ -362,27 +362,34 @@ public abstract class LivingEntityMixin extends Entity {
         }
     }
 
+    /**
+     * Lethal-hit priority order:
+     * 1) Free kit self-survivals (Hu Tao C6, Kuki C6, off-field Barbara C6) run FIRST so a consumable Totem isn't wasted.
+     * 2) Vanilla Totem of Undying in hand (mainhand/offhand) runs NEXT — saving ANY active character before KO/auto-swap!
+     * 3) If no Totem popped, KO active character and auto-swap to the next alive teammate (or die if all 4 are down).
+     */
     @Inject(method = "checkTotemDeathProtection", at = @At("HEAD"), cancellable = true)
-    private void genshincraft$koAutoSwapBeforeDeath(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+    private void genshincraft$freeKitReviveBeforeTotem(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (self instanceof ServerPlayer sp && !source.is(DamageTypes.FELL_OUT_OF_WORLD) && !source.is(DamageTypes.GENERIC_KILL)) {
-            if (PartyManager.handlePotentialKo(sp)) {
+            if (PartyManager.tryFreeKitSaveBeforeTotem(sp)) {
                 cir.setReturnValue(true);
             }
         }
     }
 
-    @Inject(method = "checkTotemDeathProtection", at = @At("RETURN"))
-    private void genshincraft$syncVanillaTotemRevive(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
+    @Inject(method = "checkTotemDeathProtection", at = @At("RETURN"), cancellable = true)
+    private void genshincraft$totemSaveOrKoAutoSwap(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
-        if (Boolean.TRUE.equals(cir.getReturnValue()) && self instanceof ServerPlayer sp) {
-            var data = GenshinAttachments.getPlayerData(sp);
-            var active = data.getActiveCharacter();
-            if (active != null && active.ko) {
-                active.ko = false;
-                active.currentHp = Math.max(1.0f, sp.getHealth());
-                PartyManager.enforceHotbarSlots(sp);
-                PartyManager.syncToClient(sp);
+        if (!(self instanceof ServerPlayer sp)) return;
+        if (Boolean.TRUE.equals(cir.getReturnValue())) {
+            // Vanilla Totem of Undying popped and saved the active character from being KO'd!
+            PartyManager.onVanillaTotemSavedActiveCharacter(sp);
+            return;
+        }
+        if (!source.is(DamageTypes.FELL_OUT_OF_WORLD) && !source.is(DamageTypes.GENERIC_KILL)) {
+            if (PartyManager.handlePotentialKo(sp)) {
+                cir.setReturnValue(true);
             }
         }
     }

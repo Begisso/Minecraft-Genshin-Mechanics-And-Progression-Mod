@@ -295,7 +295,22 @@ public final class PartyManager {
         }
     }
 
-    public static boolean handlePotentialKo(ServerPlayer player) {
+    /**
+     * Pure lethal-hit priority helper: returns {@code true} when a held Totem of Undying should consume itself
+     * and save the active character BEFORE KO/auto-swap (after free character kit self-revives like Hu Tao C6,
+     * Kuki C6, and off-field Barbara C6, and never on void/kill damage that bypasses invulnerability).
+     */
+    public static boolean shouldTotemSaveBeforePartyKoSwap(
+            boolean hasFreeKitSave, boolean hasTotemInHand, boolean bypassesInvulnerability) {
+        return !hasFreeKitSave && hasTotemInHand && !bypassesInvulnerability;
+    }
+
+    /**
+     * Checks free character kit lethal-hit protections BEFORE a consumable Totem of Undying:
+     * Hu Tao C6 (60s CD), Kuki Shinobu C6 (60s CD), and off-field Barbara C6 revive (15m CD).
+     * Never KOs the character if none trigger, allowing vanilla Totem of Undying to save any active character!
+     */
+    public static boolean tryFreeKitSaveBeforeTotem(ServerPlayer player) {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance curActive = data.getActiveCharacter();
         // Authentic Hu Tao C6 (Butterfly's Embrace): survives lethal hit at 1 HP + +100% CRIT Rate for 10s (60s CD)!
@@ -335,6 +350,47 @@ public final class PartyManager {
             syncToClient(player);
             return true;
         }
+        // Authentic Barbara C6 (Dedicating Everything to You): free off-field 100% HP revive (15m CD) before consuming a Totem!
+        if (data.tryBarbaraC6Revive() != null) {
+            CharacterInstance revived = data.getActiveCharacter();
+            applyActiveCharacterStatsToPlayer(player, data, revived);
+            player.clearFire();
+            player.setInvulnerableTime(40);
+            ServerLevel sw = player.level();
+            ElementalCombatEngine.spawnElementParticles(sw, player.getX(), player.getY() + 1.0, player.getZ(), Element.HYDRO, 24);
+            sw.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.5, player.getZ(), 10, 0.7, 0.5, 0.7, 0.04);
+            GenshinSounds.play(sw, player.getX(), player.getY() + 1.0, player.getZ(),
+                    GenshinSounds.COMBAT_REVIVE, SoundSource.PLAYERS, 0.92f, 1.0f);
+            player.sendOverlayMessage(Component.literal("★ Barbara's C6 revived "
+                    + revived.def().displayName() + " to 100% HP! (15m CD)")
+                    .withStyle(s -> s.withColor(Element.HYDRO.rgbColor())));
+            enforceHotbarSlots(player);
+            syncToClient(player);
+            return true;
+        }
+        return false;
+    }
+
+    /** Syncs active character state cleanly after a held Totem of Undying prevents the character from being KO'd! */
+    public static void onVanillaTotemSavedActiveCharacter(ServerPlayer player) {
+        if (player == null) return;
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        CharacterInstance active = data.getActiveCharacter();
+        if (active != null) {
+            active.ko = false;
+            active.currentHp = Math.max(1.0f, player.getHealth());
+            player.sendOverlayMessage(Component.literal("✦ Totem of Undying saved " + active.def().displayName() + "!")
+                    .withStyle(s -> s.withColor(0xFFD740)));
+        }
+        enforceHotbarSlots(player);
+        syncToClient(player);
+    }
+
+    public static boolean handlePotentialKo(ServerPlayer player) {
+        if (tryFreeKitSaveBeforeTotem(player)) {
+            return true;
+        }
+        PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         PlayerGenshinData.KoResolution res = data.resolvePotentialKo();
 
         switch (res.action()) {
