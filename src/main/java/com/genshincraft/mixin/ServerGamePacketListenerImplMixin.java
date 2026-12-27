@@ -82,9 +82,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** Allow Creative Mode Survival Inventory tab to set all 108 inventory slots (menu indices 1..117). */
+    /** Allow Creative Mode Survival Inventory tab to set all 108 inventory slots + extra 3×3 craft & Elytra slots (menu indices 1..123). */
     @ModifyConstant(method = "handleSetCreativeModeSlot", constant = @Constant(intValue = 45))
     private int genshincraft$expandCreativeMaxSlotIndex(int original) {
-        return 45 + com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOTS_COUNT;
+        return 45 + com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOTS_COUNT + 6;
     }
 }

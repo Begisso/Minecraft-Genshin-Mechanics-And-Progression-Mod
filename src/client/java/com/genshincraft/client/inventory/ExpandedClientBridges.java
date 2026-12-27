@@ -30,4 +30,22 @@ public final class ExpandedClientBridges {
         }
         return null;
     }
+
+    public static Slot unwrapTargetSlot(Slot slot) {
+        if (slot instanceof SlotWrapperBridge bridge && bridge.genshincraft$getTargetSlot() != null) {
+            return bridge.genshincraft$getTargetSlot();
+        }
+        return slot;
+    }
+
+    public static boolean isCreativeWrappedElytraSlot(Slot slot) {
+        return slot instanceof SlotWrapperBridge bridge
+                && bridge.genshincraft$getTargetSlot() instanceof com.genshincraft.inventory.ElytraEquipmentSlot;
+    }
+
+    public static boolean isCreativeWrappedCraftSlot(Slot slot) {
+        return slot instanceof SlotWrapperBridge bridge
+                && bridge.genshincraft$getTargetSlot() != null
+                && bridge.genshincraft$getTargetSlot().container instanceof net.minecraft.world.inventory.CraftingContainer;
+    }
 }

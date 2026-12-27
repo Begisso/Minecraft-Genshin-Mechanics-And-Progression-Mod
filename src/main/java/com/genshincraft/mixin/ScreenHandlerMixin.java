@@ -34,6 +34,9 @@ public abstract class ScreenHandlerMixin implements ExpandedMenuAccess {
     public abstract ItemStack getCarried();
 
     @Shadow
+    public abstract void setCarried(ItemStack stack);
+
+    @Shadow
     protected abstract Slot addSlot(Slot slot);
 
     @Shadow
@@ -109,6 +112,8 @@ public abstract class ScreenHandlerMixin implements ExpandedMenuAccess {
             return;
         }
         if (this.getCarried().getItem() instanceof CharacterSlotItem) {
+            // Self-heal immediately instead of permanently locking clicks if a token ever reached the cursor!
+            this.setCarried(ItemStack.EMPTY);
             ci.cancel();
             return;
         }

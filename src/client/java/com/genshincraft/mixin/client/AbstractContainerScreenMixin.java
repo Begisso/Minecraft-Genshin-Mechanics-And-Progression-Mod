@@ -137,8 +137,13 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     @Inject(method = "setSlotWidgets", at = @At("HEAD"))
     private void genshincraft$positionWingSlotWidgetsBeforeGrouping(List<SlotWidget> widgets, CallbackInfo ci) {
         genshincraft$recomputeWingLayoutAndSlots();
-        if (this.genshincraft$wingLayout == null) return;
         for (SlotWidget widget : widgets) {
+            if (ExpandedClientBridges.isCreativeWrappedElytraSlot(widget.slot())) {
+                // Place Creative Survival tab's dedicated Elytra slot at (127, 20), symmetric to Offhand (35, 20)!
+                widget.setPosition(this.leftPos + 127 - 1, this.topPos + 20 - 1);
+                continue;
+            }
+            if (this.genshincraft$wingLayout == null) continue;
             ExpandedWingSlot wing = ExpandedClientBridges.unwrapWingSlot(widget.slot());
             if (wing != null && wing.hasUiCoords()) {
                 widget.setPosition(wing.getUiScreenX() - 1, wing.getUiScreenY() - 1);

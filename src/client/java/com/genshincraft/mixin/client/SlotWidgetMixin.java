@@ -29,6 +29,11 @@ public abstract class SlotWidgetMixin extends AbstractWidget {
 
     @Inject(method = "updateX", at = @At("HEAD"), cancellable = true)
     private void genshincraft$applyDynamicWingCoords(int leftPos, CallbackInfo ci) {
+        if (ExpandedClientBridges.isCreativeWrappedElytraSlot(this.slot)) {
+            this.setX(leftPos + 127 - 1);
+            ci.cancel();
+            return;
+        }
         ExpandedWingSlot wing = ExpandedClientBridges.unwrapWingSlot(this.slot);
         if (wing != null && wing.hasUiCoords()) {
             this.setPosition(wing.getUiScreenX() - 1, wing.getUiScreenY() - 1);

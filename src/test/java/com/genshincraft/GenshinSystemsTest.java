@@ -3698,6 +3698,16 @@ public class GenshinSystemsTest {
         assertTrue(dummySrc.contains("ElementalEnchantments.processEnchantedDamageHit"),
                 "TrainingDummyEntity.hurtServer must apply melee Aspect & bow Arrow enchantments!");
 
+        // Creative Survival Tab must strip ghost 3x3 craft wrappers & server must accept Elytra menu slot 123!
+        String creativeMixinSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/mixin/client/CreativeModeInventoryScreenMixin.java"));
+        assertTrue(creativeMixinSrc.contains("isCreativeWrappedCraftSlot"),
+                "CreativeModeInventoryScreenMixin must strip extra 3x3 craft wrappers so they never overlap hotbar!");
+        String serverPacketSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/ServerGamePacketListenerImplMixin.java"));
+        assertTrue(serverPacketSrc.contains("EXTRA_SLOTS_COUNT + 6"),
+                "ServerGamePacketListenerImplMixin must accept Creative slot indices up to 123 (Elytra slot)!");
+
         // Dust of Enlightenment reshapes a 5* artifact with guaranteed priority CRIT rolls
         java.util.Map<com.genshincraft.character.StatType, Double> badSubs = new java.util.LinkedHashMap<>();
         badSubs.put(com.genshincraft.character.StatType.DEF_FLAT, 120.0);
