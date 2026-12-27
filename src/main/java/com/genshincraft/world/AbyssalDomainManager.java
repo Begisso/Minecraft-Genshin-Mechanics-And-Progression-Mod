@@ -491,7 +491,7 @@ public final class AbyssalDomainManager {
         Mob mob = createRandomArenaMob(arena, sx, sz);
         if (mob == null) return;
 
-        mob.snapTo(sx, ARENA_FLOOR_Y + 0.15, sz, RNG.nextFloat() * 360f, 0f);
+        mob.snapTo(sx, ARENA_FLOOR_Y, sz, RNG.nextFloat() * 360f, 0f);
         // 10× Max HP!
         var hpAttr = mob.getAttribute(Attributes.MAX_HEALTH);
         if (hpAttr != null) {
@@ -516,11 +516,14 @@ public final class AbyssalDomainManager {
         mob.setTarget(player);
         equipRandomMobGear(mob, arena);
 
-        arena.addFreshEntity(mob);
+        // Open the same glowing purple Abyssal Rift Portal on the arena floor and raise the mob smoothly up out of it!
+        AbyssalMoonManager.beginMobPortalEmergence(arena, mob);
+        if (!arena.addFreshEntity(mob)) {
+            AbyssalMoonManager.cancelMobPortalEmergence(mob.getUUID());
+            return;
+        }
         ACTIVE_ARENA_MOBS.add(mob.getUUID());
         totalSpawned++;
-
-        arena.sendParticles(new DustParticleOptions(0xA048FF, 1.6f), sx, ARENA_FLOOR_Y + 1.0, sz, 10, 0.45, 0.65, 0.45, 0.04);
     }
 
     /**
@@ -575,7 +578,7 @@ public final class AbyssalDomainManager {
             try {
                 Entity created = type.create(arena, EntitySpawnReason.EVENT);
                 if (created instanceof Mob mob && !isDisallowedArenaMobInstance(mob)) {
-                    mob.snapTo(sx, ARENA_FLOOR_Y + 0.15, sz, RNG.nextFloat() * 360f, 0f);
+                    mob.snapTo(sx, ARENA_FLOOR_Y, sz, RNG.nextFloat() * 360f, 0f);
                     try {
                         mob.finalizeSpawn(arena, arena.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.EVENT, null);
                     } catch (Throwable ignored) {
@@ -757,6 +760,7 @@ public final class AbyssalDomainManager {
             e.discard();
         }
         ACTIVE_ARENA_MOBS.clear();
+        AbyssalMoonManager.clearEmergingMobsInDimension(arena.dimension());
     }
 
     private static void abortAndResetArena(ServerLevel arena) {

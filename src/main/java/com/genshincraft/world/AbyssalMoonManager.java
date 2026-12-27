@@ -10,6 +10,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -75,12 +76,15 @@ public final class AbyssalMoonManager {
     private static final ThreadLocal<Boolean> SPAWN_CAP_BOOST_ACTIVE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private static final class EmergingMobState {
+        final ResourceKey<Level> dimension;
         final double spawnX, spawnY, spawnZ;
         final double emergeDepth;
         final long startedGameTick;
         int ageTicks = 0;
 
-        EmergingMobState(double spawnX, double spawnY, double spawnZ, double emergeDepth, long startedGameTick) {
+        EmergingMobState(ResourceKey<Level> dimension, double spawnX, double spawnY, double spawnZ,
+                         double emergeDepth, long startedGameTick) {
+            this.dimension = dimension;
             this.spawnX = spawnX;
             this.spawnY = spawnY;
             this.spawnZ = spawnZ;
@@ -189,18 +193,20 @@ public final class AbyssalMoonManager {
         ServerLevel overworld = server.overworld();
         if (overworld == null) return;
 
-        // Safety cleanup for any emerging mob whose chunk unloaded or timed out before completing emergence
+        // Safety cleanup for any emerging mob (Overworld Abyssal Moon OR Abyssal Domain) whose chunk unloaded or timed out
         if (!EMERGING_MOBS.isEmpty()) {
-            long nowTick = overworld.getGameTime();
             Iterator<Map.Entry<UUID, EmergingMobState>> it = EMERGING_MOBS.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry<UUID, EmergingMobState> entry = it.next();
                 EmergingMobState st = entry.getValue();
-                if (nowTick - st.startedGameTick > 50L) {
-                    Entity e = overworld.getEntity(entry.getKey());
-                    if (e instanceof Mob m) {
-                        m.noPhysics = false;
-                        m.setPos(st.spawnX, st.spawnY + 0.02, st.spawnZ);
+                ServerLevel targetLevel = server.getLevel(st.dimension);
+                if (targetLevel == null || targetLevel.getGameTime() - st.startedGameTick > 50L) {
+                    if (targetLevel != null) {
+                        Entity e = targetLevel.getEntity(entry.getKey());
+                        if (e instanceof Mob m) {
+                            m.noPhysics = false;
+                            m.setPos(st.spawnX, st.spawnY + 0.02, st.spawnZ);
+                        }
                     }
                     it.remove();
                 }
@@ -327,7 +333,12 @@ public final class AbyssalMoonManager {
         return rem * rem;
     }
 
-    private static void beginMobPortalEmergence(ServerLevel level, Mob mob) {
+    /**
+     * Opens a glowing purple Abyssal Rift Portal beneath {@code mob} and smoothly lifts the mob upward out of it
+     * before closing the portal after a brief delay. Shared by Overworld Abyssal Moon spawns and Abyssal Domain spawns!
+     */
+    public static void beginMobPortalEmergence(ServerLevel level, Mob mob) {
+        if (level == null || mob == null) return;
         double spawnX = mob.getX();
         double spawnY = mob.getY();
         double spawnZ = mob.getZ();
@@ -337,7 +348,8 @@ public final class AbyssalMoonManager {
             double emergeDepth = Math.min(3.0, Math.max(0.85, mob.getBbHeight() * 0.96));
             float portalRadius = (float) Math.min(3.0, Math.max(0.95, mob.getBbWidth() * 0.95 + 0.45));
 
-            EMERGING_MOBS.put(mob.getUUID(), new EmergingMobState(spawnX, spawnY, spawnZ, emergeDepth, level.getGameTime()));
+            EMERGING_MOBS.put(mob.getUUID(), new EmergingMobState(
+                    level.dimension(), spawnX, spawnY, spawnZ, emergeDepth, level.getGameTime()));
             mob.noPhysics = true;
             mob.setPos(spawnX, spawnY - emergeDepth, spawnZ);
             mob.setDeltaMovement(Vec3.ZERO);
@@ -352,7 +364,7 @@ public final class AbyssalMoonManager {
                     spawnX, spawnY + 0.35, spawnZ, 10, portalRadius * 0.32, 0.25, portalRadius * 0.32, 0.08);
 
             long gameTime = level.getGameTime();
-            if (gameTime - lastPortalSoundTick >= 5L) {
+            if (Math.abs(gameTime - lastPortalSoundTick) >= 5L) {
                 lastPortalSoundTick = gameTime;
                 float pitch = 0.54f + level.getRandom().nextFloat() * 0.22f;
                 level.playSound(null, spawnX, spawnY + 0.5, spawnZ,
@@ -362,6 +374,17 @@ public final class AbyssalMoonManager {
             level.sendParticles(new DustParticleOptions(0x9C42FF, 1.35f),
                     spawnX, spawnY + mob.getBbHeight() * 0.55, spawnZ, 5, 0.35, 0.45, 0.35, 0.02);
         }
+    }
+
+    public static void cancelMobPortalEmergence(UUID mobUuid) {
+        if (mobUuid != null) {
+            EMERGING_MOBS.remove(mobUuid);
+        }
+    }
+
+    public static void clearEmergingMobsInDimension(ResourceKey<Level> dimension) {
+        if (dimension == null || EMERGING_MOBS.isEmpty()) return;
+        EMERGING_MOBS.entrySet().removeIf(entry -> dimension.equals(entry.getValue().dimension));
     }
 
     /**
@@ -516,10 +539,11 @@ public final class AbyssalMoonManager {
                     server.clockManager().setRate(clock, 1.0f);
                 }
             }
-            ServerLevel overworld = server.overworld();
-            if (overworld != null && !EMERGING_MOBS.isEmpty()) {
+            if (!EMERGING_MOBS.isEmpty()) {
                 for (Map.Entry<UUID, EmergingMobState> entry : EMERGING_MOBS.entrySet()) {
-                    Entity e = overworld.getEntity(entry.getKey());
+                    ServerLevel targetLevel = server.getLevel(entry.getValue().dimension);
+                    if (targetLevel == null) continue;
+                    Entity e = targetLevel.getEntity(entry.getKey());
                     if (e instanceof Mob m) {
                         m.noPhysics = false;
                         m.setPos(entry.getValue().spawnX, entry.getValue().spawnY + 0.02, entry.getValue().spawnZ);

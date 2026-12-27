@@ -4296,5 +4296,20 @@ public class GenshinSystemsTest {
         String clamOverlaySrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldOverlayRenderer.java"));
         assertTrue(clamOverlaySrc.contains("renderFloatingOceanClamBubbles") && clamOverlaySrc.contains("renderOceanClamBubblePop"),
                 "WorldOverlayRenderer must render floaty Sea-Dyed Foam bubble beside the player and radial pop burst!");
+
+        // 22. Abyssal Domain enemy spawns reuse the Abyssal Moon purple portal opening + upward emergence effect!
+        String abyssDomainSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/AbyssalDomainManager.java"));
+        assertTrue(abyssDomainSrc.contains("AbyssalMoonManager.beginMobPortalEmergence(arena, mob)")
+                        && abyssDomainSrc.contains("AbyssalMoonManager.cancelMobPortalEmergence(mob.getUUID())")
+                        && abyssDomainSrc.contains("AbyssalMoonManager.clearEmergingMobsInDimension(arena.dimension())"),
+                "AbyssalDomainManager must spawn arena mobs through opening purple portals and clean up on reset!");
+        String abyssMoonSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/AbyssalMoonManager.java"));
+        assertTrue(abyssMoonSrc.contains("public static void beginMobPortalEmergence")
+                        && abyssMoonSrc.contains("final ResourceKey<Level> dimension;")
+                        && abyssMoonSrc.contains("server.getLevel(st.dimension)"),
+                "AbyssalMoonManager portal emergence must track per-dimension state so Abyssal Domain mobs emerge cleanly!");
+        String clientEntrySrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/GenshinCraftClient.java"));
+        assertTrue(clientEntrySrc.contains("ClientGenshinState.ABYSSAL_PORTALS.clear()"),
+                "GenshinCraftClient must clear stale spawn portals when changing dimensions!");
     }
 }

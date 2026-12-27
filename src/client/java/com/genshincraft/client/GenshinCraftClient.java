@@ -62,6 +62,7 @@ public class GenshinCraftClient implements ClientModInitializer {
     private int waterLeapCooldownTicks = 0;
     private boolean autoShowcaseWorldCreated = false;
     private int autoShowcaseExitDelayTicks = -1;
+    private net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> lastClientDimension = null;
 
     @Override
     public void onInitializeClient() {
@@ -123,6 +124,7 @@ public class GenshinCraftClient implements ClientModInitializer {
             ClientGenshinState.ARTIFACT_TREES = java.util.List.of();
             ClientGenshinState.showcaseBanner = null;
             ClientGenshinState.abyssalMoonActive = false;
+            lastClientDimension = null;
             com.genshincraft.client.hud.WorldSenseOverlay.clearCache();
             GitUpdateChecker.onDisconnect();
         });
@@ -309,6 +311,10 @@ public class GenshinCraftClient implements ClientModInitializer {
                 }
             }
             if (client.player == null || client.getConnection() == null) return;
+            if (client.level != null && !client.level.dimension().equals(lastClientDimension)) {
+                lastClientDimension = client.level.dimension();
+                ClientGenshinState.ABYSSAL_PORTALS.clear();
+            }
             GitUpdateChecker.tickClient(client);
 
             // Smoothly decrement synced client-side persistent VFX & burst lock timers every tick
