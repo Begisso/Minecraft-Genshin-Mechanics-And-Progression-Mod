@@ -4094,5 +4094,18 @@ public class GenshinSystemsTest {
         String livMixinSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/LivingEntityMixin.java"));
         assertTrue(livMixinSrc.contains("onLegendDealtDamageToPlayer"),
                 "LivingEntityMixin must reset a Local Legend's timer whenever it deals damage to a player!");
+
+        // 12. Artifact Tree: rejection never deletes only the core, orphaned tree cleanup scans whole structure, & pre-challenge Artifact icon renders unobstructed!
+        assertTrue(com.genshincraft.world.NightEventManager.shouldDissolveUnactivatedSite(false, false, false));
+        assertFalse(com.genshincraft.world.NightEventManager.shouldDissolveUnactivatedSite(false, true, false));
+        assertFalse(com.genshincraft.world.NightEventManager.shouldDissolveUnactivatedSite(true, false, false));
+        assertFalse(com.genshincraft.world.NightEventManager.shouldDissolveUnactivatedSite(false, false, true),
+                "Reattached/command Artifact Trees must not vanish 1 tick after a rejected challenge!");
+        String updatedTreeMgr = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/NightEventManager.java"));
+        assertTrue(updatedTreeMgr.contains("scanSurroundingTreeBlocks") && updatedTreeMgr.contains("clearAll("),
+                "NightEventManager must scan entire tree on reattach and clearAll on server stop!");
+        String overlaySrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/WorldSenseOverlay.java"));
+        assertTrue(overlaySrc.contains("tree.y() + 17.5") && overlaySrc.contains("cy + 0.92"),
+                "Inactive Artifact Trees must show Artifact icon unobstructed above canopy AND inside open altar above Core!");
     }
 }

@@ -87,6 +87,7 @@ public final class NightEventManager {
         final Map<BlockPos, Block> placedBlocks = new LinkedHashMap<>();
         final ArtifactSet treeSet;
         boolean activated = false;
+        boolean allowDaytime = false;
         boolean abyssalMoonEmpowered = false;
         UUID activePlayerUuid;
         int wave = 0;
@@ -98,6 +99,11 @@ public final class NightEventManager {
             this.corePos = corePos;
             this.treeSet = treeSet;
         }
+    }
+
+    /** Pure rule: an unactivated natural-night tree dissolves at sunrise; command/reattached trees stay intact. */
+    public static boolean shouldDissolveUnactivatedSite(boolean activated, boolean isNight, boolean allowDaytime) {
+        return !activated && !isNight && !allowDaytime;
     }
 
     private static final List<ArtifactTreeSite> SITES = new ArrayList<>();
@@ -347,7 +353,7 @@ public final class NightEventManager {
         while (it.hasNext()) {
             ArtifactTreeSite site = it.next();
 
-            if (!site.activated && !isNight) {
+            if (shouldDissolveUnactivatedSite(site.activated, isNight, site.allowDaytime)) {
                 clearPlacedBlocks(overworld, site);
                 it.remove();
                 treesChanged = true;
@@ -374,6 +380,7 @@ public final class NightEventManager {
             site.timeoutTicks--;
             ServerPlayer owner = site.activePlayerUuid == null ? null : server.getPlayerList().getPlayer(site.activePlayerUuid);
             if (site.timeoutTicks <= 0 || owner == null || !owner.isAlive()) {
+                discardRemainingWaveMobs(overworld, site);
                 clearPlacedBlocks(overworld, site);
                 it.remove();
                 treesChanged = true;
@@ -457,16 +464,21 @@ public final class NightEventManager {
             if (!below.isSolidRender() || !world.getBlockState(pos).isAir()) continue;
             if (below.is(Blocks.WATER) || below.is(Blocks.LAVA)) continue;
 
-            spawnArtifactTreeAt(world, pos, player);
+            spawnArtifactTreeAt(world, pos, player, false);
             return;
         }
     }
 
     public static boolean spawnArtifactTreeAt(ServerLevel world, BlockPos basePos, ServerPlayer notifyPlayer) {
+        return spawnArtifactTreeAt(world, basePos, notifyPlayer, true);
+    }
+
+    public static boolean spawnArtifactTreeAt(ServerLevel world, BlockPos basePos, ServerPlayer notifyPlayer, boolean allowDaytime) {
         ArtifactSet[] sets = ArtifactSet.values();
         ArtifactSet set = sets[RNG.nextInt(sets.length)];
         BlockPos corePos = basePos.above(1);
         ArtifactTreeSite site = new ArtifactTreeSite(basePos.immutable(), corePos.immutable(), set);
+        site.allowDaytime = allowDaytime;
 
         Map<BlockOffset, TreePart> layout = generateTreeLayout(RNG);
         for (Map.Entry<BlockOffset, TreePart> e : layout.entrySet()) {
@@ -538,10 +550,56 @@ public final class NightEventManager {
         if (site == null) {
             ArtifactSet[] sets = ArtifactSet.values();
             site = new ArtifactTreeSite(pos.below(), pos.immutable(), sets[RNG.nextInt(sets.length)]);
-            site.placedBlocks.put(pos.immutable(), ModBlocks.PETRIFIED_TREE_CORE);
+            // Never auto-dissolve an orphaned/reattached tree on the next tick when a challenge is rejected!
+            site.allowDaytime = true;
+            scanSurroundingTreeBlocks(player.level(), pos, site);
             SITES.add(site);
+            broadcastTrees(player.level());
         }
         activateSite(player, site);
+    }
+
+    /**
+     * Scans the Monumental Irminsul Tree bounding volume around an untracked {@code PETRIFIED_TREE_CORE}
+     * so clearing the site always removes the ENTIRE tree (logs, leaves, core, and altar dais if logs/leaves
+     * confirm it is a generated tree — never damaging player builds around a standalone Creative core!).
+     */
+    private static void scanSurroundingTreeBlocks(ServerLevel world, BlockPos corePos, ArtifactTreeSite site) {
+        site.placedBlocks.put(corePos.immutable(), ModBlocks.PETRIFIED_TREE_CORE);
+        BlockPos base = corePos.below();
+        boolean foundPetrifiedStructure = false;
+
+        for (int dx = -8; dx <= 8; dx++) {
+            for (int dy = -2; dy <= 17; dy++) {
+                for (int dz = -8; dz <= 8; dz++) {
+                    BlockPos bp = base.offset(dx, dy, dz);
+                    Block b = world.getBlockState(bp).getBlock();
+                    if (b == ModBlocks.PETRIFIED_TREE_CORE || b == ModBlocks.PETRIFIED_LOG || b == ModBlocks.PETRIFIED_LEAVES) {
+                        site.placedBlocks.put(bp.immutable(), b);
+                        if (b == ModBlocks.PETRIFIED_LOG || b == ModBlocks.PETRIFIED_LEAVES) {
+                            foundPetrifiedStructure = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (foundPetrifiedStructure) {
+            for (int dx = -5; dx <= 5; dx++) {
+                for (int dy = -2; dy <= 3; dy++) {
+                    for (int dz = -5; dz <= 5; dz++) {
+                        if (Math.hypot(dx, dz) > 5.8) continue;
+                        BlockPos bp = base.offset(dx, dy, dz);
+                        Block b = world.getBlockState(bp).getBlock();
+                        if (b == Blocks.DEEPSLATE_BRICKS || b == Blocks.CHISELED_DEEPSLATE
+                                || b == Blocks.DEEPSLATE_BRICK_SLAB || b == Blocks.DEEPSLATE_BRICK_WALL
+                                || b == Blocks.CALCITE) {
+                            site.placedBlocks.putIfAbsent(bp.immutable(), b);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private static void activateSite(ServerPlayer player, ArtifactTreeSite site) {
@@ -858,6 +916,16 @@ public final class NightEventManager {
         PartyManager.syncToClient(player);
     }
 
+    private static void discardRemainingWaveMobs(ServerLevel world, ArtifactTreeSite site) {
+        for (UUID id : site.waveMobs) {
+            var e = world.getEntity(id);
+            if (e != null && e.isAlive()) {
+                e.discard();
+            }
+        }
+        site.waveMobs.clear();
+    }
+
     private static void clearPlacedBlocks(ServerLevel world, ArtifactTreeSite site) {
         for (Map.Entry<BlockPos, Block> entry : site.placedBlocks.entrySet()) {
             BlockPos bp = entry.getKey();
@@ -865,5 +933,20 @@ public final class NightEventManager {
                 world.setBlockAndUpdate(bp, Blocks.AIR.defaultBlockState());
             }
         }
+    }
+
+    /** Cleanly dissolves all tracked temporary Artifact Trees on server stop so no orphaned trees remain across sessions! */
+    public static void clearAll(MinecraftServer server) {
+        if (server != null) {
+            ServerLevel overworld = server.overworld();
+            if (overworld != null) {
+                for (ArtifactTreeSite site : SITES) {
+                    discardRemainingWaveMobs(overworld, site);
+                    clearPlacedBlocks(overworld, site);
+                }
+            }
+        }
+        SITES.clear();
+        spawnTicker = 0;
     }
 }

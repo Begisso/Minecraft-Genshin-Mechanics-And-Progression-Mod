@@ -239,6 +239,7 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.WorldGenPlantTracker.clearAll();
             com.genshincraft.world.IllugaPathlightManager.clearAll(server);
             com.genshincraft.world.LocalLegendManager.clearAll(server);
+            com.genshincraft.world.NightEventManager.clearAll(server);
             com.genshincraft.world.AbyssalDomainManager.clearAll(server);
             com.genshincraft.world.AbyssalMoonManager.clearAll(server);
         });

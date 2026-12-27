@@ -199,11 +199,14 @@ public final class WorldSenseOverlay {
                 double cy = tree.y() + 0.5;
                 double cz = tree.z() + 0.5;
 
-                // Always show what Artifact Set this tree drops — depth-tested for inactive trees (never bleeds through terrain/VFX!),
-                // and see-through X-ray ONLY for ACTIVE challenge trees!
+                // Always show what Artifact Set this tree drops — BOTH before the challenge begins AND during it!
+                // - Before challenge: float a large Artifact icon + name right ABOVE the canopy (dy = +17, visible from afar!)
+                //   AND a crisp mini floating Artifact icon + name inside the open hollow altar right above the Core (cy + 0.9, unobstructed by trunk!).
+                // - During active challenge: bright see-through X-ray icon, wave counter & sky beacon!
                 Identifier artTex = CharacterSkinManager.getArtifactIcon(set, ArtifactSlot.FLOWER);
+                float bob = (float) Math.sin(timeSec * 2.6f) * 0.12f;
                 if (tree.activated()) {
-                    renderSeeThroughBillboard(poseStack, collector, camera, camPos, artTex, cx, cy + 3.25, cz, 0.58f, 255, 255, 255, 245);
+                    renderSeeThroughBillboard(poseStack, collector, camera, camPos, artTex, cx, cy + 3.25 + bob, cz, 0.58f, 255, 255, 255, 245);
                     renderSeeThroughText(poseStack, collector, font, camera, camPos,
                             cx, cy + 2.45, cz, "✦ " + set.displayName() + " ✦", setRgb, 0.028f);
                     String statusLine = "⚔ ACTIVE · Wave " + tree.wave() + "/3 (" + tree.mobsLeft() + " left)";
@@ -211,11 +214,16 @@ public final class WorldSenseOverlay {
                             cx, cy + 2.05, cz, statusLine, 0xFFD966, 0.022f);
                     renderActiveTreeHighlight(poseStack, collector, camPos, cx, tree.y(), cz, setRgb, pulse);
                 } else {
-                    renderDepthTestedBillboard(poseStack, collector, camera, camPos, artTex, cx, cy + 3.25, cz, 0.58f, 255, 255, 255, 245);
+                    // 1. Inside open hollow altar chamber right above the Core (never occluded by the dy=3..9 trunk!)
+                    renderDepthTestedBillboard(poseStack, collector, camera, camPos, artTex, cx, cy + 0.92 + bob * 0.5f, cz, 0.34f, 255, 255, 255, 250);
                     renderDepthTestedText(poseStack, collector, font, camera, camPos,
-                            cx, cy + 2.45, cz, "✦ " + set.displayName() + " ✦", setRgb, 0.028f);
+                            cx, cy + 1.42, cz, "✦ " + set.displayName() + " ✦", setRgb, 0.020f);
+                    // 2. High above the canopy (dy = +17) so players spot the exact Artifact Set from afar before approaching!
+                    renderDepthTestedBillboard(poseStack, collector, camera, camPos, artTex, cx, tree.y() + 17.5 + bob, cz, 1.15f, 255, 255, 255, 250);
                     renderDepthTestedText(poseStack, collector, font, camera, camPos,
-                            cx, cy + 2.05, cz, "Right-click Core (20 Copper Nuggets)", 0xCCDDFF, 0.022f);
+                            cx, tree.y() + 16.0, cz, "✦ " + set.displayName() + " ✦", setRgb, 0.042f);
+                    renderDepthTestedText(poseStack, collector, font, camera, camPos,
+                            cx, tree.y() + 15.3, cz, "Right-click Core (20 Copper Nuggets)", 0xCCDDFF, 0.028f);
                 }
             }
         }
