@@ -77,6 +77,14 @@ public final class GenshinCommands {
                         ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("guide", ""));
                         return 1;
                     }))
+                    .then(Commands.literal("archive").executes(ctx -> {
+                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                        PlayerGenshinData data = GenshinAttachments.getPlayerData(p);
+                        com.genshincraft.archive.ArchiveCatalog.syncAllPlayerDiscoveries(p, data);
+                        PartyManager.syncToClient(p);
+                        ServerPlayNetworking.send(p, new GenshinNetworking.OpenScreenPayload("archive", ""));
+                        return 1;
+                    }))
                     .then(Commands.literal("showcase")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .executes(ctx -> {

@@ -11,6 +11,7 @@ import com.genshincraft.client.render.DendroCoreRenderer;
 import com.genshincraft.client.render.OculusEntityRenderer;
 import com.genshincraft.client.render.SimpleOrbEntityRenderer;
 import com.genshincraft.client.render.TrainingDummyRenderer;
+import com.genshincraft.client.screen.ArchiveScreen;
 import com.genshincraft.client.screen.CharacterMenuScreen;
 import com.genshincraft.client.screen.CookingBookScreen;
 import com.genshincraft.client.screen.StatueOfSevenScreen;
@@ -185,6 +186,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                     screen.refreshAfterSync();
                 } else if (ctx.client().gui.screen() instanceof StatueOfSevenScreen screen) {
                     screen.refreshAfterSync();
+                } else if (ctx.client().gui.screen() instanceof ArchiveScreen screen) {
+                    screen.refreshAfterSync();
                 }
             });
         });
@@ -255,6 +258,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                     ctx.client().gui.setScreen(new CookingBookScreen(null));
                 } else if ("guide".equals(payload.screenName())) {
                     ctx.client().gui.setScreen(new com.genshincraft.client.screen.InstructionsScreen(null));
+                } else if ("archive".equals(payload.screenName())) {
+                    ctx.client().gui.setScreen(new com.genshincraft.client.screen.ArchiveScreen(null));
                 }
             });
         });

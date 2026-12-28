@@ -342,29 +342,41 @@ public class CharacterMenuScreen extends Screen {
             addRenderableWidget(tabBtn);
         }
 
-        // Bottom Party Assign + Guide + Statues Teleport + Wish Bar
+        // Bottom Party Assign + Archive + Guide + Statues Teleport + Wish Bar
         int assignY = top + panelH - 23;
-        int wishW = 40;
-        int statueW = 48;
-        int guideW = 40;
+        int wishW = 36;
+        int statueW = 46;
+        int guideW = 36;
+        int archiveW = 46;
         int slotGap = 2;
-        int slotW = Math.min(44, (contentW - wishW - statueW - guideW - 10 - slotGap * 3) / 4);
+        int rightClusterW = wishW + statueW + guideW + archiveW + 13;
+        int slotW = Math.max(24, Math.min(44, (contentW - rightClusterW - slotGap * 3) / 4));
         for (int s = 0; s < 4; s++) {
             int slot = s;
-            addRenderableWidget(Button.builder(Component.literal("Set [" + (slot + 1) + "]"), b ->
+            String slotLbl = slotW >= 34 ? ("Set [" + (slot + 1) + "]") : ("[" + (slot + 1) + "]");
+            addRenderableWidget(Button.builder(Component.literal(slotLbl), b ->
                     sendAction("ASSIGN_PARTY", selectedCharId, "", slot)
             ).bounds(contentX + s * (slotW + slotGap), assignY, slotW, 18).build());
         }
+        int wishX = contentX + contentW - wishW;
+        int statueX = wishX - statueW - 3;
+        int guideX = statueX - guideW - 3;
+        int archiveX = guideX - archiveW - 3;
+        addRenderableWidget(Button.builder(Component.literal("Archive"), b -> {
+            GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
+            sendAction("SYNC_ARCHIVE", "", "", 0);
+            if (this.minecraft != null) this.minecraft.gui.setScreen(new ArchiveScreen(this));
+        }).bounds(archiveX, assignY, archiveW, 18).build());
         addRenderableWidget(Button.builder(Component.literal("Guide"), b -> {
             GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
             if (this.minecraft != null) this.minecraft.gui.setScreen(new InstructionsScreen(this));
-        }).bounds(contentX + contentW - wishW - statueW - guideW - 6, assignY, guideW, 18).build());
+        }).bounds(guideX, assignY, guideW, 18).build());
         addRenderableWidget(Button.builder(Component.literal("Statues"), b ->
                 sendAction("STATUE_REQUEST_SYNC", "", "", 1)
-        ).bounds(contentX + contentW - wishW - statueW - 3, assignY, statueW, 18).build());
+        ).bounds(statueX, assignY, statueW, 18).build());
         addRenderableWidget(Button.builder(Component.literal("Wish"), b -> {
             if (this.minecraft != null) this.minecraft.gui.setScreen(new WishScreen(""));
-        }).bounds(contentX + contentW - wishW, assignY, wishW, 18).build());
+        }).bounds(wishX, assignY, wishW, 18).build());
 
         int bodyY = top + 28;
         switch (activeTab) {

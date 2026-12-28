@@ -2594,6 +2594,8 @@ public final class LocalLegendManager {
                     mechRgb = leg.type.rgb;
                 }
 
+                com.genshincraft.archive.ArchiveCatalog.recordLocalLegendDiscovery(
+                        sp, GenshinAttachments.getPlayerData(sp), leg.type.id, leg.type.displayName, true);
                 entries.add(new GenshinNetworking.LegendHudEntry(
                         leader.getId(), memberIds,
                         leg.type.id, leg.type.displayName, leg.type.region, profile.archetype(),

@@ -5042,4 +5042,69 @@ public class GenshinSystemsTest {
         double fanRed = com.genshincraft.character.CharacterSpecialPassives.computeElytraDurabilityReduction(fanData);
         assertTrue(fanRed >= baseRed + 0.49, "Red Feather Fan must reduce Elytra durability loss by +50%!");
     }
+
+    @Test
+    void testArchiveMenuCatalogPersistenceAndZeroEllipsisUi() throws Exception {
+        // 1. ArchiveCatalog covers Mobs, Bosses/Domains, and all 9 Elemental Shields
+        assertTrue(com.genshincraft.archive.ArchiveCatalog.allMobs().size() >= 25, "Archive must catalog all key mobs!");
+        assertEquals(7, com.genshincraft.archive.ArchiveCatalog.allBosses().size(), "Archive must catalog all 7 bosses & endgame domains!");
+        assertEquals(9, com.genshincraft.archive.ArchiveCatalog.allShields().size(), "Archive must catalog all 9 Elemental Shields!");
+        for (var m : com.genshincraft.archive.ArchiveCatalog.allMobs()) {
+            assertFalse(m.displayName().isBlank());
+            assertFalse(m.mechanics().isBlank());
+            assertFalse(m.drops().isBlank());
+        }
+        for (var b : com.genshincraft.archive.ArchiveCatalog.allBosses()) {
+            assertFalse(b.displayName().isBlank());
+            assertFalse(b.mechanics().isBlank());
+            assertFalse(b.counterTip().isBlank());
+            assertFalse(b.rewards().isBlank());
+        }
+        for (var s : com.genshincraft.archive.ArchiveCatalog.allShields()) {
+            assertFalse(s.displayName().isBlank());
+            assertFalse(s.mechanics().isBlank());
+            assertFalse(s.recipeHint().isBlank());
+        }
+
+        // 2. Persistent discovery tracking round-trips cleanly through NBT and updates full sync signature
+        PlayerGenshinData data = new PlayerGenshinData();
+        long sigBefore = PlayerGenshinData.computeFullSyncSignature(data);
+        assertTrue(data.discoverWeapon("staff_of_homa"));
+        assertTrue(data.discoverArtifactSet(ArtifactSet.EMBLEM_OF_SEVERED_FATE.id()));
+        assertTrue(data.discoverGadget(com.genshincraft.item.GenshinGadgetType.MOONWHEEL_RESONATOR.itemId));
+        assertTrue(data.discoverMob("enderman"));
+        assertTrue(data.discoverBoss("stygian_domain"));
+        assertTrue(data.discoverLocalLegend("sigurd"));
+        assertTrue(data.discoverShield("abyssal_shield"));
+        assertFalse(data.discoverLocalLegend("sigurd"), "Duplicate discovery must return false!");
+        long sigAfter = PlayerGenshinData.computeFullSyncSignature(data);
+        assertNotEquals(sigBefore, sigAfter, "New Archive discoveries must update sync signature!");
+
+        PlayerGenshinData reloaded = PlayerGenshinData.fromNbt(data.toNbt());
+        assertTrue(reloaded.discoveredWeapons.contains("staff_of_homa"));
+        assertTrue(reloaded.discoveredArtifactSets.contains(ArtifactSet.EMBLEM_OF_SEVERED_FATE.id()));
+        assertTrue(reloaded.discoveredGadgets.contains(com.genshincraft.item.GenshinGadgetType.MOONWHEEL_RESONATOR.itemId));
+        assertTrue(reloaded.discoveredMobs.contains("enderman"));
+        assertTrue(reloaded.discoveredBosses.contains("stygian_domain"));
+        assertTrue(reloaded.discoveredLocalLegends.contains("sigurd"));
+        assertTrue(reloaded.discoveredShields.contains("abyssal_shield"));
+
+        // 3. ArchiveScreen covers all categories, uses "???" for undiscovered, ZERO "..." truncation, and wired in CharacterMenuScreen
+        String archiveSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/screen/ArchiveScreen.java"));
+        assertTrue(archiveSrc.contains("CHARACTERS") && archiveSrc.contains("GEAR") && archiveSrc.contains("GADGETS")
+                && archiveSrc.contains("MOBS") && archiveSrc.contains("BOSSES") && archiveSrc.contains("LEGENDS"),
+                "ArchiveScreen must include Characters, Gear, Gadgets, Mobs, Bosses, and Legends tabs!");
+        assertTrue(archiveSrc.contains("\"???\""), "ArchiveScreen must display ??? for undiscovered entries!");
+        assertTrue(archiveSrc.contains("MenuTextRenderer"), "ArchiveScreen must use MenuTextRenderer!");
+        assertFalse(archiveSrc.contains("\"...\""), "ArchiveScreen must NOT contain \"...\" ellipsis truncation!");
+        assertFalse(archiveSrc.contains("+ \"..\""), "ArchiveScreen must NOT append \"..\" truncation!");
+
+        String menuSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/screen/CharacterMenuScreen.java"));
+        assertTrue(menuSrc.contains("\"Archive\"") && menuSrc.contains("new ArchiveScreen(this)"),
+                "CharacterMenuScreen must have the Archive button opening ArchiveScreen!");
+        String cmdSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/command/GenshinCommands.java"));
+        assertTrue(cmdSrc.contains("Commands.literal(\"archive\")"), "GenshinCommands must register /genshin archive!");
+        String clientSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/GenshinCraftClient.java"));
+        assertTrue(clientSrc.contains("\"archive\".equals(payload.screenName())"), "GenshinCraftClient must open ArchiveScreen on payload!");
+    }
 }

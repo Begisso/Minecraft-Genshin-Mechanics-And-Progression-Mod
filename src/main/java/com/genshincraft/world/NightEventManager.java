@@ -956,6 +956,7 @@ public final class NightEventManager {
         site.abyssalMoonEmpowered = AbyssalMoonManager.isAbyssalMoonActive(player.level());
         site.activePlayerUuid = player.getUUID();
         site.timeoutTicks = WAVE_TIMEOUT_TICKS;
+        com.genshincraft.archive.ArchiveCatalog.recordBossDiscovery(player, "artifact_tree");
 
         if (site.abyssalMoonEmpowered) {
             player.sendSystemMessage(Component.literal("   ☾ ABYSSAL MOON ARTIFACT TREE AWAKENED (-" + COPPER_NUGGET_COST

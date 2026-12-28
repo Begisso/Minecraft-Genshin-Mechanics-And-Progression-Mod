@@ -76,6 +76,47 @@ public class PlayerGenshinData {
     public float statueStoredHeal = 88.0f;
     public final Set<String> unlockedRecipes = new LinkedHashSet<>();
 
+    // Persistent Archive discoveries (Characters discovered = roster.keySet(); undiscovered entries show as "???")
+    public final Set<String> discoveredWeapons = new LinkedHashSet<>();
+    public final Set<String> discoveredArtifactSets = new LinkedHashSet<>();
+    public final Set<String> discoveredGadgets = new LinkedHashSet<>();
+    public final Set<String> discoveredMobs = new LinkedHashSet<>();
+    public final Set<String> discoveredBosses = new LinkedHashSet<>();
+    public final Set<String> discoveredLocalLegends = new LinkedHashSet<>();
+    public final Set<String> discoveredShields = new LinkedHashSet<>();
+
+    public boolean discoverWeapon(String id) { return id != null && !id.isBlank() && discoveredWeapons.add(id.toLowerCase(java.util.Locale.ROOT)); }
+    public boolean discoverArtifactSet(String id) { return id != null && !id.isBlank() && discoveredArtifactSets.add(id.toLowerCase(java.util.Locale.ROOT)); }
+    public boolean discoverGadget(String id) { return id != null && !id.isBlank() && discoveredGadgets.add(id.toLowerCase(java.util.Locale.ROOT)); }
+    public boolean discoverMob(String id) { return id != null && !id.isBlank() && discoveredMobs.add(id.toLowerCase(java.util.Locale.ROOT)); }
+    public boolean discoverBoss(String id) { return id != null && !id.isBlank() && discoveredBosses.add(id.toLowerCase(java.util.Locale.ROOT)); }
+    public boolean discoverLocalLegend(String id) { return id != null && !id.isBlank() && discoveredLocalLegends.add(id.toLowerCase(java.util.Locale.ROOT)); }
+    public boolean discoverShield(String id) { return id != null && !id.isBlank() && discoveredShields.add(id.toLowerCase(java.util.Locale.ROOT)); }
+
+    /** Auto-records all currently owned Genshin Weapons & Artifact Sets into the persistent Archive sets. */
+    public boolean syncOwnedCollectionDiscoveries() {
+        boolean changed = false;
+        for (WeaponInstance w : weapons.values()) {
+            if (w != null && w.weaponId != null && discoverWeapon(w.weaponId)) changed = true;
+        }
+        for (ArtifactInstance a : artifacts.values()) {
+            if (a != null && a.set != null && discoverArtifactSet(a.set.id())) changed = true;
+        }
+        return changed;
+    }
+
+    public long archiveDiscoveryHash() {
+        long h = 17L;
+        h = h * 31L + discoveredWeapons.size();
+        h = h * 31L + discoveredArtifactSets.size();
+        h = h * 31L + discoveredGadgets.size();
+        h = h * 31L + discoveredMobs.size();
+        h = h * 31L + discoveredBosses.size();
+        h = h * 31L + discoveredLocalLegends.size();
+        h = h * 31L + discoveredShields.size();
+        return h;
+    }
+
     // Transient active combat deployables / team buffs (not persisted across restarts)
     public final List<ActiveDeployable> deployables = new ArrayList<>();
     /** Unified gcsim timed buff, stack, status, Nightsoul, Bond-of-Life & resource engine! */
@@ -1758,7 +1799,35 @@ public class PlayerGenshinData {
             presetList.add(pt);
         }
         nbt.put("teamPresets", presetList);
+
+        syncOwnedCollectionDiscoveries();
+        CompoundTag archiveTag = new CompoundTag();
+        archiveTag.put("weapons", stringSetToListTag(discoveredWeapons));
+        archiveTag.put("artifacts", stringSetToListTag(discoveredArtifactSets));
+        archiveTag.put("gadgets", stringSetToListTag(discoveredGadgets));
+        archiveTag.put("mobs", stringSetToListTag(discoveredMobs));
+        archiveTag.put("bosses", stringSetToListTag(discoveredBosses));
+        archiveTag.put("legends", stringSetToListTag(discoveredLocalLegends));
+        archiveTag.put("shields", stringSetToListTag(discoveredShields));
+        nbt.put("archive", archiveTag);
         return nbt;
+    }
+
+    private static ListTag stringSetToListTag(Set<String> set) {
+        ListTag list = new ListTag();
+        for (String s : set) {
+            if (s != null && !s.isBlank()) list.add(StringTag.valueOf(s));
+        }
+        return list;
+    }
+
+    private static void readStringSetFromListTag(CompoundTag parent, String key, Set<String> target) {
+        target.clear();
+        ListTag list = parent.getListOrEmpty(key);
+        for (int i = 0; i < list.size(); i++) {
+            String s = list.getStringOr(i, "");
+            if (!s.isBlank()) target.add(s);
+        }
     }
 
     public static PlayerGenshinData fromNbt(CompoundTag nbt) {
@@ -1859,7 +1928,19 @@ public class PlayerGenshinData {
             }
         }
 
+        if (nbt.contains("archive")) {
+            CompoundTag archiveTag = nbt.getCompoundOrEmpty("archive");
+            readStringSetFromListTag(archiveTag, "weapons", data.discoveredWeapons);
+            readStringSetFromListTag(archiveTag, "artifacts", data.discoveredArtifactSets);
+            readStringSetFromListTag(archiveTag, "gadgets", data.discoveredGadgets);
+            readStringSetFromListTag(archiveTag, "mobs", data.discoveredMobs);
+            readStringSetFromListTag(archiveTag, "bosses", data.discoveredBosses);
+            readStringSetFromListTag(archiveTag, "legends", data.discoveredLocalLegends);
+            readStringSetFromListTag(archiveTag, "shields", data.discoveredShields);
+        }
+
         data.ensureInitialized();
+        data.syncOwnedCollectionDiscoveries();
         return data;
     }
 
@@ -2466,6 +2547,7 @@ public class PlayerGenshinData {
         h = h * 31L + data.sanctifyingElixirs;
         h = h * 31L + data.unlockedBanners.size();
         h = h * 31L + data.unlockedRecipes.size();
+        h = h * 31L + data.archiveDiscoveryHash();
         h = h * 31L + data.pity.starglitter;
         h = h * 31L + data.pity.stardust;
         h = h * 31L + data.pity.shared.fiveStarPity;

@@ -396,6 +396,7 @@ public final class AbyssalDomainManager {
                 arena, entryPos, player.getDeltaMovement(), 0.0f, player.getXRot(), TeleportTransition.DO_NOTHING);
         ServerPlayer moved = player.teleport(transition);
         if (moved != null) {
+            com.genshincraft.archive.ArchiveCatalog.recordBossDiscovery(moved, "abyssal_domain");
             if (domainBossBar != null) domainBossBar.addPlayer(moved);
             arena.playSound(null, entryPos.x, entryPos.y + 1.0, entryPos.z,
                     SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0f, 0.72f);

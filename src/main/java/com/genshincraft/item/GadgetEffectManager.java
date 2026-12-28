@@ -101,6 +101,7 @@ public final class GadgetEffectManager {
         world.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, x, y + 0.8, z, 28, 0.9, 0.9, 0.9, 0.14);
         world.playSound(null, x, y, z, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1.0f, 1.35f);
         if (killer != null) {
+            com.genshincraft.archive.ArchiveCatalog.recordGadgetDiscovery(killer, picked, false);
             killer.sendSystemMessage(Component.literal("★ GADGET DROP (10% · " + sourceLabel + "): "
                     + picked.displayName + " [" + picked.region + "]!")
                     .withStyle(s -> s.withColor(picked.accentRgb)));
@@ -113,6 +114,7 @@ public final class GadgetEffectManager {
     /** Executes the activated Genshin Gadget's Minecraft + GenshinCraft adapted effect! */
     public static boolean activateGadget(ServerLevel world, ServerPlayer player, ItemStack stack, GenshinGadgetType type) {
         if (world == null || player == null || type == null) return false;
+        com.genshincraft.archive.ArchiveCatalog.recordGadgetDiscovery(player, type, false);
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         CharacterInstance active = data.getActiveCharacter();
         ComputedStats stats = active != null ? data.computeStats(active) : null;

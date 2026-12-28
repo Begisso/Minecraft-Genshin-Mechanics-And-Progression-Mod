@@ -72,6 +72,7 @@ public class GenshinCraftMod implements ModInitializer {
             ServerPlayer player = handler.getPlayer();
             server.execute(() -> {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+                com.genshincraft.archive.ArchiveCatalog.syncAllPlayerDiscoveries(player, data);
                 PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
                 PartyManager.enforceHotbarSlots(player);
                 PartyManager.syncToClient(player);
@@ -116,6 +117,7 @@ public class GenshinCraftMod implements ModInitializer {
         ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY.register((world, entity, killedEntity, damageSource) -> {
             if (entity instanceof ServerPlayer player && killedEntity instanceof LivingEntity mob) {
                 PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+                com.genshincraft.archive.ArchiveCatalog.recordEntityEncounter(player, mob, true);
                 com.genshincraft.gcsim.GcsimCombatBridge.onEnemyKilled(data);
                 // Kaeya C2 (Never-Ending Performance): defeating an enemy during Glacial Waltz extends duration +2.5s (max 15s total)!
                 if (data.kaeyaBurstTicks > 0 && data.isInParty("kaeya")) {
@@ -354,6 +356,9 @@ public class GenshinCraftMod implements ModInitializer {
                 if (time % 20 == 0) {
                     com.genshincraft.character.CharacterSpecialPassives.tickPartyUtilityPassives(player, data);
                 }
+                if (time % 40 == 0) {
+                    com.genshincraft.archive.ArchiveCatalog.scanInventoryDiscoveries(player, data);
+                }
                 if (time % 15 == 0) {
                     updateNicoleClosestWorldgenChest(player, data);
                 }
@@ -382,6 +387,11 @@ public class GenshinCraftMod implements ModInitializer {
                         e -> e.isAlive() && !(e instanceof ServerPlayer))) {
                     if (tickedMobs.add(mob)) {
                         ElementalCombatEngine.tickEntityAura(sw, mob);
+                    }
+                    if (time % 40 == 0 && (mob instanceof EnderDragon || mob instanceof WitherBoss
+                            || mob instanceof net.minecraft.world.entity.monster.warden.Warden
+                            || mob instanceof net.minecraft.world.entity.monster.ElderGuardian)) {
+                        com.genshincraft.archive.ArchiveCatalog.recordEntityEncounter(player, mob, true);
                     }
                 }
 

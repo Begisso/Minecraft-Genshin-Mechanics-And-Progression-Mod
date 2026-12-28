@@ -1219,6 +1219,15 @@ public final class GenshinServerHandler {
                             worldData.toNbt(), payload.extraId(), payload.value() == 1));
                 }
             }
+            case "SYNC_ARCHIVE" -> {
+                com.genshincraft.archive.ArchiveCatalog.syncAllPlayerDiscoveries(player, data);
+            }
+            case "OPEN_ARCHIVE" -> {
+                com.genshincraft.archive.ArchiveCatalog.syncAllPlayerDiscoveries(player, data);
+                PartyManager.syncToClient(player);
+                ServerPlayNetworking.send(player, new GenshinNetworking.OpenScreenPayload("archive", ""));
+                return;
+            }
             case "CYCLE_BILLET_RECIPE" -> {
                 net.minecraft.world.InteractionHand hand = "OFF".equals(payload.targetId())
                         ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND;

@@ -337,8 +337,11 @@ public final class ElementalCombatEngine {
             boolean isBlunt
     ) {
         if (target == null || !target.isAlive() || isProtectedTamedDog(target)) return 0.0;
-        if (attacker != null && !attacker.isCreative()) {
-            GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
+        if (attacker != null) {
+            com.genshincraft.archive.ArchiveCatalog.recordEntityEncounter(attacker, target, true);
+            if (!attacker.isCreative()) {
+                GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
+            }
         }
 
         // Photo + Cryo (Luminescence):
