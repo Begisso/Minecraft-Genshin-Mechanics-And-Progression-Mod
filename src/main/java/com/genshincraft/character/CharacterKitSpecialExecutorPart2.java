@@ -522,6 +522,33 @@ public final class CharacterKitSpecialExecutorPart2 {
                     if (primary != null) bolt.targetEntityId = primary.getId();
                     ElementalConstructAndProjectileManager.spawnProjectile(world, bolt);
                 }
+                // Authentic Yelan C2 (Taking All Comers): extra 4th homing Hydro bolt (+14% Max HP) every 1.8s!
+                if (yelan.constellation >= 2 && !data.gcsim.hasStatus("yelan_c2_icd")) {
+                    data.gcsim.setStatus("yelan_c2_icd", "yelan", 36);
+                    Vec3 aim = primary != null
+                            ? primary.position().add(0, primary.getBbHeight() * 0.55, 0).subtract(diceCenter).normalize()
+                            : look;
+                    HomingProjectile c2Bolt = new HomingProjectile(
+                            ProjectileKind.YELAN_BOLT, player.getUUID(), "yelan", Element.HYDRO,
+                            diceCenter.x, diceCenter.y + 0.35, diceCenter.z, aim.x * 1.22, aim.y * 1.22, aim.z * 1.22,
+                            ySt.maxHp(), 0.70, CharacterDef.talentLevelFactor(yelan.effectiveBurstTalent()), 1.0f, true, 50);
+                    c2Bolt.speed = 1.22;
+                    if (primary != null) c2Bolt.targetEntityId = primary.getId();
+                    ElementalConstructAndProjectileManager.spawnProjectile(world, c2Bolt);
+                }
+            }
+        }
+
+        // 1b. Authentic Yelan C6 (Winner Takes All): Mastermind NAs fire AoE Breakthrough Barb Hydro splash (up to 5x)!
+        if (activeCi != null && "yelan".equals(activeCi.characterId) && activeCi.constellation >= 6
+                && !charged && data.gcsim.getStacks("yelan_c6_mastermind") > 0 && primary != null) {
+            data.gcsim.addStacks("yelan_c6_mastermind", "yelan", -1, 5);
+            AbilityVfxEngine.playShockwave(world, primary.getX(), primary.getY() + 0.5, primary.getZ(), Element.HYDRO, 4.2f, 0.38f);
+            for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, primary.getBoundingBox().inflate(3.8),
+                    e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                ElementalCombatEngine.dealElementalHit(world, player, mob, activeCi, activeStats, Element.HYDRO,
+                        activeStats.maxHp(), 1.56, CharacterDef.talentLevelFactor(activeCi.normalTalent),
+                        1.0f, "yelan_c6_barb", true, true, false, false);
             }
         }
 
@@ -543,6 +570,49 @@ public final class CharacterKitSpecialExecutorPart2 {
                 // Refresh & stack Thoma's Blazing Barrier shield on coordinated wave!
                 float maxThomaShd = (float) (14.0 + tSt.maxHp() * 0.48);
                 GenshinAttachments.getAura(player).stackShield(Element.PYRO, (float) (3.4 + tSt.maxHp() * 0.11), maxThomaShd, 160, "thoma");
+            }
+        }
+
+        // 3. Authentic Fischl C1 (Gaze of the Deep): when Oz is NOT on field, Fischl's NAs fire a 22% ATK raven-eye joint shot!
+        if (activeCi != null && "fischl".equals(activeCi.characterId) && activeCi.constellation >= 1
+                && !charged && primary != null
+                && !ElementalConstructAndProjectileManager.hasActiveField(world, player.getUUID(), GenshinNetworking.ZONE_FISCHL_OZ)) {
+            ElementalCombatEngine.dealElementalHit(world, player, primary, activeCi, activeStats, Element.PHYSICAL,
+                    activeStats.totalAtk(), 0.22, CharacterDef.talentLevelFactor(activeCi.normalTalent),
+                    0.0f, "fischl_c1_eye", false, false, false, false);
+        }
+
+        // 4. Authentic Kuki Shinobu C4 (To Sever Sealing): NA/CA while Sanctifying Ring is active triggers Thundergrass Electro AoE (5s ICD)!
+        if (data.kukiRingTicks > 0 && primary != null && data.isInParty("kuki_shinobu") && !data.gcsim.hasStatus("kuki_c4_icd")) {
+            CharacterInstance kuki = data.roster.get("kuki_shinobu");
+            if (kuki != null && kuki.constellation >= 4) {
+                data.gcsim.setStatus("kuki_c4_icd", "kuki_shinobu", 100);
+                ComputedStats kSt = data.computeStats(kuki);
+                AbilityVfxEngine.playShockwave(world, primary.getX(), primary.getY() + 0.4, primary.getZ(), Element.ELECTRO, 3.4f, 0.34f);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, primary.getBoundingBox().inflate(3.2),
+                        e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, kuki, kSt, Element.ELECTRO,
+                            kSt.maxHp(), 0.45, CharacterDef.talentLevelFactor(kuki.effectiveSkillTalent()),
+                            1.0f, "kuki_c4_mark", true, false, false, false);
+                }
+            }
+        }
+
+        // 5. Authentic Charlotte C6 (A Summation of Interest): NA/CA on hit triggers Monsieur Verite coordinated Cryo AoE + team heal (6s ICD)!
+        if (primary != null && data.isInParty("charlotte") && !data.gcsim.hasStatus("charlotte_c6_icd")) {
+            CharacterInstance ch = data.roster.get("charlotte");
+            if (ch != null && ch.constellation >= 6) {
+                data.gcsim.setStatus("charlotte_c6_icd", "charlotte", 120);
+                ComputedStats cSt = data.computeStats(ch);
+                AbilityVfxEngine.playShockwave(world, primary.getX(), primary.getY() + 0.5, primary.getZ(), Element.CRYO, 3.6f, 0.36f);
+                for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class, primary.getBoundingBox().inflate(3.5),
+                        e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                    ElementalCombatEngine.dealElementalHit(world, player, mob, ch, cSt, Element.CRYO,
+                            cSt.totalAtk(), 1.80, CharacterDef.talentLevelFactor(ch.effectiveSkillTalent()),
+                            1.0f, "charlotte_c6_verite", true, false, false, false);
+                }
+                float heal = (float) Math.max(1.5, cSt.totalAtk() * 0.25 * (1.0 + cSt.healingBonus()));
+                PartyManager.healEntireParty(player, heal, false);
             }
         }
     }

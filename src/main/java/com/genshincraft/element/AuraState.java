@@ -788,6 +788,17 @@ public class AuraState {
         }
     }
 
+    /**
+     * Restores HP to an active shield up to its original {@code shieldMaxHp} (used by Lan Yan C2 "Dance Fabrics"!).
+     * Never exceeds {@code shieldMaxHp} and returns the actual amount restored.
+     */
+    public float regenerateShield(float restoreAmount) {
+        if (!hasShield() || restoreAmount <= 0f) return 0f;
+        float before = this.shieldHp;
+        this.shieldHp = Math.min(this.shieldMaxHp, this.shieldHp + restoreAmount);
+        return Math.max(0f, this.shieldHp - before);
+    }
+
     public boolean hasShield() {
         return shieldHp > 0.01f && shieldDurationTicks > 0;
     }

@@ -829,13 +829,18 @@ public final class CharacterKitSpecialExecutor {
                 }
                 float shieldHp = (float) Math.max(8.0, stats.totalAtk() * 1.45);
                 GenshinAttachments.getAura(player).grantShield(absorbed, shieldHp, 250, "lan_yan");
+                com.genshincraft.gcsim.GcsimWeaponHooks.onShieldGranted(data, ci);
                 AbilityVfxEngine.playShieldDome(world, player, absorbed, 2.5f);
+                // Authentic Lan Yan C1 ("As One Might Stride Betwixt the Clouds"): throws an extra Feathermoon Ring!
+                int ringThrows = ci.constellation >= 1 ? 2 : 1;
                 for (LivingEntity mob : hitMobs) {
-                    ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
-                            scaling, 1.65, tf, 1.0f, "lanyan_e_anemo", true, false, false, false);
-                    if (absorbed != Element.ANEMO) {
-                        ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, absorbed,
-                                scaling, 0.85, tf, 1.0f, "lanyan_e_abs", true, false, false, false);
+                    for (int r = 0; r < ringThrows; r++) {
+                        ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, Element.ANEMO,
+                                scaling, r == 0 ? 1.65 : 1.15, tf, 1.0f, "lanyan_e_anemo_" + r, true, false, false, false);
+                        if (absorbed != Element.ANEMO) {
+                            ElementalCombatEngine.dealElementalHit(world, player, mob, ci, stats, absorbed,
+                                    scaling, r == 0 ? 0.85 : 0.65, tf, 1.0f, "lanyan_e_abs_" + r, true, false, false, false);
+                        }
                     }
                 }
                 if (absorbed != Element.ANEMO) {

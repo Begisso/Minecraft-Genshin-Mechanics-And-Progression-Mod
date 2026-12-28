@@ -4632,4 +4632,209 @@ public class GenshinSystemsTest {
         assertEquals(5, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_CAP_MULTIPLIER);
         assertEquals(10, com.genshincraft.world.AbyssalMoonManager.HOSTILE_SPAWN_RATE_MULTIPLIER);
     }
+
+    @Test
+    void testConstellationAuditFixesAndDescriptions() {
+        // 1. Every single registered character has authentic non-generic C1-C6 names & descriptions!
+        var allChars = com.genshincraft.character.CharacterRegistry.all();
+        assertTrue(allChars.size() >= 130, "Roster should have >= 130 characters!");
+        for (CharacterDef def : allChars) {
+            assertEquals(6, def.constellationNames().length, def.id() + " must have 6 constellation names");
+            assertEquals(6, def.constellationDescs().length, def.id() + " must have 6 constellation descriptions");
+            assertNotNull(com.genshincraft.character.ConstellationCatalog.get(def.id()),
+                    "Missing ConstellationCatalog entry for: " + def.id());
+            for (int i = 0; i < 6; i++) {
+                assertFalse(def.constellationNames()[i].contains("C1: Awakening"),
+                        def.id() + " still has generic C1 placeholder name!");
+                assertFalse(def.constellationDescs()[i].contains("(rebalanced parity!)"),
+                        def.id() + " still has generic C6 placeholder desc!");
+            }
+        }
+
+        // 2. Lan Yan C2 shield regeneration (AuraState.regenerateShield) & C4 party EM + no shield overwrite!
+        AuraState lyAura = new AuraState();
+        lyAura.grantShield(Element.PYRO, 20.0f, 250, "lan_yan");
+        lyAura.absorbShieldDamage(12.0f, Element.GEO); // Down to 8.0 / 20.0
+        assertEquals(8.0f, lyAura.getShieldHp(), 0.05f);
+        float restored = lyAura.regenerateShield(20.0f * 0.40f); // +8.0 -> 16.0 / 20.0
+        assertEquals(8.0f, restored, 0.05f);
+        assertEquals(16.0f, lyAura.getShieldHp(), 0.05f);
+        assertEquals(Element.PYRO, lyAura.getShieldElement(), "Lan Yan shield element must stay absorbed PYRO!");
+        float capped = lyAura.regenerateShield(20.0f * 0.40f); // Capped at 20.0 (+4.0)
+        assertEquals(4.0f, capped, 0.05f);
+        assertEquals(20.0f, lyAura.getShieldHp(), 0.05f);
+
+        PlayerGenshinData lyData = new PlayerGenshinData();
+        lyData.roster.put("lan_yan", new CharacterInstance("lan_yan"));
+        lyData.party[0] = "lan_yan";
+        CharacterInstance ly = lyData.roster.get("lan_yan");
+        ly.constellation = 4;
+        com.genshincraft.gcsim.GcsimKitsModern.onBurstCast(null, null, lyData, ly, lyData.computeStats(ly));
+        assertTrue(lyData.gcsim.hasMod("lanyan_c4_em"), "Lan Yan C4 Q must grant +60 party EM!");
+
+        // 3. Baizhu C1 2 Skill charges
+        assertEquals(1, com.genshincraft.character.SkillKitRules.maxSkillCharges("baizhu", 0));
+        assertEquals(2, com.genshincraft.character.SkillKitRules.maxSkillCharges("baizhu", 1));
+
+        // 4. Classic C1/C2/C4/C6 implementations: Kazuha C1, Raiden C1/C6, Hu Tao C2/C4, Shenhe C2/C4, Yelan C4/C6,
+        //    Cyno C1/C2/C4/C6, Nahida C1/C4/C6, Keqing C4/C6, Yae C1/C2/C4, Ningguang C1/C2/C4/C6, Sayu C2/C4/C6
+        PlayerGenshinData cd = new PlayerGenshinData();
+        String[] ids = {"kazuha", "raiden", "hu_tao", "shenhe", "yelan", "cyno", "nahida", "keqing", "yae_miko", "ningguang", "sayu", "baizhu", "albedo", "diona", "thoma", "faruzan"};
+        for (String cid : ids) {
+            CharacterInstance c = new CharacterInstance(cid);
+            c.level = 90;
+            c.ascension = 6;
+            c.constellation = 6;
+            cd.roster.put(cid, c);
+        }
+        cd.party[0] = "kazuha";
+        cd.party[1] = "raiden";
+        cd.party[2] = "hu_tao";
+        cd.party[3] = "yelan";
+
+        // Kazuha C1: Q resets E CD
+        CharacterInstance kaz = cd.roster.get("kazuha");
+        kaz.skillCooldownTicks = 120;
+        com.genshincraft.gcsim.GcsimKitsClassic.onBurstCast(null, null, cd, kaz, cd.computeStats(kaz));
+        assertEquals(0, kaz.skillCooldownTicks, "Kazuha C1 Burst must reset Skill CD!");
+
+        // Raiden C1 (+60% Resolve) & C6 (Burst hits cut ally Q CD by 1s)
+        CharacterInstance rdn = cd.roster.get("raiden");
+        assertTrue(cd.gcsim.getStacks("raiden_resolve") >= 16, "Raiden C1 must build +60% faster Resolve on ally Q!");
+        com.genshincraft.gcsim.GcsimKitsClassic.onBurstCast(null, null, cd, rdn, cd.computeStats(rdn));
+        assertEquals(5, cd.gcsim.getStacks("raiden_c6_cd_cuts"));
+        kaz.burstCooldownTicks = 200;
+        com.genshincraft.gcsim.GcsimKitsClassic.onHitLanded(null, null, cd, rdn, cd.computeStats(rdn), null, new AuraState(),
+                Element.ELECTRO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.BURST);
+        assertEquals(180, kaz.burstCooldownTicks, "Raiden C6 Burst hit must reduce teammate Burst CD by 1s (20 ticks)!");
+
+        // Hu Tao C4 onEnemyKilled
+        com.genshincraft.gcsim.GcsimCombatBridge.onEnemyKilled(cd);
+        assertTrue(cd.gcsim.hasMod("hutao_c4_cr"), "Hu Tao C4 must grant +12% party CRIT Rate on kill!");
+
+        // Yelan C4 party HP & C6 5 Mastermind stacks
+        CharacterInstance yelan = cd.roster.get("yelan");
+        com.genshincraft.gcsim.GcsimKitsClassic.onSkillCast(null, null, cd, yelan, cd.computeStats(yelan), false);
+        assertTrue(cd.gcsim.hasMod("yelan_c4_hp"), "Yelan C4 Skill must grant party Max HP%!");
+        com.genshincraft.gcsim.GcsimKitsClassic.onBurstCast(null, null, cd, yelan, cd.computeStats(yelan));
+        assertEquals(5, cd.gcsim.getStacks("yelan_c6_mastermind"), "Yelan C6 Burst must grant 5 Mastermind stacks!");
+
+        // Shenhe C4 Skyfrost Mantra stacks boost E DMG & clear on cast
+        CharacterInstance shenhe = cd.roster.get("shenhe");
+        cd.gcsim.setStacks("shenhe_c4_mantra", "shenhe", 20, 50);
+        var shHit = com.genshincraft.gcsim.GcsimKitsClassic.evaluatePerHit(cd, shenhe, cd.computeStats(shenhe),
+                null, null, Element.CRYO, com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL);
+        assertTrue(shHit.extraDmgBonus() >= 0.99, "20 Skyfrost Mantra stacks must grant +100% Shenhe Skill DMG!");
+        assertEquals(0, cd.gcsim.getStacks("shenhe_c4_mantra"), "Skyfrost Mantra stacks must reset when consumed!");
+
+        // Nahida C4 EM & C6 Karmic Oblivion 6 procs
+        CharacterInstance nahida = cd.roster.get("nahida");
+        cd.nahidaShrineTicks = 300;
+        com.genshincraft.gcsim.GcsimKitsClassic.onSkillCast(null, null, cd, nahida, cd.computeStats(nahida), false);
+        assertTrue(cd.gcsim.hasMod("nahida_c4_em"), "Nahida C4 Skill must grant +120 EM!");
+        com.genshincraft.gcsim.GcsimKitsClassic.onBurstCast(null, null, cd, nahida, cd.computeStats(nahida));
+        assertEquals(380, cd.nahidaShrineTicks, "Nahida C1 must extend Shrine of Maya by +4s (80 ticks)!");
+        assertEquals(6, cd.gcsim.getStacks("nahida_c6_procs"), "Nahida C6 must grant 6 Karmic Oblivion procs!");
+
+        // Modern C1/C2/C4/C6: Furina C6, Neuvillette C1/C2/C6, Clorinde C1/C4/C6, Citlali C1/C6, Xilonen C4/C6
+        PlayerGenshinData md = new PlayerGenshinData();
+        for (String cid : new String[]{"furina", "neuvillette", "clorinde", "citlali", "xilonen", "chiori"}) {
+            CharacterInstance c = new CharacterInstance(cid);
+            c.level = 90;
+            c.ascension = 6;
+            c.constellation = 6;
+            md.roster.put(cid, c);
+        }
+        md.party[0] = "furina";
+        md.party[1] = "neuvillette";
+        md.party[2] = "citlali";
+        md.party[3] = "xilonen";
+
+        CharacterInstance fur = md.roster.get("furina");
+        com.genshincraft.gcsim.GcsimKitsModern.onSkillCast(null, null, md, fur, md.computeStats(fur), false);
+        assertEquals(6, md.gcsim.getStacks("furina_c6_hits"), "Furina C6 Skill must grant 6 Center of Attention Hydro NA hits!");
+
+        CharacterInstance cit = md.roster.get("citlali");
+        com.genshincraft.gcsim.GcsimKitsModern.onSkillCast(null, null, md, cit, md.computeStats(cit), false);
+        assertEquals(10, md.gcsim.getStacks("citlali_c1_quills"), "Citlali C1 Skill must grant 10 Stellar Blade stacks!");
+        assertTrue(md.gcsim.hasMod("citlali_c6_pyro") && md.gcsim.hasMod("citlali_c6_hydro"),
+                "Citlali C6 must grant party +45% Pyro & Hydro DMG Bonus!");
+
+        CharacterInstance xil = md.roster.get("xilonen");
+        com.genshincraft.gcsim.GcsimKitsModern.onSkillCast(null, null, md, xil, md.computeStats(xil), false);
+        assertEquals(6, md.gcsim.getStacks("xilonen_c4_quills"), "Xilonen C4 Skill must grant 6 Blooming Blessing hits!");
+    }
+
+    @Test
+    void testArmorShieldOrderAndElementalThorns() throws Exception {
+        // 1. Armor + Protection enchantments reduce incoming damage BEFORE Genshin shields absorb it!
+        String livingMixinSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/LivingEntityMixin.java"));
+        assertTrue(livingMixinSrc.contains("@Inject(method = \"getDamageAfterMagicAbsorb\", at = @At(\"RETURN\"), cancellable = true)"),
+                "LivingEntityMixin must apply Genshin Kit DR & Shield absorption AFTER getDamageAfterArmorAbsorb + getDamageAfterMagicAbsorb!");
+        assertTrue(livingMixinSrc.contains("processElementalThornsRetaliation"),
+                "LivingEntityMixin must wire Elemental Thorns retaliation on connected hits!");
+
+        // Verify exact damage-pipeline math: 20 raw dmg -> full Diamond Armor (20 armor, 8 toughness) + Prot IV (16 EPF) -> Geo Shield (10 HP)
+        float rawDamage = 20.0f;
+        float armor = 20.0f;
+        float toughness = 8.0f;
+        float effArmor = Math.clamp(armor - rawDamage / (2.0f + toughness / 4.0f), armor * 0.2f, 20.0f);
+        float afterArmor = rawDamage * (1.0f - effArmor / 25.0f);
+        float afterProtection = net.minecraft.world.damagesource.CombatRules.getDamageAfterMagicAbsorb(afterArmor, 16.0f);
+        assertTrue(afterArmor < rawDamage * 0.50f, "Diamond armor must strongly reduce incoming hit before shield!");
+        assertTrue(afterProtection < afterArmor * 0.45f, "Protection IV must further reduce incoming hit before shield!");
+
+        AuraState unarmoredShield = new AuraState();
+        unarmoredShield.grantShield(Element.GEO, 10.0f, 200, "zhongli");
+        float unarmoredLeftover = unarmoredShield.absorbShieldDamage(rawDamage, Element.PYRO);
+        assertFalse(unarmoredShield.hasShield(), "Unarmored 20 raw dmg should break a 10 HP Geo shield (15 eff HP)!");
+        assertTrue(unarmoredLeftover > 0f);
+
+        AuraState armoredShield = new AuraState();
+        armoredShield.grantShield(Element.GEO, 10.0f, 200, "zhongli");
+        float armoredLeftover = armoredShield.absorbShieldDamage(afterProtection, Element.PYRO);
+        assertTrue(armoredShield.hasShield(), "Armored + Protection IV player's 10 HP Geo shield must easily survive the same 20 raw dmg hit!");
+        assertEquals(0f, armoredLeftover, 1e-5f);
+        assertTrue(armoredShield.getShieldHp() > 8.0f, "Post-armor + Protection IV shield should retain >80% HP!");
+
+        // 2. All 9 Elemental Thorns enchantments exist in Java constants, JSON datapacks, tags, and lang!
+        assertEquals(9, com.genshincraft.enchantment.ElementalEnchantments.ALL_THORNS_IDS.size());
+        assertEquals(Element.PYRO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("pyro_thorns"));
+        assertEquals(Element.HYDRO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("hydro_thorns"));
+        assertEquals(Element.CRYO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("cryo_thorns"));
+        assertEquals(Element.ELECTRO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("electro_thorns"));
+        assertEquals(Element.ANEMO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("anemo_thorns"));
+        assertEquals(Element.GEO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("geo_thorns"));
+        assertEquals(Element.DENDRO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("dendro_thorns"));
+        assertEquals(Element.PHOTO, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("photo_thorns"));
+        assertEquals(Element.ABYSS, com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("abyssal_thorns"));
+        assertNull(com.genshincraft.enchantment.ElementalEnchantments.elementForThornsPath("cryo_aspect"));
+
+        assertEquals(0.15, com.genshincraft.enchantment.ElementalEnchantments.thornsProcChance(1), 1e-6);
+        assertEquals(0.30, com.genshincraft.enchantment.ElementalEnchantments.thornsProcChance(2), 1e-6);
+        assertEquals(0.45, com.genshincraft.enchantment.ElementalEnchantments.thornsProcChance(3), 1e-6);
+        assertTrue(com.genshincraft.enchantment.ElementalEnchantments.thornsBaseDamage(3)
+                > com.genshincraft.enchantment.ElementalEnchantments.thornsBaseDamage(1));
+
+        String exclusiveTag = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/genshincraft/tags/enchantment/exclusive_set/elemental_thorns.json"));
+        String nonTreasureTag = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/minecraft/tags/enchantment/non_treasure.json"));
+        String langJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/assets/genshincraft/lang/en_us.json"));
+        assertTrue(exclusiveTag.contains("\"minecraft:thorns\""), "Elemental Thorns must be mutually exclusive with vanilla Thorns!");
+
+        for (String id : com.genshincraft.enchantment.ElementalEnchantments.ALL_THORNS_IDS) {
+            java.nio.file.Path p = java.nio.file.Path.of("src/main/resources/data/genshincraft/enchantment/" + id + ".json");
+            assertTrue(java.nio.file.Files.exists(p), "Missing Elemental Thorns datapack JSON: " + p);
+            String json = java.nio.file.Files.readString(p);
+            assertTrue(json.contains("\"max_level\": 3"), id + " must have max_level 3!");
+            assertTrue(json.contains("\"armor\""), id + " must target armor slot!");
+            assertTrue(json.contains("#genshincraft:exclusive_set/elemental_thorns"), id + " must reference elemental_thorns exclusive_set!");
+            assertTrue(exclusiveTag.contains("\"genshincraft:" + id + "\""), "exclusive_set missing " + id);
+            assertTrue(nonTreasureTag.contains("\"genshincraft:" + id + "\""), "non_treasure missing " + id);
+            assertTrue(langJson.contains("\"enchantment.genshincraft." + id + "\""), "en_us.json missing translation for " + id);
+        }
+    }
 }

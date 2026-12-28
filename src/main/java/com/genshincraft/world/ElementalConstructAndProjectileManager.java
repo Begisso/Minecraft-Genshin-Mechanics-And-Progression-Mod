@@ -430,12 +430,28 @@ public final class ElementalConstructAndProjectileManager {
     }
 
     public static boolean hasActiveField(ServerLevel world, UUID ownerUuid, int zoneKind) {
+        if (world == null || ownerUuid == null) return false;
         List<PersistentField> list = FIELDS.get(dimKey(world));
         if (list == null) return false;
         for (PersistentField pf : list) {
             if (pf.zoneKind == zoneKind && pf.ownerUuid.equals(ownerUuid) && pf.remainingTicks > 0) return true;
         }
         return false;
+    }
+
+    /** Extends remaining duration of all matching active PersistentFields owned by {@code ownerUuid} (e.g. Venti Hexerei, Shenhe C2, Faruzan C2). */
+    public static boolean extendFieldDuration(ServerLevel world, UUID ownerUuid, int zoneKind, int extraTicks) {
+        if (world == null || ownerUuid == null || extraTicks <= 0) return false;
+        List<PersistentField> list = FIELDS.get(dimKey(world));
+        if (list == null) return false;
+        boolean extended = false;
+        for (PersistentField pf : list) {
+            if (pf.zoneKind == zoneKind && pf.ownerUuid.equals(ownerUuid) && pf.remainingTicks > 0) {
+                pf.remainingTicks += extraTicks;
+                extended = true;
+            }
+        }
+        return extended;
     }
 
     public static void removeFieldsByOwnerAndKind(ServerLevel world, UUID ownerUuid, int zoneKind) {
@@ -630,13 +646,18 @@ public final class ElementalConstructAndProjectileManager {
         }
     }
 
-    /** Launches 3 (or 5 alternating!) Xingqiu homing Hydro Rain Swords from behind the player toward target! */
+    /** Launches 2/3 (or 5 every 3rd wave + +3 Energy at C6!) Xingqiu homing Hydro Rain Swords from behind the player toward target! */
     public static void fireXingqiuCoordinatedSwords(ServerLevel world, ServerPlayer player, LivingEntity primaryTarget,
                                                     CharacterInstance xq, ComputedStats st, PlayerGenshinData data) {
         if (xq == null || st == null) return;
         data.xingqiuBurstWaveCount++;
-        // Authentic kit: 2-3 swords base (C6 alternates 2 -> 3 -> 5; we fire 3, and 5 every 2nd wave as requested!)
-        int count = (data.xingqiuBurstWaveCount % 2 == 0) ? 5 : 3;
+        int count;
+        if (xq.constellation >= 6 && data.xingqiuBurstWaveCount % 3 == 0) {
+            count = 5; // Authentic C6 Hence, Call Them My Own Verses: 5-sword empowered wave + +3 Energy!
+            xq.addEnergy(3.0f, 1.0);
+        } else {
+            count = (data.xingqiuBurstWaveCount % 2 == 0) ? 3 : 2;
+        }
         Vec3 look = player.getLookAngle();
         Vec3 horiz = new Vec3(look.x, 0, look.z);
         if (horiz.lengthSqr() < 1e-4) horiz = new Vec3(0, 0, 1);
@@ -1315,20 +1336,31 @@ public final class ElementalConstructAndProjectileManager {
         if (ci == null) return;
         ComputedStats st = data.computeStats(ci);
         double hpBonus = st.maxHp() * 0.33;
-        AbilityVfxEngine.playBurstPillar(world, p.destX, p.destY, p.destZ, Element.GEO, 8.2f, true);
+        // Authentic Zhongli C4 (Topaz, Unbreakable and Fearless): +20% Planet Befall AoE & +2s Petrification!
+        boolean hasC4 = ci.constellation >= 4;
+        double aoeSize = hasC4 ? 19.2 : 16.0;
+        float petrifyGauge = hasC4 ? 4.8f : 3.2f;
+        AbilityVfxEngine.playBurstPillar(world, p.destX, p.destY, p.destZ, Element.GEO, hasC4 ? 9.8f : 8.2f, true);
         GenshinSounds.play(world, p.destX, p.destY, p.destZ, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 1.25f, 0.65f);
         for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
-                AABB.ofSize(new Vec3(p.destX, p.destY + 1.0, p.destZ), 16.0, 7.0, 16.0),
+                AABB.ofSize(new Vec3(p.destX, p.destY + 1.0, p.destZ), aoeSize, 7.5, aoeSize),
                 e -> ElementalCombatEngine.canAffectEntity(owner, e))) {
             ElementalCombatEngine.dealElementalHit(world, owner, mob, ci, st, Element.GEO,
                     p.scaling + hpBonus, p.mv, p.talentFactor, 4.0f, "zhongli_meteor", true, false, true, true);
-            // Authentic Planet Befall Petrification (Freeze-style total stun for 4s!)
+            // Authentic Planet Befall Petrification (Freeze-style total stun for 4s, or 6s at C4!)
             AuraState a = GenshinAttachments.getAura(mob);
-            a.applyFrozen(3.2f, false);
+            a.applyFrozen(petrifyGauge, false);
             ElementalCombatEngine.syncEntityAura(world, mob, a);
         }
+        // Authentic Zhongli C2 (Stone, the Cradle of Jade): Planet Befall grants a full Jade Shield!
+        if (ci.constellation >= 2) {
+            float shieldHp = (float) Math.max(14.0, st.maxHp() * 0.65 + 8.0);
+            GenshinAttachments.getAura(owner).grantShield(Element.GEO, shieldHp, 400, "zhongli");
+            com.genshincraft.gcsim.GcsimWeaponHooks.onShieldGranted(data, ci);
+            AbilityVfxEngine.playShieldDome(world, owner, Element.GEO, 2.8f);
+        }
         GenshinNetworking.broadcastPopup(world, p.destX, p.destY + 2.4, p.destZ,
-                "★ PLANET BEFALL!", Element.GEO.argbColor(), true, true);
+                ci.constellation >= 2 ? "★ PLANET BEFALL (C2 SHIELD)!" : "★ PLANET BEFALL!", Element.GEO.argbColor(), true, true);
     }
 
     private static LivingEntity resolveTarget(ServerLevel world, ServerPlayer owner, HomingProjectile p) {

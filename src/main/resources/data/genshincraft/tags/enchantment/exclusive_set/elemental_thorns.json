@@ -1,0 +1,14 @@
+{
+  "values": [
+    "minecraft:thorns",
+    "genshincraft:pyro_thorns",
+    "genshincraft:hydro_thorns",
+    "genshincraft:cryo_thorns",
+    "genshincraft:electro_thorns",
+    "genshincraft:anemo_thorns",
+    "genshincraft:geo_thorns",
+    "genshincraft:dendro_thorns",
+    "genshincraft:photo_thorns",
+    "genshincraft:abyssal_thorns"
+  ]
+}

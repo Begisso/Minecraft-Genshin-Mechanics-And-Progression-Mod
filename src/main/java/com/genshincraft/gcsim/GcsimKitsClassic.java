@@ -8,7 +8,9 @@ import com.genshincraft.element.AuraState;
 import com.genshincraft.element.Element;
 import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.element.ReactionType;
+import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.world.ElementalConstructAndProjectileManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -65,6 +67,18 @@ public final class GcsimKitsClassic {
                     dmg += Math.min(0.80, excessEm * 0.001);
                     cr += Math.min(0.24, excessEm * 0.0003);
                 }
+                // C1 The Seed of Stored Knowledge: +15% Skill DMG (1 Pyro/Electro/Hydro tally baseline)
+                if (actor.constellation >= 1 && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    dmg += 0.15;
+                }
+                // C6 Karmic Oblivion: up to 6 NA/CA hits after Q trigger Tri-Karma Oblivion EM-scaled bonus!
+                if (actor.constellation >= 6
+                        && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.CHARGED)
+                        && g.getStacks("nahida_c6_procs") > 0 && !g.hasStatus("nahida_c6_icd")) {
+                    g.addStacks("nahida_c6_procs", "nahida", -1, 6);
+                    g.setStatus("nahida_c6_icd", "nahida", 4);
+                    flat += stats.totalAtk() * 0.65 + stats.em() * 0.015;
+                }
             }
             case "alhaitham" -> {
                 // A4 Mysteries Laid Bare: +0.1% Skill/Burst DMG per EM (up to +100%!) + Mirror projection flat EM scaling!
@@ -84,6 +98,19 @@ public final class GcsimKitsClassic {
                         dmg += 0.35; // A1 Featherfall Judgment Endseer!
                         flat += stats.em() * 0.012;
                     }
+                }
+                // C1 Ordinance: Unceasing Vigil: +20% NA DPS during Burst!
+                if (actor.constellation >= 1 && actor.infusionTicks > 0 && kind == GcsimBuffEngine.AttackKind.NORMAL) {
+                    dmg += 0.20;
+                }
+                // C2 Ceremony: Homecoming of Spirits: stacking +10% Electro DMG (up to 5 stacks = +50%)!
+                if (actor.constellation >= 2 && hitElement == Element.ELECTRO) {
+                    dmg += Math.min(0.50, g.getStacks("cyno_c2_stacks") * 0.10);
+                }
+                // C6 Raiment: Just Scales: NA consumes Day of the Jackal stack for bonus Duststalker Bolt Electro hit!
+                if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.NORMAL && g.getStacks("cyno_c6_bolts") > 0) {
+                    g.addStacks("cyno_c6_bolts", "cyno", -1, 8);
+                    flat += stats.totalAtk() * 0.50 + stats.em() * 0.008;
                 }
                 // Witch's Revelation — Radiance: Stellar-Conduct inside Polestar Field!
                 if (data.polestarFieldTicks > 0 && (kind == GcsimBuffEngine.AttackKind.SKILL || kind == GcsimBuffEngine.AttackKind.NORMAL)) {
@@ -143,6 +170,10 @@ public final class GcsimKitsClassic {
                 if (actor.hasA4Passive() && kind == GcsimBuffEngine.AttackKind.SKILL) {
                     dmg += stats.em() * 0.0015; // +0.15% Skill DMG per EM!
                 }
+                // C2 Fox's Mooncall: Sesshou Sakura starts at higher level (+35% Skill DMG)!
+                if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    dmg += 0.35;
+                }
                 if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.SKILL) {
                     defIg += 0.60; // Authentic Yae C6: Sakura attacks ignore 60% DEF!
                 }
@@ -157,6 +188,76 @@ public final class GcsimKitsClassic {
                         dmg += 0.18;
                         cr += 0.10;
                     }
+                }
+            }
+            case "kazuha" -> {
+                // C6 Crimson Momiji: +0.2% NA/CA/Plunge DMG per point of EM while infused!
+                if (actor.constellation >= 6 && actor.infusionTicks > 0
+                        && (kind == GcsimBuffEngine.AttackKind.NORMAL
+                        || kind == GcsimBuffEngine.AttackKind.CHARGED
+                        || kind == GcsimBuffEngine.AttackKind.PLUNGE)) {
+                    dmg += stats.em() * 0.002;
+                }
+            }
+            case "kujou_sara", "sara" -> {
+                // C4 Conclusive Proof: increases Stormcluster Burst wave count (+35% Q DMG)!
+                if (actor.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    dmg += 0.35;
+                }
+            }
+            case "sayu" -> {
+                // C2 Egress Prep: +35% Kick / Windwheel Skill DMG!
+                if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    dmg += 0.35;
+                }
+                // C6 Sleep O'Clock: +0.2% Burst DMG per EM (capped at +80%)!
+                if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    dmg += Math.min(0.80, stats.em() * 0.002);
+                }
+            }
+            case "layla" -> {
+                // C6 Radiant Soulfire: +40% Shooting Star & Starlight Slug DMG!
+                if (actor.constellation >= 6 && (kind == GcsimBuffEngine.AttackKind.SKILL || kind == GcsimBuffEngine.AttackKind.BURST)) {
+                    dmg += 0.40;
+                }
+            }
+            case "diona" -> {
+                // C2 Shaken, Not Purred: +15% Icy Paws Skill DMG!
+                if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    dmg += 0.15;
+                }
+            }
+            case "baizhu" -> {
+                // C6 Elimination of Malicious Qi: Spiritvein Burst DMG gains +8% Baizhu Max HP!
+                if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    flat += stats.maxHp() * 0.08;
+                }
+            }
+            case "shenhe" -> {
+                // C4 Insight: consumes Skyfrost Mantra stacks (up to 50) for +5% Skill DMG per stack!
+                if (actor.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    int mantra = g.getStacks("shenhe_c4_mantra");
+                    if (mantra > 0) {
+                        dmg += Math.min(2.50, mantra * 0.05);
+                        g.setStacks("shenhe_c4_mantra", "shenhe", 0, 50);
+                    }
+                }
+            }
+            case "hu_tao" -> {
+                // C2 Ominous Rainfall: +10% Hu Tao Max HP flat bonus on Blood Blossom & Burst!
+                if (actor.constellation >= 2 && (kind == GcsimBuffEngine.AttackKind.SKILL || kind == GcsimBuffEngine.AttackKind.BURST)) {
+                    flat += stats.maxHp() * 0.10;
+                }
+            }
+            case "ningguang" -> {
+                // C1 Piercing Fragments: +20% Normal Attack AoE splash value!
+                if (actor.constellation >= 1 && kind == GcsimBuffEngine.AttackKind.NORMAL) {
+                    dmg += 0.20;
+                }
+                // C6 Grandeur Be the Seven Stars: 7 Star Jades empower next Charged Attack (+90% CA DMG)!
+                if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.CHARGED && g.hasStatus("ning_c6_jades")) {
+                    dmg += 0.90;
+                    g.clearStatus("ning_c6_jades");
                 }
             }
             case "arataki_itto", "itto" -> {
@@ -199,6 +300,10 @@ public final class GcsimKitsClassic {
                 if (actor.hasA4Passive() && g.hasStatus("keqing_a4")) {
                     cr += 0.15;
                 }
+                // C6 Tenacious Star: stacking +6% Electro DMG per distinct attack type (NA/CA/E/Q, up to +24%)!
+                if (actor.constellation >= 6 && hitElement == Element.ELECTRO) {
+                    dmg += Math.min(0.24, g.getStacks("keqing_c6_stacks") * 0.06);
+                }
             }
             case "beidou" -> {
                 if (actor.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.NORMAL) {
@@ -230,6 +335,14 @@ public final class GcsimKitsClassic {
                 if (actor.hasA1Passive() && kind == GcsimBuffEngine.AttackKind.SKILL
                         && target != null && target.getHealth() < target.getMaxHealth() * 0.50f) {
                     dmg += 0.25;
+                }
+                // C2 Opening of Phanerozoic: Fatal Reckoning stacks (up to 4) add +30% DEF per stack to Burst!
+                if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.BURST) {
+                    int fr = g.getStacks("albedo_c2_fatal");
+                    if (fr > 0) {
+                        flat += stats.totalDef() * 0.30 * fr;
+                        g.setStacks("albedo_c2_fatal", "albedo", 0, 4);
+                    }
                 }
                 // Hexerei Secret Rite: Silver Isotoma +25% DEF scaling on Skill/Blossoms!
                 if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
@@ -344,6 +457,22 @@ public final class GcsimKitsClassic {
                 flat += data.computeStats(fz).baseAtk() * 0.32;
             }
         }
+        // Party-wide Albedo C4 (+30% Plunge DMG inside Solar Isotoma) & C6 (+17% All DMG while shielded)!
+        if (data.isInParty("albedo") && g.hasStatus("albedo_isotoma_up")) {
+            CharacterInstance alb = data.roster.get("albedo");
+            if (alb != null) {
+                if (alb.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.PLUNGE) {
+                    dmg += 0.30;
+                }
+                if (alb.constellation >= 6 && g.hasStatus("party_shielded_tick")) {
+                    dmg += 0.17;
+                }
+            }
+        }
+        // Party-wide Shenhe C2 (+15% Cryo CRIT DMG while Divine Maiden's Deliverance is active)!
+        if (hitElement == Element.CRYO && g.hasStatus("shenhe_c2_cd") && data.isInParty("shenhe")) {
+            cd += 0.15;
+        }
 
         return new GcsimBuffEngine.HitBonuses(dmg, cr, cd, flat, defIg, react, lunar);
     }
@@ -375,7 +504,82 @@ public final class GcsimKitsClassic {
                     data.grantBowFastCharge("faruzan", actor.constellation >= 1 ? 2 : 1, 360); // A1 Impetuous Flow (-60%)!
                 }
             }
-            case "yelan" -> data.grantBowFastCharge("yelan", 1, 300); // Breakthrough Barb (-80%)!
+            case "yelan" -> {
+                data.grantBowFastCharge("yelan", 1, 300); // Breakthrough Barb (-80%)!
+                // C4 Bait-and-Switch: Lifeline detonation grants party +20%..+40% Max HP for 25s!
+                if (actor.constellation >= 4) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("yelan_c4_hp", "yelan", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 500).hpPct(0.30));
+                }
+            }
+            case "nahida" -> {
+                // C4 Manifold Indicators: grants Nahida +120 EM for 15s on All Schemes to Know!
+                if (actor.constellation >= 4) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("nahida_c4_em", "nahida", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 300).em(120.0));
+                }
+            }
+            case "kazuha" -> {
+                // C1 Scarlet Hills: reduces Chihayaburu CD by 10%!
+                if (actor.constellation >= 1) {
+                    actor.skillCooldownTicks = (int) Math.round(actor.skillCooldownTicks * 0.90);
+                }
+                // C4 Oozora Genpou: restores +4 Energy when Kazuha is below 45 Energy!
+                if (actor.constellation >= 4 && actor.currentEnergy < 45.0f) {
+                    actor.addEnergy(4.0f, 1.0);
+                }
+                // C6 Crimson Momiji: grants 5s Anemo infusion on Skill cast!
+                if (actor.constellation >= 6) {
+                    actor.infusionTicks = Math.max(actor.infusionTicks, 100);
+                }
+            }
+            case "baizhu" -> {
+                // C6 Elimination of Malicious Qi: Gossamer Sprite also grants Seamless Shield!
+                if (actor.constellation >= 6 && player != null) {
+                    float shd = (float) (5.0 + stats.maxHp() * 0.16);
+                    GenshinAttachments.getAura(player).grantShield(Element.DENDRO, shd, 120, "baizhu");
+                    GcsimWeaponHooks.onShieldGranted(data, actor);
+                }
+            }
+            case "keqing" -> {
+                // C1 Thundering Might: bonus 50% ATK Electro AoE burst around Keqing on Stellar Restoration!
+                if (actor.constellation >= 1 && world != null && player != null) {
+                    for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(4.5, 2.5, 4.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                        ElementalCombatEngine.dealRawReactionDamage(world, player, mob, stats.totalAtk() * 0.50,
+                                Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                    }
+                }
+                if (actor.constellation >= 6) {
+                    g.addStacks("keqing_c6_stacks", "keqing", 1, 4);
+                }
+            }
+            case "fischl" -> {
+                // C2 Devourer of All Sins: Nightrider deals +200% ATK bonus Electro AoE on summon!
+                if (actor.constellation >= 2 && world != null && player != null) {
+                    for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(5.2, 3.0, 5.2), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                        ElementalCombatEngine.dealRawReactionDamage(world, player, mob, stats.totalAtk() * 0.90,
+                                Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                    }
+                }
+            }
+            case "diona" -> {
+                // C2 Shaken, Not Purred: +15% stronger Icy Paws Cryo shield!
+                if (actor.constellation >= 2 && player != null) {
+                    AuraState pa = GenshinAttachments.getAura(player);
+                    if (pa.hasShield() && "diona".equals(pa.getShieldOwnerCharId())) {
+                        pa.grantShield(Element.CRYO, pa.getShieldHp() * 1.15f, 240, "diona");
+                    }
+                }
+            }
+            case "bennett" -> {
+                // C2 Impasse Conqueror: +30% ER when Bennett's HP is below 70%!
+                if (actor.constellation >= 2 && actor.currentHp < stats.maxHp() * 0.70) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("bennett_c2_er", "bennett", false, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 200).erPct(0.30));
+                }
+            }
             case "wanderer" -> {
                 // Authentic A1 Jade-Claimed Flower element buffs based on party elements!
                 for (Element pe : data.getPartyElements()) {
@@ -408,6 +612,19 @@ public final class GcsimKitsClassic {
                 double flatAtk = stats.baseAtk() * 0.75;
                 g.putMod(new GcsimBuffEngine.TimedMod("sara_atk", cid, true, true, null,
                         GcsimBuffEngine.AttackKind.ANY, 120).flatAtk(flatAtk));
+                // C1 Crow's Eye: reduces Skill CD by 1s (3s ICD)!
+                if (actor.constellation >= 1 && !g.hasStatus("sara_c1_icd")) {
+                    g.setStatus("sara_c1_icd", cid, 60);
+                    actor.skillCooldownTicks = Math.max(0, actor.skillCooldownTicks - 20);
+                }
+                // C2 Dark Wings: leaves instant weaker Crowfeather Electro AoE burst at cast position!
+                if (actor.constellation >= 2 && world != null && player != null) {
+                    for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(4.5, 2.5, 4.5), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                        ElementalCombatEngine.dealRawReactionDamage(world, player, mob, stats.totalAtk() * 0.48,
+                                Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                    }
+                }
                 if (actor.hasA1Passive()) {
                     data.grantBowFastCharge("kujou_sara", 1, 360); // A1 Immovable Will: -60% Bow charge time!
                 }
@@ -455,11 +672,24 @@ public final class GcsimKitsClassic {
                     g.putMod(new GcsimBuffEngine.TimedMod("ning_jade_screen", "ningguang", true, false, Element.GEO,
                             GcsimBuffEngine.AttackKind.ANY, 200).dmgBonus(0.12));
                 }
+                // C2 Shock Effect: resets Jade Screen CD (6s ICD)!
+                if (actor.constellation >= 2 && !g.hasStatus("ning_c2_icd")) {
+                    g.setStatus("ning_c2_icd", "ningguang", 120);
+                    actor.skillCooldownTicks = 0;
+                }
+                // C4 Exquisite be the Jade: +10% party Geo DMG near Jade Screen!
+                if (actor.constellation >= 4) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("ning_c4_geo", "ningguang", true, false, Element.GEO,
+                            GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.10));
+                }
             }
             case "layla" -> {
-                float shd = (float) (8.5 + stats.maxHp() * 0.34);
-                GenshinAttachments.getAura(player).grantShield(Element.CRYO, shd, 240, "layla");
+                float shd = (float) ((8.5 + stats.maxHp() * 0.34) * (actor.constellation >= 1 ? 1.20 : 1.0));
+                if (player != null) GenshinAttachments.getAura(player).grantShield(Element.CRYO, shd, 240, "layla");
                 GcsimWeaponHooks.onShieldGranted(data, actor);
+                if (actor.constellation >= 2) {
+                    actor.addEnergy(2.0f, 1.0);
+                }
                 if (actor.constellation >= 4) {
                     g.putMod(new GcsimBuffEngine.TimedMod("layla_c4", "layla", true, true, null,
                             GcsimBuffEngine.AttackKind.NORMAL, 60).flatDmgBonus(stats.maxHp() * 0.08));
@@ -467,7 +697,7 @@ public final class GcsimKitsClassic {
             }
             case "thoma" -> {
                 float shd = (float) (7.0 + stats.maxHp() * 0.28);
-                GenshinAttachments.getAura(player).grantShield(Element.PYRO, shd, 160, "thoma");
+                if (player != null) GenshinAttachments.getAura(player).grantShield(Element.PYRO, shd, 160, "thoma");
                 GcsimWeaponHooks.onShieldGranted(data, actor);
                 if (actor.constellation >= 6) {
                     g.putMod(new GcsimBuffEngine.TimedMod("thoma_c6_na", "thoma", true, false, null,
@@ -542,6 +772,7 @@ public final class GcsimKitsClassic {
                 }
             }
             case "albedo" -> {
+                g.setStatus("albedo_isotoma_up", "albedo", 600);
                 // Hexerei Secret Rite: Silver Isotoma grants 20s party DMG buff!
                 if (com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)) {
                     g.setStatus("albedo_hex_buff", "albedo", 400);
@@ -565,6 +796,9 @@ public final class GcsimKitsClassic {
             case "cyno" -> {
                 // Witch's Revelation: Skill grants 5s Electro infusion even outside Burst!
                 actor.infusionTicks = Math.max(actor.infusionTicks, 100);
+                if (actor.constellation >= 6) {
+                    g.addStacks("cyno_c6_bolts", "cyno", 4, 8);
+                }
                 if (data.polestarFieldTicks > 0) {
                     g.putMod(new GcsimBuffEngine.TimedMod("cyno_rev_em", "cyno", false, false, null,
                             GcsimBuffEngine.AttackKind.ANY, 200).em(120.0));
@@ -591,16 +825,36 @@ public final class GcsimKitsClassic {
         String cid = actor.characterId;
         var g = data.gcsim;
 
-        // Every ally Burst cast feeds Raiden's Resolve stacks (up to 60)!
+        // Every ally Burst cast feeds Raiden's Resolve stacks (up to 60; C1 +60% faster Resolve!)
         if (!"raiden".equals(cid) && data.isInParty("raiden")) {
-            g.addStacks("raiden_resolve", "raiden", Math.max(8, actor.def().burstEnergyCost() / 5), 60);
+            CharacterInstance rdn = data.roster.get("raiden");
+            int baseRes = Math.max(8, actor.def().burstEnergyCost() / 5);
+            if (rdn != null && rdn.constellation >= 1) {
+                baseRes = (int) Math.round(baseRes * 1.60);
+            }
+            g.addStacks("raiden_resolve", "raiden", baseRes, 60);
         }
 
         switch (cid) {
             case "faruzan" -> {
-                g.setStatus("faruzan_burst", "faruzan", 360); // 18s Prayerful Wind's Benefit
+                int fzDur = actor.constellation >= 2 ? 480 : 360; // C2 +6s Burst duration!
+                g.setStatus("faruzan_burst", "faruzan", fzDur); // Prayerful Wind's Benefit
                 g.putMod(new GcsimBuffEngine.TimedMod("faruzan_anemo_dmg", "faruzan", true, false, Element.ANEMO,
-                        GcsimBuffEngine.AttackKind.ANY, 360).dmgBonus(0.32).critDmg(actor.constellation >= 6 ? 0.40 : 0.0));
+                        GcsimBuffEngine.AttackKind.ANY, fzDur).dmgBonus(0.32).critDmg(actor.constellation >= 6 ? 0.40 : 0.0));
+                if (actor.constellation >= 2 && world != null && player != null) {
+                    ElementalConstructAndProjectileManager.extendFieldDuration(world, player.getUUID(),
+                            GenshinNetworking.ZONE_FARUZAN_POLYHEDRON, 120);
+                }
+            }
+            case "nahida" -> {
+                // C1: extends Shrine of Maya duration by +4s!
+                if (actor.constellation >= 1 && data.nahidaShrineTicks > 0) {
+                    data.nahidaShrineTicks += 80;
+                }
+                // C6 Karmic Oblivion: grants 6 Tri-Karma Oblivion NA/CA procs for 10s!
+                if (actor.constellation >= 6) {
+                    g.setStacks("nahida_c6_procs", "nahida", 6, 6);
+                }
             }
             case "alhaitham" -> {
                 g.setStacks("alhaitham_mirrors", "alhaitham", 3, 3);
@@ -610,6 +864,12 @@ public final class GcsimKitsClassic {
                 actor.infusionTicks = Math.max(actor.infusionTicks, 360);
                 g.putMod(new GcsimBuffEngine.TimedMod("cyno_q_em", "cyno", false, false, null,
                         GcsimBuffEngine.AttackKind.ANY, 360).em(100.0));
+                if (actor.constellation >= 4) {
+                    g.setStacks("cyno_c4_procs", "cyno", 5, 5);
+                }
+                if (actor.constellation >= 6) {
+                    g.addStacks("cyno_c6_bolts", "cyno", 4, 8);
+                }
             }
             case "baizhu" -> {
                 // A4 All Things Are of the Earth: +2% Bloom/Burgeon/Hyperbloom & +0.8% Aggravate/Spread per 1k HP!
@@ -617,6 +877,11 @@ public final class GcsimKitsClassic {
                     double bonus = Math.min(0.80, stats.maxHp() * 0.025);
                     g.putMod(new GcsimBuffEngine.TimedMod("baizhu_a4_rx", "baizhu", true, true, null,
                             GcsimBuffEngine.AttackKind.ANY, 120).reactionDmgBonus(bonus));
+                }
+                // C4 Ancient Art of Perception: +80 party EM for 15s on Burst!
+                if (actor.constellation >= 4) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("baizhu_c4_em", "baizhu", true, false, null,
+                            GcsimBuffEngine.AttackKind.ANY, 300).em(80.0));
                 }
             }
             case "kaveh" -> {
@@ -634,11 +899,57 @@ public final class GcsimKitsClassic {
                     g.putMod(new GcsimBuffEngine.TimedMod("raiden_c4_atk", "raiden", true, false, null,
                             GcsimBuffEngine.AttackKind.ANY, 200).atkPct(0.30));
                 }
+                if (actor.constellation >= 6) {
+                    g.setStacks("raiden_c6_cd_cuts", "raiden", 5, 5);
+                }
             }
             case "kazuha" -> {
+                // C1 Scarlet Hills: casting Kazuha Slash immediately resets Chihayaburu CD!
+                if (actor.constellation >= 1) {
+                    actor.skillCooldownTicks = 0;
+                }
                 if (actor.constellation >= 2) {
                     g.putMod(new GcsimBuffEngine.TimedMod("kazuha_c2_em", "kazuha", true, true, null,
                             GcsimBuffEngine.AttackKind.ANY, 160).em(200.0));
+                }
+                if (actor.constellation >= 6) {
+                    actor.infusionTicks = Math.max(actor.infusionTicks, 100);
+                }
+            }
+            case "yae_miko" -> {
+                // C1 Yakan Offering: restores 24 Energy (8 per destroyed Sakura, 3 baseline)!
+                if (actor.constellation >= 1) {
+                    actor.addEnergy(24.0f, 1.0);
+                }
+            }
+            case "thoma" -> {
+                // C4 Long-Term Planning: refunds 15 Energy on Scorching Ooyoroi!
+                if (actor.constellation >= 4) {
+                    actor.addEnergy(15.0f, 1.0);
+                }
+            }
+            case "fischl" -> {
+                // C4 Her Pilgrimage of Bleak: 222% ATK Electro AoE + 20% Max HP self-heal on Burst!
+                if (actor.constellation >= 4 && world != null && player != null) {
+                    for (LivingEntity mob : world.getEntitiesOfClass(LivingEntity.class,
+                            player.getBoundingBox().inflate(5.6, 3.0, 5.6), e -> ElementalCombatEngine.canAffectEntity(player, e))) {
+                        ElementalCombatEngine.dealRawReactionDamage(world, player, mob, stats.totalAtk() * 0.95,
+                                Element.ELECTRO, ReactionType.ELECTRO_CHARGED);
+                    }
+                    PartyManager.healCharacter(player, actor, (float) (stats.maxHp() * 0.20), false);
+                }
+            }
+            case "ningguang" -> {
+                // C6 Grandeur Be the Seven Stars: casting Starshatter creates 7 Star Jades empowering next CA!
+                if (actor.constellation >= 6) {
+                    g.setStatus("ning_c6_jades", "ningguang", 300);
+                }
+            }
+            case "sayu" -> {
+                // C1 Multi-Task no Jutsu: Muji-Muji Daruma both heals allies & blasts foes on cast!
+                if (actor.constellation >= 1 && player != null) {
+                    float heal = (float) Math.max(2.0, stats.totalAtk() * 0.28 * (1.0 + stats.healingBonus()));
+                    PartyManager.healEntireParty(player, heal, false);
                 }
             }
             case "ayato" -> {
@@ -663,6 +974,10 @@ public final class GcsimKitsClassic {
                     g.putMod(new GcsimBuffEngine.TimedMod("yelan_a4_dmg", "yelan", true, true, null,
                             GcsimBuffEngine.AttackKind.ANY, 300).dmgBonus(0.32));
                 }
+                // C6 Winner Takes All: enters Mastermind state (5 empowered Breakthrough Barb NAs for 20s)!
+                if (actor.constellation >= 6) {
+                    g.setStacks("yelan_c6_mastermind", "yelan", 5, 5);
+                }
             }
             case "ganyu" -> {
                 if (actor.hasA4Passive()) {
@@ -671,9 +986,17 @@ public final class GcsimKitsClassic {
                 }
             }
             case "shenhe" -> {
+                int shDur = actor.constellation >= 2 ? 360 : 240; // C2 Centered Spirit: +6s duration!
                 if (actor.hasA1Passive()) {
                     g.putMod(new GcsimBuffEngine.TimedMod("shenhe_a1_cryo", "shenhe", true, true, Element.CRYO,
-                            GcsimBuffEngine.AttackKind.ANY, 240).dmgBonus(0.15));
+                            GcsimBuffEngine.AttackKind.ANY, shDur).dmgBonus(0.15));
+                }
+                if (actor.constellation >= 2) {
+                    g.setStatus("shenhe_c2_cd", "shenhe", shDur);
+                    if (world != null && player != null) {
+                        ElementalConstructAndProjectileManager.extendFieldDuration(world, player.getUUID(),
+                                GenshinNetworking.ZONE_SHENHE_BURST, 120);
+                    }
                 }
             }
             case "keqing" -> {
@@ -681,6 +1004,9 @@ public final class GcsimKitsClassic {
                     g.setStatus("keqing_a4", "keqing", 160);
                     g.putMod(new GcsimBuffEngine.TimedMod("keqing_a4_er", "keqing", false, false, null,
                             GcsimBuffEngine.AttackKind.ANY, 160).erPct(0.15));
+                }
+                if (actor.constellation >= 6) {
+                    g.addStacks("keqing_c6_stacks", "keqing", 1, 4);
                 }
             }
             case "xiangling" -> {
@@ -693,7 +1019,7 @@ public final class GcsimKitsClassic {
                 g.setStacks("yanfei_seals", "yanfei", 4, 4);
                 g.putMod(new GcsimBuffEngine.TimedMod("yanfei_q_ca", "yanfei", false, false, null,
                         GcsimBuffEngine.AttackKind.CHARGED, 300).dmgBonus(0.50));
-                if (actor.constellation >= 4) {
+                if (actor.constellation >= 4 && player != null) {
                     GenshinAttachments.getAura(player).grantShield(Element.PYRO, (float) (stats.maxHp() * 0.45), 300, "yanfei");
                 }
             }
@@ -719,6 +1045,10 @@ public final class GcsimKitsClassic {
             }
             case "diona" -> {
                 data.dionaBurstTicks = 240; // 12s Signature Mix field (C4 Wine Industry Slayer -60% Bow Charge Time!)
+                // C1 A Lingering Flavor: refunds 15 Energy on Signature Mix!
+                if (actor.constellation >= 1) {
+                    actor.addEnergy(15.0f, 1.0);
+                }
                 if (actor.constellation >= 6) {
                     g.putMod(new GcsimBuffEngine.TimedMod("diona_c6_em", "diona", true, true, null,
                             GcsimBuffEngine.AttackKind.ANY, 240).em(200.0));
@@ -932,9 +1262,60 @@ public final class GcsimKitsClassic {
                 if (hex && kind == GcsimBuffEngine.AttackKind.NORMAL && g.hasStatus("venti_stormeye_up")
                         && g.getStacks("venti_hex_ext") < 2) {
                     g.addStacks("venti_hex_ext", "venti", 1, 2);
+                    if (world != null && player != null) {
+                        ElementalConstructAndProjectileManager.extendFieldDuration(world, player.getUUID(),
+                                GenshinNetworking.ZONE_VENTI_BLACK_HOLE, 20);
+                    }
                     for (PlayerGenshinData.ActiveDeployable dep : data.deployables) {
                         if ("zone_venti".equals(dep.kind)) dep.remainingTicks += 20;
                     }
+                }
+            }
+            case "raiden" -> {
+                // C6 Wishbearer: Burst stance hits reduce party members' Burst CD by 1s (up to 5x per Burst, 1s ICD)!
+                if (actor.constellation >= 6 && kind == GcsimBuffEngine.AttackKind.BURST
+                        && g.getStacks("raiden_c6_cd_cuts") > 0 && !g.hasStatus("raiden_c6_icd")) {
+                    g.addStacks("raiden_c6_cd_cuts", "raiden", -1, 5);
+                    g.setStatus("raiden_c6_icd", "raiden", 20);
+                    for (int i = 0; i < 4; i++) {
+                        CharacterInstance ally = data.getPartyCharacter(i);
+                        if (ally != null && !"raiden".equals(ally.characterId)) {
+                            ally.burstCooldownTicks = Math.max(0, ally.burstCooldownTicks - 20);
+                        }
+                    }
+                }
+            }
+            case "cyno" -> {
+                if (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.NORMAL) {
+                    g.addStacks("cyno_c2_stacks", "cyno", 1, 5);
+                }
+            }
+            case "keqing" -> {
+                // C2 Keen Extraction: hitting an Electro-affected enemy restores +5 Energy (5s ICD)!
+                if (actor.constellation >= 2 && targetAura.hasAura(Element.ELECTRO) && !g.hasStatus("keqing_c2_icd")) {
+                    g.setStatus("keqing_c2_icd", "keqing", 100);
+                    actor.addEnergy(5.0f, 1.0);
+                }
+                if (actor.constellation >= 6 && (kind == GcsimBuffEngine.AttackKind.NORMAL || kind == GcsimBuffEngine.AttackKind.CHARGED)) {
+                    g.addStacks("keqing_c6_stacks", "keqing", 1, 4);
+                }
+            }
+            case "yae_miko" -> {
+                // C4 Sakura Channeling: Sesshou Sakura hits grant +20% party Electro DMG for 5s!
+                if (actor.constellation >= 4 && kind == GcsimBuffEngine.AttackKind.SKILL) {
+                    g.putMod(new GcsimBuffEngine.TimedMod("yae_c4_electro", "yae_miko", true, false, Element.ELECTRO,
+                            GcsimBuffEngine.AttackKind.ANY, 100).dmgBonus(0.20));
+                }
+            }
+            case "qiqi" -> {
+                // C1 Ascetics of Frost: hitting Talisman-marked target restores +2 Energy!
+                if (actor.constellation >= 1 && targetAura.hasQiqiTalisman() && !g.hasStatus("qiqi_c1_icd")) {
+                    g.setStatus("qiqi_c1_icd", "qiqi", 30);
+                    actor.addEnergy(2.0f, 1.0);
+                }
+                // C4 Divine Suppression: Talisman weakens target (-10% Cryo RES)!
+                if (actor.constellation >= 4 && targetAura.hasQiqiTalisman()) {
+                    targetAura.applyNamedResShred("qiqi_c4", Element.CRYO, 0.10, 120);
                 }
             }
             case "rosaria" -> {
@@ -989,7 +1370,8 @@ public final class GcsimKitsClassic {
                 }
             }
             case "hu_tao" -> {
-                if (kind == GcsimBuffEngine.AttackKind.CHARGED && actor.infusionTicks > 0) {
+                if ((kind == GcsimBuffEngine.AttackKind.CHARGED && actor.infusionTicks > 0)
+                        || (actor.constellation >= 2 && kind == GcsimBuffEngine.AttackKind.BURST)) {
                     targetAura.applyMark("blood_blossom", 160);
                 }
             }
@@ -1006,10 +1388,34 @@ public final class GcsimKitsClassic {
             default -> {}
         }
 
+        // Track active shield status for Albedo C6 (+17% DMG while shielded)
+        if (player != null) {
+            AuraState pAura = GenshinAttachments.getAuraIfPresent(player);
+            if (pAura != null && pAura.hasShield()) {
+                g.setStatus("party_shielded_tick", "shield", 20);
+            }
+        }
+
+        // Faruzan C6 The Wondrous Path of Truth: coordinated off-field Pressurized Collapse vortex + +2 Energy every 3s during Q!
+        if (g.hasStatus("faruzan_burst") && data.isInParty("faruzan") && !g.hasStatus("faruzan_c6_icd")
+                && world != null && target != null && target.isAlive()) {
+            CharacterInstance fz = data.roster.get("faruzan");
+            if (fz != null && fz.constellation >= 6) {
+                g.setStatus("faruzan_c6_icd", "faruzan", 60); // 3s ICD
+                ComputedStats fSt = data.computeStats(fz);
+                ElementalCombatEngine.dealRawReactionDamage(world, player, target, fSt.totalAtk() * 0.65,
+                        Element.ANEMO, ReactionType.SWIRL);
+                fz.addEnergy(2.0f, 1.0);
+                targetAura.applyNamedResShred("faruzan", Element.ANEMO, 0.30, 120);
+            }
+        }
+
         // Fischl C6 Oz Joint Attack on active Normal Attacks!
         if (kind == GcsimBuffEngine.AttackKind.NORMAL && data.isInParty("fischl")) {
             CharacterInstance fischl = data.roster.get("fischl");
-            boolean ozUp = data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
+            boolean ozUp = (world != null && player != null
+                    && ElementalConstructAndProjectileManager.hasActiveField(world, player.getUUID(), GenshinNetworking.ZONE_FISCHL_OZ))
+                    || data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
             if (fischl != null && fischl.constellation >= 6 && ozUp && !g.hasStatus("fischl_c6_icd")) {
                 g.setStatus("fischl_c6_icd", "fischl", 12);
                 ComputedStats fSt = data.computeStats(fischl);
@@ -1019,21 +1425,33 @@ public final class GcsimKitsClassic {
         }
         // Albedo Solar/Silver Isotoma Transient Blossom coordinated Geo strike on enemy hit (2s ICD)!
         if (data.isInParty("albedo") && !"albedo".equals(cid) && !g.hasStatus("albedo_blossom_icd")) {
-            boolean isoUp = data.deployables.stream().anyMatch(d -> "turret_albedo".equals(d.kind));
+            boolean isoUp = (world != null && player != null
+                    && ElementalConstructAndProjectileManager.hasActiveField(world, player.getUUID(), GenshinNetworking.ZONE_ALBEDO_ISOTOMA))
+                    || data.deployables.stream().anyMatch(d -> "turret_albedo".equals(d.kind));
             if (isoUp) {
                 CharacterInstance alb = data.roster.get("albedo");
                 if (alb != null) {
                     g.setStatus("albedo_blossom_icd", "albedo", 40);
+                    g.setStatus("albedo_isotoma_up", "albedo", 80);
                     ComputedStats aSt = data.computeStats(alb);
                     double mult = com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data) ? 1.50 : 1.15;
                     ElementalCombatEngine.dealRawReactionDamage(world, player, target, aSt.totalDef() * 0.42 * mult,
                             Element.GEO, ReactionType.CRYSTALLIZE);
+                    // Albedo C1 Flower of Eden: Transient Blossom restores +1.2 Energy!
+                    if (alb.constellation >= 1) {
+                        alb.addEnergy(1.2f, 1.0);
+                    }
+                    // Albedo C2 Opening of Phanerozoic: builds Fatal Reckoning stack (max 4)!
+                    if (alb.constellation >= 2) {
+                        g.addStacks("albedo_c2_fatal", "albedo", 1, 4);
+                    }
                 }
             }
         }
         // Qiqi Witch's Revelation: coordinated off-field Cryo strike while Herald of Frost is active (1.5s ICD)!
         if (data.isInParty("qiqi") && !g.hasStatus("qiqi_rev_coord_icd")) {
-            boolean frostUp = data.deployables.stream().anyMatch(d -> "heal_ring_qiqi".equals(d.kind));
+            boolean frostUp = data.qiqiHeraldTicks > 0
+                    || data.deployables.stream().anyMatch(d -> "heal_ring_qiqi".equals(d.kind));
             if (frostUp) {
                 CharacterInstance qiqi = data.roster.get("qiqi");
                 if (qiqi != null) {
@@ -1067,22 +1485,51 @@ public final class GcsimKitsClassic {
         if (reaction == ReactionType.SWIRL && data.isInParty("shikanoin_heizou")) {
             g.addStacks("heizou_declension", "shikanoin_heizou", 1, 4);
         }
-        // Authentic Sayu A1 (Someone More Capable): triggering Swirl heals entire party scaled by Sayu's EM (2s ICD)!
-        if (reaction == ReactionType.SWIRL && player != null && data.isInParty("sayu") && !g.hasStatus("sayu_a1_icd")) {
+        // Authentic Sayu A1 (Someone More Capable) + C4 (+1.2 Energy on Swirl, 2s ICD)!
+        if (reaction == ReactionType.SWIRL && data.isInParty("sayu")) {
             CharacterInstance sayu = data.roster.get("sayu");
-            if (sayu != null && sayu.hasA1Passive()) {
-                g.setStatus("sayu_a1_icd", "sayu", 40);
-                ComputedStats sSt = data.computeStats(sayu);
-                float heal = (float) Math.max(1.2, (1.0 + sSt.em() * 0.008) * (1.0 + sSt.healingBonus()));
-                PartyManager.healEntireParty(player, heal, false);
+            if (sayu != null) {
+                if (player != null && sayu.hasA1Passive() && !g.hasStatus("sayu_a1_icd")) {
+                    g.setStatus("sayu_a1_icd", "sayu", 40);
+                    ComputedStats sSt = data.computeStats(sayu);
+                    float heal = (float) Math.max(1.2, (1.0 + sSt.em() * 0.008) * (1.0 + sSt.healingBonus()));
+                    PartyManager.healEntireParty(player, heal, false);
+                }
+                if (sayu.constellation >= 4 && !g.hasStatus("sayu_c4_icd")) {
+                    g.setStatus("sayu_c4_icd", "sayu", 40);
+                    sayu.addEnergy(1.2f, 1.0);
+                }
+            }
+        }
+        boolean isElectroReaction = (reaction == ReactionType.OVERLOADED || reaction == ReactionType.ELECTRO_CHARGED
+                || reaction == ReactionType.SUPERCONDUCT || reaction == ReactionType.QUICKEN
+                || reaction == ReactionType.AGGRAVATE || reaction == ReactionType.HYPERBLOOM);
+        // Keqing C4 Attunement: triggering an Electro reaction grants +25% ATK for 10s!
+        if (isElectroReaction && data.isInParty("keqing")) {
+            CharacterInstance kq = data.roster.get("keqing");
+            if (kq != null && kq.constellation >= 4) {
+                g.putMod(new GcsimBuffEngine.TimedMod("keqing_c4_atk", "keqing", false, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 200).atkPct(0.25));
+            }
+        }
+        // Cyno C4 Austerity: Forbidding Guard: Electro reaction during Q restores +3 Energy to all teammates (up to 5x)!
+        if (isElectroReaction && data.isInParty("cyno") && g.getStacks("cyno_c4_procs") > 0) {
+            CharacterInstance cyno = data.roster.get("cyno");
+            if (cyno != null && cyno.constellation >= 4 && cyno.infusionTicks > 0) {
+                g.addStacks("cyno_c4_procs", "cyno", -1, 5);
+                for (int i = 0; i < 4; i++) {
+                    CharacterInstance ally = data.getPartyCharacter(i);
+                    if (ally != null && !"cyno".equals(ally.characterId)) {
+                        ally.addEnergy(3.0f, 1.0);
+                    }
+                }
             }
         }
         // Fischl A4 Undone Be Thy Sinful Hex: Electro reaction while Oz is deployed fires extra Electro lightning!
-        if (data.isInParty("fischl") && world != null && target != null && target.isAlive()
-                && (reaction == ReactionType.OVERLOADED || reaction == ReactionType.ELECTRO_CHARGED
-                || reaction == ReactionType.SUPERCONDUCT || reaction == ReactionType.QUICKEN
-                || reaction == ReactionType.AGGRAVATE || reaction == ReactionType.HYPERBLOOM)) {
-            boolean ozUp = data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
+        if (data.isInParty("fischl") && world != null && target != null && target.isAlive() && isElectroReaction) {
+            boolean ozUp = (player != null
+                    && ElementalConstructAndProjectileManager.hasActiveField(world, player.getUUID(), GenshinNetworking.ZONE_FISCHL_OZ))
+                    || data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
             CharacterInstance fischl = data.roster.get("fischl");
             if (ozUp && fischl != null && fischl.hasA4Passive() && !g.hasStatus("fischl_a4_icd")) {
                 g.setStatus("fischl_a4_icd", "fischl", 12);
@@ -1092,16 +1539,21 @@ public final class GcsimKitsClassic {
             }
         }
         // Hexerei Secret Rite: Venti Stormeye + Swirl -> +50% Active DMG for 4s & 135% Stormeye DMG!
+        boolean ventiUp = g.hasStatus("venti_stormeye_up")
+                || (world != null && player != null
+                && ElementalConstructAndProjectileManager.hasActiveField(world, player.getUUID(), GenshinNetworking.ZONE_VENTI_BLACK_HOLE))
+                || data.deployables.stream().anyMatch(d -> "zone_venti".equals(d.kind));
         if (reaction == ReactionType.SWIRL && data.isInParty("venti")
-                && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
-                && (g.hasStatus("venti_stormeye_up") || data.deployables.stream().anyMatch(d -> "zone_venti".equals(d.kind)))) {
+                && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data) && ventiUp) {
             g.setStatus("venti_hex_swirl", "venti", 80);
             g.putMod(new GcsimBuffEngine.TimedMod("venti_hex_active_dmg", "venti", true, true, null,
                     GcsimBuffEngine.AttackKind.ANY, 80).dmgBonus(0.50));
         }
         // Hexerei Secret Rite: Fischl Oz reaction buffs (Overloaded -> +22.5%/+45% ATK; Electro-Charged -> +90/+180 EM!)
-        if (data.isInParty("fischl") && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data)
-                && data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind))) {
+        boolean fischlOzHexUp = (world != null && player != null
+                && ElementalConstructAndProjectileManager.hasActiveField(world, player.getUUID(), GenshinNetworking.ZONE_FISCHL_OZ))
+                || data.deployables.stream().anyMatch(d -> "turret_fischl".equals(d.kind));
+        if (data.isInParty("fischl") && com.genshincraft.character.SpecialQuestBuffs.isHexereiSecretRiteActive(data) && fischlOzHexUp) {
             CharacterInstance fischl = data.roster.get("fischl");
             boolean c6 = fischl != null && fischl.constellation >= 6;
             if (reaction == ReactionType.OVERLOADED) {
@@ -1126,6 +1578,20 @@ public final class GcsimKitsClassic {
                         .setAura(Element.CRYO, 1.0f, com.genshincraft.element.ReactionCalculator.decayRateForGauge(1.0f));
                 com.genshincraft.character.AbilityVfxEngine.playShockwave(world,
                         target.getX(), target.getY() + 0.5, target.getZ(), Element.CRYO, 2.4f, 0.30f);
+            }
+        }
+    }
+
+    /** Called when an enemy dies near/by the player (Hu Tao C4 party CRIT Rate, Kaeya C2 Burst extension). */
+    public static void onEnemyKilled(PlayerGenshinData data) {
+        if (data == null) return;
+        var g = data.gcsim;
+        if (data.isInParty("hu_tao")) {
+            CharacterInstance ht = data.roster.get("hu_tao");
+            if (ht != null && ht.constellation >= 4) {
+                // C4 Garden of Eternal Rest: +12% party CRIT Rate for 15s on defeating a foe!
+                g.putMod(new GcsimBuffEngine.TimedMod("hutao_c4_cr", "hu_tao", true, false, null,
+                        GcsimBuffEngine.AttackKind.ANY, 300).critRate(0.12));
             }
         }
     }

@@ -70,6 +70,18 @@ public abstract class LivingEntityMixin extends Entity {
         return com.genshincraft.element.MobElementalDamageRules.classifyDamageSource(source);
     }
 
+    @Unique
+    private static Element genshincraft$resolveEffectiveIncomingElement(DamageSource source) {
+        Element el = genshincraft$classifyIncoming(source).element();
+        if (source.getEntity() instanceof LivingEntity attackerEntity && !(attackerEntity instanceof ServerPlayer)) {
+            AuraState atkAura = GenshinAttachments.getAuraIfPresent(attackerEntity);
+            if (atkAura != null && atkAura.isDisrupted()) {
+                return Element.CRYO;
+            }
+        }
+        return el;
+    }
+
     @Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)
     private void genshincraft$counterGuardImmortal(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         LivingEntity self = (LivingEntity) (Object) this;
@@ -128,18 +140,14 @@ public abstract class LivingEntityMixin extends Entity {
     }
 
     @ModifyVariable(method = "hurtServer", at = @At("HEAD"), argsOnly = true)
-    private float genshincraft$absorbShieldDamage(float amount, ServerLevel level, DamageSource source) {
+    private float genshincraft$preprocessIncomingDamage(float amount, ServerLevel level, DamageSource source) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (amount <= 0f) return amount;
         if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return amount;
 
         // 20-second combat swap lock whenever a Survival/Adventure player TAKES or DEALS damage (never in Creative!)
-        if (self instanceof ServerPlayer sp) {
-            var pDataDmg = GenshinAttachments.getPlayerData(sp);
-            if (!sp.isCreative()) {
-                pDataDmg.triggerCombatSwapLock();
-            }
-            com.genshincraft.gcsim.GcsimCombatBridge.onHpDecreased(pDataDmg, pDataDmg.getActiveCharacter());
+        if (self instanceof ServerPlayer sp && !sp.isCreative()) {
+            GenshinAttachments.getPlayerData(sp).triggerCombatSwapLock();
         }
         if (source.getEntity() instanceof ServerPlayer attacker && attacker != self && !attacker.isCreative()) {
             GenshinAttachments.getPlayerData(attacker).triggerCombatSwapLock();
@@ -248,7 +256,63 @@ public abstract class LivingEntityMixin extends Entity {
             }
             aura.recordPhotosynthesisDamage(amount);
         }
-        if (aura != null && aura.hasShield()) {
+        // Let Minecraft's Armor, Armor Toughness, Resistance, and Protection enchantments mitigate incoming damage
+        // BEFORE Genshin Kit Damage Reduction and Genshin Shields absorb it (matching Genshin DEF -> DR -> Shield order)!
+        return amount;
+    }
+
+    /**
+     * Runs right AFTER Minecraft's {@code getDamageAfterArmorAbsorb} (Armor + Toughness) and
+     * {@code getDamageAfterMagicAbsorb} (Resistance + Protection / Fire / Blast / Projectile Protection / Feather Falling)
+     * inside BOTH {@code LivingEntity.actuallyHurt} and {@code Player.actuallyHurt}, BEFORE vanilla Absorption & HP loss!
+     * Just like Genshin Impact's DEF & DMG Reduction applying before shields, your Minecraft Armor & Protection
+     * enchantments now reduce damage BEFORE Genshin shields absorb it (with zero double-mitigation on overflow!).
+     */
+    @Inject(method = "getDamageAfterMagicAbsorb", at = @At("RETURN"), cancellable = true)
+    private void genshincraft$applyKitDrAndShieldPostArmor(DamageSource source, float originalAmount, CallbackInfoReturnable<Float> cir) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (!(self.level() instanceof ServerLevel level)) return;
+        float amount = cir.getReturnValue();
+        if (amount <= 0f) return;
+        if (source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return;
+
+        Element incomingEl = genshincraft$resolveEffectiveIncomingElement(source);
+
+        // 1. Genshin Kit Damage Reductions BEFORE shields (authentic Genshin order: Armor/DEF -> Enchantments -> Kit DR -> Shield!)
+        boolean hasDehyaSanctum = false;
+        if (self instanceof ServerPlayer sp) {
+            var pDataDr = GenshinAttachments.getPlayerData(sp);
+            // Authentic Clorinde C6 (And So Shall I Never Despair): -80% incoming DMG during Night Vigil!
+            var actDr = pDataDr.getActiveCharacter();
+            if (actDr != null && "clorinde".equals(actDr.characterId) && actDr.constellation >= 6 && actDr.infusionTicks > 0) {
+                amount *= 0.20f;
+            }
+            if (pDataDr.xingqiuSkillSwordTicks > 0 || pDataDr.xingqiuRaincutterTicks > 0) {
+                amount *= 0.70f; // Authentic 30% Rain Sword Damage Reduction!
+            }
+            boolean hasBeidouQ = false;
+            for (var dep : pDataDr.deployables) {
+                if ("beidou".equals(dep.ownerCharId) && "coordinated".equals(dep.kind) && dep.remainingTicks > 0) hasBeidouQ = true;
+                if ("dehya".equals(dep.ownerCharId) && dep.remainingTicks > 0) hasDehyaSanctum = true;
+            }
+            if (hasBeidouQ) {
+                amount *= 0.75f; // Authentic 25% Stormbreaker Damage Reduction!
+            }
+            if (pDataDr.isInParty("jean") && com.genshincraft.world.ElementalConstructAndProjectileManager.hasActiveFieldNear(
+                    level, sp.getUUID(), com.genshincraft.network.GenshinNetworking.ZONE_JEAN_DANDELION_FIELD, sp.position(), 8.0)) {
+                var jean = pDataDr.roster.get("jean");
+                if (jean != null && jean.constellation >= 6) amount *= 0.65f; // Jean C6 -35% incoming DMG in Dandelion Field!
+            }
+            if (incomingEl == Element.PYRO && (source.is(DamageTypes.ON_FIRE) || source.is(DamageTypes.IN_FIRE))
+                    && pDataDr.isInParty("emilie")) {
+                var emi = pDataDr.roster.get("emilie");
+                if (emi != null && emi.hasA1Passive()) amount *= 0.15f; // Emilie A1 -85% Burning DMG!
+            }
+        }
+
+        // 2. Genshin Shield Absorption (benefits from Armor, Protection enchantments, Resistance, Kit DR, Shield Strength & 250% matching Element!)
+        AuraState aura = GenshinAttachments.getAuraIfPresent(self);
+        if (aura != null && aura.hasShield() && amount > 0f) {
             String prevShieldOwner = aura.getShieldOwnerCharId();
             float beforeShield = aura.getShieldHp();
             double shieldStr = (self instanceof ServerPlayer spDef)
@@ -289,46 +353,50 @@ public abstract class LivingEntityMixin extends Entity {
                                 "★ NOELLE C4: BREASTPLATE BLAST!", Element.GEO.argbColor(), true, true);
                     }
                 }
+                // Authentic Thoma C1 (A Comrade's Duty): taking a hit while protected by Blazing Barrier cuts Thoma's E & Q CD by 3s (20s ICD)!
+                if ("thoma".equals(prevShieldOwner) && absorbed > 0.05f && pDataShd.isInParty("thoma")
+                        && !pDataShd.gcsim.hasStatus("thoma_c1_icd")) {
+                    var thoma = pDataShd.roster.get("thoma");
+                    if (thoma != null && thoma.constellation >= 1) {
+                        pDataShd.gcsim.setStatus("thoma_c1_icd", "thoma", 400);
+                        thoma.skillCooldownTicks = Math.max(0, thoma.skillCooldownTicks - 60);
+                        thoma.burstCooldownTicks = Math.max(0, thoma.burstCooldownTicks - 60);
+                    }
+                }
+                // Authentic Kachina C6 (This Time, I've Gotta Win): shield break triggers 200% DEF Geo AoE (5s ICD)!
+                if (!aura.hasShield() && pDataShd.isInParty("kachina") && !pDataShd.gcsim.hasStatus("kachina_c6_icd")) {
+                    var kach = pDataShd.roster.get("kachina");
+                    if (kach != null && kach.constellation >= 6) {
+                        pDataShd.gcsim.setStatus("kachina_c6_icd", "kachina", 100);
+                        var kSt = pDataShd.computeStats(kach);
+                        com.genshincraft.character.AbilityVfxEngine.playShockwave(level, sp.getX(), sp.getY() + 0.3, sp.getZ(), Element.GEO, 4.8f, 0.42f);
+                        for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, sp.getBoundingBox().inflate(5.0, 3.0, 5.0),
+                                e -> ElementalCombatEngine.canAffectEntity(sp, e))) {
+                            ElementalCombatEngine.dealElementalHit(level, sp, near, kach, kSt, Element.GEO,
+                                    kSt.totalDef(), 2.00, 1.0, 1.0f, "kachina_c6_break", true, false, false, true);
+                        }
+                    }
+                }
                 PartyManager.syncToClientThrottled(sp, 5);
             }
-            return leftover;
+            amount = leftover;
         }
-        // Kit Damage Reductions (Xingqiu Rain Swords, Beidou Q, Jean C6, Emilie A1 Burning RES, Dehya Redmane 50% Mitigation, Noelle A1 Auto-Shield)!
+
+        // 3. Unshielded HP-loss effects (Dehya Redmane 50% mitigation, HP-decrease hooks, Noelle A1 auto-shield)!
         if (self instanceof ServerPlayer sp && amount > 0f) {
-            var pDataDr = GenshinAttachments.getPlayerData(sp);
-            if (pDataDr.xingqiuSkillSwordTicks > 0 || pDataDr.xingqiuRaincutterTicks > 0) {
-                amount *= 0.70f; // Authentic 30% Rain Sword Damage Reduction!
-            }
-            boolean hasBeidouQ = false;
-            boolean hasDehyaSanctum = false;
-            for (var dep : pDataDr.deployables) {
-                if ("beidou".equals(dep.ownerCharId) && "coordinated".equals(dep.kind) && dep.remainingTicks > 0) hasBeidouQ = true;
-                if ("dehya".equals(dep.ownerCharId) && dep.remainingTicks > 0) hasDehyaSanctum = true;
-            }
-            if (hasBeidouQ) {
-                amount *= 0.75f; // Authentic 25% Stormbreaker Damage Reduction!
-            }
-            if (pDataDr.isInParty("jean") && com.genshincraft.world.ElementalConstructAndProjectileManager.hasActiveFieldNear(
-                    level, sp.getUUID(), com.genshincraft.network.GenshinNetworking.ZONE_JEAN_DANDELION_FIELD, sp.position(), 8.0)) {
-                var jean = pDataDr.roster.get("jean");
-                if (jean != null && jean.constellation >= 6) amount *= 0.65f; // Jean C6 -35% incoming DMG in Dandelion Field!
-            }
-            if (incomingEl == Element.PYRO && (source.is(DamageTypes.ON_FIRE) || source.is(DamageTypes.IN_FIRE))
-                    && pDataDr.isInParty("emilie")) {
-                var emi = pDataDr.roster.get("emilie");
-                if (emi != null && emi.hasA1Passive()) amount *= 0.15f; // Emilie A1 -85% Burning DMG!
-            }
-            if (hasDehyaSanctum && pDataDr.isInParty("dehya")) {
+            var pData = GenshinAttachments.getPlayerData(sp);
+            if (hasDehyaSanctum && pData.isInParty("dehya")) {
                 float mitigated = amount * 0.50f;
                 amount -= mitigated;
-                pDataDr.dehyaRedmanePool += mitigated; // Deferred Redmane's Blood damage over 10s!
+                pData.dehyaRedmanePool += mitigated; // Deferred Redmane's Blood damage over 10s!
             }
+            com.genshincraft.gcsim.GcsimCombatBridge.onHpDecreased(pData, pData.getActiveCharacter());
             // Authentic Noelle A1 (Devotion): auto-grants 400% DEF Geo shield when active ally drops <30% HP (60s CD)!
-            if (sp.getHealth() - amount <= sp.getMaxHealth() * 0.30f && pDataDr.noelleA1CdTicks <= 0 && pDataDr.isInParty("noelle")) {
-                var noe = pDataDr.roster.get("noelle");
+            if (sp.getHealth() - amount <= sp.getMaxHealth() * 0.30f && pData.noelleA1CdTicks <= 0 && pData.isInParty("noelle")) {
+                var noe = pData.roster.get("noelle");
                 if (noe != null && noe.hasA1Passive()) {
-                    pDataDr.noelleA1CdTicks = 1200; // 60s CD
-                    var nSt = pDataDr.computeStats(noe);
+                    pData.noelleA1CdTicks = 1200; // 60s CD
+                    var nSt = pData.computeStats(noe);
                     float devShd = (float) (10.0 + nSt.totalDef() * 1.45);
                     GenshinAttachments.getAura(sp).grantShield(Element.GEO, devShd, 400, "noelle");
                     com.genshincraft.network.GenshinNetworking.broadcastPopup(level, sp.getX(), sp.getY() + 2.2, sp.getZ(),
@@ -337,7 +405,15 @@ public abstract class LivingEntityMixin extends Entity {
                 }
             }
         }
-        return amount;
+        cir.setReturnValue(amount);
+    }
+
+    /** Triggers GenshinCraft's 9 Elemental Thorns armor enchantments whenever an attack connects (even onto a shield!). */
+    @Inject(method = "hurtServer", at = @At("RETURN"))
+    private void genshincraft$triggerElementalThorns(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+        if (!Boolean.TRUE.equals(cir.getReturnValue())) return;
+        LivingEntity self = (LivingEntity) (Object) this;
+        com.genshincraft.enchantment.ElementalEnchantments.processElementalThornsRetaliation(level, self, source);
     }
 
     /**

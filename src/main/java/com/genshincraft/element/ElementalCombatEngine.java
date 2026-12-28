@@ -442,9 +442,20 @@ public final class ElementalCombatEngine {
         if (attacker != null) {
             PlayerGenshinData pDataPre = GenshinAttachments.getPlayerData(attacker);
             // Shenhe Icy Quills: boosts party Cryo hits with flat ATK-scaled bonus!
+            // Authentic Shenhe C6 (Mystical Abandon): Normal & Charged Attacks do NOT consume Icy Quill charges!
+            // Authentic Shenhe C4 (Insight): each Quill trigger grants a Skyfrost Mantra stack (up to 50 -> +5% E DMG/stack)!
             if (element == Element.CRYO && pDataPre.shenheQuillCharges > 0 && pDataPre.isInParty("shenhe")) {
                 flatKitBonus += pDataPre.shenheQuillBonus;
-                pDataPre.shenheQuillCharges--;
+                CharacterInstance shenheInst = pDataPre.roster.get("shenhe");
+                boolean keepQuill = shenheInst != null && shenheInst.constellation >= 6
+                        && (gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.NORMAL
+                        || gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.CHARGED);
+                if (!keepQuill) {
+                    pDataPre.shenheQuillCharges--;
+                }
+                if (shenheInst != null && shenheInst.constellation >= 4) {
+                    pDataPre.gcsim.addStacks("shenhe_c4_mantra", "shenhe", 1, 50);
+                }
             }
             // Yun Jin Flying Cloud Flag: boosts party Normal Attacks with flat DEF-scaled bonus!
             if (isNormal && pDataPre.yunjinFlagTicks > 0 && pDataPre.isInParty("yunjin")) {

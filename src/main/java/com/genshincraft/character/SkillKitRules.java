@@ -124,7 +124,7 @@ public final class SkillKitRules {
             case "yae_miko" -> 3;
             case "xiao" -> constellation >= 1 ? 3 : 2;
             case "klee", "nefer", "varesa" -> 2;
-            case "zhongli", "sucrose", "shenhe", "yelan", "xianyun", "kinich", "mualani" -> constellation >= 1 ? 2 : 1;
+            case "zhongli", "sucrose", "shenhe", "yelan", "xianyun", "kinich", "mualani", "baizhu" -> constellation >= 1 ? 2 : 1;
             case "ganyu", "navia", "arlecchino" -> constellation >= 2 ? 2 : 1;
             case "lynette", "amber" -> constellation >= 4 ? 2 : 1;
             case "lan_yan" -> constellation >= 6 ? 2 : 1;

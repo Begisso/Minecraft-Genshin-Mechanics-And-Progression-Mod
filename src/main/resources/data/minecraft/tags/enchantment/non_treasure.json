@@ -16,6 +16,15 @@
                    "genshincraft:electro_aspect",
                    "genshincraft:electro_arrow",
                    "genshincraft:anemo_aspect",
-                   "genshincraft:anemo_arrow"
+                   "genshincraft:anemo_arrow",
+                   "genshincraft:pyro_thorns",
+                   "genshincraft:hydro_thorns",
+                   "genshincraft:cryo_thorns",
+                   "genshincraft:electro_thorns",
+                   "genshincraft:anemo_thorns",
+                   "genshincraft:geo_thorns",
+                   "genshincraft:dendro_thorns",
+                   "genshincraft:photo_thorns",
+                   "genshincraft:abyssal_thorns"
                ]
 }

@@ -11,7 +11,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
@@ -19,16 +23,26 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Runtime handlers & constants for GenshinCraft's 16 Elemental Enchantments:
+ * Runtime handlers & constants for GenshinCraft's 25 Elemental Enchantments:
  * - 8 Melee Aspect Enchantments (Cryo, Hydro, Abyssal, Photo, Dendro, Geo, Electro, Anemo Aspect)
  *   — mutually exclusive with each other and vanilla Fire Aspect!
  * - 8 Bow Arrow Enchantments (Cryo, Hydro, Abyssal, Photo, Dendro, Geo, Electro, Anemo Arrow)
  *   — mutually exclusive with each other and vanilla Flame!
+ * - 9 Armor Elemental Thorns Enchantments (Pyro, Hydro, Cryo, Electro, Anemo, Geo, Dendro, Photo, Abyssal Thorns)
+ *   — mutually exclusive per armor piece with each other and vanilla Thorns!
  */
 public final class ElementalEnchantments {
     private static final ThreadLocal<Boolean> IN_ENCHANT_HIT = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final ThreadLocal<Boolean> IN_THORNS_RETALIATION = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final Map<Long, Long> THORNS_PAIR_ICD = new ConcurrentHashMap<>();
+    private static final long THORNS_ICD_TICKS = 10L;
+    private static final EquipmentSlot[] ARMOR_SLOTS = {
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
 
     private ElementalEnchantments() {}
 
@@ -42,6 +56,11 @@ public final class ElementalEnchantments {
     public static final List<String> ALL_ARROW_IDS = List.of(
             "cryo_arrow", "hydro_arrow", "abyssal_arrow", "photo_arrow",
             "dendro_arrow", "geo_arrow", "electro_arrow", "anemo_arrow"
+    );
+
+    public static final List<String> ALL_THORNS_IDS = List.of(
+            "pyro_thorns", "hydro_thorns", "cryo_thorns", "electro_thorns",
+            "anemo_thorns", "geo_thorns", "dendro_thorns", "photo_thorns", "abyssal_thorns"
     );
 
     public static final ResourceKey<Enchantment> CRYO_ASPECT = key("cryo_aspect");
@@ -62,6 +81,16 @@ public final class ElementalEnchantments {
     public static final ResourceKey<Enchantment> ELECTRO_ARROW = key("electro_arrow");
     public static final ResourceKey<Enchantment> ANEMO_ARROW = key("anemo_arrow");
 
+    public static final ResourceKey<Enchantment> PYRO_THORNS = key("pyro_thorns");
+    public static final ResourceKey<Enchantment> HYDRO_THORNS = key("hydro_thorns");
+    public static final ResourceKey<Enchantment> CRYO_THORNS = key("cryo_thorns");
+    public static final ResourceKey<Enchantment> ELECTRO_THORNS = key("electro_thorns");
+    public static final ResourceKey<Enchantment> ANEMO_THORNS = key("anemo_thorns");
+    public static final ResourceKey<Enchantment> GEO_THORNS = key("geo_thorns");
+    public static final ResourceKey<Enchantment> DENDRO_THORNS = key("dendro_thorns");
+    public static final ResourceKey<Enchantment> PHOTO_THORNS = key("photo_thorns");
+    public static final ResourceKey<Enchantment> ABYSSAL_THORNS = key("abyssal_thorns");
+
     private static ResourceKey<Enchantment> key(String path) {
         return ResourceKey.create(Registries.ENCHANTMENT, Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, path));
     }
@@ -72,7 +101,19 @@ public final class ElementalEnchantments {
         String suffix = expectAspect ? "_aspect" : "_arrow";
         if (!path.endsWith(suffix)) return null;
         String prefix = path.substring(0, path.length() - suffix.length());
+        return elementForPrefix(prefix, false);
+    }
+
+    /** Maps an Elemental Thorns enchantment path (e.g. "pyro_thorns", "abyssal_thorns") to its Genshin Element (or null). */
+    public static Element elementForThornsPath(String path) {
+        if (path == null || !path.endsWith("_thorns")) return null;
+        String prefix = path.substring(0, path.length() - "_thorns".length());
+        return elementForPrefix(prefix, true);
+    }
+
+    private static Element elementForPrefix(String prefix, boolean allowPyro) {
         return switch (prefix) {
+            case "pyro" -> allowPyro ? Element.PYRO : null;
             case "cryo" -> Element.CRYO;
             case "hydro" -> Element.HYDRO;
             case "abyssal" -> Element.ABYSS;
@@ -83,6 +124,120 @@ public final class ElementalEnchantments {
             case "anemo" -> Element.ANEMO;
             default -> null;
         };
+    }
+
+    /** Exact vanilla Thorns proc probability curve per armor piece (Lv.1 = 15%, Lv.2 = 30%, Lv.3 = 45%). */
+    public static double thornsProcChance(int level) {
+        return Math.min(1.0, Math.max(0, level) * 0.15);
+    }
+
+    /** Base Elemental Thorns retaliation damage before elemental reactions (Lv.1 = 2.25, Lv.2 = 3.5, Lv.3 = 4.75). */
+    public static float thornsBaseDamage(int level) {
+        int lv = Math.max(1, level);
+        return 1.0f + lv * 1.25f;
+    }
+
+    /** Detects any Elemental Thorns enchantment on a single armor piece. */
+    public static AspectRoll detectArmorThorns(ItemStack armorPiece) {
+        if (armorPiece == null || armorPiece.isEmpty()) return null;
+        ItemEnchantments ench = armorPiece.getEnchantments();
+        if (ench == null || ench.isEmpty()) return null;
+        for (var entry : ench.entrySet()) {
+            Holder<Enchantment> holder = entry.getKey();
+            int level = entry.getIntValue();
+            if (level <= 0) continue;
+            var optKey = holder.unwrapKey();
+            if (optKey.isEmpty()) continue;
+            Identifier id = optKey.get().identifier();
+            if (GenshinCraftMod.MOD_ID.equals(id.getNamespace())) {
+                Element el = elementForThornsPath(id.getPath());
+                if (el != null) {
+                    return new AspectRoll(el, level);
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Retaliates against a living attacker whenever the wearer of Elemental Thorns armor is struck
+     * (works even while protected by a Genshin shield!). Each enchanted armor piece rolls independently,
+     * allowing mixed pieces (e.g. Hydro + Pyro Thorns) to trigger Elemental Reactions on the attacker!
+     */
+    public static void processElementalThornsRetaliation(ServerLevel world, LivingEntity victim, DamageSource source) {
+        if (world == null || victim == null || source == null) return;
+        if (Boolean.TRUE.equals(IN_THORNS_RETALIATION.get()) || ElementalCombatEngine.isInternalGenshinDamage()) return;
+        if (source.is(DamageTypes.THORNS) || source.is(DamageTypes.FELL_OUT_OF_WORLD) || source.is(DamageTypes.GENERIC_KILL)) return;
+        if (!(source.getEntity() instanceof LivingEntity attacker)) return;
+        if (attacker == victim || !attacker.isAlive() || attacker.isRemoved()) return;
+
+        long now = world.getGameTime();
+        long pairKey = (((long) victim.getId()) << 32) ^ (attacker.getId() & 0xFFFFFFFFL);
+        Long prev = THORNS_PAIR_ICD.get(pairKey);
+        if (prev != null && now - prev < THORNS_ICD_TICKS) return;
+        if (THORNS_PAIR_ICD.size() > 512) {
+            THORNS_PAIR_ICD.entrySet().removeIf(e -> now - e.getValue() > 200L);
+        }
+
+        boolean anyProcced = false;
+        IN_THORNS_RETALIATION.set(Boolean.TRUE);
+        try {
+            int srcLevel = resolveSourceLevel(victim);
+            ServerPlayer spVictim = victim instanceof ServerPlayer p ? p : null;
+            for (EquipmentSlot slot : ARMOR_SLOTS) {
+                if (!attacker.isAlive()) break;
+                ItemStack piece = victim.getItemBySlot(slot);
+                AspectRoll roll = detectArmorThorns(piece);
+                if (roll == null) continue;
+                if (victim.getRandom().nextDouble() >= thornsProcChance(roll.level())) continue;
+
+                anyProcced = true;
+                piece.hurtAndBreak(2, victim, slot);
+
+                Element el = roll.element();
+                float gauge = roll.level() >= 3 ? 2.0f : 1.0f;
+                ReactionCalculator.ApplicationResult res = ElementalCombatEngine.applyExternalElement(
+                        world, attacker, victim, el, gauge, srcLevel, null);
+
+                if (el == Element.ABYSS || el == Element.ELECTRO) {
+                    com.genshincraft.world.SandstormAndRimegrassManager.tryPairAbsorbEntities(
+                            world, spVictim, attacker, srcLevel, 0.0, 0.0);
+                }
+                if (el == Element.PYRO || el == Element.ELECTRO) {
+                    ElementalCombatEngine.triggerNearbyDendroCores(world, spVictim, attacker.position(), el, 3.8, srcLevel, 0.0, 0.0);
+                } else if (el == Element.GEO) {
+                    ElementalCombatEngine.triggerSolidifyOnNearbyBlooms(world, spVictim, attacker.position(), 3.8, srcLevel, 0.0, 0.0);
+                } else if (el == Element.CRYO) {
+                    ElementalCombatEngine.freezeWaterLayerAround(world, attacker.getX(), attacker.getY(), attacker.getZ(), 2);
+                }
+                ElementalCombatEngine.spawnElementParticles(world,
+                        attacker.getX(), attacker.getY() + attacker.getBbHeight() * 0.55, attacker.getZ(), el, 10);
+
+                var atkAura = com.genshincraft.data.GenshinAttachments.getAuraIfPresent(attacker);
+                if (atkAura != null && atkAura.isLuminescent()) {
+                    continue;
+                }
+
+                float dmg = thornsBaseDamage(roll.level());
+                if (res != null) {
+                    double add = res.totalAdditiveBonus();
+                    if (add > 0.0) dmg += (float) add;
+                    double amp = res.totalAmplifyingMultiplier();
+                    if (amp > 1.0) dmg *= (float) amp;
+                }
+                attacker.hurtServer(world, world.damageSources().thorns(victim), dmg);
+                GenshinNetworking.broadcastPopup(world,
+                        attacker.getX(), attacker.getY() + attacker.getBbHeight() + 0.45, attacker.getZ(),
+                        String.format("✦ %.1f", dmg), el.argbColor(), dmg > thornsBaseDamage(roll.level()) * 1.4f, false);
+            }
+            if (anyProcced) {
+                THORNS_PAIR_ICD.put(pairKey, now);
+                world.playSound(null, victim.getX(), victim.getY() + 1.0, victim.getZ(),
+                        SoundEvents.THORNS_HIT, SoundSource.PLAYERS, 0.85f, 1.15f);
+            }
+        } finally {
+            IN_THORNS_RETALIATION.set(Boolean.FALSE);
+        }
     }
 
     /** Detects any Elemental Aspect enchantment on a melee weapon (including vanilla Fire Aspect -> PYRO). */

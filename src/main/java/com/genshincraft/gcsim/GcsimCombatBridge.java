@@ -121,6 +121,7 @@ public final class GcsimCombatBridge {
     public static void onCharacterSwap(ServerPlayer player, PlayerGenshinData data, CharacterInstance prev, CharacterInstance next) {
         GcsimArtifactHooks.onCharacterSwap(data, prev, next);
         GcsimWeaponHooks.onCharacterSwap(player, data, prev, next);
+        GcsimKitsModern.onCharacterSwap(player, data, prev, next);
     }
 
     public static void onHeal(ServerPlayer player, PlayerGenshinData data, CharacterInstance target, float healAmount) {
@@ -128,6 +129,7 @@ public final class GcsimCombatBridge {
         GcsimArtifactHooks.onHpChanged(data, target, false);
         GcsimWeaponHooks.onHealed(data, target);
         GcsimWeaponHooks.onHpChanged(data, target);
+        GcsimKitsModern.onHeal(player, data, target, healAmount);
     }
 
     public static void onHpDecreased(PlayerGenshinData data, CharacterInstance ci) {
@@ -141,6 +143,7 @@ public final class GcsimCombatBridge {
 
     public static void onEnemyKilled(PlayerGenshinData data) {
         GcsimArtifactHooks.onEnemyKilled(data);
+        GcsimKitsClassic.onEnemyKilled(data);
     }
 
     public static void tickServer(ServerPlayer player, PlayerGenshinData data) {

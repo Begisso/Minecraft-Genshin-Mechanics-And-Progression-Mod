@@ -196,22 +196,8 @@ public record CharacterDef(
         int bCdTicks = Math.max(220, Math.min(360, burstCost * 4));
         int particles = skillCdSec <= 7 ? 3 : 4;
 
-        String[] cNames = {
-                name + " C1: Awakening",
-                name + " C2: Resonance",
-                name + " C3: Skill Mastery",
-                name + " C4: Synergy",
-                name + " C5: Burst Mastery",
-                name + " C6: Apex"
-        };
-        String[] cDescs = {
-                "Enhances " + skillName + " utility and boosts base power.",
-                "Improves team Elemental synergy and stat scaling.",
-                skillName + " Talent Lv. +3.",
-                "Grants bonus team DMG / Energy flow on ability cast.",
-                burstName + " Talent Lv. +3.",
-                "Unlocks full peak " + el.displayName() + " mastery (rebalanced parity!)."
-        };
+        String[] cNames = ConstellationCatalog.namesFor(id, name, skillName, burstName);
+        String[] cDescs = ConstellationCatalog.descsFor(id, skillName, burstName, el);
 
         return new CharacterDef(
                 id, name, region, rarity, el, weap, role, slim, scale, skillStyle, burstStyle,
