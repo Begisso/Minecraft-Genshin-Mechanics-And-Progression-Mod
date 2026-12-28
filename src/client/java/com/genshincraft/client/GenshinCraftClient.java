@@ -16,8 +16,10 @@ import com.genshincraft.client.screen.CookingBookScreen;
 import com.genshincraft.client.screen.StatueOfSevenScreen;
 import com.genshincraft.client.screen.WishScreen;
 import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.client.ui.ClientRecipeGridTooltip;
 import com.genshincraft.entity.ModEntities;
 import com.genshincraft.item.CharacterSlotItem;
+import com.genshincraft.item.RecipeGridTooltipComponent;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.sound.GenshinSounds;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -26,6 +28,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
@@ -97,6 +100,8 @@ public class GenshinCraftClient implements ClientModInitializer {
                 GenshinHudRenderer::render
         );
         LevelRenderEvents.COLLECT_SUBMITS.register(WorldOverlayRenderer::render);
+        ClientTooltipComponentCallback.EVENT.register(comp ->
+                comp instanceof RecipeGridTooltipComponent rg ? new ClientRecipeGridTooltip(rg.card()) : null);
 
         // Register shared client water-walk & frozen-entity predicates used by LiquidBlockMixin & LivingEntityMixin!
         HoldAttackAndSprintRules.clientWaterWalkPredicate = player -> {

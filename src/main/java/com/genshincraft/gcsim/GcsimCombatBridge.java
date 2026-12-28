@@ -148,5 +148,6 @@ public final class GcsimCombatBridge {
 
     public static void tickServer(ServerPlayer player, PlayerGenshinData data) {
         GcsimArtifactHooks.tickServerArtifacts(player, data);
+        GcsimWeaponHooks.tickServerWeapons(player, data);
     }
 }

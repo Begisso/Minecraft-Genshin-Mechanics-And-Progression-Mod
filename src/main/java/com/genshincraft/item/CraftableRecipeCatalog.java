@@ -82,6 +82,30 @@ public final class CraftableRecipeCatalog {
         );
     }
 
+    public static RecipeCard findById(String id) {
+        if (id == null || id.isEmpty()) return null;
+        for (RecipeCard card : allRecipes()) {
+            if (id.equals(card.id())) return card;
+        }
+        return null;
+    }
+
+    public static RecipeCard findByOutputItem(Item item) {
+        if (item == null) return null;
+        for (RecipeCard card : allRecipes()) {
+            if (card.output() == item) return card;
+        }
+        return null;
+    }
+
+    public static RecipeMeta findMetaById(String id) {
+        if (id == null || id.isEmpty()) return null;
+        for (RecipeMeta meta : allRecipeMeta()) {
+            if (id.equals(meta.id())) return meta;
+        }
+        return null;
+    }
+
     public static List<RecipeCard> allRecipes() {
         return List.of(
                 new RecipeCard(

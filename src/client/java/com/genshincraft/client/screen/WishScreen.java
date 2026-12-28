@@ -5,6 +5,7 @@ import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.client.ui.ClientRecipeGridTooltip;
 import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.client.ui.InlineIconTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
@@ -12,6 +13,7 @@ import com.genshincraft.element.Element;
 import com.genshincraft.gacha.BannerDef;
 import com.genshincraft.gacha.BannerRegistry;
 import com.genshincraft.gacha.PityState;
+import com.genshincraft.item.CraftableRecipeCatalog;
 import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.network.GenshinServerHandler;
@@ -26,6 +28,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -337,10 +340,21 @@ public class WishScreen extends Screen {
             g.text(font, fit("- Nether / Bastions / Ancient Cities -> Natlan 5★", maxW), cx + 4, top + 100, 0xFFFF6830, false);
             g.text(font, fit("- Snowy Villages / Igloos -> Snezhnaya 5★", maxW), cx + 4, top + 112, 0xFF9BE8FF, false);
 
-            int tipY = top + 130;
-            tipY = drawWrapped(g, "Duplicate character banners roll DIFFERENT 4★ trios!", cx + 4, tipY, maxW, btnY - 4, 0xFFD499FF, true) + 3;
-            tipY = drawWrapped(g, "Pity is SHARED across ALL banners per player!", cx + 4, tipY, maxW, btnY - 4, 0xFF99FFCC, true) + 3;
-            InlineIconTextRenderer.draw(g, font, "Craft Intertwined Fate: 5 Diamonds in a '+' cross!", cx + 4, tipY, maxW, 0xFF70D6FF, true, 10);
+            int tipY = top + 126;
+            tipY = drawWrapped(g, "Duplicate character banners roll DIFFERENT 4★ trios!", cx + 4, tipY, maxW, btnY - 4, 0xFFD499FF, true) + 2;
+            tipY = drawWrapped(g, "Pity is SHARED across ALL banners per player!", cx + 4, tipY, maxW, btnY - 4, 0xFF99FFCC, true) + 4;
+            CraftableRecipeCatalog.RecipeCard fateCard = CraftableRecipeCatalog.findById("intertwined_fate");
+            if (fateCard != null && tipY + ClientRecipeGridTooltip.interactiveGridHeight() + 14 <= btnY) {
+                g.text(font, fit("✦ Craft Intertwined Fate:", maxW), cx + 4, tipY, 0xFF70D6FF, true);
+                int mx = (this.minecraft != null && this.minecraft.getWindow() != null)
+                        ? (int) Math.round(this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow())) : -1000;
+                int my = (this.minecraft != null && this.minecraft.getWindow() != null)
+                        ? (int) Math.round(this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow())) : -1000;
+                ItemStack hov = ClientRecipeGridTooltip.drawInteractiveGrid(g, font, fateCard, cx + 6, tipY + 11, mx, my);
+                if (!hov.isEmpty()) {
+                    ClientRecipeGridTooltip.drawMiniItemTooltip(g, font, hov, mx, my, this.width, this.height);
+                }
+            }
         } else {
             BannerDef banner = BannerRegistry.get(selectedBannerId);
             PityState.PoolPity pool = data.pity.forKind(banner.kind());

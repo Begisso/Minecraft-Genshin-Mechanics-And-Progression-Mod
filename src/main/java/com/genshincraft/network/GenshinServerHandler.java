@@ -1219,6 +1219,22 @@ public final class GenshinServerHandler {
                             worldData.toNbt(), payload.extraId(), payload.value() == 1));
                 }
             }
+            case "CYCLE_BILLET_RECIPE" -> {
+                net.minecraft.world.InteractionHand hand = "OFF".equals(payload.targetId())
+                        ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND;
+                ItemStack held = player.getItemInHand(hand);
+                if (held.getItem() instanceof com.genshincraft.item.PrototypeBilletItem billet) {
+                    billet.cycleRecipeForPlayer(player, held);
+                }
+            }
+            case "CYCLE_DOMAIN_SEAL" -> {
+                net.minecraft.world.InteractionHand hand = "OFF".equals(payload.targetId())
+                        ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND;
+                ItemStack held = player.getItemInHand(hand);
+                if (held.getItem() instanceof com.genshincraft.item.DomainSealItem) {
+                    com.genshincraft.item.DomainSealItem.cycleSetForPlayer(player, held);
+                }
+            }
             default -> {}
         }
 

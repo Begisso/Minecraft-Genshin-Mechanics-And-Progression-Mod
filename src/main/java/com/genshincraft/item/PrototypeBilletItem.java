@@ -58,32 +58,53 @@ public class PrototypeBilletItem extends Item {
         return list;
     }
 
-    public WeaponDef getSelectedPrototype(ItemStack stack) {
+    public int getSelectedIndex(ItemStack stack) {
         List<WeaponDef> opts = getCraftableOptions();
         CustomData comp = stack.get(DataComponents.CUSTOM_DATA);
         if (comp != null) {
-            int idx = comp.copyTag().getIntOr("protoIdx", 0);
-            return opts.get(Math.floorMod(idx, opts.size()));
+            return Math.floorMod(comp.copyTag().getIntOr("protoIdx", 0), opts.size());
         }
-        return opts.get(0);
+        return 0;
+    }
+
+    public WeaponDef getSelectedPrototype(ItemStack stack) {
+        List<WeaponDef> opts = getCraftableOptions();
+        return opts.get(getSelectedIndex(stack));
+    }
+
+    /** Advances this Billet stack to the next craftable 4★ Prototype recipe for its weapon type. */
+    public WeaponDef cycleSelectedPrototype(ItemStack stack) {
+        List<WeaponDef> opts = getCraftableOptions();
+        int cur = getSelectedIndex(stack);
+        int next = (cur + 1) % opts.size();
+        CustomData existing = stack.get(DataComponents.CUSTOM_DATA);
+        CompoundTag nbt = existing != null ? existing.copyTag() : new CompoundTag();
+        nbt.putInt("protoIdx", next);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nbt));
+        return opts.get(next);
+    }
+
+    /** Server-side helper triggered by both Shift+Right-Click (via C2S packet) and Ctrl/Crouch+Right-Click. */
+    public boolean cycleRecipeForPlayer(ServerPlayer sp, ItemStack stack) {
+        List<WeaponDef> opts = getCraftableOptions();
+        if (opts.isEmpty()) return false;
+        WeaponDef picked = cycleSelectedPrototype(stack);
+        int idx = getSelectedIndex(stack);
+        sp.inventoryMenu.broadcastChanges();
+        GenshinSounds.play((net.minecraft.server.level.ServerLevel) sp.level(), sp.getX(), sp.getY() + 1.0, sp.getZ(),
+                GenshinSounds.UI_TAB, SoundSource.PLAYERS, 0.85f, 1.15f);
+        sp.sendOverlayMessage(Component.literal("✦ Selected Prototype [" + (idx + 1) + "/" + opts.size() + "]: "
+                + picked.displayName() + " (4★ " + weaponType.displayName() + ")")
+                .withStyle(s -> s.withColor(0xD499FF)));
+        return true;
     }
 
     @Override
     public InteractionResult use(Level level, Player user, InteractionHand hand) {
         ItemStack stack = user.getItemInHand(hand);
         if (!level.isClientSide() && user instanceof ServerPlayer sp) {
-            List<WeaponDef> opts = getCraftableOptions();
             if (user.isShiftKeyDown()) {
-                int cur = 0;
-                CustomData comp = stack.get(DataComponents.CUSTOM_DATA);
-                if (comp != null) cur = comp.copyTag().getIntOr("protoIdx", 0);
-                int next = (cur + 1) % opts.size();
-                CompoundTag nbt = new CompoundTag();
-                nbt.putInt("protoIdx", next);
-                stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nbt));
-                WeaponDef picked = opts.get(next);
-                sp.sendOverlayMessage(Component.literal("Selected Prototype: " + picked.displayName() + " (" + (next + 1) + "/" + opts.size() + ")")
-                        .withStyle(s -> s.withColor(0xC074FF)));
+                cycleRecipeForPlayer(sp, stack);
                 return InteractionResult.SUCCESS;
             }
 
@@ -122,17 +143,26 @@ public class PrototypeBilletItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
-        WeaponDef target = getSelectedPrototype(stack);
+        List<WeaponDef> opts = getCraftableOptions();
+        int selIdx = getSelectedIndex(stack);
+        WeaponDef target = opts.get(selIdx);
         int baseIron = MinecraftProgressionMaterials.PROTOTYPE_IRON_BLOCKS;
         int baseCoal = MinecraftProgressionMaterials.PROTOTYPE_COAL_BLOCKS;
         int dilucIron = AnvilAndXpRules.billetForgeBlockCost(baseIron, true);
         int dilucCoal = AnvilAndXpRules.billetForgeBlockCost(baseCoal, true);
-        tooltip.accept(Component.literal("Target Prototype: " + target.displayName() + " (4★ " + weaponType.displayName() + ")")
-                .withStyle(s -> s.withColor(0xC074FF)));
+        tooltip.accept(Component.literal("Target Prototype [" + (selIdx + 1) + "/" + opts.size() + "]: "
+                + target.displayName() + " (4★ " + weaponType.displayName() + ")")
+                .withStyle(s -> s.withColor(0xD499FF)));
+        for (int i = 0; i < opts.size(); i++) {
+            WeaponDef opt = opts.get(i);
+            boolean sel = i == selIdx;
+            tooltip.accept(Component.literal((sel ? "▶ " : "  ") + opt.displayName() + " (" + opt.secondaryStat().label() + ")")
+                    .withStyle(s -> s.withColor(sel ? 0xFFE066 : 0x8F9BB3)));
+        }
         tooltip.accept(Component.literal("Right-Click with " + baseIron + " Iron Blocks + " + baseCoal
                 + " Coal Blocks to Forge! (" + dilucIron + " each with Diluc in party)")
                 .withStyle(s -> s.withColor(0xFFD966)));
-        tooltip.accept(Component.literal("Shift + Right-Click: switch Prototype recipe · Forged duplicates can Refine R1-R5")
+        tooltip.accept(Component.literal("Shift / Ctrl + Right-Click: switch Prototype recipe · Forged duplicates Refine R1-R5")
                 .withStyle(s -> s.withColor(0x99E6FF)));
     }
 }

@@ -4837,4 +4837,102 @@ public class GenshinSystemsTest {
             assertTrue(langJson.contains("\"enchantment.genshincraft." + id + "\""), "en_us.json missing translation for " + id);
         }
     }
+
+    @Test
+    void testCraftingGridTipsPrototypeBilletSwitchAndPrototypeAmberPeriodicHeal() throws Exception {
+        // 1. Visual 3x3 Crafting Grid tips wired into StatueOfSevenScreen, WishScreen, CraftingScreenMixin, ItemStackMixin & ClientRecipeGridTooltip!
+        assertNotNull(com.genshincraft.item.CraftableRecipeCatalog.findMetaById("statue_of_the_seven"));
+        assertNotNull(com.genshincraft.item.CraftableRecipeCatalog.findMetaById("intertwined_fate"));
+        assertEquals(15, com.genshincraft.item.CraftableRecipeCatalog.allRecipeMeta().size());
+
+        String statueScreenSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/client/screen/StatueOfSevenScreen.java"));
+        assertTrue(statueScreenSrc.contains("ClientRecipeGridTooltip.drawInteractiveGrid"),
+                "StatueOfSevenScreen must show visual 3x3 crafting grid tip instead of text!");
+        assertFalse(statueScreenSrc.contains("Stone (4/6/8), Diamonds (7/9)"),
+                "StatueOfSevenScreen must no longer show old text-only craft coordinates!");
+
+        String wishScreenSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/client/screen/WishScreen.java"));
+        assertTrue(wishScreenSrc.contains("ClientRecipeGridTooltip.drawInteractiveGrid"),
+                "WishScreen must show visual 3x3 crafting grid tip for Intertwined Fate!");
+
+        String craftingMixinSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/mixin/client/CraftingScreenMixin.java"));
+        assertTrue(craftingMixinSrc.contains("ClientRecipeGridTooltip.drawInteractiveGrid")
+                        && craftingMixinSrc.contains("Genshin Grid"),
+                "CraftingScreenMixin must render live 3x3 Genshin recipe grid tips on Crafting Table!");
+
+        String clientMixinsJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
+        assertTrue(clientMixinsJson.contains("\"CraftingScreenMixin\""),
+                "CraftingScreenMixin must be registered in genshincraft.client.mixins.json!");
+
+        String itemStackMixinSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/ItemStackMixin.java"));
+        assertTrue(itemStackMixinSrc.contains("RecipeGridTooltipComponent")
+                        && itemStackMixinSrc.contains("getTooltipImage"),
+                "ItemStackMixin must attach visual 3x3 RecipeGridTooltipComponent to craftable Genshin items!");
+
+        // 2. Prototype Billet Shift/Ctrl switching: every WeaponType has >= 2 craftable prototypes & client/server C2S cycle action wired!
+        for (com.genshincraft.character.WeaponType wt : com.genshincraft.character.WeaponType.values()) {
+            List<com.genshincraft.weapon.WeaponDef> craftables = WeaponRegistry.all().stream()
+                    .filter(w -> w.weaponType() == wt && w.craftableWithBillet())
+                    .toList();
+            assertTrue(craftables.size() >= 2, wt + " must have at least 2 billet-craftable Prototype recipes to switch between!");
+        }
+        String mcClientMixinSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/client/java/com/genshincraft/mixin/client/MinecraftClientMixin.java"));
+        assertTrue(mcClientMixinSrc.contains("KEY_LSHIFT") && mcClientMixinSrc.contains("CYCLE_BILLET_RECIPE")
+                        && mcClientMixinSrc.contains("CYCLE_DOMAIN_SEAL"),
+                "MinecraftClientMixin must support physical Shift + Right-Click switching for Prototype Billets & Domain Seals!");
+        String serverHandlerSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/network/GenshinServerHandler.java"));
+        assertTrue(serverHandlerSrc.contains("\"CYCLE_BILLET_RECIPE\"") && serverHandlerSrc.contains("\"CYCLE_DOMAIN_SEAL\""),
+                "GenshinServerHandler must handle CYCLE_BILLET_RECIPE & CYCLE_DOMAIN_SEAL!");
+
+        // 3. Prototype Amber authentic periodic 6s regeneration (3 pulses at 2s, 4s, 6s: +4..6 Energy & +4%..6% party Max HP per pulse!)
+        PlayerGenshinData paData = new PlayerGenshinData();
+        CharacterInstance barb = new CharacterInstance("barbara");
+        barb.level = 90;
+        barb.ascension = 6;
+        CharacterInstance amber = new CharacterInstance("amber");
+        amber.level = 90;
+        amber.ascension = 6;
+        paData.roster.put("barbara", barb);
+        paData.roster.put("amber", amber);
+        paData.party[0] = "barbara";
+        paData.party[1] = "amber";
+        WeaponInstance paWeapon = WeaponInstance.createNew("prototype_amber");
+        paWeapon.refinement = 5; // R5: 6 Energy & 6% Max HP every 2s for 6s (= 18 Energy & 18% HP total across 3 ticks!)
+        paData.weapons.put(paWeapon.uuid, paWeapon);
+        barb.equippedWeaponUuid = paWeapon.uuid;
+
+        double barbMaxHp = paData.computeStats(barb).maxHp();
+        double amberMaxHp = paData.computeStats(amber).maxHp();
+        barb.currentHp = (float) (barbMaxHp * 0.40);
+        amber.currentHp = (float) (amberMaxHp * 0.40);
+        barb.currentEnergy = 0f;
+
+        com.genshincraft.gcsim.GcsimWeaponHooks.onBurstCast(null, paData, barb, paData.computeStats(barb));
+        assertEquals(0f, barb.currentEnergy, 1e-4f, "Prototype Amber must NOT dump all Energy instantaneously on Burst cast!");
+        assertEquals((float) (barbMaxHp * 0.40), barb.currentHp, 0.05f, "Prototype Amber must NOT dump all heal instantaneously on Burst cast!");
+        assertEquals(120, paData.gcsim.getStatusTicks("proto_amber_ticks_barbara"), "Gilding regen must last 6.0s (120 ticks)!");
+
+        // Simulate 120 server ticks: check pulse 1 (t=40), pulse 2 (t=80), pulse 3 (t=120)
+        float hpBefore = amber.currentHp;
+        for (int t = 1; t <= 120; t++) {
+            paData.tickTimers();
+            com.genshincraft.gcsim.GcsimWeaponHooks.tickServerWeapons(null, paData);
+            if (t == 40) {
+                assertEquals(6.0f, barb.currentEnergy, 0.05f, "R5 Prototype Amber pulse 1 (2s) must restore +6 Energy!");
+                assertEquals(hpBefore + (float) (amberMaxHp * 0.06), amber.currentHp, 0.05f, "R5 Prototype Amber pulse 1 (2s) must heal +6% Max HP!");
+            } else if (t == 80) {
+                assertEquals(12.0f, barb.currentEnergy, 0.05f, "R5 Prototype Amber pulse 2 (4s) must bring Energy to +12!");
+            }
+        }
+        assertEquals(18.0f, barb.currentEnergy, 0.05f, "R5 Prototype Amber must restore 18 total Energy over 3 periodic pulses!");
+        assertEquals(hpBefore + (float) (amberMaxHp * 0.18), amber.currentHp, 0.08f,
+                "R5 Prototype Amber must heal 18% Max HP to all party members over 3 periodic pulses!");
+    }
 }

@@ -41,7 +41,7 @@ public class IntertwinedFateItem extends Item {
                 .withStyle(s -> s.withColor(0x70D6FF)));
         tooltip.accept(Component.literal("Used to Wish on Standard, Character & Weapon Banners")
                 .withStyle(s -> s.withColor(0xFFD966)));
-        tooltip.accept(Component.literal("Crafted from 5 Diamonds (+) or looted from structure chests")
+        tooltip.accept(Component.literal("✦ Craftable in a Crafting Table (see 3×3 grid below) or looted from chests")
                 .withStyle(s -> s.withColor(0xB8C4D8)));
     }
 }

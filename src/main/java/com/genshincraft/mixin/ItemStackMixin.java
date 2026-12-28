@@ -1,9 +1,12 @@
 package com.genshincraft.mixin;
 
 import com.genshincraft.inventory.StackLimitRules;
+import com.genshincraft.item.CraftableRecipeCatalog;
+import com.genshincraft.item.RecipeGridTooltipComponent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -19,17 +22,30 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * 1) Lifts ItemStack.MAP_CODEC's hardcoded `ExtraCodecs.intRange(1, 99)` count ceiling to 999,999,999
  *    so unlimited stacks save/load cleanly in player inventories, chests, shulker boxes, and network validation!
  * 2) Appends the exact full stack count (e.g., "Stack: 12,450") to item tooltips when count >= 1,000
  *    so players can inspect exact quantities behind compact K/M slot badges.
+ * 3) Attaches a visual 3x3 Crafting Grid tooltip component to every craftable GenshinCraft item
+ *    (Statue of the Seven, Intertwined Fate, Oculi Compass, Training Dummy, Domain Seal, Elemental Shields, etc.)!
  */
 @Mixin(ItemStack.class)
 public abstract class ItemStackMixin {
     @Shadow
     public abstract int getCount();
+
+    @Inject(method = "getTooltipImage", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$attachVisualRecipeGridTooltip(CallbackInfoReturnable<Optional<TooltipComponent>> cir) {
+        ItemStack self = (ItemStack) (Object) this;
+        if (self.isEmpty()) return;
+        CraftableRecipeCatalog.RecipeCard card = CraftableRecipeCatalog.findByOutputItem(self.getItem());
+        if (card != null) {
+            cir.setReturnValue(Optional.of(new RecipeGridTooltipComponent(card)));
+        }
+    }
 
     @ModifyConstant(
             method = "lambda$static$1(Lcom/mojang/serialization/codecs/RecordCodecBuilder$Instance;)Lcom/mojang/datafixers/kinds/App;",

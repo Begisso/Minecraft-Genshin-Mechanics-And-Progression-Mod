@@ -315,20 +315,14 @@ public final class GcsimWeaponHooks {
 
         switch (w.weaponId) {
             case "prototype_amber" -> {
-                // Authentic gcsim Prototype Amber: regenerates 4-6% HP & 4-6 Energy ×3 ticks (total 12-18% HP + 12-18 Energy)!
-                float energyGain = (float) (12.0 + (ref - 1) * 1.5);
-                actor.addEnergy(energyGain, 1.0);
+                // Authentic Genshin Prototype Amber (Gilding):
+                // Regenerates 4/4.5/5/5.5/6 Energy & heals ALL party members for 4%/4.5%/5%/5.5%/6% Max HP
+                // every 2s for 6s (3 periodic pulses at t=2s, 4s, 6s -> total 12-18 Energy & 12-18% Max HP)!
+                g.setStatus("proto_amber_ticks_" + cid, cid, 120); // 6.0s = 120 ticks
+                g.setStacks("proto_amber_ref_" + cid, cid, ref, 5);
                 if (player != null) {
-                    float healPct = (float) (0.12 + (ref - 1) * 0.015);
-                    for (int i = 0; i < 4; i++) {
-                        CharacterInstance ally = data.getPartyCharacter(i);
-                        if (ally != null && !ally.ko) {
-                            float h = (float) (data.computeStats(ally).maxHp() * healPct);
-                            PartyManager.healCharacter(player, ally, h, false);
-                        }
-                    }
                     GenshinNetworking.broadcastPopup(player.level(), player.getX(), player.getY() + 2.1, player.getZ(),
-                            "✦ Prototype Amber Heal + Energy!", 0xFFFFE488, false, true);
+                            "✦ Prototype Amber: Gilding (6s Regen)!", 0xFFFFE488, false, true);
                 }
             }
             case "engulfing_lightning" -> {
@@ -590,6 +584,52 @@ public final class GcsimWeaponHooks {
             int ref = Math.max(1, Math.min(5, w.refinement));
             data.gcsim.putMod(new GcsimBuffEngine.TimedMod("starcaller_party", caster.characterId, true, true, null,
                     GcsimBuffEngine.AttackKind.ANY, 300).dmgBonus(0.28 + (ref - 1) * 0.07));
+        }
+    }
+
+    /**
+     * Per-tick server update for periodic Weapon passives — drives authentic Prototype Amber Gilding
+     * (3 pulses at 2s / 4s / 6s after Burst: +4..6 Energy to wearer & +4%..6% Max HP heal to ALL party members!).
+     */
+    public static void tickServerWeapons(ServerPlayer player, PlayerGenshinData data) {
+        if (data == null) return;
+        var g = data.gcsim;
+        java.util.Set<String> seenCasters = new java.util.HashSet<>(4);
+        for (int i = 0; i < 4; i++) {
+            CharacterInstance m = data.getPartyCharacter(i);
+            if (m == null || !seenCasters.add(m.characterId)) continue;
+            String cid = m.characterId;
+            int rem = g.getStatusTicks("proto_amber_ticks_" + cid);
+            // Fire at exactly 2.0s (rem==80), 4.0s (rem==40), and 6.0s (rem==1) after Burst cast!
+            if (rem == 80 || rem == 40 || rem == 1) {
+                int ref = Math.max(1, Math.min(5, g.getStacks("proto_amber_ref_" + cid)));
+                float energyPerTick = (float) (4.0 + (ref - 1) * 0.5);
+                float healPctPerTick = (float) (0.04 + (ref - 1) * 0.005);
+                m.addEnergy(energyPerTick, 1.0);
+                boolean healedAny = false;
+                java.util.Set<String> seenAllies = new java.util.HashSet<>(4);
+                for (int p = 0; p < 4; p++) {
+                    CharacterInstance ally = data.getPartyCharacter(p);
+                    if (ally != null && !ally.ko && seenAllies.add(ally.characterId)) {
+                        double maxHp = data.computeStats(ally).maxHp();
+                        float h = (float) (maxHp * healPctPerTick);
+                        if (player != null) {
+                            PartyManager.healCharacter(player, ally, h, false);
+                        } else {
+                            ally.currentHp = (float) Math.min(maxHp, ally.currentHp + h);
+                        }
+                        healedAny = true;
+                    }
+                }
+                if (player != null && player.level() != null && healedAny) {
+                    ServerLevel sw = player.level();
+                    sw.sendParticles(new net.minecraft.core.particles.DustParticleOptions(0xFFE488, 1.25f),
+                            player.getX(), player.getY() + 1.05, player.getZ(), 10, 0.45, 0.55, 0.45, 0.03);
+                    sw.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                            player.getX(), player.getY() + 1.15, player.getZ(), 4, 0.35, 0.4, 0.35, 0.02);
+                    PartyManager.syncToClientThrottled(player, 4);
+                }
+            }
         }
     }
 

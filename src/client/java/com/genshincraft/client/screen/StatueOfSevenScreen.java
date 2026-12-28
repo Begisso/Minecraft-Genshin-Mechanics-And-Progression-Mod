@@ -4,6 +4,8 @@ import com.genshincraft.character.CharacterInstance;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.client.ui.ClientRecipeGridTooltip;
+import com.genshincraft.item.CraftableRecipeCatalog;
 import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.data.GenshinWorldData;
 import com.genshincraft.data.PlayerGenshinData;
@@ -19,6 +21,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
@@ -271,10 +274,27 @@ public class StatueOfSevenScreen extends Screen {
         int visible = Math.max(1, (listBottom - listTop) / rowH);
 
         if (statues.isEmpty()) {
-            String msg = "No Statues of the Seven deployed yet!";
-            String hint = "Craft with Nether Star (top), Diamond Block (center), Stone (4/6/8), Diamonds (7/9).";
-            g.text(font, msg, left + (panelW - font.width(msg)) / 2, listTop + 26, 0xFFFFD966, true);
-            g.text(font, fit(hint, panelW - 24), left + 12, listTop + 42, 0xFFAABBCC, false);
+            String msg = "No Statues of the Seven deployed yet! Craft one in a Crafting Table:";
+            g.text(font, fit(msg, panelW - 20), left + Math.max(10, (panelW - font.width(msg)) / 2), listTop + 8, 0xFFFFD966, true);
+            CraftableRecipeCatalog.RecipeCard statueCard = CraftableRecipeCatalog.findById("statue_of_the_seven");
+            if (statueCard != null) {
+                int gridW = ClientRecipeGridTooltip.interactiveGridWidth();
+                int gridX = left + (panelW - gridW) / 2;
+                int gridY = listTop + 26;
+                int mx = (this.minecraft != null && this.minecraft.getWindow() != null)
+                        ? (int) Math.round(this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow())) : -1000;
+                int my = (this.minecraft != null && this.minecraft.getWindow() != null)
+                        ? (int) Math.round(this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow())) : -1000;
+                g.fill(gridX - 8, gridY - 6, gridX + gridW + 8, gridY + ClientRecipeGridTooltip.interactiveGridHeight() + 18, 0xAA141E30);
+                g.outline(gridX - 8, gridY - 6, gridW + 16, ClientRecipeGridTooltip.interactiveGridHeight() + 24, statueCard.accentArgb());
+                ItemStack hov = ClientRecipeGridTooltip.drawInteractiveGrid(g, font, statueCard, gridX, gridY, mx, my);
+                String subTip = "Hover any slot to see item name";
+                g.text(font, subTip, left + (panelW - font.width(subTip)) / 2,
+                        gridY + ClientRecipeGridTooltip.interactiveGridHeight() + 6, 0xFF9FB8D4, false);
+                if (!hov.isEmpty()) {
+                    ClientRecipeGridTooltip.drawMiniItemTooltip(g, font, hov, mx, my, this.width, this.height);
+                }
+            }
             return;
         }
 
