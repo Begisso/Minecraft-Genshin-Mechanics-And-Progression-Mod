@@ -47,6 +47,8 @@ public final class ElementalCombatEngine {
     public static final double OVERLOAD_KNOCKBACK_STRENGTH = 0.5;
     private static final ThreadLocal<Integer> INTERNAL_GENSHIN_DAMAGE_DEPTH = ThreadLocal.withInitial(() -> 0);
     private static final ThreadLocal<Integer> INTERNAL_TRANSFORMATIVE_REACTION_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Element> CURRENT_INTERNAL_HIT_ELEMENT = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> CURRENT_INTERNAL_HIT_LUNAR = ThreadLocal.withInitial(() -> false);
 
     private ElementalCombatEngine() {}
 
@@ -60,23 +62,47 @@ public final class ElementalCombatEngine {
         return INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.get() > 0;
     }
 
-    private static boolean applyInternalGenshinHurt(ServerLevel world, LivingEntity target, DamageSource source, float amount) {
+    /** Returns the active Genshin Element during an internal Genshin hit, or null for vanilla damage. */
+    public static Element getCurrentInternalHitElement() {
+        return CURRENT_INTERNAL_HIT_ELEMENT.get();
+    }
+
+    /** True while dispatching a Lunar reaction hit (Lunar-Bloom, Lunar-Charged, Lunar-Crystallize) — shreds Wild Hunt Gray HP 3x! */
+    public static boolean isCurrentInternalHitLunar() {
+        return Boolean.TRUE.equals(CURRENT_INTERNAL_HIT_LUNAR.get());
+    }
+
+    private static boolean applyInternalGenshinHurt(ServerLevel world, LivingEntity target, DamageSource source, float amount,
+                                                    Element element, boolean lunar) {
+        Element prevEl = CURRENT_INTERNAL_HIT_ELEMENT.get();
+        boolean prevLunar = Boolean.TRUE.equals(CURRENT_INTERNAL_HIT_LUNAR.get());
         INTERNAL_GENSHIN_DAMAGE_DEPTH.set(INTERNAL_GENSHIN_DAMAGE_DEPTH.get() + 1);
+        CURRENT_INTERNAL_HIT_ELEMENT.set(element);
+        CURRENT_INTERNAL_HIT_LUNAR.set(lunar);
         try {
             return target.hurtServer(world, source, amount);
         } finally {
             INTERNAL_GENSHIN_DAMAGE_DEPTH.set(Math.max(0, INTERNAL_GENSHIN_DAMAGE_DEPTH.get() - 1));
+            CURRENT_INTERNAL_HIT_ELEMENT.set(prevEl);
+            CURRENT_INTERNAL_HIT_LUNAR.set(prevLunar);
         }
     }
 
-    private static boolean applyInternalTransformativeHurt(ServerLevel world, LivingEntity target, DamageSource source, float amount) {
+    private static boolean applyInternalTransformativeHurt(ServerLevel world, LivingEntity target, DamageSource source, float amount,
+                                                           Element element, boolean lunar) {
+        Element prevEl = CURRENT_INTERNAL_HIT_ELEMENT.get();
+        boolean prevLunar = Boolean.TRUE.equals(CURRENT_INTERNAL_HIT_LUNAR.get());
         INTERNAL_GENSHIN_DAMAGE_DEPTH.set(INTERNAL_GENSHIN_DAMAGE_DEPTH.get() + 1);
         INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.set(INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.get() + 1);
+        CURRENT_INTERNAL_HIT_ELEMENT.set(element);
+        CURRENT_INTERNAL_HIT_LUNAR.set(lunar);
         try {
             return target.hurtServer(world, source, amount);
         } finally {
             INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.set(Math.max(0, INTERNAL_TRANSFORMATIVE_REACTION_DEPTH.get() - 1));
             INTERNAL_GENSHIN_DAMAGE_DEPTH.set(Math.max(0, INTERNAL_GENSHIN_DAMAGE_DEPTH.get() - 1));
+            CURRENT_INTERNAL_HIT_ELEMENT.set(prevEl);
+            CURRENT_INTERNAL_HIT_LUNAR.set(prevLunar);
         }
     }
 
@@ -515,7 +541,7 @@ public final class ElementalCombatEngine {
             DamageSource source = attacker != null
                     ? world.damageSources().playerAttack(attacker)
                     : world.damageSources().magic();
-            applyInternalGenshinHurt(world, target, source, (float) finalDmg);
+            applyInternalGenshinHurt(world, target, source, (float) finalDmg, element, false);
             if (com.genshincraft.world.LocalLegendManager.isLocalLegend(target)) {
                 com.genshincraft.world.LocalLegendManager.onLegendDamaged(world, target, attacker, element, isBlunt);
             }
@@ -1328,9 +1354,9 @@ public final class ElementalCombatEngine {
                 ? world.damageSources().playerAttack(attacker)
                 : world.damageSources().magic();
         if (isTransformative) {
-            applyInternalTransformativeHurt(world, target, source, (float) finalDmg);
+            applyInternalTransformativeHurt(world, target, source, (float) finalDmg, element, false);
         } else {
-            applyInternalGenshinHurt(world, target, source, (float) finalDmg);
+            applyInternalGenshinHurt(world, target, source, (float) finalDmg, element, false);
         }
         aura.recordPhotosynthesisDamage(finalDmg);
         if (element != Element.PHYSICAL && reactionType != ReactionType.INFRARED && aura.getInfraredCharges() > 0) {
@@ -1437,7 +1463,7 @@ public final class ElementalCombatEngine {
         DamageSource source = attacker != null
                 ? world.damageSources().playerAttack(attacker)
                 : world.damageSources().magic();
-        applyInternalGenshinHurt(world, target, source, (float) finalDmg);
+        applyInternalGenshinHurt(world, target, source, (float) finalDmg, element, true);
         aura.recordPhotosynthesisDamage(finalDmg);
         if (element != Element.PHYSICAL && aura.getInfraredCharges() > 0) {
             aura.consumeInfraredOnElementalHit();
@@ -1936,6 +1962,8 @@ public final class ElementalCombatEngine {
         boolean wasLum = aura.isLuminescent();
         boolean wasDisrupt = aura.isDisrupted();
         boolean wasWither = aura.isWithering();
+        boolean wasShielded = aura.hasShield();
+        float prevShieldHp = aura.getShieldHp();
 
         AuraState.TickEvents events = aura.tick();
         boolean hasVisibleClientState = aura.hasVisibleClientState();
@@ -1944,7 +1972,8 @@ public final class ElementalCombatEngine {
                 || wasRooted != aura.isRooted() || wasRimequod != aura.isRimequodActive()
                 || wasUv != aura.isUltraviolet() || wasInfrared != (aura.getInfraredCharges() > 0)
                 || wasLum != aura.isLuminescent()
-                || wasDisrupt != aura.isDisrupted() || wasWither != aura.isWithering()) {
+                || wasDisrupt != aura.isDisrupted() || wasWither != aura.isWithering()
+                || wasShielded != aura.hasShield() || Math.abs(prevShieldHp - aura.getShieldHp()) > 0.5f) {
             envChanged = true;
         }
         if (events.triggerElectroCharged()) {
@@ -2189,8 +2218,12 @@ public final class ElementalCombatEngine {
         if (aura.hasHuTaoBloom()) flags |= GenshinNetworking.AURA_FLAG_HU_TAO_BLOOM;
         if (aura.hasYoimiyaBlaze()) flags |= GenshinNetworking.AURA_FLAG_YOIMIYA_BLAZE;
         if (aura.isYelanMarked()) flags |= GenshinNetworking.AURA_FLAG_YELAN_MARKED;
+        float shHp = aura.hasShield() ? aura.getShieldHp() : 0f;
+        float shMax = aura.hasShield() ? aura.getShieldMaxHp() : 0f;
+        String shEl = (aura.hasShield() && aura.getShieldElement() != null) ? aura.getShieldElement().id() : "";
         GenshinNetworking.broadcastAura(world, entity.getId(), entity.getX(), entity.getY(), entity.getZ(),
-                ids, aura.isFrozen(), aura.isQuickened(), aura.isBurning(), aura.isElectroStunned(), aura.hasSeedOfSkandha(), flags);
+                ids, aura.isFrozen(), aura.isQuickened(), aura.isBurning(), aura.isElectroStunned(), aura.hasSeedOfSkandha(), flags,
+                shHp, shMax, shEl);
     }
 
     /**

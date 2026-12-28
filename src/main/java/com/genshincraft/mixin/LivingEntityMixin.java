@@ -72,6 +72,10 @@ public abstract class LivingEntityMixin extends Entity {
 
     @Unique
     private static Element genshincraft$resolveEffectiveIncomingElement(DamageSource source) {
+        Element internalEl = ElementalCombatEngine.getCurrentInternalHitElement();
+        if (internalEl != null) {
+            return internalEl;
+        }
         Element el = genshincraft$classifyIncoming(source).element();
         if (source.getEntity() instanceof LivingEntity attackerEntity && !(attackerEntity instanceof ServerPlayer)) {
             AuraState atkAura = GenshinAttachments.getAuraIfPresent(attackerEntity);
@@ -323,8 +327,26 @@ public abstract class LivingEntityMixin extends Entity {
                 float scaledIn = (float) (amount / (1.0 + shieldStr));
                 float scaledLeft = aura.absorbShieldDamage(scaledIn, incomingEl);
                 leftover = (float) (scaledLeft * (1.0 + shieldStr));
+            } else if (aura.hasShield() && com.genshincraft.world.LocalLegendManager.isLocalLegend(self)) {
+                // Elemental counter effectiveness on Local Legend shields (Hydro vs Pyro, Pyro vs Cryo, Dendro/Cryo vs Hydro, Geo/Plunge vs Geo, Photo <-> Abyss!)
+                boolean isBlunt = source.getEntity() instanceof LivingEntity atk && (atk.getMainHandItem().is(net.minecraft.tags.ItemTags.AXES) || !atk.onGround());
+                float counterMult = com.genshincraft.world.LocalLegendManager.computeElementalShieldDamageMultiplier(
+                        aura.getShieldElement(), incomingEl, isBlunt);
+                float scaledIn = amount * counterMult;
+                float beforeMobSh = aura.getShieldHp();
+                float leftScaled = aura.absorbShieldDamage(scaledIn, incomingEl);
+                leftover = counterMult > 0.01f ? (leftScaled / counterMult) : leftScaled;
+                if (Math.abs(beforeMobSh - aura.getShieldHp()) > 0.5f || !aura.hasShield()) {
+                    ElementalCombatEngine.syncEntityAura(level, self, aura);
+                    if (!aura.hasShield()) {
+                        com.genshincraft.world.LocalLegendManager.onLegendShieldBroken(level, self, source.getEntity() instanceof LivingEntity le ? le : null);
+                    }
+                }
             } else {
                 leftover = aura.absorbShieldDamage(amount, incomingEl);
+                if (!(self instanceof ServerPlayer)) {
+                    ElementalCombatEngine.syncEntityAura(level, self, aura);
+                }
             }
             float absorbed = Math.max(0f, beforeShield - aura.getShieldHp());
             if (self instanceof ServerPlayer sp) {
@@ -380,6 +402,11 @@ public abstract class LivingEntityMixin extends Entity {
                 PartyManager.syncToClientThrottled(sp, 5);
             }
             amount = leftover;
+        }
+
+        // 2B. Local Legend Void Ward & Nod-Krai Wild Hunt Gray Max-HP (Grief-Stricken) damage interception!
+        if (amount > 0f && com.genshincraft.world.LocalLegendManager.isLocalLegend(self)) {
+            amount = com.genshincraft.world.LocalLegendManager.interceptWildHuntAndWardDamage(level, self, source, amount);
         }
 
         // 3. Unshielded HP-loss effects (Dehya Redmane 50% mitigation, HP-decrease hooks, Noelle A1 auto-shield)!

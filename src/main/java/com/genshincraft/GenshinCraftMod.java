@@ -228,6 +228,14 @@ public class GenshinCraftMod implements ModInitializer {
                         data.addGems(activeEl, MinecraftProgressionMaterials.TIER_GEM, 1);
                     }
                 }
+                // 10% chance for Bosses (Ender Dragon, Wither, Warden, Elder Guardian, Stygian/modded bosses) to drop a random Genshin Gadget!
+                // (Local Legends roll their own 10% chance strictly once per unified encounter inside LocalLegendManager!)
+                if (ElementalCombatEngine.isBossEntity(mob)
+                        && !(mob instanceof com.genshincraft.entity.TrainingDummyEntity)
+                        && !com.genshincraft.world.LocalLegendManager.isLocalLegend(mob)) {
+                    com.genshincraft.item.GadgetEffectManager.tryDropRandomGadget(
+                            world, player, mob.getX(), mob.getY() + 0.5, mob.getZ(), mob.getDisplayName().getString(), RNG);
+                }
                 PartyManager.grantElementalParticles(player, Element.PHYSICAL, 2);
                 PartyManager.syncToClient(player);
             }
@@ -244,6 +252,7 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.AbyssalDomainManager.clearAll(server);
             com.genshincraft.world.StygianDomainManager.clearAll(server);
             com.genshincraft.world.AbyssalMoonManager.clearAll(server);
+            com.genshincraft.item.GadgetEffectManager.clearAll();
             PartyManager.clearAllSyncTracking();
         });
 
@@ -350,6 +359,7 @@ public class GenshinCraftMod implements ModInitializer {
                 }
                 AbilityExecutor.tickDeployables(player);
                 AbilityExecutor.tickPlungeAndNodKrai(player);
+                com.genshincraft.item.GadgetEffectManager.tickPlayerGadgetBuffs(player, data, time);
                 com.genshincraft.world.IllugaPathlightManager.tickPlayer(player, data, time);
 
                 ServerLevel sw = player.level();

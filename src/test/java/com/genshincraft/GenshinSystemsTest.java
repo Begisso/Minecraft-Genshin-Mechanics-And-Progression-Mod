@@ -3683,7 +3683,7 @@ public class GenshinSystemsTest {
         assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/photo_shield.png")));
 
         // 4. Local Legends (2,500 HP, ALL 50 official Genshin Local Legends across Fontaine/Liyue/Natlan/Nod-Krai/Mondstadt, 3x 5* artifacts, Dust of Enlightenment)
-        assertEquals(2500.0, com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_MAX_HP, 0.001);
+        assertEquals(5000.0, com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_MAX_HP, 0.001);
         assertEquals(3, com.genshincraft.world.LocalLegendManager.GUARANTEED_FIVE_STAR_ARTIFACTS);
         assertEquals(50, com.genshincraft.world.LocalLegendManager.LegendType.values().length);
         assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("cineas"));
@@ -4117,8 +4117,8 @@ public class GenshinSystemsTest {
         assertTrue(com.genshincraft.world.LocalLegendManager.isEncounterDefeated(0, 0, false));
         assertFalse(com.genshincraft.world.LocalLegendManager.isEncounterDefeated(0, 0, true),
                 "Local Legend rewards must NEVER trigger more than once per encounter!");
-        assertEquals(320.0, com.genshincraft.world.LocalLegendManager.computeSlimeSplitChildHp(2), 0.01);
-        assertEquals(120.0, com.genshincraft.world.LocalLegendManager.computeSlimeSplitChildHp(1), 0.01);
+        assertEquals(640.0, com.genshincraft.world.LocalLegendManager.computeSlimeSplitChildHp(2), 0.01);
+        assertEquals(240.0, com.genshincraft.world.LocalLegendManager.computeSlimeSplitChildHp(1), 0.01);
         assertTrue(com.genshincraft.world.LocalLegendManager.isDuoLegend(com.genshincraft.world.LocalLegendManager.LegendType.FAIRY_KNIGHT_TWINS));
         assertTrue(com.genshincraft.world.LocalLegendManager.isDuoLegend(com.genshincraft.world.LocalLegendManager.LegendType.CHIZHANG_RULERS));
         assertFalse(com.genshincraft.world.LocalLegendManager.isDuoLegend(com.genshincraft.world.LocalLegendManager.LegendType.COCIJO));
@@ -4969,5 +4969,77 @@ public class GenshinSystemsTest {
         String charMenuSrc = java.nio.file.Files.readString(java.nio.file.Path.of(uiFiles[0]));
         assertTrue(charMenuSrc.contains("MenuTextRenderer.drawWrappedNoEllipsis(g, font, setDesc"),
                 "Artifact Inspector must wrap 2pc/4pc descriptions cleanly with MenuTextRenderer.drawWrappedNoEllipsis!");
+    }
+
+    @Test
+    void testLocalLegendOverhaulVisibleShieldsWildHuntBarsAndAll32Gadgets() throws Exception {
+        // 1. Local Legends HP doubled (5,000 HP), spawn rate decreased (< 0.01), aggro doubled (>= 64m) + SensingMixin through walls!
+        assertEquals(5000.0, com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_MAX_HP, 0.001);
+        assertTrue(com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_SPAWN_CHANCE < 0.006,
+                "Local Legend spawn rate must be decreased well below old 1.0%!");
+        assertEquals(2.0, com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_AGGRO_MULTIPLIER, 0.001);
+        assertTrue(com.genshincraft.world.LocalLegendManager.computeLocalLegendAggroRange(16.0) >= 64.0);
+        assertEquals(80.0, com.genshincraft.world.LocalLegendManager.computeLocalLegendAggroRange(40.0), 0.001);
+        String sensingSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/SensingMixin.java"));
+        assertTrue(sensingSrc.contains("hasLineOfSight") && sensingSrc.contains("LocalLegendManager.isLocalLegend"),
+                "SensingMixin must let Local Legends aggro through walls!");
+
+        // 2. Every single one of the 50 Local Legends has an authentic catalog profile & counterplay tip
+        assertEquals(com.genshincraft.world.LocalLegendManager.LegendType.values().length,
+                com.genshincraft.world.LocalLegendCatalog.profileCount(),
+                "Every Local Legend must have an explicit profile in LocalLegendCatalog!");
+        for (var lt : com.genshincraft.world.LocalLegendManager.LegendType.values()) {
+            var p = com.genshincraft.world.LocalLegendCatalog.profileFor(lt);
+            assertNotNull(p);
+            assertFalse(p.archetype().isBlank(), lt + " missing archetype");
+            assertFalse(p.mechanicSummary().isBlank(), lt + " missing mechanicSummary");
+            assertFalse(p.counterTip().isBlank(), lt + " missing counterTip");
+        }
+
+        // 3. Nod-Krai Wild Hunt Gray Max-HP Bar mechanics (Sigurd & Homesick Lone Wolf)
+        assertTrue(com.genshincraft.world.LocalLegendCatalog.isWildHuntLegend(com.genshincraft.world.LocalLegendManager.LegendType.SIGURD));
+        assertTrue(com.genshincraft.world.LocalLegendCatalog.isWildHuntLegend(com.genshincraft.world.LocalLegendManager.LegendType.HOMESICK_WOLF));
+        assertFalse(com.genshincraft.world.LocalLegendCatalog.isWildHuntLegend(com.genshincraft.world.LocalLegendManager.LegendType.COCIJO));
+        assertEquals(0f, com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, false, false), 0.01f);
+        assertEquals(45f, com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, true, false), 0.01f);
+        float normalGrief = com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, false, true);
+        float lunarGrief = com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, true, true);
+        assertTrue(lunarGrief > normalGrief * 3.0f, "Lunar/Ascendant Gleam must shred Wild Hunt Gray HP >3x faster!");
+
+        // 4. Elemental Shield counter multipliers & Visible 3D Shields / Special HUD Bars
+        assertTrue(com.genshincraft.world.LocalLegendManager.computeElementalShieldDamageMultiplier(Element.PYRO, Element.HYDRO, false) >= 2.5f);
+        assertTrue(com.genshincraft.world.LocalLegendManager.computeElementalShieldDamageMultiplier(Element.CRYO, Element.PYRO, false) >= 2.5f);
+        assertTrue(com.genshincraft.world.LocalLegendManager.computeElementalShieldDamageMultiplier(Element.PHOTO, Element.ABYSS, false) >= 3.0f);
+        String hudSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/GenshinHudRenderer.java"));
+        assertTrue(hudSrc.contains("renderLocalLegendBossHud") && hudSrc.contains("Gray Cap:"),
+                "GenshinHudRenderer must render multi-bar Local Legend HUD including Wild Hunt Gray HP bar!");
+        String shieldRenSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/render/GenshinShieldRenderer.java"));
+        assertTrue(shieldRenSrc.contains("renderMobElementalShield") && shieldRenSrc.contains("renderWildHuntGriefAura"),
+                "GenshinShieldRenderer must render 3D mob elemental shields and Wild Hunt Grief-Stricken aura!");
+
+        // 5. ALL 32 Genshin Impact Gadgets: 10% Boss & Local Legend drop rate + textures, models & MC 26.4.1 item JSONs!
+        assertEquals(32, com.genshincraft.item.GenshinGadgetType.values().length);
+        assertEquals(0.10, com.genshincraft.item.GenshinGadgetType.BOSS_AND_LEGEND_DROP_CHANCE, 0.0001);
+        for (var gt : com.genshincraft.item.GenshinGadgetType.values()) {
+            assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/textures/item/" + gt.itemId + ".png")),
+                    "Missing generated texture for gadget: " + gt.itemId);
+            assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/models/item/" + gt.itemId + ".json")),
+                    "Missing item model for gadget: " + gt.itemId);
+            assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/assets/genshincraft/items/" + gt.itemId + ".json")),
+                    "Missing MC 26.4.1 items/ definition for gadget: " + gt.itemId);
+        }
+        String modMainSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/GenshinCraftMod.java"));
+        assertTrue(modMainSrc.contains("GadgetEffectManager.tryDropRandomGadget"),
+                "Boss kills in GenshinCraftMod must roll 10% random gadget drop!");
+        String legendSrc2 = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/world/LocalLegendManager.java"));
+        assertTrue(legendSrc2.contains("GadgetEffectManager.tryDropRandomGadget"),
+                "Local Legend defeats must roll 10% random gadget drop!");
+
+        // Red Feather Fan Elytra durability reduction hook
+        PlayerGenshinData fanData = new PlayerGenshinData();
+        double baseRed = com.genshincraft.character.CharacterSpecialPassives.computeElytraDurabilityReduction(fanData);
+        fanData.gcsim.setStatus("gadget_red_feather_fan", "gadget", 600);
+        double fanRed = com.genshincraft.character.CharacterSpecialPassives.computeElytraDurabilityReduction(fanData);
+        assertTrue(fanRed >= baseRed + 0.49, "Red Feather Fan must reduce Elytra durability loss by +50%!");
     }
 }

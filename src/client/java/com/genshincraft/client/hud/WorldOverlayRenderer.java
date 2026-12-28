@@ -173,6 +173,17 @@ public final class WorldOverlayRenderer {
                 renderHorizontalRing(poseStack, collector, camPos, mobPos.x, mobPos.y + 0.10, mobPos.z,
                         ringR * 1.1f, 0.22f, 20, -eTime * 1.2f, 128, 72, 178, 195);
             }
+            // Visible 3D Fresnel Elemental Shield / Nightsoul Void Ward dome on ANY shielded mob or Local Legend!
+            if (snap.hasShield()) {
+                var legSnap = ClientGenshinState.findLegendForEntity(mob.getId());
+                boolean isVoidWard = legSnap != null && "tupus_lushness".equals(legSnap.legendId()) && legSnap.shieldHitsLeft() > 0;
+                float shRatio = Math.max(0.02f, Math.min(1.0f, snap.shieldHp() / Math.max(1f, snap.shieldMaxHp())));
+                com.genshincraft.client.render.GenshinShieldRenderer.renderMobElementalShield(
+                        poseStack, collector, camera, camPos,
+                        mobPos.x, mobPos.y, mobPos.z,
+                        mob.getBbWidth(), mob.getBbHeight(),
+                        snap.shieldElement(), shRatio, isVoidWard, eTime);
+            }
             if (icons.isEmpty()) continue;
 
             float iconHalf = 0.20f;
@@ -185,6 +196,29 @@ public final class WorldOverlayRenderer {
                 renderBillboardElementIcon(poseStack, collector, camera, camPos,
                         mobPos.x, baseY, mobPos.z, offsetX, iconHalf,
                         CharacterSkinManager.getElementIcon(el));
+            }
+        }
+
+        // === 1B. LOCAL LEGEND 3D WORLD MECHANICS (WILD HUNT GRIEF AURA, STUN HALO, OVERHEAD MULTI-BAR!) ===
+        if (!ClientGenshinState.NEARBY_LEGENDS.isEmpty()) {
+            float legTime = (now % 60_000L) / 1000.0f;
+            for (var leg : ClientGenshinState.NEARBY_LEGENDS) {
+                Entity ent = client.level.getEntity(leg.leaderEntityId());
+                if (!(ent instanceof LivingEntity boss) || !boss.isAlive()) continue;
+                if (boss.distanceToSqr(client.player) > 72.0 * 72.0) continue;
+                Vec3 bp = boss.getPosition(pt);
+                if (leg.griefStrickenTicks() > 0) {
+                    com.genshincraft.client.render.GenshinShieldRenderer.renderWildHuntGriefAura(
+                            poseStack, collector, camera, camPos, bp.x, bp.y, bp.z,
+                            boss.getBbWidth(), boss.getBbHeight(), legTime);
+                }
+                if (leg.stunnedTicks() > 0) {
+                    renderHorizontalRing(poseStack, collector, camPos, bp.x, bp.y + boss.getBbHeight() + 0.45, bp.z,
+                            Math.max(0.65f, boss.getBbWidth() * 0.72f), 0.14f, 18, legTime * 5.0f, 255, 232, 92, 235);
+                }
+                // Crisp in-world 3D overhead HP + Wild Hunt Gray HP + Shield/Ward bar over the Local Legend!
+                renderOverheadLegendBars(poseStack, collector, camera, camPos,
+                        bp.x, bp.y + boss.getBbHeight() + 0.95, bp.z, leg);
             }
         }
 
@@ -504,6 +538,64 @@ public final class WorldOverlayRenderer {
                         // 2-Block-Tall See-Through Stygian Domain Gate showing a crimson-gold boss rush arena inside!
                         renderAbyssalSeeThroughGate(poseStack, collector, camera, font, camPos,
                                 z.x(), z.y(), z.z(), z.radius(), z.flags(), timeSec, true);
+                    } else if (z.kind() == GenshinNetworking.ZONE_LEGEND_TETHER) {
+                        // Visible glowing 3D elemental tether beam connecting Duo Local Legends or Balachko + Clones!
+                        Entity entA = client.level.getEntity(Math.round(z.radius()));
+                        Entity entB = client.level.getEntity(z.remainingTicks());
+                        if (entA != null && entB != null && entA.isAlive() && entB.isAlive()) {
+                            Vec3 pa = entA.getPosition(pt).add(0, entA.getBbHeight() * 0.55, 0);
+                            Vec3 pb = entB.getPosition(pt).add(0, entB.getBbHeight() * 0.55, 0);
+                            Vec3 diff = pb.subtract(pa);
+                            double len = diff.length();
+                            if (len > 0.15) {
+                                int tr = (z.flags() >> 16) & 0xFF;
+                                int tg = (z.flags() >> 8) & 0xFF;
+                                int tb = z.flags() & 0xFF;
+                                float yaw = (float) Math.atan2(diff.x, diff.z);
+                                float pitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
+                                renderOrientedTexturedBeam(poseStack, collector, camPos, VFX_LIGHTNING_STRIKE_TEX,
+                                        pa.x, pa.y, pa.z, yaw, pitch, (float) len, 0.30f, tr, tg, tb, 235);
+                                renderOrientedTexturedBeam(poseStack, collector, camPos, VFX_LIGHTNING_STRIKE_TEX,
+                                        pa.x, pa.y, pa.z, yaw, pitch, (float) len, 0.13f,
+                                        Math.min(255, tr + 80), Math.min(255, tg + 80), Math.min(255, tb + 80), 245);
+                            }
+                        }
+                    } else if (z.kind() == GenshinNetworking.ZONE_LEGEND_CHARGE_RING) {
+                        // Visible glowing ground warning / field circle (Charge telegraph, Anti-Gravity Field, Sonar Ring, Parry Window, Grief-Stricken!)
+                        int rr = (z.flags() >> 16) & 0xFF;
+                        int rg = (z.flags() >> 8) & 0xFF;
+                        int rb = z.flags() & 0xFF;
+                        float prog = Math.max(0.08f, Math.min(1.0f, z.remainingTicks() / (float) Math.max(1, z.maxTicks())));
+                        renderHorizontalRing(poseStack, collector, camPos, z.x(), z.y() + 0.14, z.z(),
+                                z.radius(), 0.36f, 36, timeSec * 2.0f, rr, rg, rb, 235);
+                        renderHorizontalRing(poseStack, collector, camPos, z.x(), z.y() + 0.17, z.z(),
+                                Math.max(0.6f, z.radius() * prog), 0.24f, 28, -timeSec * 2.6f,
+                                Math.min(255, rr + 65), Math.min(255, rg + 65), Math.min(255, rb + 65), 210);
+                    } else if (z.kind() == GenshinNetworking.ZONE_LEGEND_ORBS) {
+                        // Visible orbiting mechanic orbs (Crab Tsar Hermit Seeds, Chimalli Hydro Orbs, Chassanion Bubble Bombs, Mandragora Spore Pods!)
+                        double ox = z.x(), oy = z.y(), oz = z.z();
+                        Entity bossEnt = client.level.getEntity(z.remainingTicks());
+                        if (bossEnt instanceof LivingEntity le && le.isAlive()) {
+                            Vec3 bp = le.getPosition(pt);
+                            ox = bp.x;
+                            oy = bp.y + le.getBbHeight() * 0.58;
+                            oz = bp.z;
+                        }
+                        int or2 = (z.flags() >> 16) & 0xFF;
+                        int og2 = (z.flags() >> 8) & 0xFF;
+                        int ob2 = z.flags() & 0xFF;
+                        int orbCount = Math.max(3, Math.min(6, z.maxTicks()));
+                        for (int oi = 0; oi < orbCount; oi++) {
+                            double ang = timeSec * 1.9 + (Math.PI * 2.0 * oi) / orbCount;
+                            double px2 = ox + Math.cos(ang) * z.radius();
+                            double py2 = oy + Math.sin(timeSec * 3.0 + oi * 1.4) * 0.32;
+                            double pz2 = oz + Math.sin(ang) * z.radius();
+                            renderBillboardSprite(poseStack, collector, camera, camPos, VFX_CATALYST_ORB_TEX,
+                                    px2, py2, pz2, 0.42f, or2, og2, ob2, 238);
+                            renderBillboardSprite(poseStack, collector, camera, camPos, BLOOM_GLOW_TEX,
+                                    px2, py2, pz2, 0.28f,
+                                    Math.min(255, or2 + 70), Math.min(255, og2 + 70), Math.min(255, ob2 + 70), 215);
+                        }
                     }
                 }
             }
@@ -2868,5 +2960,83 @@ public final class WorldOverlayRenderer {
             renderBillboardGlow(poseStack, collector, camera, camPos, px, py + 0.22, pz,
                     portal.radius * 0.65f * Math.max(0.2f, scale), 240, 180, 255, (int) (closeFlash * 225.0f));
         }
+    }
+
+    /**
+     * Renders crisp camera-facing in-world 3D bars directly over a Local Legend's head:
+     * - Main HP bar + Silver-Gray Wild Hunt Max-HP bar (if Wild Hunt)
+     * - Elemental Shield / Nightsoul Void Ward bar (if active)
+     * - Special Mechanic / Charge / Grief-Stricken bar (if active)
+     */
+    private static void renderOverheadLegendBars(PoseStack poseStack, SubmitNodeCollector collector,
+                                                 CameraRenderState camera, Vec3 camPos,
+                                                 double x, double y, double z,
+                                                 GenshinNetworking.LegendHudEntry leg) {
+        Identifier solidTex = Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "textures/vfx/shield_solid.png");
+        poseStack.pushPose();
+        poseStack.translate(x - camPos.x, y - camPos.y, z - camPos.z);
+        poseStack.rotate(camera.orientation);
+        collector.submitCustomGeometry(poseStack, RenderTypes.textSeeThrough(solidTex), (pose, vc) -> {
+            float halfW = 1.05f;
+            float fullW = halfW * 2.0f;
+            float hpH = 0.14f;
+            float maxHp = Math.max(1f, leg.maxHp());
+            float hpRatio = Math.max(0f, Math.min(1f, leg.hp() / maxHp));
+
+            // 1. Main HP track (dark navy)
+            emitUiQuad(vc, pose, -halfW - 0.03f, -0.03f, halfW + 0.03f, hpH + 0.03f, 0.0f, 14, 18, 30, 210);
+            // 1B. Wild Hunt Silver-Gray Max-HP bar behind red HP!
+            if (leg.grayMaxHp() > 0.5f) {
+                float grayRatio = Math.max(0f, Math.min(1f, leg.grayMaxHp() / maxHp));
+                emitUiQuad(vc, pose, -halfW, 0f, -halfW + fullW * grayRatio, hpH, 0.002f, 178, 174, 194, 240);
+            }
+            // 1C. Crimson HP fill
+            if (hpRatio > 0.001f) {
+                int hr = leg.griefStrickenTicks() > 0 ? 128 : 235;
+                int hg = leg.griefStrickenTicks() > 0 ? 102 : 62;
+                int hb = leg.griefStrickenTicks() > 0 ? 168 : 74;
+                emitUiQuad(vc, pose, -halfW, 0f, -halfW + fullW * hpRatio, hpH, 0.004f, hr, hg, hb, 245);
+            }
+
+            float stackY = hpH + 0.06f;
+
+            // 2. Elemental Shield / Reflection Shell / Nightsoul Void Ward bar
+            boolean hasShield = (leg.shieldHp() > 0.05f && leg.shieldMaxHp() > 0.05f) || leg.shieldHitsLeft() > 0;
+            if (hasShield) {
+                float shH = 0.11f;
+                float shRatio = leg.shieldHitsMax() > 0
+                        ? Math.max(0f, Math.min(1f, leg.shieldHitsLeft() / (float) leg.shieldHitsMax()))
+                        : Math.max(0f, Math.min(1f, leg.shieldHp() / Math.max(1f, leg.shieldMaxHp())));
+                Element shEl = (leg.shieldElement() != null && !leg.shieldElement().isEmpty())
+                        ? Element.fromId(leg.shieldElement()) : Element.ABYSS;
+                int sRgb = ("tupus_lushness".equals(leg.legendId()) && leg.shieldHitsLeft() > 0)
+                        ? 0xB858FF : (shEl.rgbColor() & 0xFFFFFF);
+                emitUiQuad(vc, pose, -halfW - 0.02f, stackY - 0.02f, halfW + 0.02f, stackY + shH + 0.02f, 0.0f, 14, 18, 30, 200);
+                if (shRatio > 0.001f) {
+                    emitUiQuad(vc, pose, -halfW, stackY, -halfW + fullW * shRatio, stackY + shH, 0.004f,
+                            (sRgb >> 16) & 0xFF, (sRgb >> 8) & 0xFF, sRgb & 0xFF, 245);
+                }
+                stackY += shH + 0.05f;
+            }
+
+            // 3. Special Mechanic / Charge / Grief-Stricken / Stun bar
+            if (leg.mechanicLabel() != null && !leg.mechanicLabel().isEmpty() && leg.mechanicProgress() > 0.005f) {
+                float mH = 0.09f;
+                int mRgb = leg.mechanicRgb() & 0xFFFFFF;
+                emitUiQuad(vc, pose, -halfW - 0.02f, stackY - 0.02f, halfW + 0.02f, stackY + mH + 0.02f, 0.0f, 14, 18, 30, 195);
+                emitUiQuad(vc, pose, -halfW, stackY, -halfW + fullW * Math.min(1f, leg.mechanicProgress()), stackY + mH, 0.004f,
+                        (mRgb >> 16) & 0xFF, (mRgb >> 8) & 0xFF, mRgb & 0xFF, 240);
+            }
+        });
+        poseStack.popPose();
+    }
+
+    private static void emitUiQuad(VertexConsumer vc, PoseStack.Pose pose,
+                                   float x0, float y0, float x1, float y1, float z,
+                                   int r, int g, int b, int a) {
+        vc.addVertex(pose, x0, y0, z).setColor(r, g, b, a).setUv(0f, 1f).setLight(0xF000F0);
+        vc.addVertex(pose, x1, y0, z).setColor(r, g, b, a).setUv(1f, 1f).setLight(0xF000F0);
+        vc.addVertex(pose, x1, y1, z).setColor(r, g, b, a).setUv(1f, 0f).setLight(0xF000F0);
+        vc.addVertex(pose, x0, y1, z).setColor(r, g, b, a).setUv(0f, 0f).setLight(0xF000F0);
     }
 }

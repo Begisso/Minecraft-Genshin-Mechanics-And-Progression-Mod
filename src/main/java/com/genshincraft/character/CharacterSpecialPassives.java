@@ -154,6 +154,9 @@ public final class CharacterSpecialPassives {
         if (data.foodStaminaBuffTicks > 0 && data.foodStaminaReduction > 0.0) {
             reduction += data.foodStaminaReduction;
         }
+        if (data.gcsim.hasStatus("gadget_red_feather_fan")) {
+            reduction += 0.50;
+        }
         return Math.min(0.80, Math.max(0.0, reduction));
     }
 

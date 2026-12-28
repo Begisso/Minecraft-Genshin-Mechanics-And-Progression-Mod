@@ -188,8 +188,12 @@ public final class GenshinNetworking {
     public static final int ZONE_LOCAL_LEGEND = 99;
     public static final int ZONE_ABYSSAL_GATE = 100;
     public static final int ZONE_STYGIAN_GATE = 101;
+    public static final int ZONE_LEGEND_TETHER = 102;
+    public static final int ZONE_LEGEND_CHARGE_RING = 103;
+    public static final int ZONE_LEGEND_ORBS = 104;
 
-    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags)
+    public record SyncEntityAuraPayload(int entityId, List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags,
+                                        float shieldHp, float shieldMaxHp, String shieldEl)
             implements CustomPacketPayload {
         public static final Type<SyncEntityAuraPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_aura"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SyncEntityAuraPayload> CODEC = StreamCodec.of(
@@ -203,6 +207,9 @@ public final class GenshinNetworking {
                     buf.writeBoolean(p.stunned);
                     buf.writeBoolean(p.seedMarked);
                     buf.writeVarInt(p.statusFlags);
+                    buf.writeFloat(p.shieldHp);
+                    buf.writeFloat(p.shieldMaxHp);
+                    buf.writeUtf(p.shieldEl == null ? "" : p.shieldEl);
                 },
                 buf -> {
                     int eid = buf.readVarInt();
@@ -210,7 +217,97 @@ public final class GenshinNetworking {
                     java.util.List<String> list = new java.util.ArrayList<>(n);
                     for (int i = 0; i < n; i++) list.add(buf.readUtf());
                     return new SyncEntityAuraPayload(eid, list, buf.readBoolean(), buf.readBoolean(),
-                            buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readVarInt());
+                            buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readVarInt(),
+                            buf.readFloat(), buf.readFloat(), buf.readUtf());
+                }
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** Live multi-bar status snapshot for every nearby Local Legend (HP, Wild Hunt Gray Max-HP, Shields, Void Wards, Mechanics!). */
+    public record LegendHudEntry(
+            int leaderEntityId,
+            List<Integer> memberEntityIds,
+            String legendId,
+            String displayName,
+            String region,
+            String archetype,
+            int accentRgb,
+            float hp,
+            float maxHp,
+            float grayMaxHp,
+            int griefStrickenTicks,
+            int griefStrickenMaxTicks,
+            String shieldElement,
+            float shieldHp,
+            float shieldMaxHp,
+            int shieldHitsLeft,
+            int shieldHitsMax,
+            String mechanicLabel,
+            float mechanicProgress,
+            int mechanicRgb,
+            String counterTip,
+            int aliveCount,
+            int stunnedTicks,
+            int chargingTicks
+    ) {}
+
+    public record SyncLegendStatusPayload(List<LegendHudEntry> legends) implements CustomPacketPayload {
+        public static final Type<SyncLegendStatusPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_legends"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncLegendStatusPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeVarInt(p.legends.size());
+                    for (LegendHudEntry e : p.legends) {
+                        buf.writeVarInt(e.leaderEntityId);
+                        buf.writeVarInt(e.memberEntityIds.size());
+                        for (int mid : e.memberEntityIds) buf.writeVarInt(mid);
+                        buf.writeUtf(e.legendId == null ? "" : e.legendId);
+                        buf.writeUtf(e.displayName == null ? "" : e.displayName);
+                        buf.writeUtf(e.region == null ? "" : e.region);
+                        buf.writeUtf(e.archetype == null ? "" : e.archetype);
+                        buf.writeInt(e.accentRgb);
+                        buf.writeFloat(e.hp);
+                        buf.writeFloat(e.maxHp);
+                        buf.writeFloat(e.grayMaxHp);
+                        buf.writeVarInt(e.griefStrickenTicks);
+                        buf.writeVarInt(e.griefStrickenMaxTicks);
+                        buf.writeUtf(e.shieldElement == null ? "" : e.shieldElement);
+                        buf.writeFloat(e.shieldHp);
+                        buf.writeFloat(e.shieldMaxHp);
+                        buf.writeVarInt(e.shieldHitsLeft);
+                        buf.writeVarInt(e.shieldHitsMax);
+                        buf.writeUtf(e.mechanicLabel == null ? "" : e.mechanicLabel);
+                        buf.writeFloat(e.mechanicProgress);
+                        buf.writeInt(e.mechanicRgb);
+                        buf.writeUtf(e.counterTip == null ? "" : e.counterTip);
+                        buf.writeVarInt(e.aliveCount);
+                        buf.writeVarInt(e.stunnedTicks);
+                        buf.writeVarInt(e.chargingTicks);
+                    }
+                },
+                buf -> {
+                    int n = buf.readVarInt();
+                    java.util.List<LegendHudEntry> list = new java.util.ArrayList<>(n);
+                    for (int i = 0; i < n; i++) {
+                        int leaderId = buf.readVarInt();
+                        int mc = buf.readVarInt();
+                        java.util.List<Integer> mids = new java.util.ArrayList<>(mc);
+                        for (int j = 0; j < mc; j++) mids.add(buf.readVarInt());
+                        list.add(new LegendHudEntry(
+                                leaderId, mids,
+                                buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
+                                buf.readInt(),
+                                buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                                buf.readVarInt(), buf.readVarInt(),
+                                buf.readUtf(), buf.readFloat(), buf.readFloat(),
+                                buf.readVarInt(), buf.readVarInt(),
+                                buf.readUtf(), buf.readFloat(), buf.readInt(),
+                                buf.readUtf(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()
+                        ));
+                    }
+                    return new SyncLegendStatusPayload(list);
                 }
         );
 
@@ -668,6 +765,7 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(UiSoundPayload.TYPE, UiSoundPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ShowcaseBannerPayload.TYPE, ShowcaseBannerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(AbyssalMoonPayload.TYPE, AbyssalMoonPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SyncLegendStatusPayload.TYPE, SyncLegendStatusPayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ViewfinderSkillPayload.TYPE, ViewfinderSkillPayload.CODEC);
@@ -727,9 +825,16 @@ public final class GenshinNetworking {
 
     public static void broadcastAura(ServerLevel world, int entityId, double x, double y, double z,
                                      List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags) {
-        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning, stunned, seedMarked, statusFlags);
+        broadcastAura(world, entityId, x, y, z, auras, frozen, quickened, burning, stunned, seedMarked, statusFlags, 0f, 0f, "");
+    }
+
+    public static void broadcastAura(ServerLevel world, int entityId, double x, double y, double z,
+                                     List<String> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags,
+                                     float shieldHp, float shieldMaxHp, String shieldEl) {
+        SyncEntityAuraPayload payload = new SyncEntityAuraPayload(entityId, auras, frozen, quickened, burning, stunned, seedMarked, statusFlags,
+                shieldHp, shieldMaxHp, shieldEl == null ? "" : shieldEl);
         for (ServerPlayer p : world.players()) {
-            if (p.distanceToSqr(x, y, z) <= 48.0 * 48.0) {
+            if (p.distanceToSqr(x, y, z) <= 64.0 * 64.0) {
                 ServerPlayNetworking.send(p, payload);
             }
         }

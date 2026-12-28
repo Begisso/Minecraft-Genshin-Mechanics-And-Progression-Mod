@@ -160,6 +160,21 @@ public final class ModItems {
     public static final RecipeScrollItem RECIPE_SCROLL = register("recipe_scroll",
             RecipeScrollItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.RARE));
 
+    // === ALL 32 GENSHIN IMPACT GADGETS (10% Drop from Local Legends & Bosses!) ===
+    public static final Map<GenshinGadgetType, GenshinGadgetItem> GADGET_ITEMS = new LinkedHashMap<>();
+    static {
+        for (GenshinGadgetType gt : GenshinGadgetType.values()) {
+            GenshinGadgetItem item = register(gt.itemId,
+                    p -> new GenshinGadgetItem(gt, p),
+                    new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
+            GADGET_ITEMS.put(gt, item);
+        }
+    }
+
+    public static GenshinGadgetItem gadgetItemFor(GenshinGadgetType type) {
+        return type == null ? null : GADGET_ITEMS.get(type);
+    }
+
     public static PrototypeBilletItem randomBillet(java.util.Random rng) {
         PrototypeBilletItem[] all = {SWORD_BILLET, CLAYMORE_BILLET, POLEARM_BILLET, BOW_BILLET, CATALYST_BILLET};
         return all[rng.nextInt(all.length)];
@@ -229,6 +244,9 @@ public final class ModItems {
                         entries.accept(ABYSSAL_SHIELD);
                         entries.accept(PHOTO_SHIELD);
                         entries.accept(RECIPE_SCROLL);
+                        for (GenshinGadgetItem gItem : GADGET_ITEMS.values()) {
+                            entries.accept(gItem);
+                        }
                         entries.accept(GenshinFoodItem.createStack("sweet_madame", 1));
                         entries.accept(GenshinFoodItem.createStack("adeptus_temptation", 1));
                         entries.accept(GenshinFoodItem.createStack("mushroom_pizza", 1));

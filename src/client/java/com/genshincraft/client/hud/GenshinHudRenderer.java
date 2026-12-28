@@ -840,6 +840,9 @@ public final class GenshinHudRenderer {
         }
 
         // === 6. LIVE OCULI COMPASS DIRECTIONAL BEACON (top-center!) ===
+        // === 5C. LOCAL LEGEND MULTI-BAR BOSS HUD (HP + WILD HUNT GRAY HP + SHIELD/WARD + MECHANIC BAR!) ===
+        int legendHudBottomY = renderLocalLegendBossHud(g, font, w);
+
         String curDimId = client.player.level().dimension().identifier().toString();
         if (ClientGenshinState.hasActiveCompassTarget(curDimId)) {
             double dx = (ClientGenshinState.compassX + 0.5) - client.player.getX();
@@ -865,7 +868,7 @@ public final class GenshinHudRenderer {
                         + "  " + arrow + " " + String.format("%.0fm", dist) + elev;
                 int pillW = 20 + font.width(ocLabel) + 8;
                 int px = (w - pillW) / 2;
-                int py = 19;
+                int py = Math.max(19, legendHudBottomY + 4);
                 g.fill(px, py, px + pillW, py + 16, 0xCC0E1624);
                 g.outline(px, py, pillW, 16, cEl.argbColor());
                 g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getOculusIcon(cEl),
@@ -876,6 +879,153 @@ public final class GenshinHudRenderer {
 
         // === 7. RICH INLINE-ICON NOTIFICATION TOAST FEED ===
         com.genshincraft.client.ui.InlineIconTextRenderer.renderSystemToasts(g, font);
+    }
+
+    /**
+     * Renders the rich Genshin-style multi-bar Boss HUD at top-center for nearby Local Legends:
+     * - Main HP bar + authentic Nod-Krai Wild Hunt Silver-Gray Max-HP bar (Grief-Stricken recovery cap!)
+     * - Elemental Shield / Reflection Shell / Nightsoul Void Ward bar with Element icon
+     * - Live Special Mechanic / Charge / Adaptation / Stun progress bar + 1-line counterplay tip!
+     * Returns bottom Y coordinate used.
+     */
+    private static int renderLocalLegendBossHud(GuiGraphicsExtractor g, Font font, int screenW) {
+        var legends = ClientGenshinState.NEARBY_LEGENDS;
+        if (legends == null || legends.isEmpty()) return 0;
+
+        int curY = ClientGenshinState.abyssalMoonActive ? 20 : 6;
+        int panelW = Math.min(276, Math.max(180, screenW - 140));
+        int leftX = (screenW - panelW) / 2;
+
+        // Primary (closest) Local Legend gets the full multi-bar panel
+        var primary = legends.get(0);
+        boolean hasShieldBar = (primary.shieldHp() > 0.05f && primary.shieldMaxHp() > 0.05f) || primary.shieldHitsLeft() > 0;
+        boolean hasMechBar = primary.mechanicLabel() != null && !primary.mechanicLabel().isEmpty();
+        int panelH = 38 + (hasShieldBar ? 13 : 0) + (hasMechBar ? 14 : 0);
+
+        int accentCol = 0xFF000000 | (primary.accentRgb() & 0xFFFFFF);
+        g.fill(leftX, curY, leftX + panelW, curY + panelH, 0xD40D1220);
+        g.fill(leftX, curY, leftX + panelW, curY + 2, accentCol);
+        g.outline(leftX, curY, panelW, panelH, accentCol);
+
+        int innerX = leftX + 6;
+        int innerW = panelW - 12;
+
+        // Title Row: Name + Alive Count + Region/Archetype
+        String title = "★ " + primary.displayName() + (primary.aliveCount() > 1 ? (" (×" + primary.aliveCount() + ")") : "");
+        String rightTag = "[" + primary.region() + "] " + primary.archetype();
+        int leftMaxW = (int) (innerW * 0.58f);
+        com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, font, title, innerX, curY + 4, leftMaxW, accentCol, true);
+        int rightW = innerW - leftMaxW - 6;
+        com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, font, rightTag, innerX + leftMaxW + 6, curY + 4, rightW, 0xFFB8C8E0, false);
+
+        // Bar 1: Main HP + Wild Hunt Silver-Gray Max-HP Bar!
+        int hpY = curY + 15;
+        int hpH = 9;
+        float maxHp = Math.max(1f, primary.maxHp());
+        float hpRatio = Math.max(0f, Math.min(1f, primary.hp() / maxHp));
+        g.fill(innerX, hpY, innerX + innerW, hpY + hpH, 0xFF1A1D28);
+        if (primary.grayMaxHp() > 0.5f) {
+            float grayRatio = Math.max(0f, Math.min(1f, primary.grayMaxHp() / maxHp));
+            int grayW = (int) (innerW * grayRatio);
+            // Authentic Nod-Krai Wild Hunt Gray Max-HP cap bar!
+            g.fill(innerX, hpY, innerX + grayW, hpY + hpH, 0xFF9C9AA8);
+            g.fill(innerX, hpY, innerX + grayW, hpY + 2, 0xFFD4D2E4);
+            if (grayW > 1 && grayW < innerW) {
+                g.fill(innerX + grayW - 1, hpY - 1, innerX + grayW + 1, hpY + hpH + 1, 0xFFFFFFFF);
+            }
+        }
+        int hpFillW = (int) (innerW * hpRatio);
+        int hpBarCol = primary.griefStrickenTicks() > 0 ? 0xFF6B5880 : 0xFFE63946;
+        int hpHiCol = primary.griefStrickenTicks() > 0 ? 0xFF9A84B8 : 0xFFFF707A;
+        if (hpFillW > 0) {
+            g.fill(innerX, hpY, innerX + hpFillW, hpY + hpH, hpBarCol);
+            g.fill(innerX, hpY, innerX + hpFillW, hpY + 2, hpHiCol);
+        }
+        g.outline(innerX, hpY, innerW, hpH, 0x88FFFFFF);
+        String hpTxt = primary.grayMaxHp() > 0.5f
+                ? String.format("%,d / %,d HP  ·  Gray Cap: %,d", Math.round(primary.hp()), Math.round(maxHp), Math.round(primary.grayMaxHp()))
+                : String.format("%,d / %,d HP", Math.round(primary.hp()), Math.round(maxHp));
+        com.genshincraft.client.ui.MenuTextRenderer.drawCenteredFit(g, font, hpTxt, innerX + 2, hpY + 1, innerW - 4, 0xFFFFFFFF, true);
+
+        int rowY = hpY + hpH + 3;
+
+        // Bar 2: Elemental Shield / Reflection Shell / Nightsoul Void Ward Bar!
+        if (hasShieldBar) {
+            Element shEl = (primary.shieldElement() != null && !primary.shieldElement().isEmpty())
+                    ? Element.fromId(primary.shieldElement()) : Element.ABYSS;
+            boolean isHitWard = primary.shieldHitsLeft() > 0 && primary.shieldHitsMax() > 0;
+            float shRatio = isHitWard
+                    ? Math.max(0f, Math.min(1f, primary.shieldHitsLeft() / (float) primary.shieldHitsMax()))
+                    : Math.max(0f, Math.min(1f, primary.shieldHp() / Math.max(1f, primary.shieldMaxHp())));
+            int shCol = isHitWard && "tupus_lushness".equals(primary.legendId()) ? 0xFFB858FF : shEl.argbColor();
+
+            g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getElementIcon(shEl), innerX, rowY - 1, 0f, 0f, 10, 10, 10, 10);
+            int sBarX = innerX + 13;
+            int sBarW = innerW - 13;
+            int sBarH = 8;
+            g.fill(sBarX, rowY, sBarX + sBarW, rowY + sBarH, 0xFF141826);
+            int sFillW = (int) (sBarW * shRatio);
+            if (sFillW > 0) {
+                g.fill(sBarX, rowY, sBarX + sFillW, rowY + sBarH, shCol);
+                g.fill(sBarX, rowY, sBarX + sFillW, rowY + 2, 0x99FFFFFF);
+            }
+            g.outline(sBarX, rowY, sBarW, sBarH, shCol);
+            String shTxt = isHitWard
+                    ? (("cocijo".equals(primary.legendId()) ? "⚡ Electro Reflection Shell: " : "✦ Nightsoul Void Ward: ")
+                            + primary.shieldHitsLeft() + "/" + primary.shieldHitsMax() + " Hits")
+                    : (shEl.displayName() + " Shield: " + Math.round(primary.shieldHp()) + "/" + Math.round(primary.shieldMaxHp()));
+            com.genshincraft.client.ui.MenuTextRenderer.drawCenteredFit(g, font, shTxt, sBarX + 2, rowY, sBarW - 4, 0xFFFFFFFF, true);
+            rowY += 13;
+        }
+
+        // Bar 3: Special Mechanic / Charge / Grief-Stricken / Adaptation / Stun Bar!
+        if (hasMechBar) {
+            int mCol = 0xFF000000 | (primary.mechanicRgb() & 0xFFFFFF);
+            int mBarH = 9;
+            g.fill(innerX, rowY, innerX + innerW, rowY + mBarH, 0xFF161A28);
+            int mFillW = (int) (innerW * Math.max(0f, Math.min(1f, primary.mechanicProgress())));
+            if (mFillW > 0) {
+                g.fill(innerX, rowY, innerX + mFillW, rowY + mBarH, (mCol & 0x00FFFFFF) | 0xCC000000);
+            }
+            g.outline(innerX, rowY, innerW, mBarH, mCol);
+            com.genshincraft.client.ui.MenuTextRenderer.drawCenteredFit(g, font, primary.mechanicLabel(), innerX + 2, rowY + 1, innerW - 4, 0xFFFFFFFF, true);
+            rowY += 13;
+        }
+
+        // Bottom 1-line Counter Tip
+        if (primary.counterTip() != null && !primary.counterTip().isEmpty()) {
+            com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, font, "✦ " + primary.counterTip(), innerX, curY + panelH - 10, innerW, 0xFFFFE888, false);
+        }
+        curY += panelH + 3;
+
+        // Compact secondary bars if fighting multiple Local Legends at once (e.g., Stygian Domain 4-boss rush!)
+        int maxExtra = Math.min(legends.size(), 4);
+        for (int i = 1; i < maxExtra; i++) {
+            var extra = legends.get(i);
+            int exH = 14;
+            int exCol = 0xFF000000 | (extra.accentRgb() & 0xFFFFFF);
+            g.fill(leftX, curY, leftX + panelW, curY + exH, 0xC40D1220);
+            g.outline(leftX, curY, panelW, exH, exCol);
+            int nameW = (int) (innerW * 0.48f);
+            com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, font, "★ " + extra.displayName(), innerX, curY + 3, nameW, exCol, true);
+            int mbX = innerX + nameW + 4;
+            int mbW = innerW - nameW - 4;
+            float eMax = Math.max(1f, extra.maxHp());
+            g.fill(mbX, curY + 3, mbX + mbW, curY + 9, 0xFF1A1D28);
+            if (extra.grayMaxHp() > 0.5f) {
+                g.fill(mbX, curY + 3, mbX + (int) (mbW * Math.min(1f, extra.grayMaxHp() / eMax)), curY + 9, 0xFF9C9AA8);
+            }
+            g.fill(mbX, curY + 3, mbX + (int) (mbW * Math.min(1f, extra.hp() / eMax)), curY + 9, 0xFFE63946);
+            if (extra.shieldHp() > 0.05f || extra.shieldHitsLeft() > 0) {
+                float sRatio = extra.shieldHitsMax() > 0
+                        ? Math.min(1f, extra.shieldHitsLeft() / (float) extra.shieldHitsMax())
+                        : Math.min(1f, extra.shieldHp() / Math.max(1f, extra.shieldMaxHp()));
+                Element sEl = (extra.shieldElement() != null && !extra.shieldElement().isEmpty()) ? Element.fromId(extra.shieldElement()) : Element.ABYSS;
+                g.fill(mbX, curY + 10, mbX + (int) (mbW * sRatio), curY + 12, sEl.argbColor());
+            }
+            curY += exH + 2;
+        }
+        return curY;
     }
 
     /**

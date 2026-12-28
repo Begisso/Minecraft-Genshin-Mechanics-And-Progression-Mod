@@ -205,6 +205,20 @@ public final class SandstormAndRimegrassManager {
         return spawned;
     }
 
+    /** Directly spawns a Geo Sandstorm Tornado at the given coordinates (used by Jinni in the Magic Bottle — Liloupar gadget!). */
+    public static void spawnSandstormTornado(ServerLevel world, ServerPlayer owner, double sx, double sy, double sz,
+                                             int level, double em, double reactionBonus) {
+        if (world == null) return;
+        String key = dimKey(world);
+        List<SandstormTornado> list = SANDSTORMS.computeIfAbsent(key, k -> new ArrayList<>());
+        if (list.size() >= MAX_SANDSTORMS_PER_WORLD) list.remove(0);
+        list.add(new SandstormTornado(sx, sy, sz, SANDSTORM_DURATION_TICKS,
+                owner != null ? owner.getUUID() : null, level, em, reactionBonus));
+        world.sendParticles(new DustParticleOptions(0xE8B94A, 1.85f), sx, sy + 0.8, sz, 24, 0.9, 1.1, 0.9, 0.08);
+        world.sendParticles(ParticleTypes.CLOUD, sx, sy + 0.6, sz, 10, 0.65, 0.85, 0.65, 0.06);
+        syncWorldZones(world);
+    }
+
     /**
      * Photo + Geo Crystals (Diffraction): nearby Crystallize shards explode, sparking 1U Photo in AoE
      * and dealing Photo DMG equal to the crystal's shield HP!

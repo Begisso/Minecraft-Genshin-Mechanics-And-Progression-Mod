@@ -768,6 +768,84 @@ public final class GenshinShieldRenderer {
         }
     }
 
+    /**
+     * Renders a crisp, size-scaled 3D Fresnel Elemental Shield / Nightsoul Void Ward dome around ANY shielded
+     * mob or Local Legend so shields are unmistakably visible in-world!
+     */
+    public static void renderMobElementalShield(PoseStack poseStack, SubmitNodeCollector collector,
+                                                CameraRenderState camera, Vec3 camPos,
+                                                double px, double py, double pz,
+                                                float bbWidth, float bbHeight,
+                                                Element shieldElement, float hpRatio,
+                                                boolean isVoidWard, float timeSec) {
+        if (hpRatio <= 0.005f || shieldElement == null) return;
+        int rgb = isVoidWard ? 0xB858FF : (shieldElement.rgbColor() & 0xFFFFFF);
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+
+        float lowPulse = hpRatio < 0.25f ? (0.55f + 0.45f * (float) Math.sin(timeSec * 20.0f)) : (0.94f + 0.06f * (float) Math.sin(timeSec * 4.0f));
+        float rad = Math.max(0.95f, Math.max(bbWidth * 0.88f, bbHeight * 0.62f));
+        double cy = py + bbHeight * 0.52;
+
+        Vec3 viewToCenter = new Vec3(px - camPos.x, cy - camPos.y, pz - camPos.z);
+        Vec3 viewDir = viewToCenter.lengthSqr() > 1e-6 ? viewToCenter.normalize().scale(-1.0) : new Vec3(0, 0, 1);
+
+        // Luminous translucent Fresnel dome (faceted for Geo, smooth geodesic for all other elements!)
+        int segs = shieldElement == Element.GEO ? 8 : 20;
+        int rings = shieldElement == Element.GEO ? 6 : 12;
+        renderFresnelSphere(poseStack, collector, camPos, viewDir, px, cy, pz, rad, segs, rings,
+                r, g, b, Math.min(255, r + 78), Math.min(255, g + 78), Math.min(255, b + 78),
+                0.10f * lowPulse, 0.78f * lowPulse, 2.0f);
+
+        // Counter-rotating glowing barrier bands + Void Ward / Electro lightning crackles!
+        int ringAlpha = clampByte(225f * lowPulse);
+        renderTiltedRing(poseStack, collector, camPos, px, cy, pz, rad * 1.03f, 0.045f, 24,
+                0.42f, timeSec * 0.6f, timeSec * 1.6f, Math.min(255, r + 60), Math.min(255, g + 60), Math.min(255, b + 60), ringAlpha);
+        renderTiltedRing(poseStack, collector, camPos, px, cy, pz, rad * 1.03f, 0.036f, 24,
+                -0.46f, -timeSec * 0.55f, -timeSec * 1.35f, r, g, b, clampByte(190f * lowPulse));
+
+        if (isVoidWard || shieldElement == Element.ELECTRO || shieldElement == Element.ABYSS) {
+            renderJaggedLightningRing(poseStack, collector, camPos, px, cy, pz, rad * 1.05f,
+                    0.28f, timeSec * 2.8f, 232, 165, 255, ringAlpha);
+        }
+        // Floating elemental stars/motes orbiting the shield rim
+        for (int i = 0; i < 6; i++) {
+            double ang = timeSec * 1.25 + i * (Math.PI / 3.0);
+            double sy = cy + Math.sin(timeSec * 2.6 + i * 1.3) * (rad * 0.45);
+            renderSparkBillboard(poseStack, collector, camera, camPos,
+                    px + Math.cos(ang) * (rad * 1.04), sy, pz + Math.sin(ang) * (rad * 1.04),
+                    0.11f, Math.min(255, r + 85), Math.min(255, g + 85), Math.min(255, b + 85), ringAlpha);
+        }
+    }
+
+    /** Renders the eerie silver-gray + violet Nod-Krai Wild Hunt Grief-Stricken recovery aura around a downed Wild Hunt boss! */
+    public static void renderWildHuntGriefAura(PoseStack poseStack, SubmitNodeCollector collector,
+                                               CameraRenderState camera, Vec3 camPos,
+                                               double px, double py, double pz,
+                                               float bbWidth, float bbHeight, float timeSec) {
+        float rad = Math.max(1.15f, bbWidth * 1.05f);
+        double cy = py + bbHeight * 0.52;
+        Vec3 viewToCenter = new Vec3(px - camPos.x, cy - camPos.y, pz - camPos.z);
+        Vec3 viewDir = viewToCenter.lengthSqr() > 1e-6 ? viewToCenter.normalize().scale(-1.0) : new Vec3(0, 0, 1);
+
+        float pulse = 0.72f + 0.28f * (float) Math.sin(timeSec * 8.0f);
+        renderFresnelSphere(poseStack, collector, camPos, viewDir, px, cy, pz, rad, 18, 10,
+                156, 152, 174, 224, 212, 248, 0.08f * pulse, 0.62f * pulse, 2.2f);
+        renderTiltedRing(poseStack, collector, camPos, px, py + 0.22, pz, rad * 1.25f, 0.10f, 24,
+                0f, 0f, -timeSec * 2.2f, 204, 198, 224, clampByte(220f * pulse));
+        renderTiltedRing(poseStack, collector, camPos, px, cy, pz, rad * 1.08f, 0.05f, 24,
+                0.65f, timeSec * 1.1f, timeSec * 2.0f, 182, 132, 255, clampByte(205f * pulse));
+        for (int i = 0; i < 8; i++) {
+            float phase = (timeSec * 0.85f + i * 0.125f) % 1.0f;
+            double ang = i * 1.9 + timeSec * 1.4;
+            double rr = rad * (0.65 + 0.35 * (1.0 - phase));
+            renderSparkBillboard(poseStack, collector, camera, camPos,
+                    px + Math.cos(ang) * rr, py + 0.15 + phase * (bbHeight + 0.8), pz + Math.sin(ang) * rr,
+                    0.12f, 222, 216, 240, clampByte(Math.sin(phase * Math.PI) * 235f));
+        }
+    }
+
     private static void renderSparkBillboard(PoseStack ps, SubmitNodeCollector col, CameraRenderState cam, Vec3 camPos,
                                              double x, double y, double z, float halfSize,
                                              int r, int g, int b, int alpha) {

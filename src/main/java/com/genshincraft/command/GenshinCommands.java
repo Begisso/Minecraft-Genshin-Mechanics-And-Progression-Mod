@@ -457,6 +457,44 @@ public final class GenshinCommands {
                                         .withStyle(s -> s.withColor(0xFFD740)));
                                 return 1;
                             }))
+                    .then(Commands.literal("givegadget")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .executes(ctx -> {
+                                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                var picked = com.genshincraft.item.GenshinGadgetType.random(RNG);
+                                ItemStack st = new ItemStack(ModItems.gadgetItemFor(picked), 1);
+                                if (!p.getInventory().add(st)) p.drop(st, false, net.minecraft.util.Prediction.SERVER_ONLY);
+                                p.sendSystemMessage(Component.literal("★ Granted Gadget: " + picked.displayName + " [" + picked.region + "]")
+                                        .withStyle(s -> s.withColor(picked.accentRgb)));
+                                return 1;
+                            })
+                            .then(Commands.argument("id", StringArgument.word())
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        String arg = StringArgument.getString(ctx, "id");
+                                        if ("all".equalsIgnoreCase(arg)) {
+                                            for (var gt : com.genshincraft.item.GenshinGadgetType.values()) {
+                                                ItemStack st = new ItemStack(ModItems.gadgetItemFor(gt), 1);
+                                                if (!p.getInventory().add(st)) p.drop(st, false, net.minecraft.util.Prediction.SERVER_ONLY);
+                                            }
+                                            p.sendSystemMessage(Component.literal("★ Granted ALL " + com.genshincraft.item.GenshinGadgetType.values().length + " Genshin Gadgets!")
+                                                    .withStyle(s -> s.withColor(0xFFD740)));
+                                            return 1;
+                                        }
+                                        var gt = "random".equalsIgnoreCase(arg)
+                                                ? com.genshincraft.item.GenshinGadgetType.random(RNG)
+                                                : com.genshincraft.item.GenshinGadgetType.fromId(arg);
+                                        if (gt == null) {
+                                            p.sendSystemMessage(Component.literal("Unknown gadget: " + arg + " (use 'random', 'all', or e.g. 'nre', 'moonwheel_resonator', 'wind_catcher')")
+                                                    .withStyle(s -> s.withColor(0xFF7766)));
+                                            return 0;
+                                        }
+                                        ItemStack st = new ItemStack(ModItems.gadgetItemFor(gt), 1);
+                                        if (!p.getInventory().add(st)) p.drop(st, false, net.minecraft.util.Prediction.SERVER_ONLY);
+                                        p.sendSystemMessage(Component.literal("★ Granted Gadget: " + gt.displayName + " [" + gt.region + "]")
+                                                .withStyle(s -> s.withColor(gt.accentRgb)));
+                                        return 1;
+                                    })))
                     .then(Commands.literal("maxall")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .executes(ctx -> executeMaxAll(ctx.getSource().getPlayerOrException())))

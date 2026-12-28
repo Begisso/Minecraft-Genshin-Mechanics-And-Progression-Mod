@@ -443,7 +443,8 @@ public class AuraState {
                 || tartagliaRiptideTicks > 0
                 || huTaoBloomTicks > 0
                 || yoimiyaBlazeTicks > 0
-                || yelanMarkedTicks > 0;
+                || yelanMarkedTicks > 0
+                || hasShield();
     }
 
     public float getQuickenGauge() {

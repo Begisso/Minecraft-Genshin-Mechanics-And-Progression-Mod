@@ -207,7 +207,12 @@ public class GenshinCraftClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncEntityAuraPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> ClientGenshinState.updateEntityAura(
-                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning(), payload.stunned(), payload.seedMarked(), payload.statusFlags()));
+                    payload.entityId(), payload.auras(), payload.frozen(), payload.quickened(), payload.burning(), payload.stunned(), payload.seedMarked(), payload.statusFlags(),
+                    payload.shieldHp(), payload.shieldMaxHp(), payload.shieldEl()));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncLegendStatusPayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> ClientGenshinState.NEARBY_LEGENDS = payload.legends() == null ? java.util.List.of() : java.util.List.copyOf(payload.legends()));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncWorldZonesPayload.TYPE, (payload, ctx) -> {

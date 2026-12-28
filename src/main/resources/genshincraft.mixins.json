@@ -32,6 +32,7 @@
     "PlayerMixin",
     "ProjectileWeaponItemMixin",
     "ScreenHandlerMixin",
+    "SensingMixin",
     "ServerChunkCacheMixin",
     "ServerGamePacketListenerImplMixin",
     "ServerLevelMixin",

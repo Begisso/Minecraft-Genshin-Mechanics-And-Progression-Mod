@@ -19,7 +19,9 @@ public final class ClientGenshinState {
     public static Element shieldElement = Element.GEO;
     public static String shieldOwnerCharId = "";
 
-    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags, long updatedMs) {
+    public record EntityAuraSnapshot(List<Element> auras, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags,
+                                     float shieldHp, float shieldMaxHp, Element shieldElement, long updatedMs) {
+        public boolean hasShield() { return shieldHp > 0.05f && shieldMaxHp > 0.05f && shieldElement != null; }
         public boolean rooted() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_ROOTED) != 0; }
         public boolean ultraviolet() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_ULTRAVIOLET) != 0; }
         public boolean luminescent() { return (statusFlags & com.genshincraft.network.GenshinNetworking.AURA_FLAG_LUMINESCENT) != 0; }
@@ -38,6 +40,16 @@ public final class ClientGenshinState {
     public static final Map<Integer, EntityAuraSnapshot> ENTITY_AURAS = new HashMap<>();
     public static volatile List<com.genshincraft.network.GenshinNetworking.WorldZoneSnapshot> WORLD_ZONES = List.of();
     public static volatile List<com.genshincraft.network.GenshinNetworking.ArtifactTreeSnapshot> ARTIFACT_TREES = List.of();
+    public static volatile List<com.genshincraft.network.GenshinNetworking.LegendHudEntry> NEARBY_LEGENDS = List.of();
+
+    public static com.genshincraft.network.GenshinNetworking.LegendHudEntry findLegendForEntity(int entityId) {
+        for (var e : NEARBY_LEGENDS) {
+            if (e.leaderEntityId() == entityId || e.memberEntityIds().contains(entityId)) {
+                return e;
+            }
+        }
+        return null;
+    }
     public static volatile com.genshincraft.network.GenshinNetworking.ShowcaseBannerPayload showcaseBanner = null;
     public static volatile boolean abyssalMoonActive = false;
     /** Suppresses vanilla LocalPlayer.hurtTo() damage camera shake & red flash during character/team swaps! */
@@ -298,13 +310,17 @@ public final class ClientGenshinState {
         shieldOwnerCharId = sOwner == null ? "" : sOwner;
     }
 
-    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags) {
+    public static void updateEntityAura(int entityId, List<String> auraIds, boolean frozen, boolean quickened, boolean burning, boolean stunned, boolean seedMarked, int statusFlags,
+                                        float shHp, float shMax, String shEl) {
         List<Element> list = new ArrayList<>(auraIds.size());
         for (String id : auraIds) list.add(Element.fromId(id));
-        if (list.isEmpty() && !frozen && !quickened && !burning && !stunned && !seedMarked && statusFlags == 0) {
+        Element parsedShEl = (shEl != null && !shEl.isEmpty()) ? Element.fromId(shEl) : null;
+        boolean hasSh = shHp > 0.05f && shMax > 0.05f && parsedShEl != null;
+        if (list.isEmpty() && !frozen && !quickened && !burning && !stunned && !seedMarked && statusFlags == 0 && !hasSh) {
             ENTITY_AURAS.remove(entityId);
         } else {
-            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, stunned, seedMarked, statusFlags, System.currentTimeMillis()));
+            ENTITY_AURAS.put(entityId, new EntityAuraSnapshot(list, frozen, quickened, burning, stunned, seedMarked, statusFlags,
+                    hasSh ? shHp : 0f, hasSh ? shMax : 0f, hasSh ? parsedShEl : null, System.currentTimeMillis()));
         }
     }
 
@@ -389,6 +405,7 @@ public final class ClientGenshinState {
         shieldOwnerCharId = "";
         ENTITY_AURAS.clear();
         WORLD_ZONES = List.of();
+        NEARBY_LEGENDS = List.of();
         POPUPS.clear();
         BLOOM_FLASHES.clear();
         ACTIVE_VFX.clear();
