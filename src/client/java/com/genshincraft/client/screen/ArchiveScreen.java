@@ -845,8 +845,22 @@ public class ArchiveScreen extends Screen {
             cards.add(new DetailCard("Counterplay Tip", "Weakness", 0xFF7BFFAA, 0xBB142622,
                     wrap(prof.counterTip(), maxPx), 0xFFD8F6E2));
 
+            var moves = com.genshincraft.world.LocalLegendMovesetCatalog.movesFor(leg);
+            if (!moves.isEmpty()) {
+                List<String> moveLines = new ArrayList<>();
+                for (int i = 0; i < moves.size(); i++) {
+                    var mv = moves.get(i);
+                    moveLines.addAll(wrap((i + 1) + ". " + mv.name() + " [" + mv.element().displayName() + "]: " + mv.shortDesc(), maxPx));
+                }
+                cards.add(new DetailCard("Full 4-Move Attack Kit", moves.size() + " Attacks", 0xFF8CE4FF, 0xBB162234,
+                        moveLines, 0xFFDCEEFF));
+            }
+
+            String habitat = LocalLegendManager.isFontaineUnderwaterLegend(leg)
+                    ? "Habitat: Underwater Only (Oceans / Deep Water — Fontaine)"
+                    : "Habitat: Land / World (" + leg.region + ")";
             cards.add(new DetailCard("Rewards & Spawning", "10% Gadget", 0xFFFFD740, 0xBB241E16,
-                    wrap("Drops: 3× Random 5★ Artifacts · 1× Dust of Enlightenment (substat reroll feather) · Massive thematic mob materials · 10% chance for a random Genshin Gadget! (Aggro 2× range through walls; despawns 1 MC week after last combat.)", maxPx),
+                    wrap(habitat + " · Drops: 3× Random 5★ Artifacts · 1× Dust of Enlightenment (substat reroll feather) · Massive thematic mob materials · 10% chance for a random Genshin Gadget! (Aggro 2× range through walls; despawns 1 MC week after last combat.)", maxPx),
                     0xFFFFF0CC));
         }
 

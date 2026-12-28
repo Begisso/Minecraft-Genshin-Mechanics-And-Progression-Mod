@@ -15,6 +15,7 @@ import com.genshincraft.entity.ElementalSlimeAccess;
 import com.genshincraft.item.ModItems;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.party.PartyManager;
+import com.genshincraft.world.LocalLegendMovesetCatalog.MoveSpecial;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -26,6 +27,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -202,6 +204,45 @@ public final class LocalLegendManager {
         }
     }
 
+    private static final class DelayedHazard {
+        final double x, y, z;
+        final float radius;
+        final Element primaryEl;
+        final Element secondaryEl;
+        final int rgb;
+        int ticksLeft;
+        final int maxTicks;
+        final float damage;
+        final LocalLegendMovesetCatalog.MoveSpecial special;
+        final String label;
+
+        DelayedHazard(double x, double y, double z, float radius, Element primaryEl, Element secondaryEl,
+                      int rgb, int ticks, float damage, LocalLegendMovesetCatalog.MoveSpecial special, String label) {
+            this.x = x; this.y = y; this.z = z;
+            this.radius = radius;
+            this.primaryEl = primaryEl;
+            this.secondaryEl = secondaryEl;
+            this.rgb = rgb;
+            this.ticksLeft = Math.max(4, ticks);
+            this.maxTicks = this.ticksLeft;
+            this.damage = damage;
+            this.special = special;
+            this.label = label;
+        }
+    }
+
+    private static final class PendingStep {
+        int delayTicks;
+        final LocalLegendMovesetCatalog.BossMove move;
+        final int stepIndex;
+
+        PendingStep(int delayTicks, LocalLegendMovesetCatalog.BossMove move, int stepIndex) {
+            this.delayTicks = Math.max(1, delayTicks);
+            this.move = move;
+            this.stepIndex = stepIndex;
+        }
+    }
+
     private static final class ActiveLegend {
         final UUID encounterId;
         final String dimId;
@@ -209,6 +250,13 @@ public final class LocalLegendManager {
         final ServerBossEvent bossBar;
         /** Every living body belonging to this ONE Local Legend (main boss, duo twin, slime split copies, and summons). */
         final Set<UUID> memberUuids = ConcurrentHashMap.newKeySet();
+        final List<DelayedHazard> delayedHazards = new ArrayList<>();
+        final List<PendingStep> pendingSteps = new ArrayList<>();
+        int lastMoveIdx = -1;
+        int attackCounter = 0;
+        String activeMoveName = "";
+        int activeMoveDisplayTicks = 0;
+        boolean mahaPhotoPhase = true;
         int pendingSplits = 0;
         long pendingSplitExpiryTick = 0L;
         boolean rewardsGranted = false;
@@ -510,12 +558,32 @@ public final class LocalLegendManager {
                 msg, 0xFF88FFAA, true, true);
     }
 
-    /** Pure helper: Duo Local Legends spawn 2 paired bodies (1,250 HP each = 2,500 HP total) inside ONE encounter! */
+    /** Pure helper: Duo Local Legends spawn 2 paired bodies (2,500 HP each = 5,000 HP total) inside ONE encounter! */
     public static boolean isDuoLegend(LegendType type) {
         return type == LegendType.FAIRY_KNIGHT_TWINS
                 || type == LegendType.SWORDS_OF_THE_GORGE
                 || type == LegendType.CHIZHANG_RULERS
                 || type == LegendType.BATTLEGOAT_IRONCLAW;
+    }
+
+    /**
+     * Pure helper: Authentic Fontaine Underwater Local Legends (9 aquatic bosses).
+     * These ONLY spawn underwater in oceans / lakes / rivers — NEVER on dry land!
+     */
+    public static boolean isFontaineUnderwaterLegend(LegendType type) {
+        if (type == null) return false;
+        return switch (type) {
+            case IRON_VISCOUNT,
+                 OCEAN_CIRCUIT_JUDGE,
+                 DOBHARCU,
+                 FADING_VETERAN,
+                 FAIRY_KNIGHT_TWINS,
+                 SWORDS_OF_THE_GORGE,
+                 LUACHRA,
+                 CHASSANION,
+                 MAGEBLADE_CORROUGE -> true;
+            default -> false;
+        };
     }
 
     /** Pure helper: deadline 1 Minecraft week (7 days = 168,000 ticks) from {@code currentDayTime}. */
@@ -962,6 +1030,12 @@ public final class LocalLegendManager {
 
             if (leg.parryWindowTicks > 0) leg.parryWindowTicks--;
             if (leg.sonarStealthTicks > 0) leg.sonarStealthTicks--;
+            if (leg.activeMoveDisplayTicks > 0) leg.activeMoveDisplayTicks--;
+
+            // Always tick active ground telegraph hazards so glowing warning rings smoothly fill & detonate!
+            if (!leg.delayedHazards.isEmpty()) {
+                tickDelayedHazards(world, leader, leg, time);
+            }
 
             ServerPlayer closestPlayer = null;
             double closestDistSq = Double.MAX_VALUE;
@@ -989,6 +1063,7 @@ public final class LocalLegendManager {
 
             if (leg.stunnedTicks > 0) {
                 leg.stunnedTicks--;
+                leg.pendingSteps.clear();
                 for (Mob m : aliveLoaded) {
                     m.getNavigation().stop();
                     m.setDeltaMovement(0, Math.min(0, m.getDeltaMovement().y), 0);
@@ -1014,11 +1089,18 @@ public final class LocalLegendManager {
             }
         }
 
-        // 1B. Sync rich multi-bar Local Legend HUD status (HP, Wild Hunt Gray HP, Shields, Mechanics!) every 5 ticks + world zones every 10 ticks!
+        // 1B. Sync rich multi-bar Local Legend HUD status (HP, Wild Hunt Gray HP, Shields, Mechanics!) every 5 ticks + world zones!
         if (time % 5 == 0) {
             syncLegendHudToPlayers(server);
         }
-        if (time % 10 == 0 && !ACTIVE_LEGENDS.isEmpty()) {
+        boolean anyActiveHazards = false;
+        for (ActiveLegend leg : ACTIVE_LEGENDS.values()) {
+            if (!leg.delayedHazards.isEmpty() || leg.mechanicChargeTicks > 0 || leg.parryWindowTicks > 0) {
+                anyActiveHazards = true;
+                break;
+            }
+        }
+        if (!ACTIVE_LEGENDS.isEmpty() && (time % 10 == 0 || (anyActiveHazards && time % 4 == 0))) {
             for (ServerLevel lvl : server.getAllLevels()) {
                 if (!lvl.players().isEmpty()) {
                     SandstormAndRimegrassManager.syncWorldZones(lvl);
@@ -1036,8 +1118,17 @@ public final class LocalLegendManager {
                 if (hasActiveLegendNear(dimId, player.getX(), player.getZ(), MIN_SPAWN_SEPARATION)) continue;
                 if (ACTIVE_LEGENDS.size() >= MAX_ACTIVE_LEGENDS) continue;
                 if (RNG.nextDouble() < LOCAL_LEGEND_SPAWN_CHANCE) {
-                    LegendType picked = pickLegendForDimension(dimId);
-                    spawnLocalLegendNear(sw, player, picked);
+                    boolean playerInWater = player.isInWater() || player.isUnderWater();
+                    BlockPos waterSpot = "minecraft:overworld".equals(dimId)
+                            ? findUnderwaterSpawnPosNear(sw, player, 14.0, 32.0, playerInWater ? 20 : 8)
+                            : null;
+                    boolean spawnUnderwater = waterSpot != null && (playerInWater || RNG.nextDouble() < 0.25);
+                    LegendType picked = pickLegendForDimension(dimId, spawnUnderwater, RNG);
+                    if (spawnUnderwater) {
+                        spawnLocalLegendAt(sw, waterSpot, picked, player);
+                    } else {
+                        spawnLocalLegendNear(sw, player, picked);
+                    }
                 }
             }
         }
@@ -1102,410 +1193,569 @@ public final class LocalLegendManager {
             return;
         }
 
+        // Tick staggered multi-hit combo steps, projectile bursts, sweeping beams, outer concentric rings & parry follow-ups!
+        if (!leg.pendingSteps.isEmpty()) {
+            Iterator<PendingStep> pit = leg.pendingSteps.iterator();
+            while (pit.hasNext()) {
+                PendingStep step = pit.next();
+                step.delayTicks--;
+                if (step.delayTicks <= 0) {
+                    pit.remove();
+                    executePendingStep(world, mob, aliveLoaded, leg, target, step, time);
+                }
+            }
+        }
+
         if (leg.skillTimer > 0) {
             leg.skillTimer--;
             return;
         }
 
-        switch (leg.type) {
-            // === FONTAINE ===
-            case VIVIANNE, NINIANNE -> {
-                leg.skillTimer = 58;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                boolean enraged = leg.mechanicGauge >= leg.mechanicGaugeMax;
-                if (enraged) leg.mechanicGauge = 0;
-                fireDirectionalBeam(world, mPos, tPos, 0x38C6FF, enraged ? 22.0 : 16.0);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.HYDRO, enraged ? 8.5f : 6.2f, 0.50f);
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.HOSTILE, 1.1f, enraged ? 0.75f : 0.9f);
-                if (dist <= (enraged ? 16.0 : 12.0)) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), enraged ? 13.0f : 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.HYDRO, 1.5f, 90, "hydro_legend_" + time);
-                }
-                if (enraged) {
-                    GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z, "💧 HYDRO RAGE TORRENT!", 0xFF48DCFF, true, true);
-                }
-            }
-            case IRON_VISCOUNT, OCEAN_CIRCUIT_JUDGE -> {
-                leg.skillTimer = 85;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(leg.type == LegendType.IRON_VISCOUNT ? Element.GEO : Element.HYDRO, 280.0f, 360, leg.type.id);
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, leg.type.element, 2.8f);
-                }
-                if (leg.type == LegendType.IRON_VISCOUNT) {
-                    leg.parryWindowTicks = 36;
-                    fireDirectionalBeam(world, mPos, tPos, 0xD4A85C, 15.0);
-                    if (dist <= 13.0 && isPlayerShieldedOrBlocking(target)) {
-                        ma.clearShield();
-                        ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                        mob.hurtServer(world, world.damageSources().playerAttack(target), 220.0f);
-                        leg.stunnedTicks = 60;
-                        leg.stunnedMaxTicks = 60;
-                        world.playSound(null, tPos.x, tPos.y, tPos.z, SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.1f, 1.15f);
-                        GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z,
-                                "★ SHELL BLAST COUNTERED! (-220 HP)", 0xFF88FFAA, true, true);
-                        break;
-                    }
-                }
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.2, tPos.z, leg.type.element, 5.4f, 0.46f);
-                if (dist <= 12.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, leg.type.element, 1.5f, 90, leg.type.id + "_" + time);
-                }
-            }
-            case DOBHARCU, FADING_VETERAN -> {
-                // Stealth cloak + sweeping Hydro sonar shockwaves!
-                leg.skillTimer = 75;
-                leg.sonarStealthTicks = 45;
-                mob.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 45, 0, false, false, false));
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.6, mPos.z, Element.HYDRO, 8.5f, 0.55f);
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.GUARDIAN_AMBIENT, SoundSource.HOSTILE, 1.1f, 0.7f);
-                if (dist <= 10.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 8.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.HYDRO, 1.5f, 90, "sonar_" + time);
-                }
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.4, mPos.z, "💧 SONAR STEALTH PULSE!", 0xFF58C8FF, true, true);
-            }
-            case FAIRY_KNIGHT_TWINS, SWORDS_OF_THE_GORGE -> {
-                // Twin synchronized sweeping water-blade cross-slashes from BOTH twins!
-                leg.skillTimer = 60;
-                for (Mob twin : aliveLoaded) {
-                    fireDirectionalBeam(world, twin.position(), tPos, leg.type.rgb, 15.0);
-                }
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.4, tPos.z, leg.type.element, 5.4f, 0.44f);
-                if (dist <= 13.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, leg.type.element, 1.5f, 90, "twins_slash_" + time);
-                }
-            }
-            case LUACHRA -> {
-                // Hyper-speed dash + interruptible glowing purple bubble charge!
-                leg.skillTimer = 110;
-                leg.mechanicChargeTicks = 50;
-                leg.mechanicChargeMaxTicks = 50;
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z,
-                        "⚠ LUACHRA SURGING! Interrupt w/ Heavy/Geo!", 0xFFD488FF, true, true);
-            }
-            case YSEUT, DEIANEIRA -> {
-                // Fatui Operative blitz inflicting Bond of Life (HP drain + healing absorption)!
-                leg.skillTimer = 68;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 30);
-                dashToward(mob, mPos, tPos, 1.15);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, leg.type.element, 5.5f, 0.44f);
-                if (dist <= 7.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, leg.type.element, 1.5f, 90, "operative_" + time);
-                    PlayerGenshinData pd = GenshinAttachments.getPlayerData(target);
-                    CharacterInstance active = pd.getActiveCharacter();
-                    if (active != null) {
-                        pd.gcsim.addBondOfLife(active.characterId, 35);
-                        GenshinNetworking.broadcastPopup(world, tPos.x, tPos.y + 2.3, tPos.z,
-                                "✖ BOND OF LIFE (+35%)", 0xFFFF5577, true, true);
-                    }
-                }
-            }
-            case FIELD_GENERATOR -> {
-                // Low-gravity Geo seismic shockwave + heavy Geo shield!
-                leg.skillTimer = 80;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(Element.GEO, 360.0f, 380, "field_generator");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.GEO, 3.0f);
-                }
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.GEO, 9.5f, 0.55f);
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.IRON_GOLEM_ATTACK, SoundSource.HOSTILE, 1.2f, 0.65f);
-                if (dist <= 9.5 && target.onGround()) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 11.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.GEO, 1.5f, 90, "fg_quake");
-                }
-            }
-            case ROCKY_AVILDSEN -> {
-                leg.skillTimer = 65;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                boolean fury = leg.mechanicGauge >= leg.mechanicGaugeMax;
-                if (fury) leg.mechanicGauge = 0;
-                dashToward(mob, mPos, tPos, fury ? 1.30 : 1.0);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.2, mPos.z, Element.GEO, fury ? 7.8f : 5.8f, 0.48f);
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.IRON_GOLEM_ATTACK, SoundSource.HOSTILE, 1.1f, 0.8f);
-                if (dist <= (fury ? 8.0 : 6.2)) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), fury ? 14.0f : 11.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.GEO, 1.5f, 90, "rocky_slam");
-                }
-                if (fury) GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z, "★ ROCKY: PUGILIST FURY SLAM!", 0xFFFFCC44, true, true);
-            }
-            case LIAM -> {
-                leg.skillTimer = 55;
-                leg.mechanicGauge = (leg.mechanicGauge + 34) % 102;
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.2, tPos.z, Element.PYRO, 4.2f, 0.42f);
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.25, tPos.z, Element.ELECTRO, 4.2f, 0.45f);
-                world.sendParticles(ParticleTypes.EXPLOSION, tPos.x, tPos.y + 0.8, tPos.z, 2, 0.4, 0.3, 0.4, 0.02);
-                world.playSound(null, tPos.x, tPos.y, tPos.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 0.85f, 1.15f);
-                if (dist <= 16.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 8.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.PYRO, 1.0f, 90, "liam_pyro_" + time);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ELECTRO, 1.0f, 90, "liam_elec_" + time);
-                }
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.4, mPos.z, "⚡ LIAM: OVERLOAD VOLLEY!", 0xFFFF7A38, true, true);
-            }
-            case CHASSANION -> {
-                leg.skillTimer = 62;
-                leg.hasOrbitingOrbs = true;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.4, tPos.z, Element.HYDRO, 5.2f, 0.45f);
-                world.sendParticles(ParticleTypes.BUBBLE_POP, tPos.x, tPos.y + 1.0, tPos.z, 22, 1.2, 0.9, 1.2, 0.08);
-                if (dist <= 15.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.HYDRO, 1.5f, 90, "chassanion_" + time);
-                }
-            }
-            case MAGEBLADE_CORROUGE -> {
-                leg.skillTimer = 54;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield() && RNG.nextDouble() < 0.40) {
-                    ma.grantShield(Element.HYDRO, 260.0f, 320, "mageblade_corrouge");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.HYDRO, 2.5f);
-                }
-                dashToward(mob, mPos, tPos, 1.25);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.HYDRO, 5.4f, 0.42f);
-                if (dist <= 6.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.HYDRO, 1.5f, 90, "corrouge_" + time);
-                }
-            }
-            case CINEAS -> {
-                // Primordial Bathysmal Vishap: Hydro Shield + Cleansing Shower draining player's Burst Energy!
-                leg.skillTimer = 76;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(Element.HYDRO, 320.0f, 360, "cineas");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.HYDRO, 3.0f);
-                }
-                fireDirectionalBeam(world, mPos, tPos, 0x3AA0FF, 16.0);
-                if (dist <= 14.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.HYDRO, 1.5f, 90, "cineas_" + time);
-                    PlayerGenshinData pd = GenshinAttachments.getPlayerData(target);
-                    CharacterInstance active = pd.getActiveCharacter();
-                    if (active != null && active.currentEnergy > 0f) {
-                        active.currentEnergy = Math.max(0f, active.currentEnergy - 15.0f);
-                        GenshinNetworking.broadcastPopup(world, tPos.x, tPos.y + 2.3, tPos.z, "💧 ENERGY DRAIN (-15)", 0xFF66CCFF, true, true);
-                    }
-                }
-            }
+        // Full 4-Move Authentic Rotating Moveset across ALL 50 Local Legends!
+        List<LocalLegendMovesetCatalog.BossMove> moves = LocalLegendMovesetCatalog.movesFor(leg.type);
+        if (moves.isEmpty()) {
+            leg.skillTimer = 60;
+            return;
+        }
+        AuraState leaderAura = GenshinAttachments.getAura(mob);
+        boolean needsShieldOrWard = (!leaderAura.hasShield() && LocalLegendCatalog.profileFor(leg.type).initialShieldHp() > 0f)
+                || (LocalLegendCatalog.isHitCountWardLegend(leg.type) && leg.wardHitsLeft <= 0);
+        int chosenIdx = selectNextMoveIndex(moves, leg.lastMoveIdx, leg.attackCounter, dist, needsShieldOrWard, RNG);
+        leg.lastMoveIdx = chosenIdx;
+        leg.attackCounter++;
+        LocalLegendMovesetCatalog.BossMove move = moves.get(chosenIdx);
+        leg.skillTimer = Math.max(40, move.cooldownTicks());
+        leg.activeMoveName = move.name();
+        leg.activeMoveDisplayTicks = Math.max(40, move.telegraphTicks() + 34);
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.ALTERNATE_PHOTO_ABYSS) {
+            leg.mahaPhotoPhase = !leg.mahaPhotoPhase;
+        }
+        executeBossMove(world, mob, aliveLoaded, leg, target, move, time);
+    }
 
-            // === LIYUE (CHENYU VALE) ===
-            case CHIZHANG_RULERS -> {
-                // Twin Pyro (Yiji) & Cryo (Tianyu) Geovishap Melt volleys!
-                leg.skillTimer = 58;
-                for (int i = 0; i < aliveLoaded.size(); i++) {
-                    Mob twin = aliveLoaded.get(i);
-                    Element el = (aliveLoaded.size() > 1)
-                            ? (i == 0 ? Element.PYRO : Element.CRYO)
-                            : (((time / 60) % 2 == 0) ? Element.PYRO : Element.CRYO);
-                    Vec3 tp = twin.position();
-                    AbilityVfxEngine.playShockwave(world, tp.x, tp.y + 0.3, tp.z, el, 6.2f, 0.48f);
-                    if (el == Element.CRYO) ElementalCombatEngine.freezeWaterLayerAround(world, tp.x, tp.y, tp.z, 3);
-                    if (tp.distanceTo(tPos) <= 9.5) {
-                        target.hurtServer(world, world.damageSources().mobAttack(twin), 8.5f);
-                        ElementalCombatEngine.applyExternalElement(world, target, twin, el, 1.5f, 90, "chizhang_" + el.id() + "_" + i);
-                    }
-                }
-            }
+    /**
+     * Pure, deterministic-testable move selector for all 50 Local Legends' 4-move combat kits:
+     * - Prioritizes refreshing missing Shields / Reflection Shells / Void Wards every few attacks.
+     * - Picks ranged / gap-closer / telegraph attacks when target is kiting (>9.5m away).
+     * - Rotates cleanly through all 4 moves and NEVER repeats the exact same move twice in a row.
+     */
+    public static int selectNextMoveIndex(List<LocalLegendMovesetCatalog.BossMove> moves, int lastIdx,
+                                          int attackCounter, double dist, boolean needsShieldOrWard, Random rng) {
+        if (moves == null || moves.isEmpty()) return 0;
+        int n = moves.size();
+        if (n == 1) return 0;
 
-            // === NATLAN 5.0 ===
-            case VASILY, SIDORENKO, NOMOKONOV -> {
-                leg.skillTimer = 78;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(leg.type.element, 300.0f, 360, leg.type.id);
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, leg.type.element, 2.5f);
-                }
-                if (leg.type == LegendType.NOMOKONOV) dashToward(mob, mPos, tPos, 1.05);
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.25, tPos.z, leg.type.element, 4.8f, 0.44f);
-                if (leg.type == LegendType.SIDORENKO) ElementalCombatEngine.freezeWaterLayerAround(world, tPos.x, tPos.y, tPos.z, 3);
-                if (dist <= (leg.type == LegendType.VASILY ? 16.0 : 9.0)) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, leg.type.element, 1.5f, 90, leg.type.id + "_" + time);
+        // 1. Prioritize shield/ward move if shield is down and it wasn't just used
+        if (needsShieldOrWard && attackCounter % 2 == 0) {
+            for (int i = 0; i < n; i++) {
+                if (i != lastIdx && moves.get(i).pattern() == LocalLegendMovesetCatalog.AttackPattern.SHIELD_AND_PULSE) {
+                    return i;
                 }
             }
-            case COCIJO -> {
-                leg.skillTimer = 110;
-                if (leg.wardHitsLeft <= 0) {
-                    leg.wardHitsMax = 34;
-                    leg.wardHitsLeft = 34;
-                    AuraState ma = GenshinAttachments.getAura(mob);
-                    ma.grantShield(Element.ELECTRO, 320.0f, 400, "cocijo");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.ELECTRO, 2.8f);
-                    GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z,
-                            "⚡ COCIJO: REFLECTION SHELL (34 HITS)!", 0xFFD488FF, true, true);
+        }
+
+        // 2. Every 4th attack, prefer the signature finale / charge / parry / stealth move (index 3) if not repeated
+        if (attackCounter > 0 && attackCounter % 4 == 3 && (n - 1) != lastIdx) {
+            return n - 1;
+        }
+
+        // 3. Weighted distance-aware pool excluding lastIdx so the boss always varies its attacks
+        List<Integer> preferred = new ArrayList<>();
+        List<Integer> fallback = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            if (i == lastIdx) continue;
+            fallback.add(i);
+            var pat = moves.get(i).pattern();
+            boolean isRangedOrGap = pat == LocalLegendMovesetCatalog.AttackPattern.PROJECTILE_VOLLEY
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.SWEEPING_BEAM
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.GROUND_TELEGRAPH_ERUPTION
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.GAP_CLOSER_LEAP
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.PARRY_COUNTER_STRIKE
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.STEALTH_AMBUSH;
+            boolean isCloseFriendly = pat == LocalLegendMovesetCatalog.AttackPattern.MELEE_COMBO
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.SPIN_VORTEX_ASSAULT
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.CONCENTRIC_RING_DANCE
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.GROUND_TELEGRAPH_ERUPTION
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.INTERRUPTIBLE_CHARGE
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.PARRY_COUNTER_STRIKE
+                    || pat == LocalLegendMovesetCatalog.AttackPattern.SIGNATURE_PHASE_FINALE;
+            if ((dist > 9.5 && isRangedOrGap) || (dist <= 9.5 && isCloseFriendly)) {
+                preferred.add(i);
+            }
+        }
+        List<Integer> pool = !preferred.isEmpty() ? preferred : fallback;
+        return pool.get((rng != null ? rng.nextInt(pool.size()) : (attackCounter % pool.size())));
+    }
+
+    private static Element resolveMoveElement(ActiveLegend leg, LocalLegendMovesetCatalog.BossMove move) {
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.ADAPTED_ELEMENT && leg.adaptedElement != null) {
+            return leg.adaptedElement;
+        }
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.ALTERNATE_PHOTO_ABYSS) {
+            return leg.mahaPhotoPhase ? Element.PHOTO : Element.ABYSS;
+        }
+        return move.element();
+    }
+
+    private static Element secondaryElementFor(LocalLegendMovesetCatalog.MoveSpecial sp, Element primary) {
+        return switch (sp) {
+            case OVERLOAD_DUAL -> primary == Element.PYRO ? Element.ELECTRO : Element.PYRO;
+            case MELT_DUAL -> primary == Element.CRYO ? Element.PYRO : Element.CRYO;
+            case ABYSS_PYRO_DUAL -> primary == Element.PYRO ? Element.ABYSS : Element.PYRO;
+            case GEO_ELECTRO_DUAL -> primary == Element.GEO ? Element.ELECTRO : Element.GEO;
+            default -> null;
+        };
+    }
+
+    private static void executeBossMove(ServerLevel world, Mob mob, List<Mob> aliveLoaded, ActiveLegend leg,
+                                        ServerPlayer target, LocalLegendMovesetCatalog.BossMove move, long time) {
+        Vec3 mPos = mob.position();
+        Vec3 tPos = target.position();
+        double dist = mPos.distanceTo(tPos);
+        Element el = resolveMoveElement(leg, move);
+        Element secEl = secondaryElementFor(move.special(), el);
+        int rgb = el.rgbColor() & 0xFFFFFF;
+
+        // Build Rage / Crescendo / Fury / Spore gauge organically on every move!
+        var profile = LocalLegendCatalog.profileFor(leg.type);
+        if (profile.barKind() == LocalLegendCatalog.SpecialBarKind.RAGE_GAUGE) {
+            leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
+        }
+
+        switch (move.pattern()) {
+            case MELEE_COMBO -> {
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.65, mPos.z,
+                        "⚔ " + move.name(), 0xFF000000 | rgb, false, true);
+                performMeleeComboStrike(world, mob, aliveLoaded, leg, target, move, el, secEl, 0, time);
+                int totalHits = Math.max(1, Math.min(3, move.hitsOrCount()));
+                for (int h = 1; h < totalHits; h++) {
+                    leg.pendingSteps.add(new PendingStep(h * 8, move, h));
+                }
+            }
+            case GAP_CLOSER_LEAP -> {
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.65, mPos.z,
+                        "✦ " + move.name() + "!", 0xFF000000 | rgb, true, true);
+                if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.BLINK_BEHIND) {
+                    Vec3 back = target.getLookAngle().multiply(1.0, 0.0, 1.0);
+                    double bLen = back.length();
+                    if (bLen > 0.05) back = back.scale(1.0 / bLen);
+                    else back = new Vec3(0, 0, 1);
+                    double bx = tPos.x - back.x * 2.5;
+                    double bz = tPos.z - back.z * 2.5;
+                    world.sendParticles(ParticleTypes.PORTAL, mPos.x, mPos.y + 1.0, mPos.z, 18, 0.4, 0.7, 0.4, 0.08);
+                    mob.teleportTo(bx, tPos.y + 0.15, bz);
+                    world.sendParticles(ParticleTypes.PORTAL, bx, tPos.y + 1.0, bz, 20, 0.4, 0.7, 0.4, 0.08);
+                    world.playSound(null, bx, tPos.y, bz, SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 0.9f, 1.1f);
                 } else {
-                    AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.ELECTRO, 6.5f, 0.50f);
-                    if (dist <= 6.8) {
-                        target.hurtServer(world, world.damageSources().mobAttack(mob), 9.0f);
-                        ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ELECTRO, 1.0f, 90, "cocijo_spin");
+                    for (Mob body : (move.special() == LocalLegendMovesetCatalog.MoveSpecial.DUO_TWIN_BEAM ? aliveLoaded : List.of(mob))) {
+                        dashToward(body, body.position(), tPos, 1.28);
                     }
+                    world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.RAVAGER_STEP, SoundSource.HOSTILE, 1.1f, 0.85f);
+                }
+                leg.pendingSteps.add(new PendingStep(9, move, 1));
+            }
+            case GROUND_TELEGRAPH_ERUPTION -> {
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.7, mPos.z,
+                        "⚠ " + move.name() + "!", 0xFFFFD866, true, true);
+                int zones = Math.max(1, Math.min(4, move.hitsOrCount()));
+                int baseTele = Math.max(18, move.telegraphTicks());
+                Vec3 vel = target.getDeltaMovement();
+                for (int i = 0; i < zones; i++) {
+                    double ox = (i == 0) ? 0.0 : (vel.x * (6.0 * i) + Math.cos(i * 2.1 + time * 0.05) * (2.6 + i * 0.8));
+                    double oz = (i == 0) ? 0.0 : (vel.z * (6.0 * i) + Math.sin(i * 2.1 + time * 0.05) * (2.6 + i * 0.8));
+                    Element zEl = (secEl != null && i % 2 == 1) ? secEl : el;
+                    Element zSec = (secEl != null && i == zones - 1) ? (zEl == el ? secEl : el) : null;
+                    leg.delayedHazards.add(new DelayedHazard(
+                            tPos.x + ox, tPos.y, tPos.z + oz,
+                            move.radius(), zEl, zSec, zEl.rgbColor() & 0xFFFFFF,
+                            baseTele + i * 6, move.damage(), move.special(), move.name()));
+                }
+                SandstormAndRimegrassManager.syncWorldZones(world);
+            }
+            case CONCENTRIC_RING_DANCE -> {
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.7, mPos.z,
+                        "⚠ " + move.name() + "!", 0xFF000000 | rgb, true, true);
+                int tele = Math.max(18, move.telegraphTicks());
+                // Inner ring immediately under boss/target, outer ring 14 ticks later!
+                double cx = dist <= 8.0 ? mPos.x : tPos.x;
+                double cy = dist <= 8.0 ? mPos.y : tPos.y;
+                double cz = dist <= 8.0 ? mPos.z : tPos.z;
+                leg.delayedHazards.add(new DelayedHazard(
+                        cx, cy, cz, Math.max(3.2f, move.radius() * 0.56f),
+                        el, null, rgb, tele, move.damage() * 0.90f, move.special(), move.name() + " (Inner)"));
+                leg.pendingSteps.add(new PendingStep(14, move, 1));
+                SandstormAndRimegrassManager.syncWorldZones(world);
+            }
+            case SWEEPING_BEAM -> {
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.7, mPos.z,
+                        "✦ " + move.name() + "!", 0xFF000000 | rgb, true, true);
+                fireBeamPulse(world, mob, aliveLoaded, leg, target, move, el, secEl, time);
+                int bursts = Math.max(1, Math.min(3, move.hitsOrCount()));
+                for (int b = 1; b < bursts; b++) {
+                    leg.pendingSteps.add(new PendingStep(b * 10, move, b));
                 }
             }
-            case SAPPHO -> {
-                leg.skillTimer = 60;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                boolean cresc = leg.mechanicGauge >= leg.mechanicGaugeMax;
-                if (cresc) leg.mechanicGauge = 0;
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.CRYO, cresc ? 9.0f : 6.5f, 0.50f);
-                ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, cresc ? 5 : 4);
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.0f, 1.4f);
-                if (dist <= (cresc ? 12.0 : 8.5)) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), cresc ? 12.0f : 8.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.CRYO, 1.5f, 90, "sappho_cryo");
+            case PROJECTILE_VOLLEY -> {
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.65, mPos.z,
+                        "✦ " + move.name(), 0xFF000000 | rgb, false, true);
+                fireProjectileShot(world, mob, leg, target, move, el, secEl, 0, time);
+                int shots = Math.max(2, Math.min(5, move.hitsOrCount()));
+                for (int s = 1; s < shots; s++) {
+                    leg.pendingSteps.add(new PendingStep(s * 6, move, s));
                 }
             }
-            case BALACHKO -> {
-                leg.skillTimer = 85;
-                dashToward(mob, mPos, tPos, 1.15);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.2, mPos.z, Element.PYRO, 5.2f, 0.45f);
-                // Balachko enters Shadow Cloak and summons Shadow Clones (linked to THIS ONE Local Legend encounter, max 2 active!)
-                if (RNG.nextDouble() < 0.55) {
-                    mob.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 65, 0, false, false, false));
+            case SPIN_VORTEX_ASSAULT -> {
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.7, mPos.z,
+                        "🌪 " + move.name() + "!", 0xFF000000 | rgb, true, true);
+                performVortexPulse(world, mob, leg, target, move, el, time);
+                if (move.hitsOrCount() >= 2) {
+                    leg.pendingSteps.add(new PendingStep(12, move, 1));
+                }
+            }
+            case PARRY_COUNTER_STRIKE -> {
+                int tele = Math.max(22, move.telegraphTicks());
+                leg.parryWindowTicks = tele + 14;
+                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.HOSTILE, 1.1f, 1.45f);
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.85, mPos.z,
+                        "🛡 PARRY: " + move.name() + " (Block w/ Shield!)", 0xFFFFE866, true, true);
+                leg.pendingSteps.add(new PendingStep(tele, move, 1));
+                SandstormAndRimegrassManager.syncWorldZones(world);
+            }
+            case INTERRUPTIBLE_CHARGE -> {
+                int tele = Math.max(36, move.telegraphTicks());
+                leg.mechanicChargeTicks = tele;
+                leg.mechanicChargeMaxTicks = tele;
+                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.25f, 0.72f);
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.85, mPos.z,
+                        "⚠ " + move.name().toUpperCase() + "! Interrupt w/ Geo/Heavy!", 0xFFFFB844, true, true);
+                SandstormAndRimegrassManager.syncWorldZones(world);
+            }
+            case STEALTH_AMBUSH -> {
+                leg.sonarStealthTicks = 48;
+                mob.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 48, 0, false, false, false));
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.5, mPos.z, el, move.radius(), 0.52f);
+                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.GUARDIAN_AMBIENT, SoundSource.HOSTILE, 1.0f, 0.72f);
+                if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.SUMMON_CLONE) {
                     spawnCustomLegendSummon(world, leg, mob, EntityTypes.WITHER_SKELETON, "Balachko Shadow Clone", 240.0);
                 }
-                if (dist <= 6.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.PYRO, 1.5f, 90, "balachko_blade");
+                if (dist <= move.radius()) {
+                    applyBossHitToPlayer(world, mob, target, el, secEl, move.damage() * 0.75f, move.special(), leg.type.id + "_stealth_" + time);
                 }
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z, "🔥 BALACHKO: SHADOW BLITZ!", 0xFFFF5538, true, true);
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.8, mPos.z,
+                        "✦ " + move.name() + " — React / Memento Lens to Expose!", 0xFF88E8FF, true, true);
+                leg.pendingSteps.add(new PendingStep(26, move, 1));
             }
-            case HE_NEVER_DIES -> {
-                leg.skillTimer = 115;
-                leg.mechanicChargeTicks = 60;
-                leg.mechanicChargeMaxTicks = 60;
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.HOGLIN_ANGRY, SoundSource.HOSTILE, 1.3f, 0.7f);
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z,
-                        "⚠ CHARGING MEGA TACKLE! Interrupt w/ Geo/Heavy!", 0xFFFFCC44, true, true);
+            case SHIELD_AND_PULSE -> {
+                executeShieldAndPulse(world, mob, leg, target, move, el, secEl, dist, time);
             }
-            case CIHUACOATL -> {
-                // Dendro Grapple Leap + Toxic Spore Rings!
-                leg.skillTimer = 70;
-                leg.mechanicChargeTicks = 30;
-                leg.mechanicChargeMaxTicks = 30;
-                dashToward(mob, mPos, tPos, 0.95);
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, Element.DENDRO, 5.6f, 0.48f);
-                if (dist <= 11.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.DENDRO, 1.5f, 90, "cihuacoatl_" + time);
+            case SIGNATURE_PHASE_FINALE -> {
+                executeSignaturePhaseFinale(world, mob, aliveLoaded, leg, target, move, el, secEl, dist, time);
+            }
+        }
+    }
+
+    private static void executePendingStep(ServerLevel world, Mob mob, List<Mob> aliveLoaded, ActiveLegend leg,
+                                           ServerPlayer target, PendingStep step, long time) {
+        LocalLegendMovesetCatalog.BossMove move = step.move;
+        Vec3 mPos = mob.position();
+        Vec3 tPos = target.position();
+        double dist = mPos.distanceTo(tPos);
+        Element el = resolveMoveElement(leg, move);
+        Element secEl = secondaryElementFor(move.special(), el);
+        int rgb = el.rgbColor() & 0xFFFFFF;
+
+        switch (move.pattern()) {
+            case MELEE_COMBO -> performMeleeComboStrike(world, mob, aliveLoaded, leg, target, move, el, secEl, step.stepIndex, time);
+            case GAP_CLOSER_LEAP -> {
+                // Heavy landing slam after leap / blink-behind!
+                GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.CLAYMORE_SLAM,
+                        mPos.x, mPos.y + 0.8, mPos.z, (float) Math.atan2(tPos.x - mPos.x, tPos.z - mPos.z), 0f,
+                        move.radius(), 0.46f, rgb, 1);
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, el, move.radius(), 0.48f);
+                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.IRON_GOLEM_ATTACK, SoundSource.HOSTILE, 1.05f, 0.82f);
+                if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN) {
+                    ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, 3);
+                }
+                if (dist <= move.radius() + 1.2) {
+                    applyBossHitToPlayer(world, mob, target, el, secEl, move.damage(), move.special(), leg.type.id + "_leap_" + time);
                 }
             }
-            case TLATZACUILOTL -> {
-                leg.skillTimer = 88;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(Element.GEO, 340.0f, 360, "tlatzacuilotl");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.GEO, 2.7f);
-                }
-                dashToward(mob, mPos, tPos, 1.05);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.GEO, 5.5f, 0.45f);
-                if (dist <= 6.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 11.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.GEO, 1.5f, 90, "tlatz_slam");
+            case CONCENTRIC_RING_DANCE -> {
+                // Outer ring spawns after inner ring!
+                Element outerEl = secEl != null ? secEl : el;
+                leg.delayedHazards.add(new DelayedHazard(
+                        mPos.x, mPos.y, mPos.z, move.radius(),
+                        outerEl, null, outerEl.rgbColor() & 0xFFFFFF,
+                        Math.max(16, move.telegraphTicks() - 2), move.damage(), move.special(), move.name() + " (Outer)"));
+                SandstormAndRimegrassManager.syncWorldZones(world);
+            }
+            case SWEEPING_BEAM -> fireBeamPulse(world, mob, aliveLoaded, leg, target, move, el, secEl, time);
+            case PROJECTILE_VOLLEY -> fireProjectileShot(world, mob, leg, target, move, el, secEl, step.stepIndex, time);
+            case SPIN_VORTEX_ASSAULT -> performVortexPulse(world, mob, leg, target, move, el, time);
+            case PARRY_COUNTER_STRIKE -> {
+                // Fires the telegraphed deflectable Cannon / Crystal Bullet / Earth Slam!
+                fireDirectionalBeam(world, mPos, tPos, rgb, Math.max(15.0, move.range()));
+                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.25, tPos.z, el, move.radius(), 0.46f);
+                if (dist <= move.range()) {
+                    if (isPlayerShieldedOrBlocking(target)) {
+                        float reflectDmg = leg.type == LegendType.REJI ? 240.0f : (leg.type == LegendType.ATLATL ? 260.0f : 220.0f);
+                        AuraState ma = GenshinAttachments.getAura(mob);
+                        if (ma.hasShield()) {
+                            ma.clearShield();
+                            ElementalCombatEngine.syncEntityAura(world, mob, ma);
+                        }
+                        mob.hurtServer(world, world.damageSources().playerAttack(target), reflectDmg);
+                        leg.stunnedTicks = 65;
+                        leg.stunnedMaxTicks = 65;
+                        leg.parryWindowTicks = 0;
+                        world.playSound(null, tPos.x, tPos.y, tPos.z, SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.2f, 1.2f);
+                        AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.5, mPos.z, Element.GEO, 6.0f, 0.48f);
+                        GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.9, mPos.z,
+                                "★ PARRY DEFLECTED! (-" + Math.round(reflectDmg) + " HP & STUN!)", 0xFF88FFAA, true, true);
+                    } else {
+                        applyBossHitToPlayer(world, mob, target, el, secEl, move.damage(), move.special(), leg.type.id + "_parry_" + time);
+                    }
                 }
             }
-            case ICHCAHUIPILLI -> {
-                leg.skillTimer = 90;
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.ABYSS, 7.5f, 0.55f);
-                world.sendParticles(ParticleTypes.WITCH, tPos.x, tPos.y + 1.0, tPos.z, 16, 0.6, 0.6, 0.6, 0.04);
-                if (dist <= 14.0) {
+            case STEALTH_AMBUSH -> {
+                // Cancelled cleanly if the player already broke Sonar/Shadow Stealth!
+                if (leg.sonarStealthTicks <= 0) return;
+                leg.sonarStealthTicks = 0;
+                mob.removeEffect(MobEffects.INVISIBILITY);
+                Vec3 back = target.getLookAngle().multiply(1.0, 0.0, 1.0);
+                double bLen = back.length();
+                if (bLen > 0.05) back = back.scale(1.0 / bLen);
+                else back = new Vec3(0, 0, 1);
+                mob.teleportTo(tPos.x - back.x * 2.2, tPos.y + 0.1, tPos.z - back.z * 2.2);
+                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, el, 5.4f, 0.46f);
+                world.playSound(null, tPos.x, tPos.y, tPos.z, SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE, 1.1f, 0.9f);
+                applyBossHitToPlayer(world, mob, target, el, secEl, move.damage(), move.special(), leg.type.id + "_ambush_" + time);
+                GenshinNetworking.broadcastPopup(world, tPos.x, tPos.y + 2.4, tPos.z, "✖ AMBUSH STRIKE!", 0xFFFF6666, true, true);
+            }
+            case SIGNATURE_PHASE_FINALE -> {
+                // Second wave of double-pulse finales (e.g. Field Generator twin jump waves, Rocky double quake, Vivianne torrent)!
+                if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.LOW_GRAVITY_SHOCK) {
+                    AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.GEO, move.radius(), 0.55f);
+                    world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.IRON_GOLEM_ATTACK, SoundSource.HOSTILE, 1.2f, 0.65f);
+                    if (dist <= move.radius() && target.onGround()) {
+                        applyBossHitToPlayer(world, mob, target, Element.GEO, null, move.damage(), move.special(), "fg_quake_2_" + time);
+                    }
+                } else {
+                    AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, el, move.radius(), 0.52f);
+                    if (dist <= move.radius() + 1.5) {
+                        applyBossHitToPlayer(world, mob, target, el, secEl, move.damage(), move.special(), leg.type.id + "_fin2_" + time);
+                    }
+                }
+            }
+            default -> {}
+        }
+    }
+
+    private static void performMeleeComboStrike(ServerLevel world, Mob mob, List<Mob> aliveLoaded, ActiveLegend leg,
+                                                ServerPlayer target, LocalLegendMovesetCatalog.BossMove move,
+                                                Element el, Element secEl, int hitIdx, long time) {
+        Vec3 mPos = mob.position();
+        Vec3 tPos = target.position();
+        double dist = mPos.distanceTo(tPos);
+        int rgb = el.rgbColor() & 0xFFFFFF;
+        dashToward(mob, mPos, tPos, hitIdx == 0 ? 0.65 : 0.90);
+        float yaw = (float) Math.atan2(tPos.x - mPos.x, tPos.z - mPos.z);
+        int vfxKind = (hitIdx >= move.hitsOrCount() - 1)
+                ? GenshinNetworking.SkillVfxPayload.CLAYMORE_SLAM
+                : GenshinNetworking.SkillVfxPayload.SLASH_ARC;
+        GenshinNetworking.broadcastSkillVfx(world, vfxKind,
+                mPos.x, mPos.y + mob.getBbHeight() * 0.55, mPos.z, yaw, 0f,
+                move.radius() * 0.85f, 0.38f, rgb, hitIdx);
+        world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 0.95f, 0.85f + hitIdx * 0.12f);
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN) {
+            ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, 3);
+        }
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.DUO_TWIN_BEAM && aliveLoaded.size() > 1) {
+            for (Mob twin : aliveLoaded) {
+                if (twin == mob) continue;
+                dashToward(twin, twin.position(), tPos, 0.85);
+                AbilityVfxEngine.playShockwave(world, twin.getX(), twin.getY() + 0.3, twin.getZ(), el, move.radius() * 0.75f, 0.40f);
+            }
+        }
+        if (dist <= move.radius() + 1.6) {
+            float dmg = move.damage() * (hitIdx == move.hitsOrCount() - 1 ? 1.15f : 0.85f);
+            applyBossHitToPlayer(world, mob, target, el, secEl, dmg, move.special(), leg.type.id + "_combo_" + hitIdx + "_" + time);
+        }
+    }
+
+    private static void fireBeamPulse(ServerLevel world, Mob mob, List<Mob> aliveLoaded, ActiveLegend leg,
+                                      ServerPlayer target, LocalLegendMovesetCatalog.BossMove move,
+                                      Element el, Element secEl, long time) {
+        Vec3 tPos = target.position();
+        int rgb = el.rgbColor() & 0xFFFFFF;
+        List<Mob> shooters = (move.special() == LocalLegendMovesetCatalog.MoveSpecial.DUO_TWIN_BEAM && aliveLoaded.size() > 1)
+                ? aliveLoaded : List.of(mob);
+        for (Mob shooter : shooters) {
+            fireDirectionalBeam(world, shooter.position(), tPos, rgb, move.range());
+        }
+        AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.25, tPos.z, el, move.radius(), 0.42f);
+        world.playSound(null, mob.getX(), mob.getY(), mob.getZ(), SoundEvents.GUARDIAN_ATTACK, SoundSource.HOSTILE, 0.9f, 1.05f);
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN) {
+            ElementalCombatEngine.freezeWaterLayerAround(world, tPos.x, tPos.y, tPos.z, 3);
+        }
+        if (mob.position().distanceTo(tPos) <= move.range()) {
+            applyBossHitToPlayer(world, mob, target, el, secEl, move.damage() * 0.80f, move.special(), leg.type.id + "_beam_" + time);
+        }
+    }
+
+    private static void fireProjectileShot(ServerLevel world, Mob mob, ActiveLegend leg, ServerPlayer target,
+                                           LocalLegendMovesetCatalog.BossMove move, Element el, Element secEl,
+                                           int shotIdx, long time) {
+        Vec3 mPos = mob.position();
+        Vec3 tPos = target.position();
+        Element shotEl = (secEl != null && shotIdx % 2 == 1) ? secEl : el;
+        int rgb = shotEl.rgbColor() & 0xFFFFFF;
+        Vec3 diff = tPos.add(0, 0.9, 0).subtract(mPos.add(0, 1.2, 0));
+        float yaw = (float) Math.atan2(diff.x, diff.z);
+        float pitch = (float) Math.atan2(-diff.y, Math.hypot(diff.x, diff.z));
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.CATALYST_ORB,
+                tPos.x, tPos.y + 0.85, tPos.z, yaw, pitch, move.radius(), 0.42f, rgb, shotIdx);
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.THRUST_SPEAR,
+                mPos.x, mPos.y + 1.25, mPos.z, yaw, pitch, (float) Math.min(move.range(), Math.max(3.5, diff.length())), 0.34f, rgb, shotIdx);
+        world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.BLAZE_SHOOT, SoundSource.HOSTILE, 0.8f, 1.15f + (shotIdx % 3) * 0.1f);
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN) {
+            ElementalCombatEngine.freezeWaterLayerAround(world, tPos.x, tPos.y, tPos.z, 2);
+        }
+        if (mPos.distanceTo(tPos) <= move.range()) {
+            applyBossHitToPlayer(world, mob, target, shotEl, null, move.damage() * 0.65f, move.special(), leg.type.id + "_proj_" + shotIdx + "_" + time);
+        }
+    }
+
+    private static void performVortexPulse(ServerLevel world, Mob mob, ActiveLegend leg, ServerPlayer target,
+                                           LocalLegendMovesetCatalog.BossMove move, Element el, long time) {
+        Vec3 mPos = mob.position();
+        Vec3 tPos = target.position();
+        double dist = mPos.distanceTo(tPos);
+        int rgb = el.rgbColor() & 0xFFFFFF;
+        dashToward(mob, mPos, tPos, 0.95);
+        GenshinNetworking.broadcastSkillVfx(world, GenshinNetworking.SkillVfxPayload.VORTEX_SPIRAL,
+                mPos.x, mPos.y + 0.35, mPos.z, 0f, 0f, move.radius(), 0.65f, rgb, 1);
+        world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), SoundSource.HOSTILE, 1.0f, 0.85f);
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN) {
+            ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, 4);
+        }
+        if (dist <= move.radius() + 1.5) {
+            // Gentle inward pull toward vortex center!
+            Vec3 pull = mPos.subtract(tPos).normalize().scale(0.42);
+            target.setDeltaMovement(target.getDeltaMovement().add(pull.x,
+                    move.special() == LocalLegendMovesetCatalog.MoveSpecial.UPDRAFT_LAUNCH ? 0.55 : 0.10, pull.z));
+            target.syncVelocity = true;
+            if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.UPDRAFT_LAUNCH) {
+                target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 28, 2, true, false, true));
+            }
+            applyBossHitToPlayer(world, mob, target, el, null, move.damage() * 0.80f, move.special(), leg.type.id + "_vortex_" + time);
+        }
+    }
+
+    private static void executeShieldAndPulse(ServerLevel world, Mob mob, ActiveLegend leg, ServerPlayer target,
+                                              LocalLegendMovesetCatalog.BossMove move, Element el, Element secEl,
+                                              double dist, long time) {
+        Vec3 mPos = mob.position();
+        var profile = LocalLegendCatalog.profileFor(leg.type);
+        AuraState ma = GenshinAttachments.getAura(mob);
+        Element shEl = move.special() == LocalLegendMovesetCatalog.MoveSpecial.ALTERNATE_PHOTO_ABYSS
+                ? el : (profile.initialShieldElement() != null ? profile.initialShieldElement() : el);
+        float shHp = profile.initialShieldHp() > 0f ? profile.initialShieldHp() : 300.0f;
+
+        if (profile.hitCountWard() && leg.wardHitsLeft <= 0) {
+            leg.wardHitsMax = profile.wardHitCount();
+            leg.wardHitsLeft = profile.wardHitCount();
+            ma.grantShield(shEl, shHp, 420, leg.type.id);
+            ElementalCombatEngine.syncEntityAura(world, mob, ma);
+            AbilityVfxEngine.playShieldDome(world, mob, shEl, 2.8f);
+            String label = leg.type == LegendType.COCIJO
+                    ? ("⚡ COCIJO: REFLECTION SHELL (" + leg.wardHitsMax + " HITS)!")
+                    : ("✦ VOID WARD (" + leg.wardHitsMax + " HITS · Nightsoul 3×)!");
+            GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.85, mPos.z,
+                    label, 0xFF000000 | (shEl.rgbColor() & 0xFFFFFF), true, true);
+        } else if (!ma.hasShield()) {
+            ma.grantShield(shEl, shHp, 380, leg.type.id);
+            ElementalCombatEngine.syncEntityAura(world, mob, ma);
+            AbilityVfxEngine.playShieldDome(world, mob, shEl, 2.8f);
+            GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.8, mPos.z,
+                    "🛡 " + move.name() + "!", 0xFF000000 | (shEl.rgbColor() & 0xFFFFFF), true, true);
+        }
+
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.SUMMON_CLONE && leg.type == LegendType.CRAB_TSAR) {
+            leg.hasOrbitingOrbs = true;
+            spawnCustomLegendSummon(world, leg, mob, EntityTypes.SILVERFISH, "Tsar Mirror Crab", 180.0);
+        }
+        if (leg.type == LegendType.CHIMALLI || leg.type == LegendType.CHASSANION || leg.type == LegendType.MANDRAGORA) {
+            leg.hasOrbitingOrbs = true;
+        }
+        AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, el, move.radius(), 0.50f);
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN) {
+            ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, 4);
+        }
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.UPDRAFT_LAUNCH && dist <= move.radius() + 2.0) {
+            target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 28, 2, true, false, true));
+        }
+        if (dist <= move.radius() + 1.0) {
+            applyBossHitToPlayer(world, mob, target, el, secEl, move.damage(), move.special(), leg.type.id + "_shieldpulse_" + time);
+        }
+    }
+
+    private static void executeSignaturePhaseFinale(ServerLevel world, Mob mob, List<Mob> aliveLoaded, ActiveLegend leg,
+                                                    ServerPlayer target, LocalLegendMovesetCatalog.BossMove move,
+                                                    Element el, Element secEl, double dist, long time) {
+        Vec3 mPos = mob.position();
+        Vec3 tPos = target.position();
+        int rgb = el.rgbColor() & 0xFFFFFF;
+        GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.85, mPos.z,
+                "★ " + move.name().toUpperCase() + "!", 0xFF000000 | rgb, true, true);
+
+        switch (move.special()) {
+            case BOND_EXECUTE -> {
+                dashToward(mob, mPos, tPos, 1.32);
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.35, mPos.z, el, move.radius(), 0.48f);
+                PlayerGenshinData pd = GenshinAttachments.getPlayerData(target);
+                CharacterInstance active = pd.getActiveCharacter();
+                int bol = active != null ? pd.gcsim.getBondOfLife(active.characterId) : 0;
+                if (dist <= move.radius() + 2.5) {
+                    float execDmg = move.damage() + (bol > 0 ? Math.min(14.0f, 6.0f + bol * 0.14f) : 0f);
+                    applyBossHitToPlayer(world, mob, target, el, null, execDmg, MoveSpecial.NONE, leg.type.id + "_exec_" + time);
+                    if (bol > 0) {
+                        GenshinNetworking.broadcastPopup(world, tPos.x, tPos.y + 2.5, tPos.z,
+                                "✖ BOND OF LIFE EXECUTE! (Heal to cleanse!)", 0xFFFF4466, true, true);
+                    }
+                }
+            }
+            case WAYOB_CURSE_STACK -> {
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.ABYSS, move.radius(), 0.55f);
+                world.sendParticles(ParticleTypes.WITCH, tPos.x, tPos.y + 1.0, tPos.z, 18, 0.6, 0.6, 0.6, 0.04);
+                if (dist <= move.range()) {
                     leg.curseStackCounter = Math.min(6, leg.curseStackCounter + 1);
                     target.hurtServer(world, world.damageSources().magic(), 3.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ABYSS, 1.0f, 90, "wayob_curse");
+                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ABYSS, 1.0f, 90, "wayob_curse_" + time);
                     PlayerGenshinData pd = GenshinAttachments.getPlayerData(target);
                     pd.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod(
                             "wayob_curse_dmg", "ichcahuipilli", true, false, null,
-                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 220)
+                            com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 240)
                             .dmgBonus(0.25 * leg.curseStackCounter));
                     GenshinNetworking.broadcastPopup(world, tPos.x, tPos.y + 2.3, tPos.z,
-                            "✦ WAYOB CURSE ×" + leg.curseStackCounter + " (+" + (25 * leg.curseStackCounter) + "% DMG!)",
+                            "✦ WAYOB CURSE ×" + leg.curseStackCounter + " (YOUR DMG +" + (25 * leg.curseStackCounter) + "%!)",
                             0xFFC878FF, true, true);
                 }
             }
-            case CHIMALLI -> {
-                // Hydro Absorb Orbs + Hydro Shield (weak to Freeze/Cryo!)
-                leg.skillTimer = 76;
-                leg.hasOrbitingOrbs = true;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(Element.HYDRO, 300.0f, 360, "chimalli");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.HYDRO, 2.7f);
-                }
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, Element.HYDRO, 5.4f, 0.46f);
-                if (dist <= 13.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.HYDRO, 1.5f, 90, "chimalli_orb");
-                }
-            }
-            case ATLATL -> {
-                leg.skillTimer = 105;
-                leg.mechanicChargeTicks = 50;
-                leg.mechanicChargeMaxTicks = 50;
-                leg.parryWindowTicks = 50;
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z,
-                        "⚠ ATLATL EARTH SLAM! Shield-Parry or Geo/Heavy!", 0xFFFFD866, true, true);
-            }
-
-            // === NATLAN 5.2 ===
-            case RILAI -> {
-                // Fusion Nova: Cryo + Pyro dual meteor blasts!
-                leg.skillTimer = 64;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 30);
-                boolean nova = leg.mechanicGauge >= leg.mechanicGaugeMax;
-                if (nova) leg.mechanicGauge = 0;
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.2, tPos.z, Element.CRYO, nova ? 7.2f : 5.2f, 0.45f);
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, Element.PYRO, nova ? 6.2f : 4.4f, 0.45f);
-                ElementalCombatEngine.freezeWaterLayerAround(world, tPos.x, tPos.y, tPos.z, 3);
-                if (dist <= 14.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), nova ? 12.5f : 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.CRYO, 1.0f, 90, "rilai_cryo_" + time);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.PYRO, 1.0f, 90, "rilai_pyro_" + time);
-                }
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.4, mPos.z, "❄🔥 RILAI: FUSION NOVA!", 0xFFB0EEFF, true, true);
-            }
-            case FALLEN_DAWNSTAR -> {
-                // Obsidian Cryo/Abyss storm shield (broken by Pyro!)
-                leg.skillTimer = 78;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(Element.CRYO, 320.0f, 360, "fallen_dawnstar");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.ABYSS, 2.8f);
-                }
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, Element.ABYSS, 6.0f, 0.50f);
-                if (dist <= 13.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.CRYO, 1.5f, 90, "dawnstar_" + time);
-                }
-            }
-            case POTAPO -> {
-                // Healing Solidarity trial: drains HP while granting +45% DMG bonus + Spirit Smite at 5 stacks!
-                leg.skillTimer = 85;
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.HYDRO, 7.0f, 0.50f);
-                if (dist <= 14.0) {
+            case SOLIDARITY_TRIAL -> {
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.HYDRO, move.radius(), 0.50f);
+                if (dist <= move.range()) {
                     target.hurtServer(world, world.damageSources().magic(), 4.5f);
                     PlayerGenshinData pd = GenshinAttachments.getPlayerData(target);
                     if (target.getHealth() >= target.getMaxHealth() * 0.70f) {
                         leg.solidarityStacks = Math.min(5, leg.solidarityStacks + 1);
                         pd.gcsim.putMod(new com.genshincraft.gcsim.GcsimBuffEngine.TimedMod(
                                 "potapo_solidarity", "potapo", true, false, null,
-                                com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 160).dmgBonus(0.45));
+                                com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.ANY, 180).dmgBonus(0.45));
                         if (leg.solidarityStacks >= 5) {
                             leg.solidarityStacks = 0;
                             mob.hurtServer(world, world.damageSources().playerAttack(target), 450.0f);
-                            fireDirectionalBeam(world, tPos, mPos, 0x70EEFF, 16.0);
+                            fireDirectionalBeam(world, tPos, mPos, 0x70EEFF, 18.0);
                             GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z,
                                     "★ SPIRIT SMITE! (-450 HP!)", 0xFF70EEFF, true, true);
                         } else {
@@ -1515,252 +1765,137 @@ public final class LocalLegendManager {
                     }
                 }
             }
-            case TUPAYO -> {
-                // Anemo updrafts (grants Levitation!) + soaring wind lance + Anemo barrier!
-                leg.skillTimer = 70;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield() && RNG.nextDouble() < 0.45) {
-                    ma.grantShield(Element.ANEMO, 240.0f, 300, "tupayo");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.ANEMO, 2.6f);
-                }
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.ANEMO, 7.5f, 0.50f);
-                if (dist <= 11.0) {
-                    target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 26, 2, true, false, true));
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 8.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ANEMO, 1.5f, 90, "tupayo_gale");
-                }
-            }
-            case IRONBEARD -> {
-                leg.skillTimer = 105;
-                leg.mechanicChargeTicks = 52;
-                leg.mechanicChargeMaxTicks = 52;
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z,
-                        "⚠ IRONBEARD MOLTEN HAMMER! Interrupt w/ Geo/Heavy!", 0xFFFF7838, true, true);
-            }
-            case BRONZELOCK -> {
-                leg.skillTimer = 72;
-                Element atkEl = leg.adaptedElement != null ? leg.adaptedElement : Element.GEO;
-                fireDirectionalBeam(world, mPos, tPos, atkEl.rgbColor() & 0xFFFFFF, 16.0);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, atkEl, 6.2f, 0.48f);
-                if (dist <= 13.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, atkEl, 1.5f, 90, "bronzelock_" + time);
-                }
-            }
-
-            // === NATLAN 5.5 ===
-            case THE_PEAK -> {
-                leg.skillTimer = 115;
-                leg.mechanicChargeTicks = 60;
-                leg.mechanicChargeMaxTicks = 60;
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.3f, 0.75f);
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z,
-                        "⚠ SAURIAN STOMP CHARGING! Break w/ Geo/Overload!", 0xFFD888FF, true, true);
-            }
-            case BATTLEGOAT_IRONCLAW -> {
-                // Coordinated twin ram-charge! Bait Battlegoat & Ironclaw into colliding to stun & deal -360 self-damage!
-                leg.skillTimer = 64;
-                leg.duoChargeWindowTicks = 32;
+            case DUO_TWIN_CHARGE -> {
+                leg.duoChargeWindowTicks = 34;
                 for (Mob twin : aliveLoaded) {
-                    dashToward(twin, twin.position(), tPos, 1.35);
-                    AbilityVfxEngine.playShockwave(world, twin.getX(), twin.getY() + 0.25, twin.getZ(), Element.GEO, 5.0f, 0.44f);
+                    dashToward(twin, twin.position(), tPos, 1.38);
+                    AbilityVfxEngine.playShockwave(world, twin.getX(), twin.getY() + 0.25, twin.getZ(), Element.GEO, 5.2f, 0.44f);
                 }
-                if (dist <= 7.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.PYRO, 1.0f, 90, "battlegoat_" + time);
-                }
-            }
-            case INFINITESIMAL -> {
-                leg.skillTimer = 50;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                boolean over = leg.mechanicGauge >= leg.mechanicGaugeMax;
-                if (over) leg.mechanicGauge = 0;
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.15, mPos.z, Element.GEO, over ? 8.5f : 6.5f, 0.42f);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.20, mPos.z, Element.ELECTRO, over ? 7.0f : 5.0f, 0.42f);
-                if (dist <= (over ? 9.5 : 7.5)) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), over ? 12.0f : 9.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ELECTRO, 1.0f, 90, "infinitesimal_" + time);
+                if (dist <= 7.5) {
+                    applyBossHitToPlayer(world, mob, target, Element.GEO, Element.PYRO, move.damage(), MoveSpecial.NONE, "battlegoat_" + time);
                 }
             }
-            case REJI -> {
-                // Crystal Marksman: deflectable Geo crystal barrage (blocking with a Minecraft Shield OR Genshin Elemental Shield reflects -240 HP + Stun!)
-                leg.skillTimer = 64;
-                leg.parryWindowTicks = 36;
-                fireDirectionalBeam(world, mPos, tPos, 0xF4D058, 18.0);
-                if (dist <= 16.0) {
-                    if (isPlayerShieldedOrBlocking(target)) {
-                        mob.hurtServer(world, world.damageSources().playerAttack(target), 240.0f);
-                        leg.stunnedTicks = 60;
-                        leg.stunnedMaxTicks = 60;
-                        world.playSound(null, tPos.x, tPos.y, tPos.z, SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.1f, 1.25f);
-                        GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z,
-                                "★ CRYSTAL BULLET DEFLECTED! (-240 HP)", 0xFF88FFAA, true, true);
-                    } else {
-                        target.hurtServer(world, world.damageSources().mobAttack(mob), 10.0f);
-                        ElementalCombatEngine.applyExternalElement(world, target, mob, Element.GEO, 1.5f, 90, "reji_shot");
+            case MOURNING_BELL -> {
+                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 1.3f, 0.72f);
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.4, mPos.z, Element.ELECTRO, move.radius(), 0.54f);
+                spawnCustomLegendSummon(world, leg, mob, EntityTypes.STRAY, "Sigurd's Mourning Echo", 220.0);
+                if (dist <= move.radius() + 1.5) {
+                    applyBossHitToPlayer(world, mob, target, Element.ELECTRO, Element.ABYSS, move.damage(), MoveSpecial.NONE, "sigurd_bell_" + time);
+                }
+            }
+            case LOW_GRAVITY_SHOCK -> {
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.GEO, move.radius(), 0.55f);
+                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.IRON_GOLEM_ATTACK, SoundSource.HOSTILE, 1.2f, 0.65f);
+                if (dist <= move.radius() && target.onGround()) {
+                    applyBossHitToPlayer(world, mob, target, Element.GEO, null, move.damage(), MoveSpecial.NONE, "fg_quake_1_" + time);
+                }
+                leg.pendingSteps.add(new PendingStep(16, move, 1));
+            }
+            case DUO_TWIN_BEAM -> {
+                for (Mob twin : aliveLoaded) {
+                    fireDirectionalBeam(world, twin.position(), tPos, rgb, move.range());
+                }
+                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.35, tPos.z, el, move.radius(), 0.48f);
+                if (dist <= move.range()) {
+                    applyBossHitToPlayer(world, mob, target, el, secEl, move.damage(), MoveSpecial.NONE, leg.type.id + "_twinconv_" + time);
+                }
+            }
+            default -> {
+                // Rage/Overdrive/Melt/Overload explosive finale + second pulse!
+                leg.mechanicGauge = 0;
+                if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.MELT_DUAL && aliveLoaded.size() > 1) {
+                    for (int i = 0; i < aliveLoaded.size(); i++) {
+                        Mob twin = aliveLoaded.get(i);
+                        Element twEl = i == 0 ? Element.PYRO : Element.CRYO;
+                        AbilityVfxEngine.playShockwave(world, twin.getX(), twin.getY() + 0.3, twin.getZ(), twEl, move.radius(), 0.48f);
+                        if (twEl == Element.CRYO) ElementalCombatEngine.freezeWaterLayerAround(world, twin.getX(), twin.getY(), twin.getZ(), 4);
+                    }
+                } else {
+                    fireDirectionalBeam(world, mPos, tPos, rgb, Math.min(20.0, move.range()));
+                    AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, el, move.radius(), 0.52f);
+                    if (secEl != null) {
+                        AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, secEl, move.radius() * 0.78f, 0.48f);
+                    }
+                    if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN) {
+                        ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, 5);
                     }
                 }
-            }
-            case TUPUS_LUSHNESS -> {
-                leg.skillTimer = 78;
-                if (leg.wardHitsLeft <= 0) {
-                    leg.wardHitsMax = 28;
-                    leg.wardHitsLeft = 28;
-                    AuraState ma = GenshinAttachments.getAura(mob);
-                    ma.grantShield(Element.ABYSS, 340.0f, 400, "tupus_lushness");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.ABYSS, 2.8f);
-                    GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z,
-                            "✦ VOID WARD ACTIVE (28 HITS · Nightsoul 3×)!", 0xFFC878FF, true, true);
+                if (dist <= Math.max(move.radius() + 2.0, move.range() * 0.85)) {
+                    applyBossHitToPlayer(world, mob, target, el, secEl, move.damage(), move.special(), leg.type.id + "_sig_" + time);
                 }
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, Element.ELECTRO, 6.2f, 0.48f);
-                if (dist <= 13.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ELECTRO, 1.5f, 90, "tupu_arc");
+                if (move.hitsOrCount() >= 2) {
+                    leg.pendingSteps.add(new PendingStep(15, move, 1));
                 }
             }
+        }
+    }
 
-            // === NATLAN 5.8 ===
-            case TENOCHTZITOC -> {
-                // Mare Jivari Flame-Abyssal Inferno + Trick-Hat Shield!
-                leg.skillTimer = 64;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield() && RNG.nextDouble() < 0.45) {
-                    ma.grantShield(Element.PYRO, 340.0f, 340, "tenochtzitoc");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.PYRO, 2.8f);
+    private static void tickDelayedHazards(ServerLevel world, Mob leader, ActiveLegend leg, long time) {
+        Iterator<DelayedHazard> hit = leg.delayedHazards.iterator();
+        while (hit.hasNext()) {
+            DelayedHazard hz = hit.next();
+            hz.ticksLeft--;
+            if (hz.ticksLeft > 0) {
+                if (hz.ticksLeft % 4 == 0) {
+                    world.sendParticles(new DustParticleOptions(hz.rgb, 1.4f),
+                            hz.x, hz.y + 0.25, hz.z, 5, hz.radius * 0.45, 0.15, hz.radius * 0.45, 0.02);
                 }
-                dashToward(mob, mPos, tPos, 1.10);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.PYRO, 7.2f, 0.50f);
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.25, tPos.z, Element.ABYSS, 4.8f, 0.45f);
-                if (dist <= 11.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.PYRO, 1.5f, 90, "tenoch_pyro_" + time);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ABYSS, 1.0f, 90, "tenoch_abyss_" + time);
-                }
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z, "🔥 MARE JIVARI ASH FLARE!", 0xFFFF5830, true, true);
+                continue;
             }
+            hit.remove();
+            // Detonate glowing ground telegraph ring!
+            AbilityVfxEngine.playShockwave(world, hz.x, hz.y + 0.25, hz.z, hz.primaryEl, hz.radius, 0.46f);
+            if (hz.secondaryEl != null) {
+                AbilityVfxEngine.playShockwave(world, hz.x, hz.y + 0.35, hz.z, hz.secondaryEl, hz.radius * 0.90f, 0.46f);
+            }
+            world.sendParticles(ParticleTypes.EXPLOSION, hz.x, hz.y + 0.7, hz.z, 2, 0.35, 0.35, 0.35, 0.02);
+            world.playSound(null, hz.x, hz.y, hz.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 0.75f, 1.15f);
+            if (hz.special == LocalLegendMovesetCatalog.MoveSpecial.FREEZE_TERRAIN
+                    || hz.special == LocalLegendMovesetCatalog.MoveSpecial.MELT_DUAL) {
+                ElementalCombatEngine.freezeWaterLayerAround(world, hz.x, hz.y, hz.z, Math.max(2, (int) Math.round(hz.radius)));
+            }
+            double rSq = (hz.radius + 0.65) * (hz.radius + 0.65);
+            for (ServerPlayer sp : world.players()) {
+                if (sp.isCreative() || sp.isSpectator() || !sp.isAlive()) continue;
+                double dx = sp.getX() - hz.x;
+                double dz = sp.getZ() - hz.z;
+                double dy = Math.abs(sp.getY() - hz.y);
+                if (dx * dx + dz * dz <= rSq && dy <= 4.0) {
+                    applyBossHitToPlayer(world, leader, sp, hz.primaryEl, hz.secondaryEl, hz.damage, hz.special, leg.type.id + "_hz_" + time);
+                }
+            }
+        }
+    }
 
-            // === NOD-KRAI (6.0 - 6.3) ===
-            case SIGURD -> {
-                // Bell of Mourning Echoes: Wild Hunt Gray HP + acoustic Electro/Abyss rings + Mourning Echo summons!
-                leg.skillTimer = 66;
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 1.3f, 0.72f);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.4, mPos.z, Element.ELECTRO, 8.0f, 0.54f);
-                if (RNG.nextDouble() < 0.40) {
-                    spawnCustomLegendSummon(world, leg, mob, EntityTypes.STRAY, "Sigurd's Mourning Echo", 220.0);
-                }
-                if (dist <= 9.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ELECTRO, 1.5f, 90, "sigurd_bell");
-                }
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.5, mPos.z, "🔔 MOURNING ECHO!", 0xFFC488FF, true, true);
+    private static void applyBossHitToPlayer(ServerLevel world, Mob attacker, ServerPlayer target,
+                                             Element primaryEl, Element secondaryEl, float damage,
+                                             LocalLegendMovesetCatalog.MoveSpecial special, String key) {
+        if (target == null || !target.isAlive() || target.isCreative() || target.isSpectator()) return;
+        target.hurtServer(world, world.damageSources().mobAttack(attacker), damage);
+        if (primaryEl != null && primaryEl != Element.PHYSICAL) {
+            ElementalCombatEngine.applyExternalElement(world, target, attacker, primaryEl, 1.5f, 90, key + "_a");
+        }
+        if (secondaryEl != null && secondaryEl != Element.PHYSICAL) {
+            ElementalCombatEngine.applyExternalElement(world, target, attacker, secondaryEl, 1.0f, 90, key + "_b");
+        }
+        if (special == LocalLegendMovesetCatalog.MoveSpecial.BOND_OF_LIFE) {
+            PlayerGenshinData pd = GenshinAttachments.getPlayerData(target);
+            CharacterInstance active = pd.getActiveCharacter();
+            if (active != null) {
+                pd.gcsim.addBondOfLife(active.characterId, 25);
+                GenshinNetworking.broadcastPopup(world, target.getX(), target.getY() + 2.3, target.getZ(),
+                        "✖ BOND OF LIFE (+25%)", 0xFFFF5577, true, true);
             }
-            case CRAB_TSAR -> {
-                leg.skillTimer = 82;
-                leg.hasOrbitingOrbs = true;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(Element.HYDRO, 360.0f, 380, "crab_tsar");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.HYDRO, 3.0f);
-                }
-                if (RNG.nextDouble() < 0.45) {
-                    spawnCustomLegendSummon(world, leg, mob, EntityTypes.SILVERFISH, "Tsar Mirror Crab", 180.0);
-                }
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.HYDRO, 6.8f, 0.50f);
-                if (dist <= 9.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.HYDRO, 1.5f, 90, "crab_tsar_" + time);
-                }
+        } else if (special == LocalLegendMovesetCatalog.MoveSpecial.ENERGY_DRAIN) {
+            PlayerGenshinData pd = GenshinAttachments.getPlayerData(target);
+            CharacterInstance active = pd.getActiveCharacter();
+            if (active != null && active.currentEnergy > 0f) {
+                active.currentEnergy = Math.max(0f, active.currentEnergy - 15.0f);
+                GenshinNetworking.broadcastPopup(world, target.getX(), target.getY() + 2.3, target.getZ(),
+                        "💧 ENERGY DRAIN (-15)", 0xFF66CCFF, true, true);
             }
-            case RASKOLNIKOV -> {
-                leg.skillTimer = 68;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(Element.ABYSS, 340.0f, 360, "raskolnikov");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.ABYSS, 2.5f);
-                }
-                dashToward(mob, mPos, tPos, 1.20);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.ELECTRO, 5.4f, 0.44f);
-                if (dist <= 7.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ABYSS, 1.5f, 90, "raskolnikov_" + time);
-                }
-            }
-            case MANDRAGORA -> {
-                // Hexadecatonic Mandragora: 135% Dendro RES (heals slightly if hit by Dendro!) + Sporebloom bursts!
-                leg.skillTimer = 64;
-                leg.hasOrbitingOrbs = true;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.DENDRO, 7.5f, 0.52f);
-                world.sendParticles(ParticleTypes.SPORE_BLOSSOM_AIR, mPos.x, mPos.y + 1.4, mPos.z, 26, 2.4, 1.2, 2.4, 0.05);
-                if (dist <= 9.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.DENDRO, 1.5f, 90, "mandragora_spore");
-                }
-            }
-            case HILJETTA -> {
-                leg.skillTimer = 58;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield() && leg.mechanicGauge >= 75) {
-                    ma.grantShield(Element.CRYO, 260.0f, 320, "hiljetta");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, Element.CRYO, 2.5f);
-                }
-                dashToward(mob, mPos, tPos, 1.20);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.25, mPos.z, Element.CRYO, 6.0f, 0.46f);
-                ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, 3);
-                if (dist <= 8.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.CRYO, 1.5f, 90, "hiljetta_wave");
-                }
-            }
-            case HOMESICK_WOLF -> {
-                // Night-Realm Lone Wolf: Wild Hunt Gray HP + relentless howl + Abyssal corrosion bleed rush!
-                leg.skillTimer = 62;
-                dashToward(mob, mPos, tPos, 1.35);
-                world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.2f, 0.75f);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.ABYSS, 6.2f, 0.48f);
-                if (dist <= 7.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 11.0f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ABYSS, 1.5f, 90, "lone_wolf_claw");
-                }
-            }
-
-            // === MONDSTADT / TEMPLE OF SPACE (6.5) ===
-            case CHURLDRIC -> {
-                leg.skillTimer = 60;
-                leg.mechanicGauge = Math.min(leg.mechanicGaugeMax, leg.mechanicGauge + 25);
-                dashToward(mob, mPos, tPos, 1.15);
-                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.3, mPos.z, Element.ANEMO, 6.8f, 0.48f);
-                ElementalCombatEngine.freezeWaterLayerAround(world, mPos.x, mPos.y, mPos.z, 3);
-                if (dist <= 8.5) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 9.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, Element.ANEMO, 1.5f, 90, "churldric_gale");
-                }
-            }
-            case MAHA_VASUDEVAYAPUTRA -> {
-                // Temple of Space Cosmic Guardian: Photo + Abyss Astral Ward + dual astral beams!
-                leg.skillTimer = 68;
-                Element el = ((time / 70) % 2 == 0) ? Element.PHOTO : Element.ABYSS;
-                AuraState ma = GenshinAttachments.getAura(mob);
-                if (!ma.hasShield()) {
-                    ma.grantShield(el, 380.0f, 360, "maha_vasudevayaputra");
-                    ElementalCombatEngine.syncEntityAura(world, mob, ma);
-                    AbilityVfxEngine.playShieldDome(world, mob, el, 3.0f);
-                }
-                fireDirectionalBeam(world, mPos, tPos, el.rgbColor() & 0xFFFFFF, 18.0);
-                AbilityVfxEngine.playShockwave(world, tPos.x, tPos.y + 0.3, tPos.z, el, 6.2f, 0.50f);
-                if (dist <= 16.0) {
-                    target.hurtServer(world, world.damageSources().mobAttack(mob), 10.5f);
-                    ElementalCombatEngine.applyExternalElement(world, target, mob, el, 1.5f, 90, "maha_" + el.id());
-                }
-                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z, "✦ ASTRAL CONVERGENCE!", 0xFFFFEE88, true, true);
-            }
+        } else if (special == LocalLegendMovesetCatalog.MoveSpecial.UPDRAFT_LAUNCH) {
+            target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 26, 2, true, false, true));
         }
     }
 
@@ -2067,7 +2202,7 @@ public final class LocalLegendManager {
     public static UUID spawnLocalLegendForStygianArena(ServerLevel arena, double sx, double sy, double sz,
                                                        LegendType type, ServerPlayer target) {
         if (arena == null) return null;
-        if (type == null) type = LegendType.values()[RNG.nextInt(LegendType.values().length)];
+        if (type == null) type = pickLegendForDimension("minecraft:overworld", false, RNG);
         BlockPos pos = new BlockPos((int) Math.floor(sx), (int) Math.floor(sy), (int) Math.floor(sz));
         boolean duo = isDuoLegend(type);
         double bodyHp = duo ? (LOCAL_LEGEND_MAX_HP * 0.5) : LOCAL_LEGEND_MAX_HP;
@@ -2123,6 +2258,8 @@ public final class LocalLegendManager {
 
     private static void cleanupEncounterReferences(ActiveLegend leg) {
         leg.bossBar.removeAllPlayers();
+        leg.delayedHazards.clear();
+        leg.pendingSteps.clear();
         for (UUID mid : leg.memberUuids) {
             MEMBER_TO_ENCOUNTER.remove(mid);
         }
@@ -2252,20 +2389,89 @@ public final class LocalLegendManager {
         return list;
     }
 
-    /** Spawns a specific (or random) 2,500 HP Local Legend near {@code player}. */
+    /** Spawns a specific (or random) 5,000 HP Local Legend near {@code player}, strictly respecting underwater-only Fontaine Legends! */
     public static Mob spawnLocalLegendNear(ServerLevel world, ServerPlayer player, LegendType type) {
         if (world == null || player == null) return null;
-        if (type == null) type = LegendType.values()[RNG.nextInt(LegendType.values().length)];
+        boolean playerInWater = player.isInWater() || player.isUnderWater();
+        if (type == null) {
+            BlockPos waterCand = findUnderwaterSpawnPosNear(world, player, 12.0, 34.0, playerInWater ? 20 : 6);
+            boolean useWater = waterCand != null && (playerInWater || RNG.nextDouble() < 0.25);
+            type = pickLegendForDimension(world.dimension().identifier().toString(), useWater, RNG);
+            if (useWater) {
+                return spawnLocalLegendAt(world, waterCand, type, player);
+            }
+        }
 
-        double ang = RNG.nextDouble() * Math.PI * 2.0;
-        double dist = 16.0 + RNG.nextDouble() * 14.0;
-        int sx = (int) Math.round(player.getX() + Math.cos(ang) * dist);
-        int sz = (int) Math.round(player.getZ() + Math.sin(ang) * dist);
-        int sy = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
-        if (sy <= world.getMinY() + 2 || sy >= world.getMaxY() - 4) {
-            sy = (int) player.getY() + 1;
+        // Fontaine Underwater Local Legends MUST spawn underwater (never on dry land!)
+        if (isFontaineUnderwaterLegend(type)) {
+            BlockPos waterPos = findUnderwaterSpawnPosNear(world, player, 8.0, 42.0, 36);
+            if (waterPos == null) {
+                player.sendSystemMessage(Component.literal("⚠ " + type.displayName
+                        + " is a Fontaine Underwater Local Legend — move near an ocean, river, or deep water to spawn it!")
+                        .withStyle(s -> s.withColor(0x66D8FF)));
+                return null;
+            }
+            return spawnLocalLegendAt(world, waterPos, type, player);
+        }
+
+        // Land Local Legends avoid deep open water when possible
+        int sx = (int) Math.round(player.getX());
+        int sz = (int) Math.round(player.getZ());
+        int sy = (int) player.getY() + 1;
+        for (int attempt = 0; attempt < 16; attempt++) {
+            double ang = RNG.nextDouble() * Math.PI * 2.0;
+            double dist = 16.0 + RNG.nextDouble() * 14.0;
+            int cx = (int) Math.round(player.getX() + Math.cos(ang) * dist);
+            int cz = (int) Math.round(player.getZ() + Math.sin(ang) * dist);
+            int cy = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
+            if (cy <= world.getMinY() + 2 || cy >= world.getMaxY() - 4) {
+                cy = (int) player.getY() + 1;
+            }
+            BlockPos cand = new BlockPos(cx, cy, cz);
+            boolean inWater = world.getFluidState(cand).is(FluidTags.WATER)
+                    || world.getFluidState(cand.below()).is(FluidTags.WATER);
+            sx = cx; sy = cy; sz = cz;
+            if (!inWater) break;
         }
         return spawnLocalLegendAt(world, new BlockPos(sx, sy, sz), type, player);
+    }
+
+    /** Searches nearby chunks around {@code player} for a genuine submerged underwater position (>= 2 blocks of water). */
+    private static BlockPos findUnderwaterSpawnPosNear(ServerLevel world, ServerPlayer player,
+                                                       double minDist, double maxDist, int attempts) {
+        if (world == null || player == null) return null;
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < attempts; i++) {
+            double ang = RNG.nextDouble() * Math.PI * 2.0;
+            double dist = minDist + RNG.nextDouble() * Math.max(1.0, maxDist - minDist);
+            int cx = (int) Math.round(player.getX() + Math.cos(ang) * dist);
+            int cz = (int) Math.round(player.getZ() + Math.sin(ang) * dist);
+            int surfaceY = world.getHeight(Heightmap.Types.WORLD_SURFACE, cx, cz);
+            int floorY = world.getHeight(Heightmap.Types.OCEAN_FLOOR, cx, cz);
+            int depth = surfaceY - floorY;
+            if (depth < 2) continue;
+            int spawnY = Math.max(floorY + 1, surfaceY - Math.min(4, Math.max(2, depth / 2)));
+            mp.set(cx, spawnY, cz);
+            if (world.getFluidState(mp).is(FluidTags.WATER)
+                    && world.getFluidState(mp.above()).is(FluidTags.WATER)) {
+                return mp.immutable();
+            }
+        }
+        // Fallback: if player is actively swimming underwater, check directly ahead/nearby at player depth
+        if (player.isInWater() || player.isUnderWater()) {
+            for (int i = 0; i < 12; i++) {
+                double ang = RNG.nextDouble() * Math.PI * 2.0;
+                double dist = 8.0 + RNG.nextDouble() * 12.0;
+                int cx = (int) Math.round(player.getX() + Math.cos(ang) * dist);
+                int cz = (int) Math.round(player.getZ() + Math.sin(ang) * dist);
+                int cy = (int) Math.floor(player.getY());
+                mp.set(cx, cy, cz);
+                if (world.getFluidState(mp).is(FluidTags.WATER) && world.getFluidState(mp.above()).is(FluidTags.WATER)) {
+                    return mp.immutable();
+                }
+            }
+        }
+        return null;
     }
 
     public static Mob spawnLocalLegendAt(ServerLevel world, BlockPos pos, LegendType type, ServerPlayer announceTo) {
@@ -2288,6 +2494,9 @@ public final class LocalLegendManager {
         // spawn BOTH paired bosses (1,250 HP each = 2,500 HP total) inside this ONE unified Local Legend encounter!
         if (duo) {
             BlockPos partnerPos = pos.offset(3, 0, 2);
+            if (isFontaineUnderwaterLegend(type) && !world.getFluidState(partnerPos).is(FluidTags.WATER)) {
+                partnerPos = world.getFluidState(pos.offset(1, 0, 1)).is(FluidTags.WATER) ? pos.offset(1, 0, 1) : pos;
+            }
             Mob partner = createConfiguredLegendBody(world, partnerPos, type, encounterId, bodyHp, despawnAt, 1);
             if (partner != null) {
                 active.memberUuids.add(partner.getUUID());
@@ -2362,6 +2571,10 @@ public final class LocalLegendManager {
 
         if (mob instanceof Hoglin hog) hog.setImmuneToZombification(true);
         if (mob instanceof AbstractPiglin pig) pig.setImmuneToZombification(true);
+        if (isFontaineUnderwaterLegend(type)) {
+            mob.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 20 * 60 * 60, 0, false, false, false));
+            mob.addEffect(new MobEffectInstance(MobEffects.DOLPHINS_GRACE, 20 * 60 * 60, 0, false, false, false));
+        }
         if ((type == LegendType.NINIANNE || type == LegendType.LUACHRA) && mob instanceof Slime slime) {
             slime.setSize(4, true);
             if (slime instanceof ElementalSlimeAccess acc) acc.genshincraft$setSlimeElement(type.element);
@@ -2452,23 +2665,36 @@ public final class LocalLegendManager {
         };
     }
 
-    private static LegendType pickLegendForDimension(String dimId) {
+    /**
+     * Pure dimension & habitat-aware Local Legend picker:
+     * - Fontaine Underwater Local Legends (9 aquatic bosses) ONLY spawn when {@code underwaterSpot == true} in the Overworld!
+     * - Dry land / Nether / End NEVER spawn Fontaine Underwater Local Legends!
+     */
+    public static LegendType pickLegendForDimension(String dimId, boolean underwaterSpot, Random rng) {
+        Random r = rng != null ? rng : RNG;
         if ("minecraft:the_end".equals(dimId)) {
             LegendType[] end = {
                     LegendType.ICHCAHUIPILLI, LegendType.MAHA_VASUDEVAYAPUTRA, LegendType.FALLEN_DAWNSTAR,
                     LegendType.RASKOLNIKOV, LegendType.HOMESICK_WOLF, LegendType.TUPUS_LUSHNESS, LegendType.SIGURD
             };
-            return end[RNG.nextInt(end.length)];
+            return end[r.nextInt(end.length)];
         }
         if ("minecraft:the_nether".equals(dimId)) {
             LegendType[] nether = {
                     LegendType.BALACHKO, LegendType.TENOCHTZITOC, LegendType.IRONBEARD, LegendType.VASILY,
                     LegendType.LIAM, LegendType.HE_NEVER_DIES, LegendType.THE_PEAK, LegendType.CHIZHANG_RULERS
             };
-            return nether[RNG.nextInt(nether.length)];
+            return nether[r.nextInt(nether.length)];
         }
-        LegendType[] all = LegendType.values();
-        return all[RNG.nextInt(all.length)];
+        List<LegendType> pool = new ArrayList<>();
+        for (LegendType lt : LegendType.values()) {
+            if (underwaterSpot) {
+                if (isFontaineUnderwaterLegend(lt)) pool.add(lt);
+            } else {
+                if (!isFontaineUnderwaterLegend(lt)) pool.add(lt);
+            }
+        }
+        return pool.get(r.nextInt(pool.size()));
     }
 
     private static boolean hasActiveLegendNear(String dimId, double x, double z, double radius) {
@@ -2592,6 +2818,10 @@ public final class LocalLegendManager {
                     mechLabel = gName + " " + leg.mechanicGauge + "%";
                     mechProg = leg.mechanicGauge / (float) Math.max(1, leg.mechanicGaugeMax);
                     mechRgb = leg.type.rgb;
+                } else if (leg.activeMoveDisplayTicks > 0 && !leg.activeMoveName.isEmpty()) {
+                    mechLabel = "⚔ " + leg.activeMoveName;
+                    mechProg = Math.min(1f, leg.activeMoveDisplayTicks / 50.0f);
+                    mechRgb = leg.type.rgb;
                 }
 
                 com.genshincraft.archive.ArchiveCatalog.recordLocalLegendDiscovery(
@@ -2696,7 +2926,20 @@ public final class LocalLegendManager {
                         6.8f, 100, 100, 0x6CF2C2
                 ));
             }
-            // 3. Visible Orbiting Mechanic Orbs (Crab Tsar Hermit Seeds, Chimalli Hydro Orbs, Chassanion Bubble Bombs, Mandragora Spore Pods!)
+            // 3. Visible Ground Telegraph Rings for EVERY Delayed AoE Eruption / Meteor / Geyser / Dance Ring!
+            int emittedHazards = 0;
+            for (DelayedHazard hz : leg.delayedHazards) {
+                if (emittedHazards++ >= 8) break;
+                out.add(new GenshinNetworking.WorldZoneSnapshot(
+                        GenshinNetworking.ZONE_LEGEND_CHARGE_RING,
+                        hz.x, hz.y, hz.z,
+                        hz.radius,
+                        hz.maxTicks - hz.ticksLeft,
+                        Math.max(1, hz.maxTicks),
+                        hz.rgb
+                ));
+            }
+            // 4. Visible Orbiting Mechanic Orbs (Crab Tsar Hermit Seeds, Chimalli Hydro Orbs, Chassanion Bubble Bombs, Mandragora Spore Pods!)
             if (leg.hasOrbitingOrbs) {
                 int orbRgb = switch (leg.type) {
                     case CRAB_TSAR -> 0x7CE866;

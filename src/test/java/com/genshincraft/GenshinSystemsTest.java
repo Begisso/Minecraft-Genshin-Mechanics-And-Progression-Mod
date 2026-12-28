@@ -5107,4 +5107,71 @@ public class GenshinSystemsTest {
         String clientSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/GenshinCraftClient.java"));
         assertTrue(clientSrc.contains("\"archive\".equals(payload.screenName())"), "GenshinCraftClient must open ArchiveScreen on payload!");
     }
+
+    @Test
+    void testAll50LocalLegendsHaveFull4MoveRotatingMovesets() {
+        var allLegends = com.genshincraft.world.LocalLegendManager.LegendType.values();
+        assertEquals(50, allLegends.length, "Must have all 50 Local Legends!");
+        assertEquals(allLegends.length, com.genshincraft.world.LocalLegendMovesetCatalog.movesetCount(),
+                "Every single one of the 50 Local Legends MUST have a registered multi-attack moveset!");
+        assertEquals(200, com.genshincraft.world.LocalLegendMovesetCatalog.totalMoveCount(),
+                "All 50 Local Legends must have 4 distinct named moves each (200 total)!");
+
+        Random rng = new Random(42L);
+        for (var lt : allLegends) {
+            var moves = com.genshincraft.world.LocalLegendMovesetCatalog.movesFor(lt);
+            assertEquals(4, moves.size(), lt + " must have exactly 4 distinct moves!");
+            java.util.Set<String> names = new java.util.HashSet<>();
+            for (var mv : moves) {
+                assertFalse(mv.name().isBlank(), lt + " move has blank name");
+                assertFalse(mv.shortDesc().isBlank(), lt + " move has blank description");
+                assertTrue(mv.damage() > 0f, lt + " move must deal positive damage");
+                assertTrue(mv.cooldownTicks() >= 40, lt + " move cooldown must be >= 2s");
+                assertTrue(names.add(mv.name()), lt + " has duplicate move name: " + mv.name());
+            }
+
+            // Anti-repeat rotation check across 16 consecutive attacks at both close & far range
+            int last = -1;
+            java.util.Set<Integer> used = new java.util.HashSet<>();
+            for (int step = 0; step < 16; step++) {
+                double dist = (step % 2 == 0) ? 5.0 : 15.0;
+                int next = com.genshincraft.world.LocalLegendManager.selectNextMoveIndex(moves, last, step, dist, step == 0, rng);
+                assertNotEquals(last, next, lt + " must never repeat the same move twice in a row!");
+                used.add(next);
+                last = next;
+            }
+            assertTrue(used.size() >= 3, lt + " must rotate across at least 3-4 distinct moves in combat!");
+        }
+
+        // Shielded bosses prioritize refreshing missing shield when needsShieldOrWard == true
+        var cocijoMoves = com.genshincraft.world.LocalLegendMovesetCatalog.movesFor(com.genshincraft.world.LocalLegendManager.LegendType.COCIJO);
+        int cocijoPick = com.genshincraft.world.LocalLegendManager.selectNextMoveIndex(cocijoMoves, 0, 2, 6.0, true, rng);
+        assertEquals(com.genshincraft.world.LocalLegendMovesetCatalog.AttackPattern.SHIELD_AND_PULSE,
+                cocijoMoves.get(cocijoPick).pattern(), "Cocijo must prioritize raising 34-Hit Reflection Shell when down!");
+
+        // Fontaine Underwater Local Legends (all 9 aquatic bosses) ONLY spawn underwater and NEVER on dry land!
+        int underwaterCount = 0;
+        for (var lt : allLegends) {
+            if (com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(lt)) {
+                assertEquals("Fontaine", lt.region, "Only Fontaine aquatic legends should be marked underwater-only!");
+                underwaterCount++;
+            }
+        }
+        assertEquals(9, underwaterCount, "All 9 Fontaine underwater Local Legends must be marked underwater-only!");
+        assertTrue(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(com.genshincraft.world.LocalLegendManager.LegendType.IRON_VISCOUNT));
+        assertTrue(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(com.genshincraft.world.LocalLegendManager.LegendType.DOBHARCU));
+        assertTrue(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(com.genshincraft.world.LocalLegendManager.LegendType.FAIRY_KNIGHT_TWINS));
+        assertTrue(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(com.genshincraft.world.LocalLegendManager.LegendType.MAGEBLADE_CORROUGE));
+        assertFalse(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(com.genshincraft.world.LocalLegendManager.LegendType.VIVIANNE));
+        assertFalse(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(com.genshincraft.world.LocalLegendManager.LegendType.ROCKY_AVILDSEN));
+
+        for (int i = 0; i < 80; i++) {
+            var landPick = com.genshincraft.world.LocalLegendManager.pickLegendForDimension("minecraft:overworld", false, rng);
+            assertFalse(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(landPick),
+                    "Dry land spawns must NEVER pick a Fontaine Underwater Local Legend: " + landPick);
+            var waterPick = com.genshincraft.world.LocalLegendManager.pickLegendForDimension("minecraft:overworld", true, rng);
+            assertTrue(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(waterPick),
+                    "Underwater spawns must ONLY pick Fontaine Underwater Local Legends: " + waterPick);
+        }
+    }
 }
