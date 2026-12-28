@@ -2,6 +2,7 @@ package com.genshincraft.client.screen;
 
 import com.genshincraft.client.GenshinCraftClient;
 import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.client.ui.MenuTextRenderer;
 import com.genshincraft.item.CraftableRecipeCatalog;
 import com.genshincraft.sound.GenshinSounds;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -163,10 +164,10 @@ public class InstructionsScreen extends Screen {
 
         if (activeTab == GuideTab.CRAFTING) {
             String pg = "Page " + (page + 1) + "/" + totalCraftPages() + "  ·  Hover any grid slot for item details!";
-            g.text(font, fit(pg, pw - 200), left + 128, top + ph - 18, 0xFFCCD6E8, false);
+            MenuTextRenderer.drawFit(g, font, pg, left + 128, top + ph - 18, pw - 200, 0xFFCCD6E8, false);
         } else {
-            g.text(font, fit("Tip: Use /genshin guide anytime or click [Guide] in Character Menu [C]", pw - 86),
-                    left + 10, top + ph - 18, 0xFFAAC2DF, false);
+            MenuTextRenderer.drawFit(g, font, "Tip: Use /genshin guide anytime or click [Guide] in Character Menu [C]",
+                    left + 10, top + ph - 18, pw - 86, 0xFFAAC2DF, false);
         }
 
         super.extractRenderState(g);
@@ -199,7 +200,7 @@ public class InstructionsScreen extends Screen {
             // Title + Shaped/Shapeless badge
             String badge = card.shapeless() ? "Shapeless" : "3×3";
             int badgeW = font.width(badge) + 6;
-            g.text(font, fit(card.title(), cardW - badgeW - 12), cx + 6, cy + 4, card.accentArgb(), true);
+            MenuTextRenderer.drawFit(g, font, card.title(), cx + 6, cy + 4, cardW - badgeW - 12, card.accentArgb(), true);
             int bx = cx + cardW - badgeW - 4;
             g.fill(bx, cy + 3, bx + badgeW, cy + 12, card.shapeless() ? 0xAA3A2B55 : 0xAA253852);
             g.text(font, badge, bx + 3, cy + 4, card.shapeless() ? 0xFFE0B8FF : 0xFF9CE4FF, false);
@@ -342,43 +343,12 @@ public class InstructionsScreen extends Screen {
         for (int i = 0; i < lines.size(); i++) {
             Component c = lines.get(i);
             int rgb = c.getStyle().getColor() != null ? (0xFF000000 | c.getStyle().getColor().getValue()) : (i == 0 ? 0xFFFFFFFF : 0xFFC0C8D8);
-            g.text(font, fit(rendered.get(i), boxW - pad * 2), tx + pad, ty + pad + i * 10, rgb, i == 0);
+            MenuTextRenderer.drawFit(g, font, rendered.get(i), tx + pad, ty + pad + i * 10, boxW - pad * 2, rgb, i == 0);
         }
     }
 
     private int drawWrapped(GuiGraphicsExtractor g, String text, int x, int y, int maxW, int maxLines, int color) {
-        if (text == null || text.isEmpty() || maxW <= 8) return 0;
-        String[] words = text.split(" ");
-        List<String> lines = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        for (String word : words) {
-            String cand = cur.isEmpty() ? word : (cur + " " + word);
-            if (font.width(cand) <= maxW) {
-                cur.setLength(0);
-                cur.append(cand);
-            } else {
-                if (!cur.isEmpty()) lines.add(cur.toString());
-                cur.setLength(0);
-                cur.append(word);
-                if (lines.size() >= maxLines - 1) break;
-            }
-        }
-        if (!cur.isEmpty() && lines.size() < maxLines) {
-            lines.add(fit(cur.toString(), maxW));
-        }
-        for (int i = 0; i < lines.size(); i++) {
-            g.text(font, lines.get(i), x, y + i * 9, color, false);
-        }
-        return lines.size();
-    }
-
-    private String fit(String s, int maxPx) {
-        if (s == null || s.isEmpty() || maxPx <= 0) return "";
-        if (this.font == null || this.font.width(s) <= maxPx) return s;
-        String ell = "...";
-        int ew = this.font.width(ell);
-        if (maxPx <= ew) return this.font.plainSubstrByWidth(s, maxPx);
-        return this.font.plainSubstrByWidth(s, maxPx - ew) + ell;
+        return MenuTextRenderer.drawWrappedNoEllipsis(g, font, text, x, y, maxW, maxLines, 9, color, false);
     }
 
     @Override

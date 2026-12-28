@@ -304,11 +304,8 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
 
             String text = !hasItem ? "Place item in table" : genshincraft$displayNameForId(chosenId);
             int maxTextW = pillW - 14;
-            if (this.font.width(text) > maxTextW) {
-                text = this.font.plainSubstrByWidth(text, Math.max(10, maxTextW - 6)) + "..";
-            }
             int textCol = !hasItem ? 0xFF555555 : (chosenId >= 0 ? (row == 0 ? 0xFFFFE066 : 0xFFD89EFF) : 0xFFCCCCCC);
-            g.text(this.font, text, pillX + 4, ry + 2, textCol, false);
+            com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, this.font, text, pillX + 4, ry + 2, maxTextW, textCol, false);
             if (hasItem) {
                 g.text(this.font, isOpen ? "▲" : "▼", pillX + pillW - 9, ry + 2, 0xFFBBBBCC, false);
             }
@@ -353,11 +350,8 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
                 }
                 String label = genshincraft$displayNameForId(id);
                 int maxW = dw - 12;
-                if (this.font.width(label) > maxW) {
-                    label = this.font.plainSubstrByWidth(label, Math.max(10, maxW - 6)) + "..";
-                }
                 int col = id < 0 ? 0xFFCCCCCC : (selected ? 0xFFFFE878 : 0xFFEEE4FF);
-                g.text(this.font, label, dx + 4, oy + 2, col, false);
+                com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, this.font, label, dx + 4, oy + 2, maxW, col, false);
             }
             if (maxScroll > 0) {
                 int sbH = Math.max(10, (int) ((visible / (float) opts.size()) * (dh - 4)));

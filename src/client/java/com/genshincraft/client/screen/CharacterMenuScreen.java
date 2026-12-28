@@ -19,6 +19,7 @@ import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.client.sound.GenshinClientSounds;
 import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.client.ui.InlineIconTextRenderer;
+import com.genshincraft.client.ui.MenuTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.economy.GoldMoraEconomy;
 import com.genshincraft.economy.MinecraftProgressionMaterials;
@@ -255,7 +256,7 @@ public class CharacterMenuScreen extends Screen {
         // === LEFT ROSTER SIDEBAR: LIVE CHARACTER SEARCH + ELEMENT FILTER + PORTRAIT ICON BUTTONS ===
         searchBox = new EditBox(this.font, left + 6, top + 18, SIDEBAR_CONTENT_W, 14, Component.literal("Search"));
         searchBox.setMaxLength(28);
-        searchBox.setHint(Component.literal("Search char..."));
+        searchBox.setHint(Component.literal("Search character"));
         searchBox.setValue(searchQuery);
         searchBox.setResponder(val -> {
             if (!val.equals(searchQuery)) {
@@ -270,7 +271,7 @@ public class CharacterMenuScreen extends Screen {
         String filterText = filter == null ? "El: ALL" : "El: " + filter.displayName();
         int filterBtnX = filter == null ? (left + 6) : (left + 22);
         int filterBtnW = filter == null ? SIDEBAR_CONTENT_W : (SIDEBAR_CONTENT_W - 16);
-        addRenderableWidget(Button.builder(Component.literal(fit(filterText, filterBtnW - 6)), b -> {
+        addRenderableWidget(Button.builder(Component.literal(filterText), b -> {
             elementFilterIdx = (elementFilterIdx + 1) % 8;
             rosterPage = 0;
             GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
@@ -291,7 +292,7 @@ public class CharacterMenuScreen extends Screen {
             CharacterDef itemDef = CharacterRegistry.get(cid);
             int partyIdx = findPartyIndex(data, cid);
             String prefix = partyIdx >= 0 ? "[" + (partyIdx + 1) + "] " : "";
-            String label = fit(prefix + itemDef.displayName(), charBtnW - 6);
+            String label = prefix + itemDef.displayName();
             Button btn = Button.builder(Component.literal(label), b -> {
                 selectedCharId = cid;
                 listScroll = 0;
@@ -328,7 +329,7 @@ public class CharacterMenuScreen extends Screen {
             Tab t = tabs[i];
             int bx = contentX + i * (tabW + tabGap);
             int bw = (i == tabs.length - 1) ? (contentX + contentW - bx) : tabW;
-            Button tabBtn = Button.builder(Component.literal(fit(tabNames[i], bw - 4)), b -> {
+            Button tabBtn = Button.builder(Component.literal(tabNames[i]), b -> {
                 activeTab = t;
                 listScroll = 0;
                 talentScrollPx = 0;
@@ -350,7 +351,7 @@ public class CharacterMenuScreen extends Screen {
         int slotW = Math.min(44, (contentW - wishW - statueW - guideW - 10 - slotGap * 3) / 4);
         for (int s = 0; s < 4; s++) {
             int slot = s;
-            addRenderableWidget(Button.builder(Component.literal(fit("Set [" + (slot + 1) + "]", slotW - 4)), b ->
+            addRenderableWidget(Button.builder(Component.literal("Set [" + (slot + 1) + "]"), b ->
                     sendAction("ASSIGN_PARTY", selectedCharId, "", slot)
             ).bounds(contentX + s * (slotW + slotGap), assignY, slotW, 18).build());
         }
@@ -385,7 +386,7 @@ public class CharacterMenuScreen extends Screen {
                     String outfitTxt = ci.useAlternateSkin
                             ? "★ Outfit: " + com.genshincraft.character.AlternateSkinRegistry.outfitName(ci.characterId)
                             : "★ Outfit: Default (Switch)";
-                    addRenderableWidget(Button.builder(Component.literal(fit(outfitTxt, btnColW - 8)),
+                    addRenderableWidget(Button.builder(Component.literal(outfitTxt),
                                     b -> sendAction("TOGGLE_SKIN", selectedCharId, "", 0))
                             .bounds(btnX, bodyY + 20, btnColW, 18).build());
                 } else {
@@ -471,7 +472,7 @@ public class CharacterMenuScreen extends Screen {
                             : (equippedHere ? "[EQ] " : "[" + shortCharName(CharacterRegistry.get(ownerId).displayName()) + "] ");
                     String prefix = ownerTag + wDef.rarity() + "★ ";
                     String suffix = " Lv." + w.level + "/" + w.maxLevelForAscension() + " R" + w.refinement;
-                    String btnTxt = fitMiddle(prefix, wDef.displayName(), suffix, listBtnW - 6);
+                    String btnTxt = prefix + wDef.displayName() + suffix;
                     Button wBtn = Button.builder(Component.literal(btnTxt),
                                     b -> sendAction("EQUIP_WEAPON", selectedCharId, w.uuid.toString(), 0))
                             .bounds(listBtnX, rowY + i * rowStep, listBtnW, 17).build();
@@ -508,7 +509,7 @@ public class CharacterMenuScreen extends Screen {
                     ArtifactSubTab st = subTabs[i];
                     int sx = contentX + i * (subW + subGap);
                     int bw = (i == subCount - 1) ? (contentX + contentW - sx) : subW;
-                    Button sb = Button.builder(Component.literal(fit(subNames[i], bw - 6)), b -> {
+                    Button sb = Button.builder(Component.literal(subNames[i]), b -> {
                         artifactSubTab = st;
                         listScroll = 0;
                         artifactGridPage = 0;
@@ -533,9 +534,9 @@ public class CharacterMenuScreen extends Screen {
                             ArtifactInstance eqArt = eqId == null ? null : data.artifacts.get(eqId);
                             String btnLbl;
                             if (eqArt != null) {
-                                btnLbl = fit(slotShort(slot) + " +" + eqArt.level + " " + shortStat(eqArt.mainStat), leftColW - 24);
+                                btnLbl = slotShort(slot) + " +" + eqArt.level + " " + shortStat(eqArt.mainStat);
                             } else {
-                                btnLbl = fit(slotDisplay(slot) + ": Empty", leftColW - 24);
+                                btnLbl = slotDisplay(slot) + ": Empty";
                             }
                             Button slotBtn = Button.builder(Component.literal(btnLbl), b -> {
                                 selectedEnhanceSlot = slotIdx;
@@ -657,8 +658,8 @@ public class CharacterMenuScreen extends Screen {
                             int fBtnW = contentW - 20 - (fScroll ? 20 : 0);
                             for (int i = 0; i < maxF; i++) {
                                 ArtifactInstance f = fodder.get(fStart + i);
-                                String fLbl = fit("Feed -> " + f.rarity + "★ " + slotShort(f.slot) + " +" + f.level
-                                        + " " + f.mainStat.label() + " (" + f.set.displayName() + ")", fBtnW - 6);
+                                String fLbl = "Feed -> " + f.rarity + "★ " + slotShort(f.slot) + " +" + f.level
+                                        + " " + f.mainStat.label() + " (" + f.set.displayName() + ")";
                                 addRenderableWidget(Button.builder(Component.literal(fLbl),
                                                 b -> sendAction("FEED_ARTIFACT", target.uuid.toString(), f.uuid.toString(), 0))
                                         .bounds(contentX + 20, fRowY + i * 19, fBtnW, 17).build());
@@ -690,7 +691,7 @@ public class CharacterMenuScreen extends Screen {
                         }).bounds(contentX + 76, navY, 72, 18).build());
 
                         int eligible = countStrongboxFodder(data);
-                        Button forgeBtn = Button.builder(Component.literal(fit("★ Forge 5★ (3 -> 1)", contentW - 156)),
+                        Button forgeBtn = Button.builder(Component.literal("★ Forge 5★ (3 -> 1)"),
                                         b -> sendAction("STRONGBOX", selectedCharId, sbSet.id(), 0))
                                 .bounds(contentX + 154, navY, contentW - 154, 18).build();
                         if (eligible < 3) forgeBtn.active = false;
@@ -793,7 +794,7 @@ public class CharacterMenuScreen extends Screen {
                                     int col = s % 2;
                                     int row = s / 2;
                                     String mark = (s == shaperOldSubIdx) ? "▶ " : "";
-                                    String lbl = fit(mark + shortStat(st) + " +" + st.formatValue(val), subBtnW - 4);
+                                    String lbl = mark + shortStat(st) + " +" + st.formatValue(val);
                                     Button subBtn = Button.builder(Component.literal(lbl), b -> {
                                         shaperOldSubIdx = idx;
                                         shaperNewSubIdx = 0;
@@ -833,7 +834,7 @@ public class CharacterMenuScreen extends Screen {
                                 }
                                 StatType pri2 = curSubs.get(p2Idx);
                                 int p2BtnW = 72;
-                                addRenderableWidget(Button.builder(Component.literal(fit("2nd: " + shortStat(pri2), p2BtnW - 4)), b -> {
+                                addRenderableWidget(Button.builder(Component.literal("2nd: " + shortStat(pri2)), b -> {
                                     shaperPriority2Idx = (shaperPriority2Idx + 1) % curSubs.size();
                                     if (curSubs.size() > 1 && shaperPriority2Idx == shaperOldSubIdx) {
                                         shaperPriority2Idx = (shaperPriority2Idx + 1) % curSubs.size();
@@ -876,28 +877,28 @@ public class CharacterMenuScreen extends Screen {
                                 shaperElixirSetIdx = (shaperElixirSetIdx + 1) % allSets.length;
                                 rebuildMenu();
                             }).bounds(contentX + 75, row1Y, 72, 17).build());
-                            addRenderableWidget(Button.builder(Component.literal(fit("Slot: " + slotDisplay(chosenSlot), contentW - 154)), b -> {
+                            addRenderableWidget(Button.builder(Component.literal("Slot: " + slotDisplay(chosenSlot)), b -> {
                                 shaperElixirSlotIdx = (shaperElixirSlotIdx + 1) % 5;
                                 shaperElixirMainIdx = 0;
                                 rebuildMenu();
                             }).bounds(contentX + 150, row1Y, contentW - 150, 17).build());
 
                             int row2Y = subBodyY + 101;
-                            addRenderableWidget(Button.builder(Component.literal(fit("Main Stat: " + chosenMain.label() + " (Click to cycle)", contentW - 8)), b -> {
+                            addRenderableWidget(Button.builder(Component.literal("Main Stat: " + chosenMain.label() + " (Click to cycle)"), b -> {
                                 shaperElixirMainIdx = (shaperElixirMainIdx + 1) % validMains.length;
                                 rebuildMenu();
                             }).bounds(contentX, row2Y, contentW, 17).build());
 
                             int row3Y = subBodyY + 122;
                             int halfW = (contentW - 4) / 2;
-                            addRenderableWidget(Button.builder(Component.literal(fit("Substat #1: " + sub1.label(), halfW - 6)), b -> {
+                            addRenderableWidget(Button.builder(Component.literal("Substat #1: " + sub1.label()), b -> {
                                 shaperElixirSub1Idx = (shaperElixirSub1Idx + 1) % validSubs.size();
                                 if (shaperElixirSub1Idx == shaperElixirSub2Idx && validSubs.size() > 1) {
                                     shaperElixirSub1Idx = (shaperElixirSub1Idx + 1) % validSubs.size();
                                 }
                                 rebuildMenu();
                             }).bounds(contentX, row3Y, halfW, 17).build());
-                            addRenderableWidget(Button.builder(Component.literal(fit("Substat #2: " + sub2.label(), contentW - halfW - 10)), b -> {
+                            addRenderableWidget(Button.builder(Component.literal("Substat #2: " + sub2.label()), b -> {
                                 shaperElixirSub2Idx = (shaperElixirSub2Idx + 1) % validSubs.size();
                                 if (shaperElixirSub2Idx == shaperElixirSub1Idx && validSubs.size() > 1) {
                                     shaperElixirSub2Idx = (shaperElixirSub2Idx + 1) % validSubs.size();
@@ -966,12 +967,12 @@ public class CharacterMenuScreen extends Screen {
                         int wLv = 48;
                         int wRar = 36;
                         int wMain = contentW - wSlot - wLv - wRar - 9;
-                        addRenderableWidget(Button.builder(Component.literal(fit("Slot: " + slotDisplay(chosenSlot), wSlot - 4)), b -> {
+                        addRenderableWidget(Button.builder(Component.literal("Slot: " + slotDisplay(chosenSlot)), b -> {
                             creativeSlotIdx = (creativeSlotIdx + 1) % 5;
                             creativeMainStatIdx = 0;
                             rebuildMenu();
                         }).bounds(contentX, ctrlY, wSlot, 17).build());
-                        addRenderableWidget(Button.builder(Component.literal(fit("Main: " + chosenMain.label(), wMain - 4)), b -> {
+                        addRenderableWidget(Button.builder(Component.literal("Main: " + chosenMain.label()), b -> {
                             creativeMainStatIdx = (creativeMainStatIdx + 1) % validMains.length;
                             rebuildMenu();
                         }).bounds(contentX + wSlot + 3, ctrlY, wMain, 17).build());
@@ -991,13 +992,13 @@ public class CharacterMenuScreen extends Screen {
                         int aw3 = contentW - aw1 - aw2 - 6;
                         String equipSpec = chosenSet.id() + "|" + chosenSlot.index() + "|" + chosenMain.name() + "|" + creativeRarity + "|1";
                         String bagSpec = chosenSet.id() + "|" + chosenSlot.index() + "|" + chosenMain.name() + "|" + creativeRarity + "|0";
-                        addRenderableWidget(Button.builder(Component.literal(fit("★ Spawn & Equip on " + shortCharName(def.displayName()), aw1 - 4)),
+                        addRenderableWidget(Button.builder(Component.literal("★ Spawn & Equip on " + shortCharName(def.displayName())),
                                         b -> sendAction("CREATIVE_SPAWN_ARTIFACT", selectedCharId, equipSpec, targetLv))
                                 .bounds(contentX, actY, aw1, 18).build());
-                        addRenderableWidget(Button.builder(Component.literal(fit("+ Add to Bag", aw2 - 4)),
+                        addRenderableWidget(Button.builder(Component.literal("+ Add to Bag"),
                                         b -> sendAction("CREATIVE_SPAWN_ARTIFACT", selectedCharId, bagSpec, targetLv))
                                 .bounds(contentX + aw1 + 3, actY, aw2, 18).build());
-                        addRenderableWidget(Button.builder(Component.literal(fit("★ Full 5pc", aw3 - 4)),
+                        addRenderableWidget(Button.builder(Component.literal("★ Full 5pc"),
                                         b -> sendAction("CREATIVE_SPAWN_FULL_SET", selectedCharId, chosenSet.id(), targetLv))
                                 .bounds(contentX + aw1 + 3 + aw2 + 3, actY, aw3, 18).build());
                     }
@@ -1051,7 +1052,7 @@ public class CharacterMenuScreen extends Screen {
                 // Optional custom name input for saving Team Presets
                 presetNameBox = new EditBox(this.font, contentX + 115, bodyY + 26, contentW - 117, 14, Component.literal("Preset Name"));
                 presetNameBox.setMaxLength(16);
-                presetNameBox.setHint(Component.literal("Optional preset name..."));
+                presetNameBox.setHint(Component.literal("Optional preset name"));
                 presetNameBox.setValue(presetNameDraft);
                 presetNameBox.setResponder(v -> presetNameDraft = v);
                 addRenderableWidget(presetNameBox);
@@ -1136,8 +1137,8 @@ public class CharacterMenuScreen extends Screen {
             g.text(font, lockBanner, bx + 5, by + 2, 0xFFFF9977, true);
         }
 
-        String rosterHdr = fit("Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ")", SIDEBAR_CONTENT_W);
-        g.text(font, rosterHdr, left + 7, top + 7, 0xFFFFD966, true);
+        MenuTextRenderer.drawFit(g, font, "Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ")",
+                left + 7, top + 7, SIDEBAR_CONTENT_W, 0xFFFFD966, true);
 
         // Element filter icon beside filter button when filtering by a specific Element
         Element activeElFilter = currentElementFilter();
@@ -1200,14 +1201,14 @@ public class CharacterMenuScreen extends Screen {
 
         int btnColW = 132;
         int headerMaxW = Math.max(60, w - btnColW - 44);
-        g.text(font, fit(def.displayName() + " (" + def.rarity() + "★)", headerMaxW),
-                x + 38, y + 2, def.element().argbColor(), true);
+        MenuTextRenderer.drawFit(g, font, def.displayName() + " (" + def.rarity() + "★)",
+                x + 38, y + 2, headerMaxW, def.element().argbColor(), true);
         g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getElementIcon(def.element()),
                 x + 38, y + 12, 0f, 0f, 10, 10, 10, 10);
-        g.text(font, fit(def.region() + " · " + def.element().displayName() + " · C" + ci.constellation, headerMaxW - 13),
-                x + 51, y + 13, 0xFFCCCCCC, false);
-        g.text(font, fit("Lv." + ci.level + "/" + ci.maxLevelForAscension() + " (Asc " + ci.ascension + ") · " + def.weaponType().displayName(), headerMaxW),
-                x + 38, y + 24, 0xFFFFE088, false);
+        MenuTextRenderer.drawFit(g, font, def.region() + " · " + def.element().displayName() + " · C" + ci.constellation,
+                x + 51, y + 13, headerMaxW - 13, 0xFFCCCCCC, false);
+        MenuTextRenderer.drawFit(g, font, "Lv." + ci.level + "/" + ci.maxLevelForAscension() + " (Asc " + ci.ascension + ") · " + def.weaponType().displayName(),
+                x + 38, y + 24, headerMaxW, 0xFFFFE088, false);
 
         // Full-width EXP / Ascension / Level Break status cleanly BELOW portrait & buttons — with inline item icons!
         int nextReq = ci.expRequiredForNextLevel();
@@ -1246,31 +1247,31 @@ public class CharacterMenuScreen extends Screen {
         int col2X = x + w / 2 + 4;
         int col2W = w - (w / 2 + 4);
 
-        g.text(font, fit(String.format("Max HP: %.1f (%.1f hrt)", stats.maxHp(), stats.maxHp() / 2.0), col1W),
-                x, sy, 0xFF99FF99, false);
-        g.text(font, fit("Scales: " + def.scalingStat().name(), col2W),
-                col2X, sy, 0xFFD0D8EE, false);
+        MenuTextRenderer.drawFit(g, font, String.format("Max HP: %.1f (%.1f hrt)", stats.maxHp(), stats.maxHp() / 2.0),
+                x, sy, col1W, 0xFF99FF99, false);
+        MenuTextRenderer.drawFit(g, font, "Scales: " + def.scalingStat().name(),
+                col2X, sy, col2W, 0xFFD0D8EE, false);
 
-        g.text(font, fit(String.format("ATK: %.1f", stats.totalAtk()), col1W),
-                x, sy + 11, 0xFFFFCC88, false);
-        g.text(font, fit(String.format("DEF: %.1f", stats.totalDef()), col2W),
-                col2X, sy + 11, 0xFFFFCC88, false);
+        MenuTextRenderer.drawFit(g, font, String.format("ATK: %.1f", stats.totalAtk()),
+                x, sy + 11, col1W, 0xFFFFCC88, false);
+        MenuTextRenderer.drawFit(g, font, String.format("DEF: %.1f", stats.totalDef()),
+                col2X, sy + 11, col2W, 0xFFFFCC88, false);
 
-        g.text(font, fit(String.format("CRIT Rate: %.1f%%", stats.critRate() * 100), col1W),
-                x, sy + 22, 0xFFFF9999, false);
-        g.text(font, fit(String.format("CRIT DMG: %.1f%%", stats.critDmg() * 100), col2W),
-                col2X, sy + 22, 0xFFFF9999, false);
+        MenuTextRenderer.drawFit(g, font, String.format("CRIT Rate: %.1f%%", stats.critRate() * 100),
+                x, sy + 22, col1W, 0xFFFF9999, false);
+        MenuTextRenderer.drawFit(g, font, String.format("CRIT DMG: %.1f%%", stats.critDmg() * 100),
+                col2X, sy + 22, col2W, 0xFFFF9999, false);
 
-        g.text(font, fit(String.format("Elemental Mastery: %.0f", stats.em()), col1W),
-                x, sy + 33, 0xFF88DDFF, false);
-        g.text(font, fit(String.format("Energy Recharge: %.1f%%", stats.er() * 100), col2W),
-                col2X, sy + 33, 0xFF88DDFF, false);
+        MenuTextRenderer.drawFit(g, font, String.format("Elemental Mastery: %.0f", stats.em()),
+                x, sy + 33, col1W, 0xFF88DDFF, false);
+        MenuTextRenderer.drawFit(g, font, String.format("Energy Recharge: %.1f%%", stats.er() * 100),
+                col2X, sy + 33, col2W, 0xFF88DDFF, false);
 
         double elDmg = stats.elementDmgBonus().getOrDefault(def.element(), 0.0);
-        g.text(font, fit(String.format("%s DMG: %.1f%%", def.element().displayName(), elDmg * 100), col1W),
-                x, sy + 44, def.element().argbColor(), false);
-        g.text(font, fit(String.format("Heal Bonus: %.1f%%", stats.healingBonus() * 100), col2W),
-                col2X, sy + 44, 0xFF88FFAA, false);
+        MenuTextRenderer.drawFit(g, font, String.format("%s DMG: %.1f%%", def.element().displayName(), elDmg * 100),
+                x, sy + 44, col1W, def.element().argbColor(), false);
+        MenuTextRenderer.drawFit(g, font, String.format("Heal Bonus: %.1f%%", stats.healingBonus() * 100),
+                col2X, sy + 44, col2W, 0xFF88FFAA, false);
 
         g.fill(x, sy + 56, x + w, sy + 57, 0x44FFFFFF);
 
@@ -1317,7 +1318,7 @@ public class CharacterMenuScreen extends Screen {
         drawItemMatChip(g, row3X, my + 26, Items.NETHER_STAR, starShort, 0xFFFFEE99, powderMaxX);
 
         String resLine = stats.activeResonances().isEmpty() ? "Resonance: None" : "Resonance: " + String.join(", ", stats.activeResonances());
-        g.text(font, fit(resLine, w), x, my + 40, 0xFFFFD966, false);
+        MenuTextRenderer.drawFit(g, font, resLine, x, my + 40, w, 0xFFFFD966, false);
     }
 
     private void renderWeapons(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
@@ -1334,13 +1335,13 @@ public class CharacterMenuScreen extends Screen {
             drawRarityIconFrame(g, x + 3, y + 2, 36, wDef.rarity(), CharacterSkinManager.getWeaponIcon(wDef.id()), rarCol);
 
             int textW = w - 46;
-            g.text(font, fit(wDef.displayName() + " (" + wDef.rarity() + "★ " + wDef.weaponType().displayName() + ") · On " + shortCharName(def.displayName()), textW),
-                    x + 43, y + 4, rarCol, true);
-            g.text(font, fit(String.format("Lv.%d/%d (Asc %d/6) · R%d · ATK +%.1f · %s %s",
+            MenuTextRenderer.drawFit(g, font, wDef.displayName() + " (" + wDef.rarity() + "★ " + wDef.weaponType().displayName() + ") · On " + shortCharName(def.displayName()),
+                    x + 43, y + 4, textW, rarCol, true);
+            MenuTextRenderer.drawFit(g, font, String.format("Lv.%d/%d (Asc %d/6) · R%d · ATK +%.1f · %s %s",
                     eq.level, eq.maxLevelForAscension(), eq.ascension, eq.refinement,
                     wDef.baseAtkAt(eq.level, eq.ascension),
-                    wDef.secondaryStat().label(), wDef.secondaryStat().formatValue(wDef.secondaryAt(eq.level))), textW),
-                    x + 43, y + 15, 0xFFCCEEFF, false);
+                    wDef.secondaryStat().label(), wDef.secondaryStat().formatValue(wDef.secondaryAt(eq.level))),
+                    x + 43, y + 15, textW, 0xFFCCEEFF, false);
             if (eq.canAscend()) {
                 String ascReq = "★ Ascend: " + MinecraftProgressionMaterials.weaponAscensionMetalCost(eq.ascension) + " "
                         + MinecraftProgressionMaterials.weaponAscensionMetalName(eq.ascension) + " + "
@@ -1350,7 +1351,7 @@ public class CharacterMenuScreen extends Screen {
                         + GoldMoraEconomy.formatMora(MinecraftProgressionMaterials.weaponAscensionMoraCost(eq.ascension)) + " Mora";
                 InlineIconTextRenderer.draw(g, font, ascReq, x + 43, y + 26, textW, 0xFFFFE066, true, 10);
             } else {
-                g.text(font, fit("Passive: " + wDef.passiveDesc(), textW), x + 43, y + 26, 0xFFB8C4D8, false);
+                MenuTextRenderer.drawWrappedNoEllipsis(g, font, "Passive: " + wDef.passiveDesc(), x + 43, y + 25, textW, 2, 7, 0xFFB8C4D8, false);
             }
         } else {
             g.text(font, "No weapon equipped — click one below to equip!", x + 6, y + 14, 0xFFFF8888, true);
@@ -1363,9 +1364,10 @@ public class CharacterMenuScreen extends Screen {
         int emCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.EMERALD) : 0;
         List<WeaponInstance> compatible = sortedCompatibleWeapons(data, ci);
-        String wepHdr = fit("Your " + def.weaponType().displayName() + "s (" + compatible.size() + ") — Equip:", Math.max(85, w - 135));
-        g.text(font, wepHdr, x, y + 65, 0xFFFFD966, true);
-        int matX = x + font.width(wepHdr) + 6;
+        String wepHdr = "Your " + def.weaponType().displayName() + "s (" + compatible.size() + ") — Equip:";
+        int wepHdrMaxW = Math.max(85, w - 135);
+        MenuTextRenderer.drawFit(g, font, wepHdr, x, y + 65, wepHdrMaxW, 0xFFFFD966, true);
+        int matX = x + Math.min(wepHdrMaxW, font.width(wepHdr)) + 6;
         matX = drawItemMatChip(g, matX, y + 63, Items.GLOWSTONE_DUST, String.valueOf(glowCount), 0xFFFFE077, x + w);
         matX = drawItemMatChip(g, matX, y + 63, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
         drawItemMatChip(g, matX, y + 63, Items.EMERALD, String.valueOf(emCount), 0xFF55FF88, x + w);
@@ -1409,14 +1411,14 @@ public class CharacterMenuScreen extends Screen {
                 int rightColX = x + leftColW + 6;
                 int rightColW = w - leftColW - 6;
 
-                g.text(font, fit("Equipped:", leftColW - 44), x, sy + 1, 0xFFFFD966, true);
+                MenuTextRenderer.drawFit(g, font, "Equipped:", x, sy + 1, leftColW - 44, 0xFFFFD966, true);
                 List<ArtifactInstance> bagArts = filteredBagArtifacts(data, ci, selSlot, filterBagBySlot);
                 int totalPages = Math.max(1, (bagArts.size() + BAG_GRID_PER_PAGE - 1) / BAG_GRID_PER_PAGE);
                 int curPage = Math.max(0, Math.min(artifactGridPage, totalPages - 1));
                 String bagTitle = filterBagBySlot
                         ? (slotDisplay(selSlot) + "s (" + bagArts.size() + "):")
                         : ("All Bag (" + bagArts.size() + "):");
-                g.text(font, fit(bagTitle, Math.max(40, rightColW - 88)), rightColX, sy + 1, 0xFF99EEFF, true);
+                MenuTextRenderer.drawFit(g, font, bagTitle, rightColX, sy + 1, Math.max(40, rightColW - 88), 0xFF99EEFF, true);
                 String pageTxt = (curPage + 1) + "/" + totalPages;
                 g.text(font, pageTxt, x + w - 24 - font.width(pageTxt) / 2, sy + 1, 0xFFCCCCCC, false);
 
@@ -1464,7 +1466,7 @@ public class CharacterMenuScreen extends Screen {
                 }
 
                 int infoY = sy + 125;
-                int infoH = Math.max(36, Math.min(48, assignY - infoY - 3));
+                int infoH = Math.max(42, assignY - infoY - 2);
                 g.fill(x, infoY, x + w, infoY + infoH, 0xCC161D2E);
                 g.outline(x, infoY, w, infoH, hoveredArt != null ? rarityBorderColor(hoveredArt.rarity) : 0x666878AA);
 
@@ -1476,16 +1478,22 @@ public class CharacterMenuScreen extends Screen {
                     String hdr = "[" + ownerStr + "]" + lockTag + " " + hoveredArt.set.displayName() + " " + slotShort(hoveredArt.slot)
                             + " (" + hoveredArt.rarity + "★ +" + hoveredArt.level + ") · "
                             + hoveredArt.mainStat.label() + " +" + hoveredArt.mainStat.formatValue(hoveredArt.mainStatValue());
-                    g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, hoveredArt.locked ? 0xFFFF9977 : rarityBorderColor(hoveredArt.rarity), true);
-                    g.text(font, fit("Substats: " + formatSubstatsLine(hoveredArt), w - 8), x + 4, infoY + 14, 0xFFD0DEEE, false);
-                    if (infoH >= 42) {
-                        g.text(font, fit(hoveredArt.set.twoPieceDesc() + " · " + hoveredArt.set.fourPieceDesc(), w - 8),
-                                x + 4, infoY + 25, 0xFFAAD8FF, false);
-                        g.text(font, fit("Left-Click: Equip · Right-Click or [L]: Lock/Unlock · Active: " + formatActiveSetNames(stats), w - 8),
-                                x + 4, infoY + 36, 0xFFFFE066, false);
+                    String setDesc = hoveredArt.set.twoPieceDesc() + " · " + hoveredArt.set.fourPieceDesc();
+                    MenuTextRenderer.drawFit(g, font, hdr, x + 4, infoY + 2, w - 8,
+                            hoveredArt.locked ? 0xFFFF9977 : rarityBorderColor(hoveredArt.rarity), true);
+                    MenuTextRenderer.drawFit(g, font, "Substats: " + formatSubstatsLine(hoveredArt), x + 4, infoY + 11, w - 8, 0xFFD0DEEE, false);
+                    if (infoH >= 56) {
+                        MenuTextRenderer.drawWrappedNoEllipsis(g, font, setDesc, x + 4, infoY + 20, w - 8, 2, 9, 0xFFAAD8FF, false);
+                        MenuTextRenderer.drawFit(g, font, "Active Sets: " + formatActiveSetNames(stats), x + 4, infoY + infoH - 18, w - 8, 0xFFFFE066, false);
+                        MenuTextRenderer.drawFit(g, font, "Left-Click: Equip · Right-Click or [L]: Lock/Unlock", x + 4, infoY + infoH - 9, w - 8, 0xFF8899B4, false);
+                    } else if (infoH >= 48) {
+                        MenuTextRenderer.drawWrappedNoEllipsis(g, font, setDesc, x + 4, infoY + 20, w - 8, 2, 8, 0xFFAAD8FF, false);
+                        MenuTextRenderer.drawFit(g, font, "LMB: Equip · RMB/[L]: Lock · Active: " + formatActiveSetNames(stats),
+                                x + 4, infoY + infoH - 10, w - 8, 0xFFFFE066, false);
                     } else {
-                        g.text(font, fit("Right-Click/[L]: Lock · Active: " + formatActiveSetNames(stats), w - 8),
-                                x + 4, infoY + 25, 0xFFFFE066, false);
+                        MenuTextRenderer.drawFit(g, font, setDesc, x + 4, infoY + 20, w - 8, 0xFFAAD8FF, false);
+                        MenuTextRenderer.drawFit(g, font, "LMB: Equip · RMB/[L]: Lock · Active: " + formatActiveSetNames(stats),
+                                x + 4, infoY + infoH - 10, w - 8, 0xFFFFE066, false);
                     }
                 } else {
                     UUID selId = ci.equippedArtifactUuids[selSlot.index()];
@@ -1494,16 +1502,26 @@ public class CharacterMenuScreen extends Screen {
                         String lockTag = selArt.locked ? " [LOCKED]" : "";
                         String hdr = selSlot.name() + lockTag + ": " + selArt.set.displayName() + " (" + selArt.rarity + "★ +" + selArt.level + ") · "
                                 + selArt.mainStat.label() + " +" + selArt.mainStat.formatValue(selArt.mainStatValue());
-                        g.text(font, fit(hdr, w - 8), x + 4, infoY + 3, selArt.locked ? 0xFFFF9977 : rarityBorderColor(selArt.rarity), true);
-                        g.text(font, fit("Substats: " + formatSubstatsLine(selArt), w - 8), x + 4, infoY + 14, 0xFFD0DEEE, false);
+                        MenuTextRenderer.drawFit(g, font, hdr, x + 4, infoY + 2, w - 8,
+                                selArt.locked ? 0xFFFF9977 : rarityBorderColor(selArt.rarity), true);
+                        MenuTextRenderer.drawFit(g, font, "Substats: " + formatSubstatsLine(selArt), x + 4, infoY + 11, w - 8, 0xFFD0DEEE, false);
+                        if (infoH >= 56) {
+                            String setDesc = selArt.set.twoPieceDesc() + " · " + selArt.set.fourPieceDesc();
+                            MenuTextRenderer.drawWrappedNoEllipsis(g, font, setDesc, x + 4, infoY + 20, w - 8, 2, 9, 0xFFAAD8FF, false);
+                            MenuTextRenderer.drawFit(g, font, "Active Sets: " + formatActiveSetNames(stats), x + 4, infoY + infoH - 18, w - 8, 0xFFFFE066, false);
+                            MenuTextRenderer.drawFit(g, font, "Tip: Left-Click Equip · Right-Click or [L]: Lock/Unlock · Wheel flips pages",
+                                    x + 4, infoY + infoH - 9, w - 8, 0xFF8899B4, false);
+                        } else {
+                            MenuTextRenderer.drawFit(g, font, "Active Sets: " + formatActiveSetNames(stats), x + 4, infoY + 22, w - 8, 0xFFFFE066, false);
+                            MenuTextRenderer.drawFit(g, font, "Tip: Left-Click Equip · Right-Click or [L]: Lock/Unlock · Wheel flips pages",
+                                    x + 4, infoY + infoH - 10, w - 8, 0xFF8899B4, false);
+                        }
                     } else {
-                        g.text(font, fit("Selected " + slotDisplay(selSlot) + ": Empty — hover & click any grid tile to equip!", w - 8),
-                                x + 4, infoY + 8, 0xFFAAAAAA, false);
-                    }
-                    g.text(font, fit("Active Sets: " + formatActiveSetNames(stats), w - 8), x + 4, infoY + 25, 0xFFFFE066, false);
-                    if (infoH >= 42) {
-                        g.text(font, fit("Tip: Left-Click Equip · Right-Click or [L]: Lock/Unlock · Wheel flips pages", w - 8),
-                                x + 4, infoY + 36, 0xFF8899B4, false);
+                        MenuTextRenderer.drawFit(g, font, "Selected " + slotDisplay(selSlot) + ": Empty — hover & click any grid tile to equip!",
+                                x + 4, infoY + 6, w - 8, 0xFFAAAAAA, false);
+                        MenuTextRenderer.drawFit(g, font, "Active Sets: " + formatActiveSetNames(stats), x + 4, infoY + 20, w - 8, 0xFFFFE066, false);
+                        MenuTextRenderer.drawFit(g, font, "Tip: Left-Click Equip · Right-Click or [L]: Lock/Unlock · Wheel flips pages",
+                                x + 4, infoY + infoH - 10, w - 8, 0xFF8899B4, false);
                     }
                 }
             }
@@ -1525,12 +1543,12 @@ public class CharacterMenuScreen extends Screen {
                     int tw = w - 95;
                     String title = (target.locked ? "[LOCKED] " : "") + target.set.displayName() + " · " + target.rarity + "★ Lv.+" + target.level + "/" + target.maxLevel()
                             + (target.level >= target.maxLevel() ? " [MAX]" : "");
-                    g.text(font, fit(title, tw), tx, cardY + 4, target.locked ? 0xFFFF9977 : rCol, true);
+                    MenuTextRenderer.drawFit(g, font, title, tx, cardY + 4, tw, target.locked ? 0xFFFF9977 : rCol, true);
                     if (target.locked) {
                         drawLockBadge(g, x + 5, cardY + 7);
                     }
                     String mainTxt = "Main Stat: " + target.mainStat.label() + " +" + target.mainStat.formatValue(target.mainStatValue());
-                    g.text(font, fit(mainTxt, tw), tx, cardY + 15, 0xFF99FFCC, false);
+                    MenuTextRenderer.drawFit(g, font, mainTxt, tx, cardY + 15, tw, 0xFF99FFCC, false);
                     drawWrapped(g, "Substats: " + formatSubstatsLine(target), tx, cardY + 25, w - 45, 2, 0xFFD0DEEE);
 
                     // Owned upgrade materials strip
@@ -1543,9 +1561,9 @@ public class CharacterMenuScreen extends Screen {
                     int mx = x;
                     mx = drawItemMatChip(g, mx, matY, Items.REDSTONE, "Redstone " + redCount, 0xFFFF7070, x + w);
                     mx = drawItemMatChip(g, mx, matY, Items.AMETHYST_SHARD, "Amethyst " + amCount, 0xFFD499FF, x + w);
-                    g.text(font, fit("Unlocked Fodder: " + fodder.size(), Math.max(40, x + w - mx)), mx, matY + 2, 0xFFCCCCCC, false);
+                    MenuTextRenderer.drawFit(g, font, "Unlocked Fodder: " + fodder.size(), mx, matY + 2, Math.max(40, x + w - mx), 0xFFCCCCCC, false);
 
-                    g.text(font, fit("Or click a single unequipped, unlocked fodder artifact to feed:", w), x, sy + 100, 0xFFFFAA66, true);
+                    MenuTextRenderer.drawFit(g, font, "Or click a single unequipped, unlocked fodder artifact to feed:", x, sy + 100, w, 0xFFFFAA66, true);
                     int fRowY = sy + 111;
                     int fStart = Math.max(0, Math.min(listScroll, Math.max(0, fodder.size() - 3)));
                     int maxF = Math.min(3, fodder.size());
@@ -1571,7 +1589,7 @@ public class CharacterMenuScreen extends Screen {
                 ArtifactSet sbSet = sets[strongboxSetIdx % sets.length];
                 int eligible = countStrongboxFodder(data);
 
-                g.text(font, "Artifact Strongbox — Recycle 3 Unequipped, Unlocked +0 5★ -> 1 Chosen 5★", x, sy + 2, 0xFFFFD966, true);
+                MenuTextRenderer.drawFit(g, font, "Artifact Strongbox — Recycle 3 Unequipped, Unlocked +0 5★ -> 1 Chosen 5★", x, sy + 2, w, 0xFFFFD966, true);
                 g.text(font, "Eligible Unlocked +0 5★ Fodder in Bag: " + eligible + " / 3",
                         x, sy + 14, eligible >= 3 ? 0xFF88FF99 : 0xFFFF8866, true);
 
@@ -1592,7 +1610,7 @@ public class CharacterMenuScreen extends Screen {
                 int tx = x + 50;
                 int tw = w - 56;
                 String setIdxLbl = "(" + ((strongboxSetIdx % sets.length) + 1) + "/" + sets.length + ") " + sbSet.displayName();
-                g.text(font, fit(setIdxLbl, tw), tx, cardY + 7, setCol, true);
+                MenuTextRenderer.drawFit(g, font, setIdxLbl, tx, cardY + 7, tw, setCol, true);
                 drawWrapped(g, sbSet.twoPieceDesc(), tx, cardY + 19, tw, 2, 0xFFCCEEFF);
                 drawWrapped(g, sbSet.fourPieceDesc(), tx, cardY + 37, tw, 2, 0xFFFFE088);
             }
@@ -1613,8 +1631,8 @@ public class CharacterMenuScreen extends Screen {
                     List<ArtifactInstance> pool = shaperCandidateArtifacts(data, ci, shaperOnlyEquipped);
                     int totalPages = Math.max(1, (pool.size() + SHAPER_GRID_PER_PAGE - 1) / SHAPER_GRID_PER_PAGE);
                     int curPage = Math.max(0, Math.min(shaperGridPage, totalPages - 1));
-                    g.text(font, fit("Pick (" + pool.size() + ") " + (curPage + 1) + "/" + totalPages, leftW - 58),
-                            x, sy + 20, 0xFF99EEFF, true);
+                    MenuTextRenderer.drawFit(g, font, "Pick (" + pool.size() + ") " + (curPage + 1) + "/" + totalPages,
+                            x, sy + 20, leftW - 58, 0xFF99EEFF, true);
 
                     int gridY = sy + 33;
                     int gridH = SHAPER_GRID_ROWS * 26 + (SHAPER_GRID_ROWS - 1) * 2;
@@ -1636,28 +1654,27 @@ public class CharacterMenuScreen extends Screen {
                                 CharacterSkinManager.getArtifactIcon(selArt.set, selArt.slot), rCol);
                         int tx = rx + 33;
                         int tw = rw - 36;
-                        g.text(font, fit(selArt.set.displayName() + " " + slotShort(selArt.slot) + " +" + selArt.level, tw),
-                                tx, cardY + 4, rCol, true);
-                        g.text(font, fit("Main: " + selArt.mainStat.label() + " +" + selArt.mainStat.formatValue(selArt.mainStatValue()), tw),
-                                tx, cardY + 15, 0xFF99FFCC, false);
+                        MenuTextRenderer.drawFit(g, font, selArt.set.displayName() + " " + slotShort(selArt.slot) + " +" + selArt.level,
+                                tx, cardY + 4, tw, rCol, true);
+                        MenuTextRenderer.drawFit(g, font, "Main: " + selArt.mainStat.label() + " +" + selArt.mainStat.formatValue(selArt.mainStatValue()),
+                                tx, cardY + 15, tw, 0xFF99FFCC, false);
                         String ownerId = ownerIdOfArtifact(data, selArt.uuid);
                         String ownerLabel = ownerId.isEmpty() ? "In Bag" : ("Equipped: " + shortCharName(CharacterRegistry.get(ownerId).displayName()));
-                        g.text(font, fit(ownerLabel + " · " + selArt.rarity + "★", tw), tx, cardY + 23, 0xFFBBBBCC, false);
+                        MenuTextRenderer.drawFit(g, font, ownerLabel + " · " + selArt.rarity + "★", tx, cardY + 23, tw, 0xFFBBBBCC, false);
 
                         if (!selArt.substats.isEmpty()) {
-                            g.text(font, fit("1. Select Substat to Change:", rw), rx, sy + 53, 0xFFFFD966, true);
+                            MenuTextRenderer.drawFit(g, font, "1. Select Substat to Change:", rx, sy + 53, rw, 0xFFFFD966, true);
                             List<StatType> curSubs = new ArrayList<>(selArt.substats.keySet());
                             StatType oldSub = curSubs.get(Math.floorMod(shaperOldSubIdx, curSubs.size()));
                             List<StatType> repl = DustOfEnlightenmentItem.validReplacementSubstats(selArt, oldSub);
 
-                            g.text(font, fit("2. Choose Replacement Substat:", rw), rx, sy + 101, 0xFF88EEFF, true);
+                            MenuTextRenderer.drawFit(g, font, "2. Choose Replacement Substat:", rx, sy + 101, rw, 0xFF88EEFF, true);
                             int boxX = rx + 20;
                             int boxW = rw - 40;
                             g.fill(boxX, sy + 111, boxX + boxW, sy + 127, 0xCC141C2E);
                             g.outline(boxX, sy + 111, boxW, 16, 0xFF66CCFF);
                             String newLabel = repl.isEmpty() ? "None" : repl.get(Math.floorMod(shaperNewSubIdx, repl.size())).label();
-                            String midTxt = fit("-> " + newLabel, boxW - 6);
-                            g.text(font, midTxt, boxX + (boxW - font.width(midTxt)) / 2, sy + 115, 0xFFFFFFFF, true);
+                            MenuTextRenderer.drawCenteredFit(g, font, "-> " + newLabel, boxX + 3, sy + 115, boxW - 6, 0xFFFFFFFF, true);
                         } else {
                             drawWrapped(g, "This artifact has no substats yet — level it up first!", rx + 4, sy + 64, rw - 8, 3, 0xFFAAAAAA);
                         }
@@ -1688,8 +1705,8 @@ public class CharacterMenuScreen extends Screen {
                     int tx = x + 44;
                     int tw = w - 50;
                     String hdr = "Elixir Transmuter (" + (Math.floorMod(shaperElixirSetIdx, allSets.length) + 1) + "/" + allSets.length + "): " + chosenSet.displayName();
-                    g.text(font, fit(hdr, tw), tx, cardY + 5, setCol, true);
-                    g.text(font, fit(chosenSet.twoPieceDesc(), tw), tx, cardY + 17, 0xFFCCEEFF, false);
+                    MenuTextRenderer.drawFit(g, font, hdr, tx, cardY + 5, tw, setCol, true);
+                    MenuTextRenderer.drawFit(g, font, chosenSet.twoPieceDesc(), tx, cardY + 17, tw, 0xFFCCEEFF, false);
                     drawWrapped(g, chosenSet.fourPieceDesc(), tx, cardY + 28, tw, 2, 0xFFFFE088);
                 }
             }
@@ -1697,8 +1714,8 @@ public class CharacterMenuScreen extends Screen {
                 ArtifactSet[] allSets = ArtifactSet.values();
                 int totalSetPages = Math.max(1, (allSets.length + CREATIVE_GRID_PER_PAGE - 1) / CREATIVE_GRID_PER_PAGE);
                 int curPage = Math.max(0, Math.min(creativeSetPage, totalSetPages - 1));
-                g.text(font, fit("Creative Artifact Catalog (" + allSets.length + " Sets) — Click Any Set:", w - 58),
-                        x, sy + 1, 0xFFFFD966, true);
+                MenuTextRenderer.drawFit(g, font, "Creative Artifact Catalog (" + allSets.length + " Sets) — Click Any Set:",
+                        x, sy + 1, w - 58, 0xFFFFD966, true);
                 String pageTxt = (curPage + 1) + "/" + totalSetPages;
                 g.text(font, pageTxt, x + w - 25 - font.width(pageTxt) / 2, sy + 1, 0xFFCCCCCC, false);
 
@@ -1730,9 +1747,9 @@ public class CharacterMenuScreen extends Screen {
                 int tx = x + 35;
                 int tw = w - 39;
                 String tag = isHoverPreview ? "[Preview] " : "[Selected] ";
-                g.text(font, fit(tag + previewSet.displayName(), tw), tx, cardY + 3, setCol, true);
-                g.text(font, fit(previewSet.twoPieceDesc(), tw), tx, cardY + 13, 0xFFCCEEFF, false);
-                g.text(font, fit(previewSet.fourPieceDesc(), tw), tx, cardY + 23, 0xFFFFE088, false);
+                MenuTextRenderer.drawFit(g, font, tag + previewSet.displayName(), tx, cardY + 3, tw, setCol, true);
+                MenuTextRenderer.drawFit(g, font, previewSet.twoPieceDesc(), tx, cardY + 13, tw, 0xFFCCEEFF, false);
+                MenuTextRenderer.drawFit(g, font, previewSet.fourPieceDesc(), tx, cardY + 23, tw, 0xFFFFE088, false);
             }
         }
     }
@@ -2054,7 +2071,7 @@ public class CharacterMenuScreen extends Screen {
                         current.setLength(0);
                         current.append(word);
                     } else {
-                        lines.add(fit(word, maxPx));
+                        lines.add(word);
                     }
                 }
             }
@@ -2289,7 +2306,7 @@ public class CharacterMenuScreen extends Screen {
                 // Header row: Title (left) + crisp Badge pill (right)
                 int badgeW = (c.badge() != null && !c.badge().isEmpty()) ? font.width(c.badge()) + 6 : 0;
                 int titleMaxW = Math.max(40, (x + cardW - 4) - textX - badgeW - 3);
-                g.text(font, fit(c.title(), titleMaxW), textX, drawY + 3, c.accentColor(), true);
+                MenuTextRenderer.drawFit(g, font, c.title(), textX, drawY + 3, titleMaxW, c.accentColor(), true);
                 if (badgeW > 0) {
                     int bx = x + cardW - badgeW - 3;
                     g.fill(bx, drawY + 2, bx + badgeW, drawY + 12, 0xCC0D1320);
@@ -2299,13 +2316,14 @@ public class CharacterMenuScreen extends Screen {
 
                 // Structured Attribute & Level Scaling box (when present on NA / Skill / Burst!)
                 int ly = drawY + 14;
+                int lineMaxW = Math.max(40, (x + cardW - 5) - textX);
                 if (!c.statLines().isEmpty()) {
                     int boxH = c.statLines().size() * 9 + 3;
                     g.fill(textX - 1, ly - 1, x + cardW - 3, ly + boxH - 1, 0x880A101C);
                     g.outline(textX - 1, ly - 1, (x + cardW - 3) - (textX - 1), boxH, (c.accentColor() & 0x00FFFFFF) | 0x55000000);
                     int sy = ly + 1;
                     for (String sLine : c.statLines()) {
-                        g.text(font, sLine, textX + 2, sy, c.statColor(), false);
+                        MenuTextRenderer.drawFit(g, font, sLine, textX + 2, sy, Math.max(40, lineMaxW - 3), c.statColor(), false);
                         sy += 9;
                     }
                     ly += boxH + 2;
@@ -2313,7 +2331,7 @@ public class CharacterMenuScreen extends Screen {
 
                 // Wrapped multi-line body text (zero truncation!)
                 for (String line : c.bodyLines()) {
-                    g.text(font, line, textX, ly, c.bodyColor(), false);
+                    MenuTextRenderer.drawFit(g, font, line, textX, ly, lineMaxW, c.bodyColor(), false);
                     ly += 9;
                 }
             }
@@ -2370,8 +2388,8 @@ public class CharacterMenuScreen extends Screen {
 
     private void renderConstellations(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
                                       CharacterInstance ci, CharacterDef def) {
-        g.text(font, fit(def.displayName() + " Constellations (C" + ci.constellation + "/6)", w),
-                x, y, 0xFFFFD740, true);
+        MenuTextRenderer.drawFit(g, font, def.displayName() + " Constellations (C" + ci.constellation + "/6)",
+                x, y, w, 0xFFFFD740, true);
         int availH = Math.max(120, assignY - (y + 13) - 3);
         int rowStep = Math.max(22, Math.min(30, availH / 6));
         int maxDescLines = rowStep >= 28 ? 2 : 1;
@@ -2381,51 +2399,14 @@ public class CharacterMenuScreen extends Screen {
             int ry = y + 13 + i * rowStep;
             int col = unlocked ? 0xFFFFE066 : 0xFF888899;
             String title = "C" + (i + 1) + " [" + (unlocked ? "★" : "Locked") + "] " + def.constellationNames()[i];
-            g.text(font, fit(title, w), x, ry, col, true);
+            MenuTextRenderer.drawFit(g, font, title, x, ry, w, col, true);
             int descCol = unlocked ? 0xFFDDEEFF : 0xFF777788;
-            if (maxDescLines == 1) {
-                g.text(font, fit(def.constellationDescs()[i], w - 8), x + 8, ry + 10, descCol, false);
-            } else {
-                drawWrapped(g, def.constellationDescs()[i], x + 8, ry + 10, w - 8, 2, descCol);
-            }
+            MenuTextRenderer.drawWrappedNoEllipsis(g, font, def.constellationDescs()[i], x + 8, ry + 10, w - 8, maxDescLines, 9, descCol, false);
         }
     }
 
     private void drawWrapped(GuiGraphicsExtractor g, String text, int x, int y, int maxPx, int maxLines, int color) {
-        if (text == null || text.isEmpty() || maxPx <= 0 || maxLines <= 0) return;
-        String[] words = text.split("\\s+");
-        StringBuilder current = new StringBuilder();
-        int lineIdx = 0;
-        for (int i = 0; i < words.length; i++) {
-            String word = words[i];
-            String candidate = current.isEmpty() ? word : current + " " + word;
-            if (font.width(candidate) <= maxPx) {
-                current.setLength(0);
-                current.append(candidate);
-            } else {
-                if (lineIdx == maxLines - 1) {
-                    StringBuilder rest = new StringBuilder(current);
-                    for (int j = i; j < words.length; j++) {
-                        if (!rest.isEmpty()) rest.append(' ');
-                        rest.append(words[j]);
-                    }
-                    g.text(font, fit(rest.toString(), maxPx), x, y + lineIdx * 9, color, false);
-                    return;
-                }
-                if (!current.isEmpty()) {
-                    g.text(font, current.toString(), x, y + lineIdx * 9, color, false);
-                    lineIdx++;
-                    current.setLength(0);
-                    current.append(word);
-                } else {
-                    g.text(font, fit(word, maxPx), x, y + lineIdx * 9, color, false);
-                    lineIdx++;
-                }
-            }
-        }
-        if (!current.isEmpty() && lineIdx < maxLines) {
-            g.text(font, fit(current.toString(), maxPx), x, y + lineIdx * 9, color, false);
-        }
+        MenuTextRenderer.drawWrappedNoEllipsis(g, font, text, x, y, maxPx, maxLines, 9, color, false);
     }
 
     private int drawItemMatChip(GuiGraphicsExtractor g, int x, int y, Item item, String label, int color, int maxRightX) {
@@ -2437,38 +2418,20 @@ public class CharacterMenuScreen extends Screen {
         g.pose().scale(sc, sc);
         g.fakeItem(new ItemStack(item), 0, 0);
         g.pose().popMatrix();
-        String fitted = fit(label, Math.max(0, maxRightX - (x + iconSize + 2)));
-        g.text(font, fitted, x + iconSize + 2, y + 2, color, false);
-        return x + iconSize + 2 + font.width(fitted) + 8;
+        int availW = Math.max(0, maxRightX - (x + iconSize + 2));
+        MenuTextRenderer.drawFit(g, font, label, x + iconSize + 2, y + 2, availW, color, false);
+        int usedW = Math.min(availW, font.width(label));
+        return x + iconSize + 2 + usedW + 8;
     }
 
     private int drawTexMatChip(GuiGraphicsExtractor g, int x, int y, Identifier tex, String label, int color, int maxRightX) {
         if (x + 16 >= maxRightX) return x;
         int iconSize = 12;
         g.blit(GuiPipeline.TEXTURED, tex, x, y, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
-        String fitted = fit(label, Math.max(0, maxRightX - (x + iconSize + 2)));
-        g.text(font, fitted, x + iconSize + 2, y + 2, color, false);
-        return x + iconSize + 2 + font.width(fitted) + 8;
-    }
-
-    private String fit(String text, int maxPx) {
-        if (text == null || text.isEmpty() || maxPx <= 0) return "";
-        if (this.font == null) return text;
-        if (this.font.width(text) <= maxPx) return text;
-        String ell = "...";
-        int ellW = this.font.width(ell);
-        if (maxPx <= ellW) return this.font.plainSubstrByWidth(text, maxPx);
-        return this.font.plainSubstrByWidth(text, maxPx - ellW) + ell;
-    }
-
-    private String fitMiddle(String prefix, String middle, String suffix, int maxPx) {
-        if (this.font == null) return prefix + middle + suffix;
-        String full = prefix + middle + suffix;
-        if (this.font.width(full) <= maxPx) return full;
-        int fixedW = this.font.width(prefix) + this.font.width(suffix);
-        int availMid = maxPx - fixedW;
-        if (availMid <= 8) return fit(full, maxPx);
-        return prefix + fit(middle, availMid) + suffix;
+        int availW = Math.max(0, maxRightX - (x + iconSize + 2));
+        MenuTextRenderer.drawFit(g, font, label, x + iconSize + 2, y + 2, availW, color, false);
+        int usedW = Math.min(availW, font.width(label));
+        return x + iconSize + 2 + usedW + 8;
     }
 
     private int findPartyIndex(PlayerGenshinData data, String charId) {
@@ -2479,7 +2442,7 @@ public class CharacterMenuScreen extends Screen {
     }
 
     private void renderTeamPresets(GuiGraphicsExtractor g, int x, int y, int w, PlayerGenshinData data) {
-        g.text(font, fit("Active Party (Multi-Traveler teams supported!):", w), x, y, 0xFFFFD966, true);
+        MenuTextRenderer.drawFit(g, font, "Active Party (Multi-Traveler teams supported!):", x, y, w, 0xFFFFD966, true);
         int curSlotW = (w - 9) / 4;
         for (int s = 0; s < 4; s++) {
             String cid = data.party[s];
@@ -2489,7 +2452,7 @@ public class CharacterMenuScreen extends Screen {
             g.outline(sx, y + 10, curSlotW, 14, d.element().argbColor());
             g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getPortraitForCharacter(cid),
                     sx + 1, y + 11, 0f, 0f, 12, 12, 12, 12);
-            g.text(font, fit(d.displayName(), curSlotW - 16), sx + 15, y + 13, 0xFFEEEEEE, false);
+            MenuTextRenderer.drawFit(g, font, d.displayName(), sx + 15, y + 13, curSlotW - 16, 0xFFEEEEEE, false);
         }
 
         g.text(font, "Team Presets (1-6):", x, y + 29, 0xFF88EEFF, true);
@@ -2504,7 +2467,7 @@ public class CharacterMenuScreen extends Screen {
 
             String pname = (data.teamPresetNames[p] != null && !data.teamPresetNames[p].isBlank())
                     ? data.teamPresetNames[p] : ("Team " + (p + 1));
-            g.text(font, fit((p + 1) + ". " + pname, 76), x + 4, ry + 7, has ? 0xFFFFE088 : 0xFF888899, true);
+            MenuTextRenderer.drawFit(g, font, (p + 1) + ". " + pname, x + 4, ry + 7, 76, has ? 0xFFFFE088 : 0xFF888899, true);
 
             if (has) {
                 int px = x + 82;
@@ -2780,7 +2743,7 @@ public class CharacterMenuScreen extends Screen {
             int tx = x + 2 + iconSize + 1;
             int availW = Math.max(0, x + w - tx - 2);
             if (availW >= 8) {
-                g.text(font, fit(tag, availW), tx, y + (h - 8) / 2, selected ? 0xFFFFFFFF : 0xFFFFF0C8, true);
+                MenuTextRenderer.drawFit(g, font, tag, tx, y + (h - 8) / 2, availW, selected ? 0xFFFFFFFF : 0xFFFFF0C8, true);
             }
 
             if (isHovered() || selected) {
@@ -2833,9 +2796,10 @@ public class CharacterMenuScreen extends Screen {
             int iconSize = Math.min(12, Math.max(10, h - 4));
             int gap = hasIcon ? 2 : 0;
             int maxTextW = Math.max(4, w - 6 - (hasIcon ? iconSize + gap : 0));
-            String fitted = fit(label, maxTextW);
-            int textW = font.width(fitted);
-            int contentW = (hasIcon ? iconSize + gap : 0) + textW;
+            int rawTextW = font.width(label);
+            float textScale = MenuTextRenderer.computeFitScale(rawTextW, maxTextW);
+            int drawnTextW = Math.min(maxTextW, Math.round(rawTextW * textScale));
+            int contentW = (hasIcon ? iconSize + gap : 0) + drawnTextW;
             int startX = x + Math.max(3, (w - contentW) / 2);
 
             if (iconItem != null) {
@@ -2854,7 +2818,7 @@ public class CharacterMenuScreen extends Screen {
             int tx = startX + (hasIcon ? iconSize + gap : 0);
             int ty = y + (h - 8) / 2;
             int textCol = this.active ? (this.isHovered() ? 0xFFFFFFA0 : 0xFFFFFFFF) : 0xFFA0A0A0;
-            g.text(font, fitted, tx, ty, textCol, true);
+            MenuTextRenderer.drawFit(g, font, label, tx, ty, maxTextW, textCol, true);
         }
 
         @Override

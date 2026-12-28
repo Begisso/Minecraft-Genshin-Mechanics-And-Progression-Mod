@@ -292,41 +292,47 @@ public final class InlineIconTextRenderer {
     }
 
     /**
-     * Draws {@code text} with crisp inline item/material icons, cleanly fitting within {@code maxPx}.
+     * Draws {@code text} with crisp inline item/material icons, cleanly scaling down if needed so
+     * 100% of the text fits within {@code maxPx} with ZERO "..." truncation!
      * Returns the final X position after drawing.
      */
     public static int draw(GuiGraphicsExtractor g, Font font, String text, int x, int y,
                            int maxPx, int color, boolean shadow, int iconSize) {
         if (text == null || text.isEmpty() || maxPx <= 0) return x;
-        int curX = x;
-        int maxRight = x + maxPx;
-        int ellW = font.width("...");
         List<Segment> segs = tokenize(text);
-
-        for (int i = 0; i < segs.size(); i++) {
-            Segment seg = segs.get(i);
-            if (seg.iconBefore != null) {
-                if (curX + iconSize + 2 + ellW > maxRight) {
-                    if (curX + ellW <= maxRight) g.text(font, "...", curX, y, color, shadow);
-                    return maxRight;
+        int totalW = 0;
+        for (Segment seg : segs) {
+            if (seg.iconBefore != null) totalW += iconSize + 2;
+            totalW += font.width(seg.text);
+        }
+        float scale = MenuTextRenderer.computeFitScale(totalW, maxPx);
+        if (scale >= 0.999f) {
+            int curX = x;
+            for (Segment seg : segs) {
+                if (seg.iconBefore != null) {
+                    drawIcon(g, seg.iconBefore, curX, y - 1, iconSize);
+                    curX += iconSize + 2;
                 }
-                drawIcon(g, seg.iconBefore, curX, y - 1, iconSize);
+                g.text(font, seg.text, curX, y, color, shadow);
+                curX += font.width(seg.text);
+            }
+            return curX;
+        }
+        float yOff = (8.0f - 8.0f * scale) * 0.5f;
+        g.pose().pushMatrix();
+        g.pose().translate(x, y + yOff);
+        g.pose().scale(scale, scale);
+        int curX = 0;
+        for (Segment seg : segs) {
+            if (seg.iconBefore != null) {
+                drawIcon(g, seg.iconBefore, curX, -1, iconSize);
                 curX += iconSize + 2;
             }
-            int tw = font.width(seg.text);
-            int remaining = maxRight - curX;
-            if (tw <= remaining) {
-                g.text(font, seg.text, curX, y, color, shadow);
-                curX += tw;
-            } else {
-                String cut = remaining > ellW
-                        ? font.plainSubstrByWidth(seg.text, remaining - ellW) + "..."
-                        : font.plainSubstrByWidth(seg.text, Math.max(0, remaining));
-                g.text(font, cut, curX, y, color, shadow);
-                return maxRight;
-            }
+            g.text(font, seg.text, curX, 0, color, shadow);
+            curX += font.width(seg.text);
         }
-        return curX;
+        g.pose().popMatrix();
+        return x + Math.min(maxPx, Math.round(curX * scale));
     }
 
     /**

@@ -137,12 +137,8 @@ public abstract class CraftingScreenMixin extends AbstractRecipeBookScreen<Craft
         g.outline(px, py, pw, ph, card.accentArgb());
 
         String title = card.title() + " (" + (idx + 1) + "/" + all.size() + ")";
-        int maxTitleW = pw - 48;
-        if (this.font.width(title) > maxTitleW) {
-            title = this.font.plainSubstrByWidth(title, Math.max(10, maxTitleW - 8)) + "..";
-        }
-        int tx = px + (pw - this.font.width(title)) / 2;
-        g.text(this.font, title, tx, py + 7, card.accentArgb(), true);
+        com.genshincraft.client.ui.MenuTextRenderer.drawCenteredFit(
+                g, this.font, title, px + 22, py + 7, pw - 44, card.accentArgb(), true);
 
         int mx = (this.minecraft != null && this.minecraft.getWindow() != null)
                 ? (int) Math.round(this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow())) : -1000;

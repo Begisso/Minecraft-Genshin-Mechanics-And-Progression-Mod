@@ -8,6 +8,7 @@ import com.genshincraft.client.sound.GenshinClientSounds;
 import com.genshincraft.client.ui.ClientRecipeGridTooltip;
 import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.client.ui.InlineIconTextRenderer;
+import com.genshincraft.client.ui.MenuTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.element.Element;
 import com.genshincraft.gacha.BannerDef;
@@ -157,7 +158,7 @@ public class WishScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        addRenderableWidget(Button.builder(Component.literal(fit(filterLabel(), 106)), b -> {
+        addRenderableWidget(Button.builder(Component.literal(filterLabel()), b -> {
             filterIdx = (filterIdx + 1) % 10;
             bannerPage = 0;
             GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
@@ -186,15 +187,15 @@ public class WishScreen extends Screen {
                 CharacterDef cDef = CharacterRegistry.get(bDef.featuredFiveStars().get(0));
                 Integer ed = editions.get(bid);
                 String suffix = ed != null ? " #" + ed : "";
-                rawLabel = fitMiddle(prefix, cDef.displayName(), suffix, 88);
+                rawLabel = prefix + cDef.displayName() + suffix;
             } else if (bDef.kind() == BannerDef.BannerKind.WEAPON_EVENT && !bDef.featuredFiveStars().isEmpty()) {
                 String wid = bDef.featuredFiveStars().get(0);
                 Integer ed = editions.get(bid);
                 String suffix = ed != null ? " #" + ed : "";
                 String name = BannerRegistry.isWeaponBannerId(bid) ? WeaponRegistry.get(wid).displayName() : "Weapons";
-                rawLabel = fitMiddle(prefix, name, suffix, 88);
+                rawLabel = prefix + name + suffix;
             } else {
-                rawLabel = fit(prefix + "Standard", 88);
+                rawLabel = prefix + "Standard";
             }
             Button btn = Button.builder(Component.literal(rawLabel), b -> {
                 selectedBannerId = bid;
@@ -229,11 +230,11 @@ public class WishScreen extends Screen {
         int b3W = Math.min(76, (rightW - gap * 3) * 24 / 100);
         int b4W = rightW - b1W - b2W - b3W - gap * 3;
 
-        addRenderableWidget(Button.builder(Component.literal(fit("5 Glit->Fate", b1W - 4)), b ->
+        addRenderableWidget(Button.builder(Component.literal("5 Glit->Fate"), b ->
                 ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload("BUY_FATE_STARGLITTER", "", "", 1))
         ).bounds(cx, btnY, b1W, 19).build());
 
-        addRenderableWidget(Button.builder(Component.literal(fit("5 Dust->10 Pwd", b2W - 4)), b ->
+        addRenderableWidget(Button.builder(Component.literal("5 Dust->10 Pwd"), b ->
                 ClientPlayNetworking.send(new GenshinNetworking.CharacterActionPayload("BUY_POWDER_STARDUST", "", "", 1))
         ).bounds(cx + b1W + gap, btnY, b2W, 19).build());
 
@@ -255,11 +256,11 @@ public class WishScreen extends Screen {
                 }).bounds(cx + rightW - 50, top + 77, 46, 16).build());
             }
 
-            addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×1", b3W - 6)), b -> {
+            addRenderableWidget(Button.builder(Component.literal("★ Wish ×1"), b -> {
                 ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 1));
             }).bounds(cx + b1W + gap + b2W + gap, btnY, b3W, 19).build());
 
-            addRenderableWidget(Button.builder(Component.literal(fit("★ Wish ×10", b4W - 6)), b -> {
+            addRenderableWidget(Button.builder(Component.literal("★ Wish ×10"), b -> {
                 ClientPlayNetworking.send(new GenshinNetworking.PerformWishPayload(selectedBannerId, targetId, 10));
             }).bounds(cx + b1W + gap + b2W + gap + b3W + gap, btnY, b4W, 19).build());
         }
@@ -296,7 +297,7 @@ public class WishScreen extends Screen {
         g.outline(left, top, panelW, panelH, borderCol);
         g.fill(left + 124, top, left + 125, top + panelH, 0x55FFFFFF);
 
-        g.text(font, fit("Banners (" + data.unlockedBanners.size() + ")", 114), left + 7, top + 6, 0xFFFFD966, true);
+        MenuTextRenderer.drawFit(g, font, "Banners (" + data.unlockedBanners.size() + ")", left + 7, top + 6, 114, 0xFFFFD966, true);
         List<String> visible = filteredBanners(data);
         int perPage = bannersPerPage(top, panelH);
         int totalPages = Math.max(1, (visible.size() + perPage - 1) / perPage);
@@ -330,22 +331,22 @@ public class WishScreen extends Screen {
 
         if (selectedBannerId.isEmpty()) {
             int maxW = rightW - 10;
-            g.text(font, fit("No Wish Banners Discovered Yet!", maxW), cx + 4, top + 12, 0xFFFFD740, true);
-            g.text(font, fit("Find individual 5★ Character Banners in chests:", maxW), cx + 4, top + 26, 0xFFCCCCCC, false);
-            g.text(font, fit("- Villages / Dungeons -> Mondstadt 5★", maxW), cx + 4, top + 40, 0xFF64E2B7, false);
-            g.text(font, fit("- Mineshafts / Strongholds -> Liyue 5★", maxW), cx + 4, top + 52, 0xFFF3BA44, false);
-            g.text(font, fit("- Shipwrecks / Portals -> Inazuma 5★", maxW), cx + 4, top + 64, 0xFFB86BFF, false);
-            g.text(font, fit("- Temples / Pyramids / Mansions -> Sumeru 5★", maxW), cx + 4, top + 76, 0xFF9BE043, false);
-            g.text(font, fit("- Treasure / Ruins / Trials -> Fontaine 5★", maxW), cx + 4, top + 88, 0xFF39B5FF, false);
-            g.text(font, fit("- Nether / Bastions / Ancient Cities -> Natlan 5★", maxW), cx + 4, top + 100, 0xFFFF6830, false);
-            g.text(font, fit("- Snowy Villages / Igloos -> Snezhnaya 5★", maxW), cx + 4, top + 112, 0xFF9BE8FF, false);
+            MenuTextRenderer.drawFit(g, font, "No Wish Banners Discovered Yet!", cx + 4, top + 12, maxW, 0xFFFFD740, true);
+            MenuTextRenderer.drawFit(g, font, "Find individual 5★ Character Banners in chests:", cx + 4, top + 26, maxW, 0xFFCCCCCC, false);
+            MenuTextRenderer.drawFit(g, font, "- Villages / Dungeons -> Mondstadt 5★", cx + 4, top + 40, maxW, 0xFF64E2B7, false);
+            MenuTextRenderer.drawFit(g, font, "- Mineshafts / Strongholds -> Liyue 5★", cx + 4, top + 52, maxW, 0xFFF3BA44, false);
+            MenuTextRenderer.drawFit(g, font, "- Shipwrecks / Portals -> Inazuma 5★", cx + 4, top + 64, maxW, 0xFFB86BFF, false);
+            MenuTextRenderer.drawFit(g, font, "- Temples / Pyramids / Mansions -> Sumeru 5★", cx + 4, top + 76, maxW, 0xFF9BE043, false);
+            MenuTextRenderer.drawFit(g, font, "- Treasure / Ruins / Trials -> Fontaine 5★", cx + 4, top + 88, maxW, 0xFF39B5FF, false);
+            MenuTextRenderer.drawFit(g, font, "- Nether / Bastions / Ancient Cities -> Natlan 5★", cx + 4, top + 100, maxW, 0xFFFF6830, false);
+            MenuTextRenderer.drawFit(g, font, "- Snowy Villages / Igloos -> Snezhnaya 5★", cx + 4, top + 112, maxW, 0xFF9BE8FF, false);
 
             int tipY = top + 126;
             tipY = drawWrapped(g, "Duplicate character banners roll DIFFERENT 4★ trios!", cx + 4, tipY, maxW, btnY - 4, 0xFFD499FF, true) + 2;
             tipY = drawWrapped(g, "Pity is SHARED across ALL banners per player!", cx + 4, tipY, maxW, btnY - 4, 0xFF99FFCC, true) + 4;
             CraftableRecipeCatalog.RecipeCard fateCard = CraftableRecipeCatalog.findById("intertwined_fate");
             if (fateCard != null && tipY + ClientRecipeGridTooltip.interactiveGridHeight() + 14 <= btnY) {
-                g.text(font, fit("✦ Craft Intertwined Fate:", maxW), cx + 4, tipY, 0xFF70D6FF, true);
+                MenuTextRenderer.drawFit(g, font, "✦ Craft Intertwined Fate:", cx + 4, tipY, maxW, 0xFF70D6FF, true);
                 int mx = (this.minecraft != null && this.minecraft.getWindow() != null)
                         ? (int) Math.round(this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow())) : -1000;
                 int my = (this.minecraft != null && this.minecraft.getWindow() != null)
@@ -375,12 +376,12 @@ public class WishScreen extends Screen {
 
                 Integer ed = editions.get(selectedBannerId);
                 String title = banner.displayName() + (ed != null ? " [#" + ed + "]" : "");
-                g.text(font, fit(title, hdrTextW), cx + 52, top + 11, themeCol, true);
-                g.text(font, fit("5★: " + cDef.displayName() + " (" + cDef.element().displayName() + " " + cDef.weaponType().displayName() + ")", hdrTextW),
-                        cx + 52, top + 24, 0xFFFFD740, false);
+                MenuTextRenderer.drawFit(g, font, title, cx + 52, top + 11, hdrTextW, themeCol, true);
+                MenuTextRenderer.drawFit(g, font, "5★: " + cDef.displayName() + " (" + cDef.element().displayName() + " " + cDef.weaponType().displayName() + ")",
+                        cx + 52, top + 24, hdrTextW, 0xFFFFD740, false);
                 String guar = pool.fiveStarGuaranteed ? "★ GUARANTEED" : "50/50";
-                g.text(font, fit("Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10", hdrTextW),
-                        cx + 52, top + 38, 0xFFFFE088, false);
+                MenuTextRenderer.drawFit(g, font, "Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10",
+                        cx + 52, top + 38, hdrTextW, 0xFFFFE088, false);
             } else if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
                 String wid = currentWeaponTargetId(banner);
                 var wDef = WeaponRegistry.get(wid);
@@ -388,27 +389,27 @@ public class WishScreen extends Screen {
                 String title = banner.displayName() + (ed != null ? " [#" + ed + "]" : "");
                 g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(wid), cx + 6, top + 13, 0f, 0f, 38, 38, 38, 38);
                 g.outline(cx + 5, top + 12, 40, 40, 0xFFEAC85C);
-                g.text(font, fit(title, hdrTextW), cx + 52, top + 11, 0xFFEAC85C, true);
-                g.text(font, fit("5★: " + wDef.displayName() + " (" + wDef.weaponType().displayName() + " · " + wDef.secondaryStat().label() + ")", hdrTextW),
-                        cx + 52, top + 24, 0xFFFFD740, false);
+                MenuTextRenderer.drawFit(g, font, title, cx + 52, top + 11, hdrTextW, 0xFFEAC85C, true);
+                MenuTextRenderer.drawFit(g, font, "5★: " + wDef.displayName() + " (" + wDef.weaponType().displayName() + " · " + wDef.secondaryStat().label() + ")",
+                        cx + 52, top + 24, hdrTextW, 0xFFFFD740, false);
                 String guar = pool.fiveStarGuaranteed ? "★ GUARANTEED" : "75/25";
-                g.text(font, fit("Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10", hdrTextW),
-                        cx + 52, top + 38, 0xFFFFE088, false);
+                MenuTextRenderer.drawFit(g, font, "Pity: " + pool.fiveStarPity + "/" + hardPity + " (" + guar + ") | 4★: " + pool.fourStarPity + "/10",
+                        cx + 52, top + 38, hdrTextW, 0xFFFFE088, false);
             } else {
                 g.fill(cx + 6, top + 13, cx + 44, top + 51, 0xCC24345E);
                 g.outline(cx + 5, top + 12, 40, 40, 0xFF6B8BFF);
                 g.text(font, "★", cx + 21, top + 28, 0xFFFFD740, true);
-                g.text(font, fit(banner.displayName(), hdrTextW), cx + 52, top + 11, 0xFF8AB4FF, true);
-                g.text(font, fit("All Standard 5★ Characters & Weapons", hdrTextW), cx + 52, top + 24, 0xFFDDDDFF, false);
-                g.text(font, fit("Pity: " + pool.fiveStarPity + "/" + hardPity + " | 4★ Pity: " + pool.fourStarPity + "/10", hdrTextW),
-                        cx + 52, top + 38, 0xFFFFE088, false);
+                MenuTextRenderer.drawFit(g, font, banner.displayName(), cx + 52, top + 11, hdrTextW, 0xFF8AB4FF, true);
+                MenuTextRenderer.drawFit(g, font, "All Standard 5★ Characters & Weapons", cx + 52, top + 24, hdrTextW, 0xFFDDDDFF, false);
+                MenuTextRenderer.drawFit(g, font, "Pity: " + pool.fiveStarPity + "/" + hardPity + " | 4★ Pity: " + pool.fourStarPity + "/10",
+                        cx + 52, top + 38, hdrTextW, 0xFFFFE088, false);
             }
 
             // Middle Rate-Up / Pool box
             g.fill(cx, top + 62, cx + rightW, top + 98, 0xB8181D30);
             g.outline(cx, top + 62, rightW, 36, 0x886878AA);
             if (banner.kind() == BannerDef.BannerKind.CHARACTER_EVENT) {
-                g.text(font, fit("★ 4★ Rate-Ups on THIS Banner (50% on 4★):", rightW - 10), cx + 5, top + 65, 0xFFD499FF, true);
+                MenuTextRenderer.drawFit(g, font, "★ 4★ Rate-Ups on THIS Banner (50% on 4★):", cx + 5, top + 65, rightW - 10, 0xFFD499FF, true);
                 List<String> fours = banner.featuredFourStars();
                 int slotW = (rightW - 12) / 3;
                 for (int i = 0; i < Math.min(3, fours.size()); i++) {
@@ -418,11 +419,11 @@ public class WishScreen extends Screen {
                     int fy = top + 77;
                     g.fill(fx, fy, fx + slotW, fy + 18, 0xCC1E2438);
                     g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getPortraitForCharacter(fid), fx + 1, fy + 1, 0f, 0f, 16, 16, 16, 16);
-                    g.text(font, fit(fDef.displayName(), slotW - 22), fx + 20, fy + 5, fDef.element().argbColor(), true);
+                    MenuTextRenderer.drawFit(g, font, fDef.displayName(), fx + 20, fy + 5, slotW - 22, fDef.element().argbColor(), true);
                 }
             } else if (banner.kind() == BannerDef.BannerKind.WEAPON_EVENT) {
                 if (BannerRegistry.isWeaponBannerId(selectedBannerId)) {
-                    g.text(font, fit("★ 4★ Rate-Up Weapons (75% on 4★ · No Prototypes):", rightW - 10), cx + 5, top + 65, 0xFFD499FF, true);
+                    MenuTextRenderer.drawFit(g, font, "★ 4★ Rate-Up Weapons (75% on 4★ · No Prototypes):", cx + 5, top + 65, rightW - 10, 0xFFD499FF, true);
                     List<String> fours = banner.featuredFourStars();
                     int slotW = (rightW - 12) / 3;
                     for (int i = 0; i < Math.min(3, fours.size()); i++) {
@@ -432,22 +433,22 @@ public class WishScreen extends Screen {
                         int fy = top + 77;
                         g.fill(fx, fy, fx + slotW, fy + 18, 0xCC1E2438);
                         g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.getWeaponIcon(fwId), fx + 1, fy + 1, 0f, 0f, 16, 16, 16, 16);
-                        g.text(font, fit(fwDef.displayName(), slotW - 22), fx + 20, fy + 5, 0xFFEAD0FF, true);
+                        MenuTextRenderer.drawFit(g, font, fwDef.displayName(), fx + 20, fy + 5, slotW - 22, 0xFFEAD0FF, true);
                     }
                 } else {
                     String wid = currentWeaponTargetId(banner);
                     int idx = Math.floorMod(targetWeaponIndex, Math.max(1, banner.featuredFiveStars().size())) + 1;
                     String suffix = " (" + idx + "/" + banner.featuredFiveStars().size() + ")";
                     int centerMaxW = Math.max(60, rightW - 108);
-                    String label = fitMiddle("", WeaponRegistry.get(wid).displayName(), suffix, centerMaxW);
-                    g.text(font, fit("Choose Featured 5★ Signature Weapon:", rightW - 10), cx + 5, top + 65, 0xFFEAC85C, false);
-                    g.text(font, label, cx + (rightW - font.width(label)) / 2, top + 81, 0xFFFFD740, true);
+                    String label = WeaponRegistry.get(wid).displayName() + suffix;
+                    MenuTextRenderer.drawFit(g, font, "Choose Featured 5★ Signature Weapon:", cx + 5, top + 65, rightW - 10, 0xFFEAC85C, false);
+                    MenuTextRenderer.drawCenteredFit(g, font, label, cx + (rightW - centerMaxW) / 2, top + 81, centerMaxW, 0xFFFFD740, true);
                 }
             } else {
                 int poolW = rightW - 10;
-                g.text(font, fit("Standard 5★: Diluc, Jean, Mona, Qiqi, Keqing,", poolW), cx + 5, top + 66, 0xFF99CCFF, false);
-                g.text(font, fit("Tighnari, Dehya, Mizuki + 5★ Weapons", poolW), cx + 5, top + 76, 0xFF99CCFF, false);
-                g.text(font, fit("+ All 4★ Characters & Weapons (Shared Pity)", poolW), cx + 5, top + 86, 0xFFCCCCCC, false);
+                MenuTextRenderer.drawFit(g, font, "Standard 5★: Diluc, Jean, Mona, Qiqi, Keqing,", cx + 5, top + 66, poolW, 0xFF99CCFF, false);
+                MenuTextRenderer.drawFit(g, font, "Tighnari, Dehya, Mizuki + 5★ Weapons", cx + 5, top + 76, poolW, 0xFF99CCFF, false);
+                MenuTextRenderer.drawFit(g, font, "+ All 4★ Characters & Weapons (Shared Pity)", cx + 5, top + 86, poolW, 0xFFCCCCCC, false);
             }
 
             // Currency line with official Fate, Starglitter, Stardust & Dust of Azoth Powder icons!
@@ -491,8 +492,8 @@ public class WishScreen extends Screen {
 
                     String prefix = rarity + "★ ";
                     String suffix = isChar ? (isNew ? " NEW" : (refund > 0 ? " +" + refund + "F" : " C" + c)) : "";
-                    String line = fitMiddle(prefix, name, suffix, cardW - iconSize - 7);
-                    g.text(font, line, px + iconSize + 5, py + (cardH - 8) / 2, txtCol, true);
+                    String line = prefix + name + suffix;
+                    MenuTextRenderer.drawFit(g, font, line, px + iconSize + 5, py + (cardH - 8) / 2, cardW - iconSize - 7, txtCol, true);
                 }
             } else {
                 int infoW = rightW - 8;
@@ -529,29 +530,10 @@ public class WishScreen extends Screen {
         if (x + 16 >= maxRightX) return x;
         int iconSize = 12;
         g.blit(GuiPipeline.TEXTURED, tex, x, y, 0f, 0f, iconSize, iconSize, iconSize, iconSize);
-        String fitted = fit(label, Math.max(0, maxRightX - (x + iconSize + 2)));
-        g.text(font, fitted, x + iconSize + 2, y + 2, color, true);
-        return x + iconSize + 2 + font.width(fitted) + 10;
-    }
-
-    private String fit(String text, int maxPx) {
-        if (text == null || text.isEmpty() || maxPx <= 0) return "";
-        if (this.font == null) return text;
-        if (this.font.width(text) <= maxPx) return text;
-        String ell = "...";
-        int ellW = this.font.width(ell);
-        if (maxPx <= ellW) return this.font.plainSubstrByWidth(text, maxPx);
-        return this.font.plainSubstrByWidth(text, maxPx - ellW) + ell;
-    }
-
-    private String fitMiddle(String prefix, String middle, String suffix, int maxPx) {
-        if (this.font == null) return prefix + middle + suffix;
-        String full = prefix + middle + suffix;
-        if (this.font.width(full) <= maxPx) return full;
-        int fixedW = this.font.width(prefix) + this.font.width(suffix);
-        int availMid = maxPx - fixedW;
-        if (availMid <= 8) return fit(full, maxPx);
-        return prefix + fit(middle, availMid) + suffix;
+        int availW = Math.max(0, maxRightX - (x + iconSize + 2));
+        MenuTextRenderer.drawFit(g, font, label, x + iconSize + 2, y + 2, availW, color, true);
+        int usedW = Math.min(availW, font.width(label));
+        return x + iconSize + 2 + usedW + 10;
     }
 
     @Override

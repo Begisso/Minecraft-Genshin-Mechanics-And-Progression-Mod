@@ -4,6 +4,7 @@ import com.genshincraft.character.CharacterRegistry;
 import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.client.sound.GenshinClientSounds;
+import com.genshincraft.client.ui.MenuTextRenderer;
 import com.genshincraft.data.PlayerGenshinData;
 import com.genshincraft.food.FoodDef;
 import com.genshincraft.food.FoodRegistry;
@@ -142,7 +143,7 @@ public class CookingBookScreen extends Screen {
             populateWidgets();
         }).bounds(left + pw - 202, top + 19, 86, 17).build());
 
-        addRenderableWidget(Button.builder(Component.literal(fit(filterLabel(), 102)), b -> {
+        addRenderableWidget(Button.builder(Component.literal(filterLabel()), b -> {
             categoryIdx = (categoryIdx + 1) % (FoodDef.Category.values().length + 1);
             page = 0;
             GenshinClientSounds.playUi(GenshinSounds.UI_TAB);
@@ -192,8 +193,8 @@ public class CookingBookScreen extends Screen {
         for (FoodDef d : FoodRegistry.allBaseDishes()) {
             if (d.starterUnlocked() || unlSet.contains(d.id())) unlockedCount++;
         }
-        g.text(font, fit("★ Genshin Furnace Cooking Recipes (" + unlockedCount + "/" + FoodRegistry.baseCount() + " Unlocked)", pw - 20),
-                left + 10, top + 7, 0xFFFFD966, true);
+        MenuTextRenderer.drawFit(g, font, "★ Genshin Furnace Cooking Recipes (" + unlockedCount + "/" + FoodRegistry.baseCount() + " Unlocked)",
+                left + 10, top + 7, pw - 20, 0xFFFFD966, true);
 
         List<FoodDef> list = filteredRecipes();
         int totalPages = Math.max(1, (list.size() + PER_PAGE - 1) / PER_PAGE);
@@ -224,8 +225,8 @@ public class CookingBookScreen extends Screen {
             int textMaxW = Math.max(80, cardW - ingAreaW - 44);
             String prefix = unl ? "" : "[Locked] ";
             String title = prefix + dish.displayName() + " (" + dish.rarity() + "★)";
-            g.text(font, fit(title, textMaxW), left + 38, y + 3, unl ? dish.rarityArgb() : 0xFFAAA0B8, true);
-            g.text(font, fit(dish.effectSummary(), textMaxW), left + 38, y + 13, unl ? 0xFF99FFBB : 0xFF889999, false);
+            MenuTextRenderer.drawFit(g, font, title, left + 38, y + 3, textMaxW, unl ? dish.rarityArgb() : 0xFFAAA0B8, true);
+            MenuTextRenderer.drawFit(g, font, dish.effectSummary(), left + 38, y + 13, textMaxW, unl ? 0xFF99FFBB : 0xFF889999, false);
 
             List<FoodDef> specs = FoodRegistry.specialtiesForBase(dish.id());
             if (!specs.isEmpty()) {
@@ -233,7 +234,7 @@ public class CookingBookScreen extends Screen {
                 String cName = CharacterRegistry.exists(sp.specialtyCharId())
                         ? CharacterRegistry.get(sp.specialtyCharId()).displayName()
                         : sp.specialtyCharId();
-                g.text(font, fit("★ " + cName + ": " + sp.displayName(), textMaxW), left + 38, y + 22, 0xFFFFD740, false);
+                MenuTextRenderer.drawFit(g, font, "★ " + cName + ": " + sp.displayName(), left + 38, y + 22, textMaxW, 0xFFFFD740, false);
             }
 
             if (mx >= left + 10 && mx <= left + 36 && my >= y + 2 && my <= y + rowH - 4) {
@@ -270,7 +271,7 @@ public class CookingBookScreen extends Screen {
         }
 
         String pageTxt = "Page " + (page + 1) + "/" + totalPages + " (" + list.size() + " dishes) · Scroll/Hover icons for names!";
-        g.text(font, fit(pageTxt, pw - 180), left + 118, top + ph - 17, 0xFFCCCCCC, false);
+        MenuTextRenderer.drawFit(g, font, pageTxt, left + 118, top + ph - 17, pw - 180, 0xFFCCCCCC, false);
 
         super.extractRenderState(g);
 
@@ -313,15 +314,6 @@ public class CookingBookScreen extends Screen {
             if (searchBox.keyPressed(event)) return true;
         }
         return super.keyPressed(event);
-    }
-
-    private String fit(String s, int maxPx) {
-        if (s == null || s.isEmpty() || maxPx <= 0) return "";
-        if (this.font == null || this.font.width(s) <= maxPx) return s;
-        String ell = "...";
-        int ew = this.font.width(ell);
-        if (maxPx <= ew) return this.font.plainSubstrByWidth(s, maxPx);
-        return this.font.plainSubstrByWidth(s, maxPx - ew) + ell;
     }
 
     @Override

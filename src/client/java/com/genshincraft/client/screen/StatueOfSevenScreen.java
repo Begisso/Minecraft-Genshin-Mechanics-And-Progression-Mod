@@ -5,6 +5,7 @@ import com.genshincraft.client.ClientGenshinState;
 import com.genshincraft.client.skin.CharacterSkinManager;
 import com.genshincraft.client.sound.GenshinClientSounds;
 import com.genshincraft.client.ui.ClientRecipeGridTooltip;
+import com.genshincraft.client.ui.MenuTextRenderer;
 import com.genshincraft.item.CraftableRecipeCatalog;
 import com.genshincraft.sound.GenshinSounds;
 import com.genshincraft.data.GenshinWorldData;
@@ -113,7 +114,7 @@ public class StatueOfSevenScreen extends Screen {
         boolean inCombat = data.combatSwapLockTicks > 0 && (this.minecraft == null || this.minecraft.player == null || !this.minecraft.player.isCreative());
         String healLbl = !isStandingAtStatue() ? "Visit Statue to Heal"
                 : (inCombat ? "In Combat (Locked)" : "✦ Heal & Revive Party");
-        Button healBtn = Button.builder(Component.literal(fit(healLbl, 134)), b ->
+        Button healBtn = Button.builder(Component.literal(healLbl), b ->
                 sendAction("STATUE_HEAL", "", "", 0)
         ).bounds(left + panelW - 144, top + 18, 136, 18).build();
         healBtn.active = isStandingAtStatue() && !inCombat && data.statueStoredHeal >= 0.5f;
@@ -237,12 +238,12 @@ public class StatueOfSevenScreen extends Screen {
         g.blit(GuiPipeline.TEXTURED, CharacterSkinManager.STATUE_OF_THE_SEVEN_ICON,
                 left + 8, top + 6, 0f, 0f, 24, 24, 24, 24);
         String title = "Statue of the Seven — Resonance Lv." + statueLvl + "/10";
-        g.text(font, fit(title, panelW - 185), left + 36, top + 7, 0xFF77F0FF, true);
+        MenuTextRenderer.drawFit(g, font, title, left + 36, top + 7, panelW - 185, 0xFF77F0FF, true);
 
         String rangeStr = Double.isInfinite(maxDist) ? "UNLIMITED · ALL/MODDED DIMS"
                 : (String.format("%.0fm", maxDist) + (statueLvl >= 5 ? " · Nether/End Cross-Dim" : " · Overworld"));
         String sub = "Traveler Mastery " + mastery + "/49 · Range: " + rangeStr;
-        g.text(font, fit(sub, panelW - 185), left + 36, top + 19, 0xFFC8E8F8, false);
+        MenuTextRenderer.drawFit(g, font, sub, left + 36, top + 19, panelW - 185, 0xFFC8E8F8, false);
 
         // Stored Healing Pool progress bar (top right, above Heal button)
         int barW = 136;
@@ -275,7 +276,7 @@ public class StatueOfSevenScreen extends Screen {
 
         if (statues.isEmpty()) {
             String msg = "No Statues of the Seven deployed yet! Craft one in a Crafting Table:";
-            g.text(font, fit(msg, panelW - 20), left + Math.max(10, (panelW - font.width(msg)) / 2), listTop + 8, 0xFFFFD966, true);
+            MenuTextRenderer.drawCenteredFit(g, font, msg, left + 10, listTop + 8, panelW - 20, 0xFFFFD966, true);
             CraftableRecipeCatalog.RecipeCard statueCard = CraftableRecipeCatalog.findById("statue_of_the_seven");
             if (statueCard != null) {
                 int gridW = ClientRecipeGridTooltip.interactiveGridWidth();
@@ -321,8 +322,8 @@ public class StatueOfSevenScreen extends Screen {
                     left + 11, ry + 3, 0f, 0f, 16, 16, 16, 16);
 
             int textMaxW = panelW - 110;
-            g.text(font, fit(rec.name() + " [" + GenshinWorldData.shortDimName(rec.dimensionId()) + "]", textMaxW),
-                    left + 30, ry + 2, isHere ? 0xFF77FFFF : 0xFFE8F4FF, true);
+            MenuTextRenderer.drawFit(g, font, rec.name() + " [" + GenshinWorldData.shortDimName(rec.dimensionId()) + "]",
+                    left + 30, ry + 2, textMaxW, isHere ? 0xFF77FFFF : 0xFFE8F4FF, true);
 
             String distStr;
             if (!curDim.equals(rec.dimensionId())) {
@@ -333,15 +334,15 @@ public class StatueOfSevenScreen extends Screen {
             }
             String subLine = (!isHere && !valid.allowed()) ? valid.reason() : distStr;
             int subCol = (!isHere && !valid.allowed()) ? 0xFFFF8877 : 0xFFA8C4D8;
-            g.text(font, fit(subLine, textMaxW), left + 30, ry + 12, subCol, false);
+            MenuTextRenderer.drawFit(g, font, subLine, left + 30, ry + 12, textMaxW, subCol, false);
         }
     }
 
     private void renderOculiMastery(GuiGraphicsExtractor g, int left, int top, int panelW, int panelH,
                                     PlayerGenshinData data, int mastery, int statueLvl) {
         int y = top + 64;
-        g.text(font, fit("Unlock Traveler Elements (20 Oculi) & Constellations (40/60/80/100/120/140):", panelW - 16),
-                left + 8, y, 0xFFFFE088, true);
+        MenuTextRenderer.drawFit(g, font, "Unlock Traveler Elements (20 Oculi) & Constellations (40/60/80/100/120/140):",
+                left + 8, y, panelW - 16, 0xFFFFE088, true);
         y += 13;
 
         Element[] seven = Element.sevenElements();
@@ -366,7 +367,7 @@ public class StatueOfSevenScreen extends Screen {
             int pts = unlocked ? (1 + cLvl) : 0;
 
             g.text(font, name, left + 30, ry + 5, el.argbColor(), true);
-            g.text(font, fit(status, 150), left + 115, ry + 5, unlocked ? 0xFF99FFCC : 0xFF99AABB, false);
+            MenuTextRenderer.drawFit(g, font, status, left + 115, ry + 5, 150, unlocked ? 0xFF99FFCC : 0xFF99AABB, false);
             String rightTxt = prog + " (+" + pts + " pts)";
             g.text(font, rightTxt, left + panelW - 12 - font.width(rightTxt), ry + 5,
                     unlocked ? 0xFFFFE066 : 0xFFAAAAAA, false);
@@ -378,7 +379,7 @@ public class StatueOfSevenScreen extends Screen {
                 : (statueLvl >= 5
                 ? "✦ Mid Lv." + statueLvl + ": Nether & End cross-dim TP active! Reach 47 pts for All/Modded Dims."
                 : "Lv." + statueLvl + ": Reach 18 pts (Lv.5) for Nether/End TP · 47 pts (Lv.10) for All/Modded Dims!");
-        g.text(font, fit(tierInfo, panelW - 16), left + 8, footY, 0xFF77EEFF, false);
+        MenuTextRenderer.drawFit(g, font, tierInfo, left + 8, footY, panelW - 16, 0xFF77EEFF, false);
     }
 
     @Override
@@ -396,16 +397,6 @@ public class StatueOfSevenScreen extends Screen {
             if (renameBox.keyPressed(event)) return true;
         }
         return super.keyPressed(event);
-    }
-
-    private String fit(String text, int maxPx) {
-        if (text == null || text.isEmpty() || maxPx <= 0) return "";
-        if (this.font == null) return text;
-        if (this.font.width(text) <= maxPx) return text;
-        String ell = "...";
-        int ellW = this.font.width(ell);
-        if (maxPx <= ellW) return this.font.plainSubstrByWidth(text, maxPx);
-        return this.font.plainSubstrByWidth(text, maxPx - ellW) + ell;
     }
 
     @Override

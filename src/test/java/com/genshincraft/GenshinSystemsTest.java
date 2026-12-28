@@ -4935,4 +4935,39 @@ public class GenshinSystemsTest {
         assertEquals(hpBefore + (float) (amberMaxHp * 0.18), amber.currentHp, 0.08f,
                 "R5 Prototype Amber must heal 18% Max HP to all party members over 3 periodic pulses!");
     }
+
+    @Test
+    void testZeroMenuEllipsisTruncation() throws Exception {
+        java.nio.file.Path rendererPath = java.nio.file.Path.of("src/client/java/com/genshincraft/client/ui/MenuTextRenderer.java");
+        assertTrue(java.nio.file.Files.exists(rendererPath), "MenuTextRenderer must exist!");
+        String rendererSrc = java.nio.file.Files.readString(rendererPath);
+        assertTrue(rendererSrc.contains("computeFitScale") && rendererSrc.contains("drawFit")
+                        && rendererSrc.contains("drawCenteredFit") && rendererSrc.contains("drawWrappedNoEllipsis"),
+                "MenuTextRenderer must provide zero-ellipsis fit & wrap methods!");
+
+        String[] uiFiles = {
+                "src/client/java/com/genshincraft/client/screen/CharacterMenuScreen.java",
+                "src/client/java/com/genshincraft/client/screen/WishScreen.java",
+                "src/client/java/com/genshincraft/client/screen/StatueOfSevenScreen.java",
+                "src/client/java/com/genshincraft/client/screen/CookingBookScreen.java",
+                "src/client/java/com/genshincraft/client/screen/InstructionsScreen.java",
+                "src/client/java/com/genshincraft/client/ui/InlineIconTextRenderer.java",
+                "src/client/java/com/genshincraft/mixin/client/CraftingScreenMixin.java",
+                "src/client/java/com/genshincraft/mixin/client/EnchantmentScreenMixin.java"
+        };
+        for (String relPath : uiFiles) {
+            String src = java.nio.file.Files.readString(java.nio.file.Path.of(relPath));
+            assertTrue(src.contains("MenuTextRenderer"), relPath + " must use MenuTextRenderer!");
+            assertFalse(src.contains("private String fit("), relPath + " must NOT retain old ellipsis fit() helper!");
+            assertFalse(src.contains("private String fitMiddle("), relPath + " must NOT retain old ellipsis fitMiddle() helper!");
+            assertFalse(src.contains("\"...\"") && !relPath.endsWith("InlineIconTextRenderer.java"),
+                    relPath + " must NOT contain \"...\" ellipsis truncation!");
+            assertFalse(src.contains("+ \"..\""), relPath + " must NOT append \"..\" truncation!");
+        }
+
+        // Artifact Inspector box in CharacterMenuScreen must wrap 2pc/4pc descriptions cleanly without ellipsis
+        String charMenuSrc = java.nio.file.Files.readString(java.nio.file.Path.of(uiFiles[0]));
+        assertTrue(charMenuSrc.contains("MenuTextRenderer.drawWrappedNoEllipsis(g, font, setDesc"),
+                "Artifact Inspector must wrap 2pc/4pc descriptions cleanly with MenuTextRenderer.drawWrappedNoEllipsis!");
+    }
 }
