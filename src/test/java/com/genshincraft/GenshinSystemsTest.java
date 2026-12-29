@@ -3685,7 +3685,7 @@ public class GenshinSystemsTest {
         // 4. Local Legends (2,500 HP, ALL 50 official Genshin Local Legends across Fontaine/Liyue/Natlan/Nod-Krai/Mondstadt, 3x 5* artifacts, Dust of Enlightenment)
         assertEquals(5000.0, com.genshincraft.world.LocalLegendManager.LOCAL_LEGEND_MAX_HP, 0.001);
         assertEquals(3, com.genshincraft.world.LocalLegendManager.GUARANTEED_FIVE_STAR_ARTIFACTS);
-        assertEquals(50, com.genshincraft.world.LocalLegendManager.LegendType.values().length);
+        assertEquals(107, com.genshincraft.world.LocalLegendManager.LegendType.values().length);
         assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("cineas"));
         assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("chizhang_rulers"));
         assertNotNull(com.genshincraft.world.LocalLegendManager.LegendType.fromId("the_peak"));
@@ -5109,13 +5109,32 @@ public class GenshinSystemsTest {
     }
 
     @Test
-    void testAll50LocalLegendsHaveFull4MoveRotatingMovesets() {
+    void testAll107LocalLegendsWorldSymphonyStygianAndWeeklyBosses() {
         var allLegends = com.genshincraft.world.LocalLegendManager.LegendType.values();
-        assertEquals(50, allLegends.length, "Must have all 50 Local Legends!");
+        assertEquals(107, allLegends.length,
+                "Must have all 107 bosses (50 Local Legends + 7 Hypostatic Symphony + 37 Regular/Stygian World Bosses + 13 Weekly Trounce Bosses)!");
+        assertEquals(allLegends.length, com.genshincraft.world.LocalLegendCatalog.profileCount(),
+                "Every single one of the 107 bosses MUST have a catalog profile!");
         assertEquals(allLegends.length, com.genshincraft.world.LocalLegendMovesetCatalog.movesetCount(),
-                "Every single one of the 50 Local Legends MUST have a registered multi-attack moveset!");
-        assertEquals(200, com.genshincraft.world.LocalLegendMovesetCatalog.totalMoveCount(),
-                "All 50 Local Legends must have 4 distinct named moves each (200 total)!");
+                "Every single one of the 107 bosses MUST have a registered multi-attack moveset!");
+        assertEquals(107 * 4, com.genshincraft.world.LocalLegendMovesetCatalog.totalMoveCount(),
+                "All 107 bosses must have 4 distinct named moves each (428 total)!");
+
+        int localCnt = 0, symphCnt = 0, worldCnt = 0, stygCnt = 0, weeklyCnt = 0;
+        for (var lt : allLegends) {
+            switch (lt.tier) {
+                case LOCAL_LEGEND -> localCnt++;
+                case HYPOSTATIC_SYMPHONY -> symphCnt++;
+                case WORLD_BOSS -> worldCnt++;
+                case STYGIAN_BOSS -> stygCnt++;
+                case WEEKLY_BOSS -> weeklyCnt++;
+            }
+        }
+        assertEquals(50, localCnt, "50 Local Legends");
+        assertEquals(7, symphCnt, "All 7 Hypostases in Hypostatic Symphony form");
+        assertEquals(37, worldCnt + stygCnt, "All 37 Regular World Bosses (incl. Stygian forms)");
+        assertTrue(stygCnt >= 14, "Must include Stygian Onslaught upgraded forms for Stygian bosses!");
+        assertEquals(13, weeklyCnt, "All 13 Weekly Trounce Bosses (Dvalin through Il Dottore)");
 
         Random rng = new Random(42L);
         for (var lt : allLegends) {

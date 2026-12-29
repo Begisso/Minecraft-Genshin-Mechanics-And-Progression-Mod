@@ -259,6 +259,9 @@ public final class LocalLegendCatalog {
                 "Alternates Photo & Abyss Astral Ward + cosmic convergence beams",
                 "Counter Photo Ward w/ Abyss & Abyss Ward w/ Photo (or Lumenstone)!",
                 SpecialBarKind.ELEMENTAL_SHIELD, false, false, 0, Element.PHOTO, 380f);
+
+        // Register ALL 57 Regular World Bosses (Symphony Hypostases + Stygian Forms) & Weekly Trounce Bosses!
+        LocalLegendBossProfiles.registerAll(PROFILES);
     }
 
     private static void put(LegendType type, String archetype, String mechanicSummary, String counterTip,

@@ -650,6 +650,9 @@ public final class LocalLegendMovesetCatalog {
                 mv("Dual Astral Ward Shift", AttackPattern.SHIELD_AND_PULSE, Element.PHOTO, 11.0f, 14.0f, 7.0f, 1, 76, 0, MoveSpecial.ALTERNATE_PHOTO_ABYSS,
                         "Rotates between 380 HP Photo Ward & Abyss Ward — counter Photo w/ Abyss & Abyss w/ Photo (or Lumenstone)!")
         ));
+
+        // Register ALL 57 Regular World Bosses (Symphony Hypostases + Stygian Forms) & Weekly Trounce Bosses!
+        LocalLegendBossMovesets.registerAll(MOVESETS);
     }
 
     private static BossMove mv(String name, AttackPattern pattern, Element el, float dmg, float range, float radius,

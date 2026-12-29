@@ -107,6 +107,17 @@ public final class LocalLegendManager {
 
     private static final Random RNG = new Random();
 
+    public enum BossTier {
+        LOCAL_LEGEND("Local Legend"),
+        HYPOSTATIC_SYMPHONY("Symphony"),
+        WORLD_BOSS("World Boss"),
+        STYGIAN_BOSS("Stygian"),
+        WEEKLY_BOSS("Weekly Boss");
+
+        public final String label;
+        BossTier(String label) { this.label = label; }
+    }
+
     public enum LegendType {
         // === FONTAINE (4.0 - 4.6) : 17 Local Legends ===
         VIVIANNE("vivianne", "Vivianne of the Lake", "Fontaine", Element.HYDRO, 0x38C6FF, BossEvent.BossBarColor.BLUE),
@@ -172,7 +183,77 @@ public final class LocalLegendManager {
 
         // === MONDSTADT / TEMPLE OF SPACE (6.5 Luna VI) : 2 Local Legends ===
         CHURLDRIC("churldric", "Churldric · Dornman Challenger", "Mondstadt", Element.ANEMO, 0x72F5CC, BossEvent.BossBarColor.GREEN),
-        MAHA_VASUDEVAYAPUTRA("maha_vasudevayaputra", "Maha Vasudevayaputra · Astral Warden", "Temple of Space", Element.PHOTO, 0xFFF098, BossEvent.BossBarColor.YELLOW);
+        MAHA_VASUDEVAYAPUTRA("maha_vasudevayaputra", "Maha Vasudevayaputra · Astral Warden", "Temple of Space", Element.PHOTO, 0xFFF098, BossEvent.BossBarColor.YELLOW),
+
+        // === 7 HYPOSTATIC SYMPHONY (PURE HYPOSTASES) ===
+        PURE_ANEMO_HYPOSTASIS("pure_anemo_hypostasis", "Pure Anemo Hypostasis · Beth [Symphony]", "Mondstadt", Element.ANEMO, 0x6CF2C8, BossEvent.BossBarColor.GREEN, BossTier.HYPOSTATIC_SYMPHONY),
+        PURE_ELECTRO_HYPOSTASIS("pure_electro_hypostasis", "Pure Electro Hypostasis · Aleph [Symphony]", "Mondstadt", Element.ELECTRO, 0xC474FF, BossEvent.BossBarColor.PURPLE, BossTier.HYPOSTATIC_SYMPHONY),
+        PURE_GEO_HYPOSTASIS("pure_geo_hypostasis", "Pure Geo Hypostasis · Gimel [Symphony]", "Liyue", Element.GEO, 0xF2C24B, BossEvent.BossBarColor.YELLOW, BossTier.HYPOSTATIC_SYMPHONY),
+        PURE_CRYO_HYPOSTASIS("pure_cryo_hypostasis", "Pure Cryo Hypostasis · Daleth [Symphony]", "Mondstadt", Element.CRYO, 0x8AEFFF, BossEvent.BossBarColor.WHITE, BossTier.HYPOSTATIC_SYMPHONY),
+        PURE_PYRO_HYPOSTASIS("pure_pyro_hypostasis", "Pure Pyro Hypostasis · Ayin [Symphony]", "Inazuma", Element.PYRO, 0xFF6038, BossEvent.BossBarColor.RED, BossTier.HYPOSTATIC_SYMPHONY),
+        PURE_HYDRO_HYPOSTASIS("pure_hydro_hypostasis", "Pure Hydro Hypostasis · He [Symphony]", "Inazuma", Element.HYDRO, 0x42C8FF, BossEvent.BossBarColor.BLUE, BossTier.HYPOSTATIC_SYMPHONY),
+        PURE_DENDRO_HYPOSTASIS("pure_dendro_hypostasis", "Pure Dendro Hypostasis · Zayin [Symphony]", "Sumeru", Element.DENDRO, 0x82E852, BossEvent.BossBarColor.GREEN, BossTier.HYPOSTATIC_SYMPHONY),
+
+        // === REGULAR WORLD BOSSES (STYGIAN FORM WHERE EXISTS!) : 37 ===
+        // Mondstadt (3)
+        CRYO_REGISVINE("cryo_regisvine", "Cryo Regisvine", "Mondstadt", Element.CRYO, 0x88ECFF, BossEvent.BossBarColor.WHITE, BossTier.WORLD_BOSS),
+        PYRO_REGISVINE("pyro_regisvine", "Pyro Regisvine", "Mondstadt", Element.PYRO, 0xFF6638, BossEvent.BossBarColor.RED, BossTier.WORLD_BOSS),
+        WATCHER_FALLEN_VIGIL("watcher_fallen_vigil", "Watcher: Fallen Vigil · The Open-Eyed", "Mondstadt", Element.PHOTO, 0xFFF098, BossEvent.BossBarColor.YELLOW, BossTier.WORLD_BOSS),
+        // Liyue (4)
+        OCEANID_RHODEIA("oceanid_rhodeia", "Rhodeia of Loch · Oceanid", "Liyue", Element.HYDRO, 0x3EC4FF, BossEvent.BossBarColor.BLUE, BossTier.WORLD_BOSS),
+        PRIMO_GEOVISHAP("primo_geovishap", "Primo Geovishap", "Liyue", Element.GEO, 0xE8B84E, BossEvent.BossBarColor.YELLOW, BossTier.WORLD_BOSS),
+        RUIN_SERPENT("ruin_serpent", "Ruin Serpent · Chasm Mech", "Liyue", Element.GEO, 0xC8A258, BossEvent.BossBarColor.YELLOW, BossTier.WORLD_BOSS),
+        SOLITARY_SUANNI("solitary_suanni", "Solitary Suanni", "Liyue", Element.ANEMO, 0x62E8D0, BossEvent.BossBarColor.GREEN, BossTier.WORLD_BOSS),
+        // Inazuma (5)
+        MAGUU_KENKI("maguu_kenki", "Maguu Kenki", "Inazuma", Element.ANEMO, 0x70ECD4, BossEvent.BossBarColor.GREEN, BossTier.WORLD_BOSS),
+        PERPETUAL_MECHANICAL_ARRAY("perpetual_mechanical_array", "Perpetual Mechanical Array", "Inazuma", Element.GEO, 0xE4C468, BossEvent.BossBarColor.YELLOW, BossTier.WORLD_BOSS),
+        THUNDER_MANIFESTATION("thunder_manifestation", "Thunder Manifestation", "Inazuma", Element.ELECTRO, 0xC670FF, BossEvent.BossBarColor.PURPLE, BossTier.WORLD_BOSS),
+        BATHYSMAL_VISHAP_HERD("bathysmal_vishap_herd", "Bathysmal Vishap Herd (Duo)", "Inazuma", Element.ELECTRO, 0x9C88FF, BossEvent.BossBarColor.PURPLE, BossTier.WORLD_BOSS),
+        GOLDEN_WOLFLORD("golden_wolflord", "Golden Wolflord", "Inazuma", Element.GEO, 0xE8B848, BossEvent.BossBarColor.YELLOW, BossTier.WORLD_BOSS),
+        // Sumeru (6)
+        JADEPLUME_TERRORSHROOM("jadeplume_terrorshroom", "Jadeplume Terrorshroom", "Sumeru", Element.DENDRO, 0x7CE844, BossEvent.BossBarColor.GREEN, BossTier.WORLD_BOSS),
+        ELECTRO_REGISVINE("electro_regisvine", "Electro Regisvine", "Sumeru", Element.ELECTRO, 0xC878FF, BossEvent.BossBarColor.PURPLE, BossTier.WORLD_BOSS),
+        ASIMON("asimon", "ASIMON · Primal Matrix", "Sumeru", Element.PHOTO, 0xFFE278, BossEvent.BossBarColor.YELLOW, BossTier.WORLD_BOSS),
+        AEONBLIGHT_DRAKE("aeonblight_drake", "Aeonblight Drake [Stygian]", "Sumeru", Element.GEO, 0xE0AA4C, BossEvent.BossBarColor.YELLOW, BossTier.STYGIAN_BOSS),
+        INIQUITOUS_BAPTIST("iniquitous_baptist", "Iniquitous Baptist [Stygian]", "Sumeru", Element.ABYSS, 0xB864FF, BossEvent.BossBarColor.PURPLE, BossTier.STYGIAN_BOSS),
+        SETEKH_WENUT("setekh_wenut", "Setekh Wenut", "Sumeru", Element.ANEMO, 0x6AF0C4, BossEvent.BossBarColor.GREEN, BossTier.WORLD_BOSS),
+        // Fontaine (6)
+        EMPEROR_OF_FIRE_AND_IRON("emperor_of_fire_and_iron", "Emperor of Fire and Iron [Stygian]", "Fontaine", Element.PYRO, 0xFF5C2E, BossEvent.BossBarColor.RED, BossTier.STYGIAN_BOSS),
+        EXPERIMENTAL_FIELD_GENERATOR("experimental_field_generator", "Experimental Field Generator [Stygian]", "Fontaine", Element.GEO, 0xF5C84C, BossEvent.BossBarColor.YELLOW, BossTier.STYGIAN_BOSS),
+        MILLENNIAL_PEARL_SEAHORSE("millennial_pearl_seahorse", "Millennial Pearl Seahorse", "Fontaine", Element.ELECTRO, 0xBA72FF, BossEvent.BossBarColor.PURPLE, BossTier.WORLD_BOSS),
+        ICEWIND_SUITE("icewind_suite", "Icewind Suite: Coppelia & Coppelius [Stygian]", "Fontaine", Element.ANEMO, 0x7CF0E4, BossEvent.BossBarColor.WHITE, BossTier.STYGIAN_BOSS),
+        HYDRO_TULPA("hydro_tulpa", "Hydro Tulpa [Stygian]", "Fontaine", Element.HYDRO, 0x36B8FF, BossEvent.BossBarColor.BLUE, BossTier.STYGIAN_BOSS),
+        LEGATUS_GOLEM("legatus_golem", "Statue of Marble and Brass · Legatus Golem", "Fontaine", Element.GEO, 0xF2B248, BossEvent.BossBarColor.YELLOW, BossTier.WORLD_BOSS),
+        // Natlan (7)
+        GOLDFLAME_QUCUSAUR_TYRANT("goldflame_qucusaur", "Goldflame Qucusaur Tyrant", "Natlan", Element.PYRO, 0xFF7432, BossEvent.BossBarColor.RED, BossTier.WORLD_BOSS),
+        GLUTTONOUS_YUMKASAUR("gluttonous_yumkasaur", "Gluttonous Yumkasaur Mountain King", "Natlan", Element.DENDRO, 0x86E84A, BossEvent.BossBarColor.GREEN, BossTier.WORLD_BOSS),
+        SECRET_SOURCE_CONFIG("secret_source_config", "Secret Source: Configuration Device [Stygian]", "Natlan", Element.ELECTRO, 0xE8B852, BossEvent.BossBarColor.YELLOW, BossTier.STYGIAN_BOSS),
+        TENEBROUS_PAPILLA("tenebrous_papilla", "Tenebrous Papilla [Stygian]", "Natlan", Element.ABYSS, 0xA44CFF, BossEvent.BossBarColor.PURPLE, BossTier.STYGIAN_BOSS),
+        WAYWARD_HERMETIC_SPIRITSPEAKER("wayward_spiritspeaker", "Wayward Hermetic Spiritspeaker", "Natlan", Element.CRYO, 0x86ECFF, BossEvent.BossBarColor.WHITE, BossTier.WORLD_BOSS),
+        LAVA_DRAGON_STATUE("lava_dragon_statue", "Lava Dragon Statue [Stygian]", "Natlan", Element.PYRO, 0xFF5228, BossEvent.BossBarColor.RED, BossTier.STYGIAN_BOSS),
+        SECRET_SOURCE_OVERSEER("secret_source_overseer", "Secret Source: Overseer Device [Stygian]", "Natlan", Element.CRYO, 0x7AE4FF, BossEvent.BossBarColor.WHITE, BossTier.STYGIAN_BOSS),
+        // Nod-Krai (6)
+        RADIANT_MOONFLY("radiant_moonfly", "Radiant Moonfly", "Nod-Krai", Element.DENDRO, 0x9EE864, BossEvent.BossBarColor.GREEN, BossTier.WORLD_BOSS),
+        KNUCKLE_DUCKLE("knuckle_duckle", "Knuckle Duckle [Stygian]", "Nod-Krai", Element.ELECTRO, 0xD284FF, BossEvent.BossBarColor.PURPLE, BossTier.STYGIAN_BOSS),
+        FROSTNIGHT_HERRA("frostnight_herra", "Frostnight Herra [Stygian]", "Nod-Krai", Element.CRYO, 0x8CEBFF, BossEvent.BossBarColor.WHITE, BossTier.STYGIAN_BOSS),
+        SUPER_HEAVY_LANDROVER("super_heavy_landrover", "Super-Heavy Landrover · Mechanized Fortress", "Nod-Krai", Element.CRYO, 0x7EC8E8, BossEvent.BossBarColor.BLUE, BossTier.WORLD_BOSS),
+        WHISPERER_OF_NIGHTMARES("whisperer_of_nightmares", "Whisperer of Nightmares [Stygian]", "Nod-Krai", Element.ABYSS, 0x9E48FF, BossEvent.BossBarColor.PURPLE, BossTier.STYGIAN_BOSS),
+        RADIANT_MOONGECKO("radiant_moongecko", "Radiant Moongecko [Stygian]", "Nod-Krai", Element.GEO, 0xEED078, BossEvent.BossBarColor.YELLOW, BossTier.STYGIAN_BOSS),
+
+        // === ALL 13 WEEKLY TROUNCE DOMAIN BOSSES (1.0 - 6.3) ===
+        DVALIN_STORMTERROR("dvalin_stormterror", "Dvalin · Stormterror [Weekly]", "Mondstadt", Element.ANEMO, 0x62F0CC, BossEvent.BossBarColor.GREEN, BossTier.WEEKLY_BOSS),
+        ANDRIUS_LUPUS_BOREAS("andrius_lupus_boreas", "Andrius · Lupus Boreas [Weekly]", "Mondstadt", Element.CRYO, 0x8CEEFF, BossEvent.BossBarColor.WHITE, BossTier.WEEKLY_BOSS),
+        TARTAGLIA_FOUL_LEGACY("tartaglia_foul_legacy", "Tartaglia · Foul Legacy [Weekly]", "Liyue", Element.HYDRO, 0x52B8FF, BossEvent.BossBarColor.BLUE, BossTier.WEEKLY_BOSS),
+        AZHDAHA("azhdaha", "Azhdaha · Lord of Vishaps [Weekly]", "Liyue", Element.GEO, 0xF0BC44, BossEvent.BossBarColor.YELLOW, BossTier.WEEKLY_BOSS),
+        LA_SIGNORA("la_signora", "La Signora · Crimson Witch [Weekly]", "Inazuma", Element.PYRO, 0xFF5238, BossEvent.BossBarColor.RED, BossTier.WEEKLY_BOSS),
+        MAGATSU_RAIDEN("magatsu_raiden", "Magatsu Mitake Narukami no Mikoto [Weekly]", "Inazuma", Element.ELECTRO, 0xC468FF, BossEvent.BossBarColor.PURPLE, BossTier.WEEKLY_BOSS),
+        SHOUKI_NO_KAMI("shouki_no_kami", "Shouki no Kami · Arcane Lord [Weekly]", "Sumeru", Element.ELECTRO, 0xB672FF, BossEvent.BossBarColor.PURPLE, BossTier.WEEKLY_BOSS),
+        APEP_GUARDIAN("apep_guardian", "Guardian of Apep's Oasis [Weekly]", "Sumeru", Element.DENDRO, 0x7AE848, BossEvent.BossBarColor.GREEN, BossTier.WEEKLY_BOSS),
+        ALL_DEVOURING_NARWHAL("all_devouring_narwhal", "All-Devouring Narwhal [Weekly]", "Fontaine", Element.ABYSS, 0x7C68FF, BossEvent.BossBarColor.PURPLE, BossTier.WEEKLY_BOSS),
+        THE_KNAVE_ARLECCHINO("the_knave_arlecchino", "The Knave · Arlecchino [Weekly]", "Fontaine", Element.PYRO, 0xFF3848, BossEvent.BossBarColor.RED, BossTier.WEEKLY_BOSS),
+        LORD_OF_ERODED_PRIMAL_FIRE("lord_eroded_primal_fire", "Lord of Eroded Primal Fire [Weekly]", "Natlan", Element.PYRO, 0xFF4428, BossEvent.BossBarColor.RED, BossTier.WEEKLY_BOSS),
+        CHESS_GAME_GATE("chess_game_gate", "The Game Before the Gate · King & Queen [Weekly]", "Mondstadt", Element.ELECTRO, 0xE6C868, BossEvent.BossBarColor.YELLOW, BossTier.WEEKLY_BOSS),
+        HERETIC_FALSE_MOON("heretic_false_moon", "Heretic of the False Moon · Il Dottore [Weekly]", "Nod-Krai", Element.ABYSS, 0xAE54FF, BossEvent.BossBarColor.PURPLE, BossTier.WEEKLY_BOSS);
 
         public final String id;
         public final String displayName;
@@ -180,14 +261,20 @@ public final class LocalLegendManager {
         public final Element element;
         public final int rgb;
         public final BossEvent.BossBarColor barColor;
+        public final BossTier tier;
 
         LegendType(String id, String displayName, String region, Element element, int rgb, BossEvent.BossBarColor barColor) {
+            this(id, displayName, region, element, rgb, barColor, BossTier.LOCAL_LEGEND);
+        }
+
+        LegendType(String id, String displayName, String region, Element element, int rgb, BossEvent.BossBarColor barColor, BossTier tier) {
             this.id = id;
             this.displayName = displayName;
             this.region = region;
             this.element = element;
             this.rgb = rgb;
             this.barColor = barColor;
+            this.tier = tier;
         }
 
         public static LegendType fromId(String raw) {
@@ -257,6 +344,8 @@ public final class LocalLegendManager {
         String activeMoveName = "";
         int activeMoveDisplayTicks = 0;
         boolean mahaPhotoPhase = true;
+        int baptistShieldCycle = 0;      // Iniquitous Baptist rotates PYRO -> CRYO -> HYDRO!
+        int symphonyRevivalTicks = 0;    // Hypostatic Symphony 7s Revival Shield countdown!
         int pendingSplits = 0;
         long pendingSplitExpiryTick = 0L;
         boolean rewardsGranted = false;
@@ -303,8 +392,12 @@ public final class LocalLegendManager {
                 this.wardHitsLeft = profile.wardHitCount();
             }
             if (type == LegendType.CRAB_TSAR || type == LegendType.CHIMALLI
-                    || type == LegendType.CHASSANION || type == LegendType.MANDRAGORA) {
+                    || type == LegendType.CHASSANION || type == LegendType.MANDRAGORA
+                    || type.tier == BossTier.HYPOSTATIC_SYMPHONY) {
                 this.hasOrbitingOrbs = true;
+            }
+            if (type == LegendType.SECRET_SOURCE_OVERSEER) {
+                this.mechanicGauge = 100; // Sweeper Gauge starts hot — cool down to 0% with Cryo!
             }
             if (initialMobUuid != null) {
                 this.memberUuids.add(initialMobUuid);
@@ -414,8 +507,9 @@ public final class LocalLegendManager {
         if (leg == null) return amount;
         LivingEntity attacker = source != null && source.getEntity() instanceof LivingEntity le ? le : null;
 
-        // 1. Nightsoul Void Ward (Tupu's Lushness): blocks 85% HP damage while Void Ward hit counter is > 0!
-        if (leg.type == LegendType.TUPUS_LUSHNESS && leg.wardHitsLeft > 0) {
+        // 1. Nightsoul Void Ward (Tupu's Lushness, Tenebrous Papilla [Stygian], Lord of Eroded Primal Fire): blocks 85% HP damage while Void Ward hit counter is > 0!
+        if ((leg.type == LegendType.TUPUS_LUSHNESS || leg.type == LegendType.TENEBROUS_PAPILLA
+                || leg.type == LegendType.LORD_OF_ERODED_PRIMAL_FIRE) && leg.wardHitsLeft > 0) {
             return amount * 0.15f;
         }
 
@@ -558,12 +652,15 @@ public final class LocalLegendManager {
                 msg, 0xFF88FFAA, true, true);
     }
 
-    /** Pure helper: Duo Local Legends spawn 2 paired bodies (2,500 HP each = 5,000 HP total) inside ONE encounter! */
+    /** Pure helper: Duo Local Legends & Duo World/Weekly Bosses spawn 2 paired bodies (2,500 HP each = 5,000 HP total) inside ONE encounter! */
     public static boolean isDuoLegend(LegendType type) {
         return type == LegendType.FAIRY_KNIGHT_TWINS
                 || type == LegendType.SWORDS_OF_THE_GORGE
                 || type == LegendType.CHIZHANG_RULERS
-                || type == LegendType.BATTLEGOAT_IRONCLAW;
+                || type == LegendType.BATTLEGOAT_IRONCLAW
+                || type == LegendType.BATHYSMAL_VISHAP_HERD
+                || type == LegendType.ICEWIND_SUITE
+                || type == LegendType.CHESS_GAME_GATE;
     }
 
     /**
@@ -1140,17 +1237,67 @@ public final class LocalLegendManager {
         double dist = mPos.distanceTo(tPos);
 
         // Passive persistent auras & environmental fields
-        if ((leg.type == LegendType.VIVIANNE || leg.type == LegendType.NINIANNE || leg.type == LegendType.CHIMALLI) && time % 10 == 0) {
+        if ((leg.type == LegendType.VIVIANNE || leg.type == LegendType.NINIANNE || leg.type == LegendType.CHIMALLI
+                || leg.type == LegendType.OCEANID_RHODEIA || leg.type == LegendType.HYDRO_TULPA
+                || leg.type == LegendType.PURE_HYDRO_HYPOSTASIS) && time % 10 == 0) {
             for (Mob body : aliveLoaded) {
                 GenshinAttachments.getAura(body).setAura(Element.HYDRO, 1.0f, 0.05f);
             }
         }
-        if (leg.type == LegendType.MANDRAGORA && time % 10 == 0) {
+        if ((leg.type == LegendType.MANDRAGORA || leg.type == LegendType.PURE_DENDRO_HYPOSTASIS) && time % 10 == 0) {
             GenshinAttachments.getAura(mob).setAura(Element.DENDRO, 1.0f, 0.05f);
         }
-        if (leg.type == LegendType.FIELD_GENERATOR && time % 20 == 0 && dist <= 18.0) {
-            // Automated Supercomputing Field Generator: low-gravity jump field empowering player Plunge Attacks!
+        if ((leg.type == LegendType.PURE_ELECTRO_HYPOSTASIS || leg.type == LegendType.THUNDER_MANIFESTATION) && time % 10 == 0) {
+            GenshinAttachments.getAura(mob).setAura(Element.ELECTRO, 1.0f, 0.05f);
+        }
+        if (leg.type == LegendType.PURE_PYRO_HYPOSTASIS && time % 10 == 0) {
+            GenshinAttachments.getAura(mob).setAura(Element.PYRO, 1.0f, 0.05f);
+        }
+        if ((leg.type == LegendType.PURE_CRYO_HYPOSTASIS || leg.type == LegendType.ANDRIUS_LUPUS_BOREAS) && time % 10 == 0) {
+            GenshinAttachments.getAura(mob).setAura(Element.CRYO, 1.0f, 0.05f);
+        }
+        if (leg.type == LegendType.PURE_ANEMO_HYPOSTASIS && time % 10 == 0) {
+            GenshinAttachments.getAura(mob).setAura(Element.ANEMO, 1.0f, 0.05f);
+        }
+        if (leg.type == LegendType.PURE_GEO_HYPOSTASIS && time % 10 == 0) {
+            GenshinAttachments.getAura(mob).setAura(Element.GEO, 1.0f, 0.05f);
+        }
+        if ((leg.type == LegendType.FIELD_GENERATOR || leg.type == LegendType.EXPERIMENTAL_FIELD_GENERATOR)
+                && time % 20 == 0 && dist <= 20.0) {
+            // Field Generator (Local Legend & Stygian World Boss): low-gravity jump field empowering Plunge Attacks!
             target.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 45, 3, true, false, true));
+        }
+        // Hypostatic Symphony Revival Phase (all 7 Pure Hypostases once below 15% HP!)
+        if (leg.type.tier == BossTier.HYPOSTATIC_SYMPHONY && !leg.usedRevivePhase && mob.getHealth() <= mob.getMaxHealth() * 0.15f) {
+            leg.usedRevivePhase = true;
+            leg.symphonyRevivalTicks = 140; // 7.0 seconds to shatter Revival Shield/Prisms/Pith!
+            AuraState ma = GenshinAttachments.getAura(mob);
+            ma.grantShield(leg.type.element, 360.0f, 200, leg.type.id);
+            ElementalCombatEngine.syncEntityAura(world, mob, ma);
+            AbilityVfxEngine.playShieldDome(world, mob, leg.type.element, 3.2f);
+            GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + mob.getBbHeight() + 0.9, mPos.z,
+                    "⚠ SYMPHONY REVIVAL! Shatter Shield in 7s!", 0xFFFFD866, true, true);
+        }
+        if (leg.symphonyRevivalTicks > 0) {
+            leg.symphonyRevivalTicks--;
+            AuraState ma = GenshinAttachments.getAura(mob);
+            if (!ma.hasShield()) {
+                leg.symphonyRevivalTicks = 0;
+                leg.stunnedTicks = 80;
+                leg.stunnedMaxTicks = 80;
+                mob.setHealth(Math.max(1f, mob.getHealth() - 420.0f));
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z,
+                        "★ SYMPHONY REVIVAL BROKEN! (-420 HP)", 0xFF88FFAA, true, true);
+                return;
+            }
+            if (leg.symphonyRevivalTicks == 0) {
+                ma.clearShield();
+                ElementalCombatEngine.syncEntityAura(world, mob, ma);
+                mob.setHealth(Math.min(mob.getMaxHealth(), mob.getHealth() + 900.0f));
+                AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.5, mPos.z, leg.type.element, 8.0f, 0.55f);
+                GenshinNetworking.broadcastPopup(world, mPos.x, mPos.y + 2.6, mPos.z,
+                        "⚠ SYMPHONY REVIVED (+900 HP)!", 0xFFFF7766, true, true);
+            }
         }
         // Battlegoat & Ironclaw: baiting the charging duo to collide within 3.0 blocks crashes & stuns both!
         if (leg.type == LegendType.BATTLEGOAT_IRONCLAW && leg.duoChargeWindowTicks > 0) {
@@ -1436,7 +1583,13 @@ public final class LocalLegendManager {
                 AbilityVfxEngine.playShockwave(world, mPos.x, mPos.y + 0.5, mPos.z, el, move.radius(), 0.52f);
                 world.playSound(null, mPos.x, mPos.y, mPos.z, SoundEvents.GUARDIAN_AMBIENT, SoundSource.HOSTILE, 1.0f, 0.72f);
                 if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.SUMMON_CLONE) {
-                    spawnCustomLegendSummon(world, leg, mob, EntityTypes.WITHER_SKELETON, "Balachko Shadow Clone", 240.0);
+                    if (leg.type == LegendType.WAYWARD_HERMETIC_SPIRITSPEAKER) {
+                        spawnCustomLegendSummon(world, leg, mob, EntityTypes.STRAY, "Painted Cryo Reflection", 220.0);
+                    } else if (leg.type == LegendType.HERETIC_FALSE_MOON) {
+                        spawnCustomLegendSummon(world, leg, mob, EntityTypes.WITHER_SKELETON, "Dottore Shadow Segment", 260.0);
+                    } else {
+                        spawnCustomLegendSummon(world, leg, mob, EntityTypes.WITHER_SKELETON, "Balachko Shadow Clone", 240.0);
+                    }
                 }
                 if (dist <= move.radius()) {
                     applyBossHitToPlayer(world, mob, target, el, secEl, move.damage() * 0.75f, move.special(), leg.type.id + "_stealth_" + time);
@@ -1658,8 +1811,15 @@ public final class LocalLegendManager {
         Vec3 mPos = mob.position();
         var profile = LocalLegendCatalog.profileFor(leg.type);
         AuraState ma = GenshinAttachments.getAura(mob);
-        Element shEl = move.special() == LocalLegendMovesetCatalog.MoveSpecial.ALTERNATE_PHOTO_ABYSS
-                ? el : (profile.initialShieldElement() != null ? profile.initialShieldElement() : el);
+        Element shEl;
+        if (leg.type == LegendType.INIQUITOUS_BAPTIST) {
+            Element[] baptistEls = {Element.PYRO, Element.CRYO, Element.HYDRO};
+            shEl = baptistEls[leg.baptistShieldCycle % baptistEls.length];
+            leg.baptistShieldCycle++;
+        } else {
+            shEl = move.special() == LocalLegendMovesetCatalog.MoveSpecial.ALTERNATE_PHOTO_ABYSS
+                    ? el : (profile.initialShieldElement() != null ? profile.initialShieldElement() : el);
+        }
         float shHp = profile.initialShieldHp() > 0f ? profile.initialShieldHp() : 300.0f;
 
         if (profile.hitCountWard() && leg.wardHitsLeft <= 0) {
@@ -1681,9 +1841,20 @@ public final class LocalLegendManager {
                     "🛡 " + move.name() + "!", 0xFF000000 | (shEl.rgbColor() & 0xFFFFFF), true, true);
         }
 
-        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.SUMMON_CLONE && leg.type == LegendType.CRAB_TSAR) {
-            leg.hasOrbitingOrbs = true;
-            spawnCustomLegendSummon(world, leg, mob, EntityTypes.SILVERFISH, "Tsar Mirror Crab", 180.0);
+        if (move.special() == LocalLegendMovesetCatalog.MoveSpecial.SUMMON_CLONE) {
+            switch (leg.type) {
+                case CRAB_TSAR -> {
+                    leg.hasOrbitingOrbs = true;
+                    spawnCustomLegendSummon(world, leg, mob, EntityTypes.SILVERFISH, "Tsar Mirror Crab", 180.0);
+                }
+                case OCEANID_RHODEIA -> spawnCustomLegendSummon(world, leg, mob, EntityTypes.DROWNED, "Hydro Mimic", 240.0);
+                case HYDRO_TULPA -> spawnCustomLegendSummon(world, leg, mob, EntityTypes.SLIME, "Half-Tulpa", 240.0);
+                case PERPETUAL_MECHANICAL_ARRAY -> spawnCustomLegendSummon(world, leg, mob, EntityTypes.BREEZE, "Ruin Sentinel", 260.0);
+                case KNUCKLE_DUCKLE -> spawnCustomLegendSummon(world, leg, mob, EntityTypes.SILVERFISH, "Stamping Duckling", 200.0);
+                case WHISPERER_OF_NIGHTMARES -> spawnCustomLegendSummon(world, leg, mob, EntityTypes.PHANTOM, "Abyssal Angler", 240.0);
+                case APEP_GUARDIAN -> spawnCustomLegendSummon(world, leg, mob, EntityTypes.BOGGED, "Proliferating Organism", 240.0);
+                default -> {}
+            }
         }
         if (leg.type == LegendType.CHIMALLI || leg.type == LegendType.CHASSANION || leg.type == LegendType.MANDRAGORA) {
             leg.hasOrbitingOrbs = true;
@@ -1982,7 +2153,9 @@ public final class LocalLegendManager {
             if (leg.wardHitsLeft == 0) {
                 triggerWardShatter(world, victim, leg);
             }
-        } else if (leg.type == LegendType.TUPUS_LUSHNESS && leg.wardHitsLeft > 0 && hitEl != null && hitEl != Element.PHYSICAL) {
+        } else if ((leg.type == LegendType.TUPUS_LUSHNESS || leg.type == LegendType.TENEBROUS_PAPILLA
+                || leg.type == LegendType.LORD_OF_ERODED_PRIMAL_FIRE)
+                && leg.wardHitsLeft > 0 && hitEl != null && hitEl != Element.PHYSICAL) {
             int dec = isNightsoulAttack(attacker) ? 3 : 1;
             leg.wardHitsLeft = Math.max(0, leg.wardHitsLeft - dec);
             if (leg.wardHitsLeft == 0) {
@@ -2039,9 +2212,23 @@ public final class LocalLegendManager {
             victim.setHealth(Math.max(1f, victim.getHealth() - 60.0f));
         }
 
-        // 4. Bronzelock: adapts to repeated hits of the same element (heals back part of damage until player swaps elements!)
-        if (leg.type == LegendType.BRONZELOCK && hitEl != null && hitEl != Element.PHYSICAL) {
-            if (hitEl == leg.adaptedElement) {
+        // 4. Bronzelock / Aeonblight Drake [Stygian] / Frostnight Herra [Stygian]: elemental adaptation after 4 hits!
+        if ((leg.type == LegendType.BRONZELOCK || leg.type == LegendType.AEONBLIGHT_DRAKE || leg.type == LegendType.FROSTNIGHT_HERRA)
+                && hitEl != null && hitEl != Element.PHYSICAL) {
+            if (leg.type == LegendType.FROSTNIGHT_HERRA && isLunarOrGleamAttack(attacker)) {
+                AuraState va = GenshinAttachments.getAura(victim);
+                if (va.hasShield()) {
+                    va.clearShield();
+                    ElementalCombatEngine.syncEntityAura(world, victim, va);
+                }
+                leg.adaptedHitCount = 0;
+                leg.adaptedElement = null;
+                victim.setHealth(Math.max(1f, victim.getHealth() - 280.0f));
+                leg.stunnedTicks = Math.max(leg.stunnedTicks, 70);
+                leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 70);
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                        "☾ LUNAR SHATTERED GLOOM VEIL! (-280 HP)", 0xFF98FFEE, true, true);
+            } else if (hitEl == leg.adaptedElement) {
                 leg.adaptedHitCount++;
                 if (leg.adaptedHitCount >= 4) {
                     victim.setHealth(Math.min(victim.getMaxHealth(), victim.getHealth() + 30.0f));
@@ -2075,19 +2262,129 @@ public final class LocalLegendManager {
                     "🌿 HERMIT SEED DETONATED (-260 HP)!", 0xFF88FF66, true, true);
         }
 
-        // 7. Last Survivor of Tenochtzitoc & Raskolnikov: Electro-Charged / Lunar-Charged shatters hats/barrier!
-        if ((leg.type == LegendType.TENOCHTZITOC || leg.type == LegendType.RASKOLNIKOV)
+        // 7. Tenochtzitoc, Raskolnikov & Knuckle Duckle [Stygian]: Electro-Charged / Lunar-Charged shatters armor/barrier!
+        if ((leg.type == LegendType.TENOCHTZITOC || leg.type == LegendType.RASKOLNIKOV || leg.type == LegendType.KNUCKLE_DUCKLE)
                 && (hitEl == Element.ELECTRO || hitEl == Element.HYDRO)) {
             AuraState va = GenshinAttachments.getAuraIfPresent(victim);
             if (va != null && ((hitEl == Element.ELECTRO && va.hasAura(Element.HYDRO))
                     || (hitEl == Element.HYDRO && va.hasAura(Element.ELECTRO)))) {
                 va.clearShield();
                 ElementalCombatEngine.syncEntityAura(world, victim, va);
-                victim.setHealth(Math.max(1f, victim.getHealth() - 220.0f));
-                leg.stunnedTicks = Math.max(leg.stunnedTicks, 50);
-                leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 50);
+                float ecDmg = leg.type == LegendType.KNUCKLE_DUCKLE ? 320.0f : 220.0f;
+                victim.setHealth(Math.max(1f, victim.getHealth() - ecDmg));
+                leg.stunnedTicks = Math.max(leg.stunnedTicks, 65);
+                leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 65);
                 GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.5, victim.getZ(),
-                        "⚡ ELECTRO-CHARGED BREAK (-220 HP)!", 0xFFD888FF, true, true);
+                        "⚡ ELECTRO-CHARGED BREAK (-" + Math.round(ecDmg) + " HP)!", 0xFFD888FF, true, true);
+            }
+        }
+
+        // 8. Lava Dragon Statue [Stygian]: Pyro pushes Overburn Gauge to 100% -> shatters armor (-360 HP & Stun); Hydro/Cryo cools!
+        if (leg.type == LegendType.LAVA_DRAGON_STATUE && hitEl != null) {
+            if (hitEl == Element.PYRO) {
+                leg.mechanicGauge = Math.min(100, leg.mechanicGauge + 18);
+                if (leg.mechanicGauge >= 100) {
+                    leg.mechanicGauge = 0;
+                    victim.setHealth(Math.max(1f, victim.getHealth() - 360.0f));
+                    leg.stunnedTicks = Math.max(leg.stunnedTicks, 90);
+                    leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 90);
+                    GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                            "🔥 OVERBURN SHATTER! (-360 HP & STUN!)", 0xFFFF8844, true, true);
+                }
+            } else if (hitEl == Element.HYDRO || hitEl == Element.CRYO) {
+                leg.mechanicGauge = Math.max(0, leg.mechanicGauge - 14);
+            }
+        }
+
+        // 9. Secret Source Overseer [Stygian]: Continuous Cryo cools Sweeper Gauge down to 0% -> Thermal Shutdown Stun!
+        if (leg.type == LegendType.SECRET_SOURCE_OVERSEER && hitEl == Element.CRYO) {
+            leg.mechanicGauge = Math.max(0, leg.mechanicGauge - 25);
+            victim.setHealth(Math.max(1f, victim.getHealth() - 110.0f));
+            if (leg.mechanicGauge == 0) {
+                leg.mechanicGauge = 100;
+                leg.stunnedTicks = Math.max(leg.stunnedTicks, 70);
+                leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 70);
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                        "❄ SWEEPER COOLED! SHUTDOWN STUN!", 0xFF88EEFF, true, true);
+            }
+        }
+
+        // 10. Super-Heavy Landrover: Continuous Pyro overheats core to 100% -> Cooling Shutdown (-300 HP & Stun)!
+        if (leg.type == LegendType.SUPER_HEAVY_LANDROVER && hitEl == Element.PYRO) {
+            leg.mechanicGauge = Math.min(100, leg.mechanicGauge + 20);
+            if (leg.mechanicGauge >= 100) {
+                leg.mechanicGauge = 0;
+                AuraState va = GenshinAttachments.getAura(victim);
+                if (va.hasShield()) { va.clearShield(); ElementalCombatEngine.syncEntityAura(world, victim, va); }
+                victim.setHealth(Math.max(1f, victim.getHealth() - 300.0f));
+                leg.stunnedTicks = Math.max(leg.stunnedTicks, 80);
+                leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 80);
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                        "🔥 CORE OVERHEATED! (-300 HP & STUN!)", 0xFFFF7844, true, true);
+            }
+        }
+
+        // 11. Jadeplume Terrorshroom (Electro Activated Fury -> Exhausted Stun) & Pure Dendro Hypostasis (Quicken Pith)!
+        if (leg.type == LegendType.JADEPLUME_TERRORSHROOM && hitEl == Element.ELECTRO) {
+            leg.mechanicGauge = Math.min(100, leg.mechanicGauge + 25);
+            if (leg.mechanicGauge >= 100) {
+                leg.mechanicGauge = 0;
+                victim.setHealth(Math.max(1f, victim.getHealth() - 220.0f));
+                leg.stunnedTicks = Math.max(leg.stunnedTicks, 80);
+                leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 80);
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                        "⚡ ACTIVATED EXHAUSTION! (-220 HP & STUN!)", 0xFF99FF77, true, true);
+            }
+        } else if (leg.type == LegendType.PURE_DENDRO_HYPOSTASIS && hitEl == Element.ELECTRO) {
+            victim.setHealth(Math.max(1f, victim.getHealth() - 180.0f));
+            AuraState va = GenshinAttachments.getAura(victim);
+            if (va.hasShield()) {
+                va.absorbShieldDamage(180.0f, Element.ELECTRO);
+                ElementalCombatEngine.syncEntityAura(world, victim, va);
+            }
+            GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.5, victim.getZ(),
+                    "🌿 QUICKEN PURIFIED PITH! (-180 HP)", 0xFF92FF68, true, true);
+        }
+
+        // 12. Gluttonous Yumkasaur (Pyro ignites Flamegranates -300 HP), Chess Game (Freeze -260 HP), Solitary Suanni (Shatter -260 HP), ASIMON (Quicken expose), Knave (Crimson Counter)!
+        if (leg.type == LegendType.GLUTTONOUS_YUMKASAUR && hitEl == Element.PYRO && leg.stunnedTicks <= 0) {
+            leg.mechanicGauge = Math.min(100, leg.mechanicGauge + 34);
+            if (leg.mechanicGauge >= 100) {
+                leg.mechanicGauge = 0;
+                victim.setHealth(Math.max(1f, victim.getHealth() - 300.0f));
+                leg.stunnedTicks = 70; leg.stunnedMaxTicks = 70;
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                        "🔥 FLAMEGRANATE DETONATED! (-300 HP & STUN!)", 0xFFFF8844, true, true);
+            }
+        } else if (leg.type == LegendType.CHESS_GAME_GATE && (hitEl == Element.CRYO || hitEl == Element.HYDRO)) {
+            AuraState va = GenshinAttachments.getAuraIfPresent(victim);
+            if (va != null && ((hitEl == Element.CRYO && va.hasAura(Element.HYDRO)) || (hitEl == Element.HYDRO && va.hasAura(Element.CRYO)))) {
+                victim.setHealth(Math.max(1f, victim.getHealth() - 260.0f));
+                leg.stunnedTicks = Math.max(leg.stunnedTicks, 70); leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 70);
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                        "❄ CHECKMATE FROZEN! (-260 HP & STUN!)", 0xFF99EEFF, true, true);
+            }
+        } else if (leg.type == LegendType.SOLITARY_SUANNI && (hitEl == Element.CRYO || hitEl == Element.PYRO || hitEl == Element.ELECTRO) && isBlunt) {
+            victim.setHealth(Math.max(1f, victim.getHealth() - 220.0f));
+            leg.stunnedTicks = Math.max(leg.stunnedTicks, 60); leg.stunnedMaxTicks = Math.max(leg.stunnedMaxTicks, 60);
+            GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.5, victim.getZ(),
+                    "★ ADEPTAL RESONANCE BROKEN! (-220 HP)", 0xFF88FFCC, true, true);
+        } else if (leg.type == LegendType.ASIMON && leg.sonarStealthTicks > 0 && (hitEl == Element.ELECTRO || hitEl == Element.DENDRO)) {
+            leg.sonarStealthTicks = 0;
+            victim.removeEffect(MobEffects.INVISIBILITY);
+            victim.setHealth(Math.max(1f, victim.getHealth() - 260.0f));
+            leg.stunnedTicks = 80; leg.stunnedMaxTicks = 80;
+            GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                    "⚡ QUICKEN BROKE MATRIX STEALTH! (-260 HP)", 0xFFAAFF88, true, true);
+        } else if (leg.type == LegendType.THE_KNAVE_ARLECCHINO && isBlunt && attacker instanceof ServerPlayer sp && leg.stunnedTicks <= 0) {
+            PlayerGenshinData pd = GenshinAttachments.getPlayerData(sp);
+            CharacterInstance act = pd.getActiveCharacter();
+            if (act != null && pd.gcsim.getBondOfLife(act.characterId) == 0 && leg.attackCounter > 0 && leg.mechanicGauge >= 50) {
+                leg.mechanicGauge = 0;
+                victim.setHealth(Math.max(1f, victim.getHealth() - 240.0f));
+                leg.stunnedTicks = 60; leg.stunnedMaxTicks = 60;
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + 2.6, victim.getZ(),
+                        "★ CRIMSON COUNTER-STUN! (-240 HP)", 0xFFFF7788, true, true);
             }
         }
     }
@@ -2539,11 +2836,15 @@ public final class LocalLegendManager {
         var scaleAttr = mob.getAttribute(Attributes.SCALE);
         if (scaleAttr != null) {
             double sc = switch (type) {
-                case HOMESICK_WOLF -> 2.10;
-                case INFINITESIMAL -> 1.85;
-                case HE_NEVER_DIES, THE_PEAK -> 1.55;
-                case BATTLEGOAT_IRONCLAW -> 1.75;
-                default -> 1.35;
+                case HOMESICK_WOLF, AZHDAHA, DVALIN_STORMTERROR, ALL_DEVOURING_NARWHAL,
+                     LORD_OF_ERODED_PRIMAL_FIRE, SUPER_HEAVY_LANDROVER -> 2.10;
+                case INFINITESIMAL, RUIN_SERPENT, SETEKH_WENUT, APEP_GUARDIAN,
+                     SHOUKI_NO_KAMI, GOLDEN_WOLFLORD, LAVA_DRAGON_STATUE, HYDRO_TULPA -> 1.85;
+                case HE_NEVER_DIES, THE_PEAK, PRIMO_GEOVISHAP, EMPEROR_OF_FIRE_AND_IRON,
+                     GLUTTONOUS_YUMKASAUR, LEGATUS_GOLEM, AEONBLIGHT_DRAKE, ANDRIUS_LUPUS_BOREAS -> 1.65;
+                case BATTLEGOAT_IRONCLAW, CRYO_REGISVINE, PYRO_REGISVINE, ELECTRO_REGISVINE,
+                     WHISPERER_OF_NIGHTMARES, GOLDFLAME_QUCUSAUR_TYRANT -> 1.60;
+                default -> 1.38;
             };
             scaleAttr.setBaseValue(sc);
         }
@@ -2575,7 +2876,8 @@ public final class LocalLegendManager {
             mob.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 20 * 60 * 60, 0, false, false, false));
             mob.addEffect(new MobEffectInstance(MobEffects.DOLPHINS_GRACE, 20 * 60 * 60, 0, false, false, false));
         }
-        if ((type == LegendType.NINIANNE || type == LegendType.LUACHRA) && mob instanceof Slime slime) {
+        if ((type == LegendType.NINIANNE || type == LegendType.LUACHRA || type.tier == BossTier.HYPOSTATIC_SYMPHONY)
+                && mob instanceof Slime slime) {
             slime.setSize(4, true);
             if (slime instanceof ElementalSlimeAccess acc) acc.genshincraft$setSlimeElement(type.element);
             if (hpAttr != null) hpAttr.setBaseValue(bodyHp);
@@ -2593,19 +2895,23 @@ public final class LocalLegendManager {
             case SWORDS_OF_THE_GORGE -> duoIndex == 0 ? "Sword of the Gorge: Cortana" : "Sword of the Gorge: Murgleis";
             case CHIZHANG_RULERS -> duoIndex == 0 ? "Chizhang Ruler: Yiji" : "Chizhang Ruler: Tianyu";
             case BATTLEGOAT_IRONCLAW -> duoIndex == 0 ? "Battlegoat" : "Ironclaw";
+            case BATHYSMAL_VISHAP_HERD -> duoIndex == 0 ? "Bolteater Bathysmal Vishap" : "Rimebiter Bathysmal Vishap";
+            case ICEWIND_SUITE -> duoIndex == 0 ? "Dirge of Coppelia" : "Nemesis of Coppelius";
+            case CHESS_GAME_GATE -> duoIndex == 0 ? "Ascended King · Chess Trounce" : "Sublimated Queen · Chess Trounce";
             default -> type.displayName;
         };
     }
 
     private static void equipLegendWeapon(Mob mob, LegendType type) {
         switch (type) {
-            case VIVIANNE, HILJETTA -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TRIDENT));
-            case MAGEBLADE_CORROUGE, CHURLDRIC -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
-            case BALACHKO, DEIANEIRA, TENOCHTZITOC -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
-            case YSEUT, SIGURD, RASKOLNIKOV -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            case VIVIANNE, HILJETTA, TARTAGLIA_FOUL_LEGACY, HYDRO_TULPA -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TRIDENT));
+            case MAGEBLADE_CORROUGE, CHURLDRIC, MAGUU_KENKI, ICEWIND_SUITE, CHESS_GAME_GATE -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+            case BALACHKO, DEIANEIRA, TENOCHTZITOC, MAGATSU_RAIDEN, THE_KNAVE_ARLECCHINO,
+                 LORD_OF_ERODED_PRIMAL_FIRE, FROSTNIGHT_HERRA -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
+            case YSEUT, SIGURD, RASKOLNIKOV, HERETIC_FALSE_MOON, WATCHER_FALLEN_VIGIL -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
             case VASILY, REJI -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
-            case ROCKY_AVILDSEN, NOMOKONOV, IRONBEARD -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
-            case CIHUACOATL, SAPPHO, SIDORENKO -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            case ROCKY_AVILDSEN, NOMOKONOV, IRONBEARD, LEGATUS_GOLEM, KNUCKLE_DUCKLE -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+            case CIHUACOATL, SAPPHO, SIDORENKO, WAYWARD_HERMETIC_SPIRITSPEAKER -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
             default -> {}
         }
     }
@@ -2662,6 +2968,34 @@ public final class LocalLegendManager {
             // Mondstadt / Temple of Space 6.5
             case CHURLDRIC -> EntityTypes.VINDICATOR.create(world, EntitySpawnReason.EVENT);
             case MAHA_VASUDEVAYAPUTRA -> EntityTypes.ENDERMAN.create(world, EntitySpawnReason.EVENT);
+            // 7 Hypostatic Symphony (Pure Hypostases — giant glowing Elemental Slimes/Cubes!)
+            case PURE_ANEMO_HYPOSTASIS, PURE_ELECTRO_HYPOSTASIS, PURE_GEO_HYPOSTASIS,
+                 PURE_CRYO_HYPOSTASIS, PURE_PYRO_HYPOSTASIS, PURE_HYDRO_HYPOSTASIS,
+                 PURE_DENDRO_HYPOSTASIS -> EntityTypes.SLIME.create(world, EntitySpawnReason.EVENT);
+            // Regular World Bosses (incl. Stygian Forms)
+            case CRYO_REGISVINE, WAYWARD_HERMETIC_SPIRITSPEAKER -> EntityTypes.STRAY.create(world, EntitySpawnReason.EVENT);
+            case PYRO_REGISVINE, GOLDFLAME_QUCUSAUR_TYRANT -> EntityTypes.BLAZE.create(world, EntitySpawnReason.EVENT);
+            case ELECTRO_REGISVINE, THUNDER_MANIFESTATION, RADIANT_MOONFLY -> EntityTypes.PHANTOM.create(world, EntitySpawnReason.EVENT);
+            case WATCHER_FALLEN_VIGIL, ASIMON, INIQUITOUS_BAPTIST, TENEBROUS_PAPILLA,
+                 WHISPERER_OF_NIGHTMARES -> EntityTypes.ENDERMAN.create(world, EntitySpawnReason.EVENT);
+            case OCEANID_RHODEIA, HYDRO_TULPA -> EntityTypes.DROWNED.create(world, EntitySpawnReason.EVENT);
+            case PRIMO_GEOVISHAP, RUIN_SERPENT, AEONBLIGHT_DRAKE, EMPEROR_OF_FIRE_AND_IRON,
+                 GLUTTONOUS_YUMKASAUR, LAVA_DRAGON_STATUE, SUPER_HEAVY_LANDROVER -> EntityTypes.RAVAGER.create(world, EntitySpawnReason.EVENT);
+            case SOLITARY_SUANNI, SETEKH_WENUT, MILLENNIAL_PEARL_SEAHORSE -> EntityTypes.BREEZE.create(world, EntitySpawnReason.EVENT);
+            case MAGUU_KENKI, ICEWIND_SUITE, FROSTNIGHT_HERRA -> EntityTypes.VINDICATOR.create(world, EntitySpawnReason.EVENT);
+            case PERPETUAL_MECHANICAL_ARRAY, EXPERIMENTAL_FIELD_GENERATOR, LEGATUS_GOLEM,
+                 SECRET_SOURCE_CONFIG, SECRET_SOURCE_OVERSEER, KNUCKLE_DUCKLE -> EntityTypes.IRON_GOLEM.create(world, EntitySpawnReason.EVENT);
+            case BATHYSMAL_VISHAP_HERD, RADIANT_MOONGECKO -> EntityTypes.HOGLIN.create(world, EntitySpawnReason.EVENT);
+            case GOLDEN_WOLFLORD -> EntityTypes.WOLF.create(world, EntitySpawnReason.EVENT);
+            case JADEPLUME_TERRORSHROOM -> EntityTypes.BOGGED.create(world, EntitySpawnReason.EVENT);
+            // 13 Weekly Trounce Bosses
+            case DVALIN_STORMTERROR, ALL_DEVOURING_NARWHAL -> EntityTypes.PHANTOM.create(world, EntitySpawnReason.EVENT);
+            case ANDRIUS_LUPUS_BOREAS -> EntityTypes.WOLF.create(world, EntitySpawnReason.EVENT);
+            case TARTAGLIA_FOUL_LEGACY, MAGATSU_RAIDEN, CHESS_GAME_GATE -> EntityTypes.VINDICATOR.create(world, EntitySpawnReason.EVENT);
+            case AZHDAHA, APEP_GUARDIAN -> EntityTypes.RAVAGER.create(world, EntitySpawnReason.EVENT);
+            case LA_SIGNORA -> EntityTypes.WITCH.create(world, EntitySpawnReason.EVENT);
+            case SHOUKI_NO_KAMI -> EntityTypes.IRON_GOLEM.create(world, EntitySpawnReason.EVENT);
+            case THE_KNAVE_ARLECCHINO, LORD_OF_ERODED_PRIMAL_FIRE, HERETIC_FALSE_MOON -> EntityTypes.WITHER_SKELETON.create(world, EntitySpawnReason.EVENT);
         };
     }
 
@@ -2675,14 +3009,19 @@ public final class LocalLegendManager {
         if ("minecraft:the_end".equals(dimId)) {
             LegendType[] end = {
                     LegendType.ICHCAHUIPILLI, LegendType.MAHA_VASUDEVAYAPUTRA, LegendType.FALLEN_DAWNSTAR,
-                    LegendType.RASKOLNIKOV, LegendType.HOMESICK_WOLF, LegendType.TUPUS_LUSHNESS, LegendType.SIGURD
+                    LegendType.RASKOLNIKOV, LegendType.HOMESICK_WOLF, LegendType.TUPUS_LUSHNESS, LegendType.SIGURD,
+                    LegendType.INIQUITOUS_BAPTIST, LegendType.TENEBROUS_PAPILLA, LegendType.WHISPERER_OF_NIGHTMARES,
+                    LegendType.ALL_DEVOURING_NARWHAL, LegendType.HERETIC_FALSE_MOON, LegendType.WATCHER_FALLEN_VIGIL
             };
             return end[r.nextInt(end.length)];
         }
         if ("minecraft:the_nether".equals(dimId)) {
             LegendType[] nether = {
                     LegendType.BALACHKO, LegendType.TENOCHTZITOC, LegendType.IRONBEARD, LegendType.VASILY,
-                    LegendType.LIAM, LegendType.HE_NEVER_DIES, LegendType.THE_PEAK, LegendType.CHIZHANG_RULERS
+                    LegendType.LIAM, LegendType.HE_NEVER_DIES, LegendType.THE_PEAK, LegendType.CHIZHANG_RULERS,
+                    LegendType.PURE_PYRO_HYPOSTASIS, LegendType.PYRO_REGISVINE, LegendType.EMPEROR_OF_FIRE_AND_IRON,
+                    LegendType.GOLDFLAME_QUCUSAUR_TYRANT, LegendType.LAVA_DRAGON_STATUE,
+                    LegendType.LA_SIGNORA, LegendType.THE_KNAVE_ARLECCHINO, LegendType.LORD_OF_ERODED_PRIMAL_FIRE
             };
             return nether[r.nextInt(nether.length)];
         }
@@ -2769,6 +3108,10 @@ public final class LocalLegendManager {
                     mechLabel = String.format("💀 GRIEF-STRICKEN — Recovering in %.1fs (Lunar Shred 3×!)", leg.griefStrickenTicks / 20.0);
                     mechProg = leg.griefStrickenTicks / (float) Math.max(1, leg.griefStrickenMaxTicks);
                     mechRgb = 0xC8B8EE;
+                } else if (leg.symphonyRevivalTicks > 0) {
+                    mechLabel = String.format("⚠ SYMPHONY REVIVAL — Break Shield in %.1fs!", leg.symphonyRevivalTicks / 20.0);
+                    mechProg = leg.symphonyRevivalTicks / 140.0f;
+                    mechRgb = 0xFFFFD866;
                 } else if (leg.stunnedTicks > 0) {
                     mechLabel = String.format("★ STUNNED & EXPOSED (%.1fs)", leg.stunnedTicks / 20.0);
                     mechProg = leg.stunnedTicks / (float) Math.max(1, leg.stunnedMaxTicks);
@@ -2785,7 +3128,8 @@ public final class LocalLegendManager {
                     mechLabel = "💧 SONAR STEALTH — Hit w/ Elemental Reaction to Expose!";
                     mechProg = leg.sonarStealthTicks / 45.0f;
                     mechRgb = 0x58D8FF;
-                } else if (leg.type == LegendType.BRONZELOCK && leg.adaptedElement != null && leg.adaptedHitCount >= 2) {
+                } else if ((leg.type == LegendType.BRONZELOCK || leg.type == LegendType.AEONBLIGHT_DRAKE
+                        || leg.type == LegendType.FROSTNIGHT_HERRA) && leg.adaptedElement != null && leg.adaptedHitCount >= 2) {
                     mechLabel = leg.adaptedHitCount >= 4
                             ? ("🛡 ADAPTED TO " + leg.adaptedElement.displayName().toUpperCase() + " — Switch Element!")
                             : ("🛡 Adapting to " + leg.adaptedElement.displayName() + " (" + leg.adaptedHitCount + "/4)");
@@ -2813,6 +3157,11 @@ public final class LocalLegendManager {
                         case CHURLDRIC -> "🌪 Gale Cyclone";
                         case INFINITESIMAL -> "⚡ Seismic Overdrive";
                         case CHASSANION -> "💧 Bubble Pressure";
+                        case LAVA_DRAGON_STATUE -> "🔥 Overburn Gauge (Use Pyro!)";
+                        case SECRET_SOURCE_OVERSEER -> "❄ Sweeper Heat (Cool w/ Cryo!)";
+                        case SUPER_HEAVY_LANDROVER -> "🔥 Hull Overheat (Use Pyro!)";
+                        case JADEPLUME_TERRORSHROOM -> "⚡ Activated Fury (Use Electro!)";
+                        case GLUTTONOUS_YUMKASAUR -> "🔥 Flamegranate Ignite";
                         default -> "✦ Phase Charge";
                     };
                     mechLabel = gName + " " + leg.mechanicGauge + "%";

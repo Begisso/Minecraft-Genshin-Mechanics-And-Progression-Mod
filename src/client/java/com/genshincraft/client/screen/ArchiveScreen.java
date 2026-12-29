@@ -386,10 +386,10 @@ public class ArchiveScreen extends Screen {
                 for (LocalLegendManager.LegendType leg : LocalLegendManager.LegendType.values()) {
                     boolean found = data != null && data.discoveredLocalLegends.contains(leg.id);
                     LocalLegendCatalog.LegendProfile prof = LocalLegendCatalog.profileFor(leg);
-                    String hay = (leg.displayName + " " + leg.id + " " + leg.region + " "
+                    String hay = (leg.displayName + " " + leg.id + " " + leg.region + " " + leg.tier.label + " "
                             + leg.element.displayName() + " " + prof.archetype()).toLowerCase(Locale.ROOT);
                     out.add(new EntryRow(
-                            leg.id, leg.displayName, leg.region + " · " + prof.archetype(),
+                            leg.id, leg.displayName, "[" + leg.tier.label + "] " + leg.region + " · " + prof.archetype(),
                             found, 0xFF000000 | leg.rgb, 5,
                             CharacterSkinManager.getElementIcon(leg.element), ItemStack.EMPTY, hay, leg
                     ));
@@ -837,7 +837,7 @@ public class ArchiveScreen extends Screen {
             boolean duo = LocalLegendManager.isDuoLegend(leg);
             String hpBadge = duo ? "5,000 HP (2×2,500 Duo)" : "5,000 HP";
             List<String> mech = new ArrayList<>();
-            mech.addAll(wrap("Identity: " + prof.archetype() + " (" + leg.region + " · " + leg.element.displayName() + ")", maxPx));
+            mech.addAll(wrap("Category: " + leg.tier.label + " · " + prof.archetype() + " (" + leg.region + " · " + leg.element.displayName() + ")", maxPx));
             mech.addAll(wrap("Special Bar: " + formatBarKind(prof), maxPx));
             mech.addAll(wrap(prof.mechanicSummary(), maxPx));
             cards.add(new DetailCard("What It Is & Does", hpBadge, col, 0xBB1B2034, mech, 0xFFEAF2FF));
