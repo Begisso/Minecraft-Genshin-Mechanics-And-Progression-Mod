@@ -223,7 +223,7 @@ public final class WorldSenseOverlay {
                     renderDepthTestedText(poseStack, collector, font, camera, camPos,
                             cx, tree.y() + 16.0, cz, "✦ " + set.displayName() + " ✦", setRgb, 0.042f);
                     renderDepthTestedText(poseStack, collector, font, camera, camPos,
-                            cx, tree.y() + 15.3, cz, "Right-click Core (20 Copper Nuggets)", 0xCCDDFF, 0.028f);
+                            cx, tree.y() + 15.3, cz, "Right-click Core (20 Copper Ingots)", 0xCCDDFF, 0.028f);
                 }
             }
         }

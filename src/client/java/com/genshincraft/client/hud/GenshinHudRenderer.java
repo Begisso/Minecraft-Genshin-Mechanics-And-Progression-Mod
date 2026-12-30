@@ -28,7 +28,7 @@ import java.util.List;
  * - Right side: 4-slot Party roster (official portraits, live HP bars, Burst Ready badge)
  * - Bottom-right: Active character Skill [R] & Burst [G] widgets with official Genshin talent icons!
  * - Center-bottom: Active Elemental Shield bar
- * - Top-right: Keybind hints + Gold Mora & vanilla Copper Nuggets count!
+ * - Top-right: Keybind hints + Gold Mora & vanilla Copper Ingots count!
  */
 public final class GenshinHudRenderer {
     private GenshinHudRenderer() {}
@@ -560,14 +560,14 @@ public final class GenshinHudRenderer {
             }
         }
 
-        // === 4. COMPACT KEYBIND & GOLD MORA / COPPER NUGGETS HEADER WITH ICONS ===
+        // === 4. COMPACT KEYBIND & GOLD MORA / COPPER INGOTS HEADER WITH ICONS ===
         long mora = GoldMoraEconomy.getTotalMora(client.player.getInventory());
-        int copperNuggets = GenshinServerHandler.countItem(client.player.getInventory(), Items.COPPER_NUGGET);
+        int copperIngots = GenshinServerHandler.countItem(client.player.getInventory(), Items.COPPER_INGOT);
         String skKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
         String brKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
         String keysPart = "[C] Chars  [J] Wish  [" + skKey + "/" + brKey + "] Skills  |";
         String moraPart = GoldMoraEconomy.formatMora(mora);
-        String copperPart = String.valueOf(copperNuggets);
+        String copperPart = String.valueOf(copperIngots);
         int iconSz = 11;
         int totalW = font.width(keysPart) + 6 + iconSz + 2 + font.width(moraPart) + 7 + iconSz + 2 + font.width(copperPart);
         int hx = w - totalW - 6;
@@ -581,7 +581,7 @@ public final class GenshinHudRenderer {
         g.pose().translate(hx, 4);
         float sc = iconSz / 16.0f;
         g.pose().scale(sc, sc);
-        g.fakeItem(new ItemStack(Items.COPPER_NUGGET), 0, 0);
+        g.fakeItem(new ItemStack(Items.COPPER_INGOT), 0, 0);
         g.pose().popMatrix();
         hx += iconSz + 2;
         g.text(font, copperPart, hx, 6, 0xFFE89A68, true);

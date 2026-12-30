@@ -9,7 +9,7 @@ import net.minecraft.world.item.Items;
 /**
  * Vanilla-friendly Minecraft progression mapping:
  * - Nether Quartz = 1 Hero's Wit (Purple Book = 20,000 Character EXP!)
- * - Copper Nugget (vanilla 26.4.1!) = Resin (20 Copper Nuggets open a Nighttime Artifact Tree!)
+ * - Copper Ingot = Resin (20 Copper Ingots open a Nighttime Artifact Tree!)
  * - Gold = Mora (1 Gold Nugget = 10,000 Mora)
  * - Redstone Dust = 625 pure Artifact EXP (16 Redstone = 10,000 EXP!); Amethyst Shard = 2,500 Artifact EXP (4 = 10,000 EXP, 4x per item!)
  * - Glowstone Dust = Weapon EXP (8 -> +5 Lv); Amethyst Shard = 10x Weapon EXP (1 -> +6 Lv!)
@@ -17,7 +17,7 @@ import net.minecraft.world.item.Items;
  */
 public final class MinecraftProgressionMaterials {
     public static final int QUARTZ_CHAR_EXP = 20_000;               // 1 Nether Quartz = 1 Purple Book (Hero's Wit)!
-    public static final int ARTIFACT_TREE_COPPER_NUGGET_COST = 20;  // 20 vanilla Copper Nuggets to open Artifact Tree!
+    public static final int ARTIFACT_TREE_COPPER_INGOT_COST = 20;   // 20 vanilla Copper Ingots to open Artifact Tree!
     public static final int REDSTONE_ARTIFACT_BATCH = 16;           // 16 Redstone Dust per click -> 10,000 Artifact EXP!
     public static final int REDSTONE_EXP_PER_DUST = 625;            // 16 * 625 = 10,000 pure Artifact EXP!
     public static final int REDSTONE_ARTIFACT_BATCH_EXP = REDSTONE_ARTIFACT_BATCH * REDSTONE_EXP_PER_DUST;

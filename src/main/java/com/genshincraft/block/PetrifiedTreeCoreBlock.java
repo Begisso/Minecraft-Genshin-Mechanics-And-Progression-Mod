@@ -12,7 +12,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Glowing Core at the base of a nighttime Petrified Artifact Tree (Artifact Ley Line).
- * Right-click with 20 vanilla Copper Nuggets to awaken the tree's guardians and farm 4*-5* Artifacts + 3* fodder!
+ * Right-click with 20 vanilla Copper Ingots to awaken the tree's guardians and farm 4*-5* Artifacts + 3* fodder!
  */
 public class PetrifiedTreeCoreBlock extends Block {
     public PetrifiedTreeCoreBlock(Properties properties) {

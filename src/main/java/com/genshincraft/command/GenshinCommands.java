@@ -311,8 +311,8 @@ public final class GenshinCommands {
                                     .executes(ctx -> {
                                         ServerPlayer p = ctx.getSource().getPlayerOrException();
                                         int amt = IntegerArgument.getInteger(ctx, "amount");
-                                        p.getInventory().add(new ItemStack(Items.COPPER_NUGGET, amt));
-                                        p.sendSystemMessage(Component.literal("Granted " + amt + " Copper Nuggets!").withStyle(s -> s.withColor(0xE88B5A)));
+                                        p.getInventory().add(new ItemStack(Items.COPPER_INGOT, amt));
+                                        p.sendSystemMessage(Component.literal("Granted " + amt + " Copper Ingots!").withStyle(s -> s.withColor(0xE88B5A)));
                                         return 1;
                                     })))
                     .then(Commands.literal("givequartz")

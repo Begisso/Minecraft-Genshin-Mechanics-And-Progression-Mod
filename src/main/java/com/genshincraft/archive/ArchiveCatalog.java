@@ -196,7 +196,7 @@ public final class ArchiveCatalog {
                 "Wet Sponge · Prismarine · 10% Random Genshin Gadget · Crown of Insight · Artifacts",
                 0x8CE8FF);
         boss("artifact_tree", "Monumental Artifact Tree", "Nighttime Ley Line Challenge", "3 Waves (30 Mobs · 60 on Abyssal Moon)", Element.GEO,
-                "Towering 17-block Petrified Irminsul Tree displaying its featured Artifact Set hologram before activation. Costs 20 Copper Nuggets to awaken 3 escalating waves of elemental guardians & an Ancient Ravager Warden!",
+                "Towering 17-block Petrified Irminsul Tree displaying its featured Artifact Set hologram before activation. Costs 20 Copper Ingots to awaken 3 escalating waves of elemental guardians & an Ancient Ravager Warden!",
                 "Activate during an Abyssal Moon for 2× guardians (4× HP, 2× DMG) to earn 5× drops & 2× higher-tier artifact odds!",
                 "Featured 5★ & 4★ Artifacts · Talent Books · Elemental Gems · 5× Loot Multiplier during Abyssal Moon",
                 0xFFD966);

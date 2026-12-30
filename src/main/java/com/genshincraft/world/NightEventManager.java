@@ -58,7 +58,7 @@ import java.util.UUID;
 
 /**
  * Manages nighttime Artifact Ley Lines (Monumental Petrified Irminsul Artifact Trees):
- * - Randomly sprout near players during night; require 20 vanilla Copper Nuggets to awaken!
+ * - Randomly sprout near players during night; require 20 vanilla Copper Ingots to awaken!
  * - Towering 17-block-tall, ~15-block-wide sacred shrine tree with octagonal deepslate dais,
  *   8 sprawling gnarled roots, hollow-heart cathedral trunk, 10 sweeping boughs & luminous weeping canopy.
  * - Spawns 3 escalating waves (8 -> 10 -> 12 = 30 total vanilla-HP elemental guardians, including
@@ -66,7 +66,12 @@ import java.util.UUID;
  * Unclaimed trees cleanly dissolve at sunrise without damaging any player builds.
  */
 public final class NightEventManager {
-    public static final int COPPER_NUGGET_COST = MinecraftProgressionMaterials.ARTIFACT_TREE_COPPER_NUGGET_COST;
+    public static final int COPPER_INGOT_COST = MinecraftProgressionMaterials.ARTIFACT_TREE_COPPER_INGOT_COST;
+    public static final String ARTIFACT_TREE_COST_ITEM_ID = "minecraft:copper_ingot";
+
+    public static net.minecraft.world.item.Item artifactTreeCostItem() {
+        return Items.COPPER_INGOT;
+    }
     public static final int TOTAL_WAVES = 3;
     public static final int[] WAVE_MOB_COUNTS = {8, 10, 12};
     public static final int MAX_GUARDIAN_SPAWN_ABOVE_BASE = 5;
@@ -835,7 +840,7 @@ public final class NightEventManager {
             // Leading spaces reserve clean room for the inline Artifact Set icon rendered directly in chat!
             notifyPlayer.sendSystemMessage(Component.literal("   ✦ Artifact Tree (" + set.displayName()
                     + ") sprouted at [" + corePos.getX() + ", " + corePos.getY() + ", " + corePos.getZ()
-                    + "]! (Right-click Core with " + COPPER_NUGGET_COST + " Copper Nuggets — 3 Waves / 30 Guardians!)")
+                    + "]! (Right-click Core with " + COPPER_INGOT_COST + " Copper Ingots — 3 Waves / 30 Guardians!)")
                     .withStyle(s -> s.withColor(0xFFD740)));
         }
 
@@ -942,14 +947,14 @@ public final class NightEventManager {
         }
 
         if (!player.isCreative()) {
-            int nuggets = GenshinServerHandler.countItem(player.getInventory(), Items.COPPER_NUGGET);
-            if (nuggets < COPPER_NUGGET_COST) {
+            int ingots = GenshinServerHandler.countItem(player.getInventory(), artifactTreeCostItem());
+            if (ingots < COPPER_INGOT_COST) {
                 player.sendOverlayMessage(Component.literal("Artifact Tree (" + site.treeSet.displayName()
-                        + "): Need " + COPPER_NUGGET_COST + " Copper Nuggets to open (have " + nuggets + ")!")
+                        + "): Need " + COPPER_INGOT_COST + " Copper Ingots to open (have " + ingots + ")!")
                         .withStyle(s -> s.withColor(0xFF7766)));
                 return;
             }
-            GenshinServerHandler.consumeItem(player.getInventory(), Items.COPPER_NUGGET, COPPER_NUGGET_COST);
+            GenshinServerHandler.consumeItem(player.getInventory(), artifactTreeCostItem(), COPPER_INGOT_COST);
         }
 
         site.activated = true;
@@ -959,12 +964,12 @@ public final class NightEventManager {
         com.genshincraft.archive.ArchiveCatalog.recordBossDiscovery(player, "artifact_tree");
 
         if (site.abyssalMoonEmpowered) {
-            player.sendSystemMessage(Component.literal("   ☾ ABYSSAL MOON ARTIFACT TREE AWAKENED (-" + COPPER_NUGGET_COST
-                    + " Copper Nuggets)! 2× Guardians empowered (4× HP · 2× DMG · Heavy Gear) — Reward: 5× Drops & 2× Higher-Tier "
+            player.sendSystemMessage(Component.literal("   ☾ ABYSSAL MOON ARTIFACT TREE AWAKENED (-" + COPPER_INGOT_COST
+                    + " Copper Ingots)! 2× Guardians empowered (4× HP · 2× DMG · Heavy Gear) — Reward: 5× Drops & 2× Higher-Tier "
                     + site.treeSet.displayName() + " Artifacts!").withStyle(s -> s.withColor(0xD478FF)));
         } else {
-            player.sendSystemMessage(Component.literal("   ✦ Artifact Tree Awakened (-" + COPPER_NUGGET_COST
-                    + " Copper Nuggets)! Survive " + TOTAL_WAVES + " escalating waves for "
+            player.sendSystemMessage(Component.literal("   ✦ Artifact Tree Awakened (-" + COPPER_INGOT_COST
+                    + " Copper Ingots)! Survive " + TOTAL_WAVES + " escalating waves for "
                     + site.treeSet.displayName() + " Artifacts!").withStyle(s -> s.withColor(0xFFD740)));
         }
         spawnWave(player.level(), site, player);

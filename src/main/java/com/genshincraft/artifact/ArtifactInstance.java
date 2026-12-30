@@ -189,9 +189,25 @@ public class ArtifactInstance {
         CompoundTag subs = nbt.getCompoundOrEmpty("subs");
         for (String key : subs.keySet()) {
             try {
-                inst.substats.put(StatType.valueOf(key), subs.getDoubleOr(key, 0.0));
+                StatType st = StatType.valueOf(key);
+                inst.substats.put(st, sanitizeSubstatValue(st, subs.getDoubleOr(key, 0.0)));
             } catch (IllegalArgumentException ignored) {}
         }
         return inst;
+    }
+
+    /**
+     * Auto-migrates legacy artifacts shaped/transmuted when DustOfEnlightenmentItem mistakenly used
+     * raw unscaled Genshin flat substat rolls (HP_FLAT=269, ATK_FLAT=18, DEF_FLAT=21 instead of
+     * Minecraft-scaled 0.60 / 0.30 / 0.36), preserving the exact roll count cleanly!
+     */
+    public static double sanitizeSubstatValue(StatType stat, double value) {
+        if (stat == null || !Double.isFinite(value) || value <= 0.0) return Math.max(0.0, Double.isFinite(value) ? value : 0.0);
+        return switch (stat) {
+            case HP_FLAT -> value > 10.0 ? Math.max(0.30, Math.min(4.50, value * (0.60 / 269.0))) : value;
+            case ATK_FLAT -> value > 5.0 ? Math.max(0.15, Math.min(2.30, value * (0.30 / 18.0))) : value;
+            case DEF_FLAT -> value > 6.0 ? Math.max(0.18, Math.min(2.80, value * (0.36 / 21.0))) : value;
+            default -> value;
+        };
     }
 }

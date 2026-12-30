@@ -198,9 +198,9 @@ public class DustOfEnlightenmentItem extends Item {
             case DEF_PCT -> 0.066;
             case ER_PCT -> 0.058;
             case EM -> 21.0;
-            case HP_FLAT -> 269.0;
-            case ATK_FLAT -> 18.0;
-            case DEF_FLAT -> 21.0;
+            case HP_FLAT -> 0.60;
+            case ATK_FLAT -> 0.30;
+            case DEF_FLAT -> 0.36;
             default -> 0.045;
         };
     }

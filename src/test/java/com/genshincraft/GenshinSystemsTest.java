@@ -3712,8 +3712,8 @@ public class GenshinSystemsTest {
 
         // Dust of Enlightenment reshapes a 5* artifact with guaranteed priority CRIT rolls
         java.util.Map<com.genshincraft.character.StatType, Double> badSubs = new java.util.LinkedHashMap<>();
-        badSubs.put(com.genshincraft.character.StatType.DEF_FLAT, 120.0);
-        badSubs.put(com.genshincraft.character.StatType.HP_FLAT, 900.0);
+        badSubs.put(com.genshincraft.character.StatType.DEF_FLAT, 1.4);
+        badSubs.put(com.genshincraft.character.StatType.HP_FLAT, 2.4);
         badSubs.put(com.genshincraft.character.StatType.CRIT_RATE, 0.031);
         badSubs.put(com.genshincraft.character.StatType.CRIT_DMG, 0.062);
         ArtifactInstance badArt = new ArtifactInstance(java.util.UUID.randomUUID(),
@@ -5192,5 +5192,49 @@ public class GenshinSystemsTest {
             assertTrue(com.genshincraft.world.LocalLegendManager.isFontaineUnderwaterLegend(waterPick),
                     "Underwater spawns must ONLY pick Fontaine Underwater Local Legends: " + waterPick);
         }
+    }
+
+    @Test
+    void testArtifactShaperFlatSubstatScalingAndLegacySaveMigration() {
+        // 1. DustOfEnlightenmentItem & SanctifyingElixirItem MUST use Minecraft-scaled flat substats (never raw 269 HP_FLAT!)
+        assertEquals(0.60, com.genshincraft.item.DustOfEnlightenmentItem.baseSubstatRoll(com.genshincraft.character.StatType.HP_FLAT, 5), 0.001);
+        assertEquals(0.30, com.genshincraft.item.DustOfEnlightenmentItem.baseSubstatRoll(com.genshincraft.character.StatType.ATK_FLAT, 5), 0.001);
+        assertEquals(0.36, com.genshincraft.item.DustOfEnlightenmentItem.baseSubstatRoll(com.genshincraft.character.StatType.DEF_FLAT, 5), 0.001);
+
+        ArtifactInstance transmuted = com.genshincraft.item.SanctifyingElixirItem.transmuteCustomArtifact(
+                ArtifactSet.OCEAN_HUED_CLAM, com.genshincraft.artifact.ArtifactSlot.SANDS,
+                com.genshincraft.character.StatType.HP_PCT,
+                com.genshincraft.character.StatType.HP_FLAT,
+                com.genshincraft.character.StatType.ATK_FLAT,
+                new Random(123L));
+        assertTrue(transmuted.substats.get(com.genshincraft.character.StatType.HP_FLAT) < 1.0,
+                "Transmuted HP_FLAT substat must be Minecraft-scaled (< 1.0 per roll), never 269+!");
+        assertTrue(transmuted.substats.get(com.genshincraft.character.StatType.ATK_FLAT) < 0.5,
+                "Transmuted ATK_FLAT substat must be Minecraft-scaled (< 0.5 per roll), never 18+!");
+
+        // 2. Existing corrupted saved artifacts with 800+ HP_FLAT / 54+ ATK_FLAT / 63+ DEF_FLAT auto-heal on NBT load!
+        ArtifactInstance corrupted = new ArtifactInstance(java.util.UUID.randomUUID(),
+                ArtifactSet.OCEAN_HUED_CLAM, com.genshincraft.artifact.ArtifactSlot.SANDS,
+                5, 20, com.genshincraft.character.StatType.HP_PCT);
+        corrupted.substats.put(com.genshincraft.character.StatType.HP_FLAT, 807.0);   // 3 corrupted rolls -> ~1.80
+        corrupted.substats.put(com.genshincraft.character.StatType.ATK_FLAT, 54.0);   // 3 corrupted rolls -> ~0.90
+        corrupted.substats.put(com.genshincraft.character.StatType.DEF_FLAT, 63.0);   // 3 corrupted rolls -> ~1.08
+        corrupted.substats.put(com.genshincraft.character.StatType.ER_PCT, 0.165);
+
+        ArtifactInstance healed = ArtifactInstance.fromNbt(corrupted.toNbt());
+        assertEquals(1.80, healed.substats.get(com.genshincraft.character.StatType.HP_FLAT), 0.05);
+        assertEquals(0.90, healed.substats.get(com.genshincraft.character.StatType.ATK_FLAT), 0.05);
+        assertEquals(1.08, healed.substats.get(com.genshincraft.character.StatType.DEF_FLAT), 0.05);
+        assertEquals(0.165, healed.substats.get(com.genshincraft.character.StatType.ER_PCT), 0.001);
+
+        // Normal Minecraft-scaled flat substats remain completely untouched
+        assertEquals(2.40, ArtifactInstance.sanitizeSubstatValue(com.genshincraft.character.StatType.HP_FLAT, 2.40), 0.0001);
+        assertEquals(1.20, ArtifactInstance.sanitizeSubstatValue(com.genshincraft.character.StatType.ATK_FLAT, 1.20), 0.0001);
+        assertEquals(1.50, ArtifactInstance.sanitizeSubstatValue(com.genshincraft.character.StatType.DEF_FLAT, 1.50), 0.0001);
+
+        // 3. Nighttime Artifact Trees require 20 Copper Ingots (not Copper Nuggets!)
+        assertEquals(20, com.genshincraft.economy.MinecraftProgressionMaterials.ARTIFACT_TREE_COPPER_INGOT_COST);
+        assertEquals(20, com.genshincraft.world.NightEventManager.COPPER_INGOT_COST);
+        assertEquals("minecraft:copper_ingot", com.genshincraft.world.NightEventManager.ARTIFACT_TREE_COST_ITEM_ID);
     }
 }
