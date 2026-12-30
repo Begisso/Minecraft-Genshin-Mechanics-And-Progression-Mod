@@ -108,9 +108,11 @@ public class GenshinCraftMod implements ModInitializer {
             }
         });
 
-        // Restore or expire persisted Local Legend 1-week despawn timers cleanly when chunks/worlds reload!
+        // Restore or expire persisted Local Legend 1-week despawn timers & re-attach persisted Domain Arena entities on reload!
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
             com.genshincraft.world.LocalLegendManager.onEntityLoaded(world, entity);
+            com.genshincraft.world.AbyssalDomainManager.onEntityLoaded(world, entity);
+            com.genshincraft.world.StygianDomainManager.onEntityLoaded(world, entity);
         });
 
         // Mob kills: random 1*-4* Artifacts, Elemental Gems & Talent Books (no leveling leylines needed!), guaranteed Boss Prototype Billets!
@@ -243,6 +245,11 @@ public class GenshinCraftMod implements ModInitializer {
             }
         });
 
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            com.genshincraft.world.AbyssalDomainManager.onServerStarted(server);
+            com.genshincraft.world.StygianDomainManager.onServerStarted(server);
+        });
+
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             BloomFlashManager.clearAll(server);
             com.genshincraft.world.ElementalConstructAndProjectileManager.clearAll(server);
@@ -260,6 +267,8 @@ public class GenshinCraftMod implements ModInitializer {
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             com.genshincraft.world.AbyssalMoonManager.syncToPlayer(handler.player);
+            com.genshincraft.world.AbyssalDomainManager.onPlayerJoin(server, handler.player);
+            com.genshincraft.world.StygianDomainManager.onPlayerJoin(server, handler.player);
         });
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {

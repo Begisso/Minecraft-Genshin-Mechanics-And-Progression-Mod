@@ -16,6 +16,9 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -90,6 +93,8 @@ public final class AbyssalDomainManager {
     public static final int ELIXIR_REWARD_COUNT = 3;       // 3x Sanctifying Elixirs!
     public static final int ABYSS_CORE_REWARD_COUNT = 1;   // Exactly 1x Abyss Core!
     public static final int RANDOM_BUNDLE_REWARD_COUNT = 6; // Bunch of 6 loot-filled random Bundles!
+    public static final long GATE_EXPIRE_TICKS = 24_000L;   // 1 full Minecraft day before untouched natural gate closes
+    public static final int EMPTY_ARENA_ABORT_TICKS = 40;   // 2s grace when players are online outside the arena
 
     private static final double RETURN_GATE_X = 0.0;
     private static final double RETURN_GATE_Y = ARENA_FLOOR_Y;
@@ -97,12 +102,19 @@ public final class AbyssalDomainManager {
 
     private static final Random RNG = new Random();
 
-    public record OpenGate(UUID id, double x, double y, double z, float yawDeg, long spawnedTick) {}
+    public record OpenGate(UUID id, double x, double y, double z, float yawDeg, long spawnedTick, boolean forced) {
+        public OpenGate(UUID id, double x, double y, double z, float yawDeg, long spawnedTick) {
+            this(id, x, y, z, yawDeg, spawnedTick, false);
+        }
+    }
 
     private static final List<OpenGate> OPEN_OVERWORLD_GATES = new ArrayList<>();
     private static final Map<UUID, Long> TELEPORT_COOLDOWN = new ConcurrentHashMap<>();
 
-    // Active pocket dimension challenge state
+    // Active pocket dimension challenge state (persisted in GenshinWorldData across save/reload!)
+    private static boolean stateLoaded = false;
+    private static int emptyArenaTicks = 0;
+    private static int rehydrateGraceTicks = 0;
     private static boolean arenaBuilt = false;
     private static boolean runActive = false;
     private static boolean gateSealed = false;
@@ -198,15 +210,309 @@ public final class AbyssalDomainManager {
         return kills;
     }
 
+    /** Adjusts the active Abyssal Domain kill count (helpful for restoring progress from pre-persistence saves). */
+    public static boolean setCurrentKills(ServerLevel arena, ServerPlayer player, int newKills) {
+        if (!isAbyssalDomain(arena)) return false;
+        ensureStateLoaded(arena.getServer());
+        if (!runActive) {
+            tryRecoverLegacyActiveRun(arena, arena.players());
+        }
+        if (!runActive) return false;
+        int clamped = Math.max(0, Math.min(GOAL_KILLS, newKills));
+        kills = clamped;
+        scanLiveArenaMobs(arena);
+        totalSpawned = Math.min(GOAL_KILLS, kills + ACTIVE_ARENA_MOBS.size());
+        ensureBossBarSynced(arena.players());
+        if (kills >= GOAL_KILLS && !runCompleted) {
+            completeChallenge(arena, player);
+        } else {
+            persistState(arena.getServer());
+        }
+        return true;
+    }
+
+    public static List<OpenGate> getOpenOverworldGates() {
+        return List.copyOf(OPEN_OVERWORLD_GATES);
+    }
+
+    /**
+     * Pure disconnect/reload safety helper: an active pocket-dimension run MUST NEVER abort when
+     * no players are online (singleplayer quit, server shutdown, or world startup before join!).
+     * It only aborts after {@link #EMPTY_ARENA_ABORT_TICKS} ticks when players are online outside the arena.
+     */
+    public static boolean shouldAbortActiveRun(boolean active, int playersInsideArena, int totalOnlinePlayers, int emptyTicks) {
+        return active && playersInsideArena <= 0 && totalOnlinePlayers > 0 && emptyTicks >= EMPTY_ARENA_ABORT_TICKS;
+    }
+
+    /** Serializes all open Overworld Abyssal Gates and active arena challenge progress to NBT. */
+    public static CompoundTag saveStateToNbt() {
+        CompoundTag nbt = new CompoundTag();
+        ListTag gateList = new ListTag();
+        for (OpenGate g : OPEN_OVERWORLD_GATES) {
+            CompoundTag gt = new CompoundTag();
+            gt.putString("id", g.id.toString());
+            gt.putDouble("x", g.x);
+            gt.putDouble("y", g.y);
+            gt.putDouble("z", g.z);
+            gt.putFloat("yaw", g.yawDeg);
+            gt.putLong("tick", g.spawnedTick);
+            gt.putBoolean("forced", g.forced);
+            gateList.add(gt);
+        }
+        nbt.put("openGates", gateList);
+        nbt.putBoolean("arenaBuilt", arenaBuilt);
+        nbt.putBoolean("runActive", runActive);
+        nbt.putBoolean("gateSealed", gateSealed);
+        nbt.putBoolean("runCompleted", runCompleted);
+        nbt.putInt("graceTicksLeft", graceTicksLeft);
+        nbt.putInt("kills", kills);
+        nbt.putInt("totalSpawned", totalSpawned);
+        if (challengerUuid != null) nbt.putString("challenger", challengerUuid.toString());
+        if (returnDim != null) nbt.putString("returnDim", returnDim.identifier().toString());
+        nbt.putDouble("returnX", returnPos.x);
+        nbt.putDouble("returnY", returnPos.y);
+        nbt.putDouble("returnZ", returnPos.z);
+        nbt.putFloat("returnYaw", returnYaw);
+
+        ListTag mobList = new ListTag();
+        for (UUID mobId : ACTIVE_ARENA_MOBS) {
+            mobList.add(StringTag.valueOf(mobId.toString()));
+        }
+        nbt.put("activeMobs", mobList);
+        return nbt;
+    }
+
+    /** Restores open Overworld Abyssal Gates and active arena challenge state from persisted NBT. */
+    public static void loadStateFromNbt(CompoundTag nbt) {
+        OPEN_OVERWORLD_GATES.clear();
+        ACTIVE_ARENA_MOBS.clear();
+        emptyArenaTicks = 0;
+        if (nbt == null || nbt.isEmpty()) {
+            arenaBuilt = false;
+            runActive = false;
+            gateSealed = false;
+            runCompleted = false;
+            graceTicksLeft = 0;
+            kills = 0;
+            totalSpawned = 0;
+            challengerUuid = null;
+            returnDim = null;
+            returnPos = new Vec3(0.0, 80.0, 0.0);
+            returnYaw = 0.0f;
+            rehydrateGraceTicks = 0;
+            return;
+        }
+
+        ListTag gateList = nbt.getListOrEmpty("openGates");
+        for (int i = 0; i < gateList.size(); i++) {
+            CompoundTag gt = gateList.getCompoundOrEmpty(i);
+            UUID gid;
+            try { gid = UUID.fromString(gt.getStringOr("id", "")); }
+            catch (Exception e) { gid = UUID.randomUUID(); }
+            OPEN_OVERWORLD_GATES.add(new OpenGate(
+                    gid,
+                    gt.getDoubleOr("x", 0.5),
+                    gt.getDoubleOr("y", 64.0),
+                    gt.getDoubleOr("z", 0.5),
+                    gt.getFloatOr("yaw", 0.0f),
+                    gt.getLongOr("tick", 0L),
+                    gt.getBooleanOr("forced", false)
+            ));
+        }
+
+        arenaBuilt = nbt.getBooleanOr("arenaBuilt", false);
+        runActive = nbt.getBooleanOr("runActive", false);
+        gateSealed = nbt.getBooleanOr("gateSealed", false);
+        runCompleted = nbt.getBooleanOr("runCompleted", false);
+        graceTicksLeft = Math.max(0, nbt.getIntOr("graceTicksLeft", 0));
+        kills = Math.max(0, nbt.getIntOr("kills", 0));
+        totalSpawned = Math.max(kills, nbt.getIntOr("totalSpawned", kills));
+
+        String chStr = nbt.getStringOr("challenger", "");
+        challengerUuid = null;
+        if (!chStr.isEmpty()) {
+            try { challengerUuid = UUID.fromString(chStr); } catch (Exception ignored) {}
+        }
+        String rDimStr = nbt.getStringOr("returnDim", "");
+        returnDim = null;
+        if (!rDimStr.isEmpty()) {
+            Identifier id = Identifier.tryParse(rDimStr);
+            if (id != null) returnDim = ResourceKey.create(Registries.DIMENSION, id);
+        }
+        returnPos = new Vec3(
+                nbt.getDoubleOr("returnX", 0.0),
+                nbt.getDoubleOr("returnY", 80.0),
+                nbt.getDoubleOr("returnZ", 0.0));
+        returnYaw = nbt.getFloatOr("returnYaw", 0.0f);
+
+        ListTag mobList = nbt.getListOrEmpty("activeMobs");
+        for (int i = 0; i < mobList.size(); i++) {
+            String raw = mobList.getStringOr(i, "");
+            if (!raw.isEmpty()) {
+                try { ACTIVE_ARENA_MOBS.add(UUID.fromString(raw)); } catch (Exception ignored) {}
+            }
+        }
+        rehydrateGraceTicks = runActive ? 40 : 0;
+    }
+
+    private static void ensureStateLoaded(MinecraftServer server) {
+        if (stateLoaded || server == null) return;
+        GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
+        loadStateFromNbt(worldData.getAbyssalDomainState());
+        stateLoaded = true;
+        if (runActive) {
+            ServerLevel arena = server.getLevel(ABYSSAL_DOMAIN_KEY);
+            ensureBossBarSynced(arena != null ? arena.players() : List.of());
+        }
+    }
+
+    private static void persistState(MinecraftServer server) {
+        if (server == null || !stateLoaded) return;
+        GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
+        worldData.setAbyssalDomainState(saveStateToNbt());
+        GenshinAttachments.markWorldDataDirty(server);
+    }
+
+    public static void onServerStarted(MinecraftServer server) {
+        ensureStateLoaded(server);
+    }
+
+    public static void onPlayerJoin(MinecraftServer server, ServerPlayer player) {
+        if (server == null || player == null) return;
+        ensureStateLoaded(server);
+        if (isAbyssalDomain(player.level())) {
+            ServerLevel arena = player.level();
+            emptyArenaTicks = 0;
+            rehydrateGraceTicks = Math.max(rehydrateGraceTicks, 40);
+            if (!runActive) {
+                tryRecoverLegacyActiveRun(arena, List.of(player));
+            }
+            if (runActive) {
+                scanLiveArenaMobs(arena);
+                ensureBossBarSynced(arena.players());
+                if (domainBossBar != null) domainBossBar.addPlayer(player);
+            }
+        }
+        SandstormAndRimegrassManager.syncWorldZones(player.level());
+    }
+
+    public static void onEntityLoaded(ServerLevel world, Entity entity) {
+        if (!isAbyssalDomain(world) || !(entity instanceof LivingEntity le) || !le.isAlive()) return;
+        if (!le.entityTags().contains(ARENA_MOB_TAG)) return;
+        ensureStateLoaded(world.getServer());
+        if (runActive && gateSealed && !runCompleted) {
+            ACTIVE_ARENA_MOBS.add(le.getUUID());
+        }
+    }
+
+    private static void ensureBossBarSynced(List<ServerPlayer> insidePlayers) {
+        if (!runActive) return;
+        if (domainBossBar == null) {
+            domainBossBar = new ServerBossEvent(
+                    UUID.randomUUID(),
+                    Component.literal("⚔ ABYSSAL DOMAIN"),
+                    BossEvent.BossBarColor.PURPLE,
+                    BossEvent.BossBarOverlay.PROGRESS
+            );
+        }
+        updateBossBarAppearance();
+        if (insidePlayers != null) {
+            for (ServerPlayer sp : insidePlayers) {
+                domainBossBar.addPlayer(sp);
+            }
+        }
+    }
+
+    private static void updateBossBarAppearance() {
+        if (domainBossBar == null) return;
+        if (runCompleted) {
+            domainBossBar.setName(Component.literal("★ ABYSSAL DOMAIN CONQUERED (" + GOAL_KILLS + "/" + GOAL_KILLS + ")! Exit Gate Open ★")
+                    .withStyle(s -> s.withColor(0xFFD740)));
+            domainBossBar.setColor(BossEvent.BossBarColor.YELLOW);
+            domainBossBar.setProgress(1.0f);
+        } else if (!gateSealed) {
+            float sec = graceTicksLeft / 20.0f;
+            domainBossBar.setName(Component.literal(String.format(
+                    "⚠ DANGER: ABYSSAL DOMAIN — Exit Gate seals in %.1fs! (200 Mobs · 10× HP/DMG)", Math.max(0f, sec)))
+                    .withStyle(s -> s.withColor(0xFF7755)));
+            domainBossBar.setColor(BossEvent.BossBarColor.RED);
+            domainBossBar.setProgress(Math.max(0f, Math.min(1f, graceTicksLeft / (float) GRACE_TIMER_TICKS)));
+        } else {
+            int remainActive = Math.min(MAX_CONCURRENT_MOBS, Math.max(0, GOAL_KILLS - kills));
+            domainBossBar.setName(Component.literal("⚔ ABYSSAL DOMAIN: " + kills + " / " + GOAL_KILLS
+                    + " Enemies Defeated (" + remainActive + " Active)")
+                    .withStyle(s -> s.withColor(0xCC88FF)));
+            domainBossBar.setColor(BossEvent.BossBarColor.PURPLE);
+            domainBossBar.setProgress(Math.min(1.0f, kills / (float) GOAL_KILLS));
+        }
+    }
+
+    private static int scanLiveArenaMobs(ServerLevel arena) {
+        AABB box = new AABB(-ARENA_RADIUS - 10, ARENA_FLOOR_Y - 10, -ARENA_RADIUS - 10,
+                ARENA_RADIUS + 10, ARENA_FLOOR_Y + 40, ARENA_RADIUS + 10);
+        int found = 0;
+        for (Entity e : arena.getEntities((Entity) null, box,
+                ent -> ent instanceof LivingEntity le && le.isAlive() && le.entityTags().contains(ARENA_MOB_TAG))) {
+            ACTIVE_ARENA_MOBS.add(e.getUUID());
+            found++;
+        }
+        return found;
+    }
+
+    /**
+     * Auto-recovers an already-in-progress Abyssal Domain challenge loaded from an older save created
+     * before full NBT persistence was added (detecting live tagged arena mobs or a sealed exit gate).
+     */
+    private static void tryRecoverLegacyActiveRun(ServerLevel arena, List<ServerPlayer> insidePlayers) {
+        if (runActive || arena == null || insidePlayers == null || insidePlayers.isEmpty()) return;
+        int found = scanLiveArenaMobs(arena);
+        boolean gateBlockSealed = arena.getBlockState(new BlockPos(0, ARENA_FLOOR_Y, (int) RETURN_GATE_Z)).is(Blocks.TINTED_GLASS);
+        if (found <= 0 && !gateBlockSealed) return;
+
+        arenaBuilt = true;
+        runActive = true;
+        gateSealed = true;
+        runCompleted = false;
+        graceTicksLeft = 0;
+        emptyArenaTicks = 0;
+        rehydrateGraceTicks = 40;
+        totalSpawned = Math.max(totalSpawned, kills + ACTIVE_ARENA_MOBS.size());
+        if (returnDim == null) {
+            returnDim = Level.OVERWORLD;
+            returnPos = computeSafeOverworldReturnPos(arena.getServer());
+        }
+        ensureBossBarSynced(insidePlayers);
+        persistState(arena.getServer());
+        SandstormAndRimegrassManager.syncWorldZones(arena);
+        for (ServerPlayer sp : insidePlayers) {
+            sp.sendSystemMessage(Component.literal("✦ Resumed active Abyssal Domain challenge ("
+                    + kills + " / " + GOAL_KILLS + " defeated)!").withStyle(s -> s.withColor(0xCC88FF)));
+        }
+    }
+
+    private static Vec3 computeSafeOverworldReturnPos(MinecraftServer server) {
+        if (server == null) return new Vec3(0.0, 80.0, 0.0);
+        if (!OPEN_OVERWORLD_GATES.isEmpty()) {
+            OpenGate g = OPEN_OVERWORLD_GATES.get(OPEN_OVERWORLD_GATES.size() - 1);
+            return new Vec3(g.x, g.y + 0.2, g.z + 2.5);
+        }
+        ServerLevel overworld = server.overworld();
+        if (overworld == null) return new Vec3(0.0, 80.0, 0.0);
+        int y = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0);
+        if (y <= overworld.getMinY() + 2) y = 80;
+        return new Vec3(0.5, y + 0.5, 0.5);
+    }
+
     /** Spawns a rare 2-block-tall see-through Abyssal Gate near {@code player} in the Overworld. */
     public static OpenGate spawnGateNear(ServerLevel overworld, ServerPlayer player, boolean ignoreCooldown) {
         if (overworld == null || player == null) return null;
+        ensureStateLoaded(overworld.getServer());
         GenshinWorldData worldData = GenshinAttachments.getWorldData(overworld.getServer());
         long dayTime = overworld.getOverworldClockTime();
         if (!ignoreCooldown && !worldData.isAbyssalDomainOffCooldown(dayTime)) {
             return null;
         }
-        if (OPEN_OVERWORLD_GATES.size() >= 2) {
+        if (OPEN_OVERWORLD_GATES.size() >= 4) {
             OPEN_OVERWORLD_GATES.remove(0);
         }
 
@@ -220,8 +526,9 @@ public final class AbyssalDomainManager {
             gy = (int) Math.floor(player.getY());
         }
         float yaw = (float) Math.toDegrees(Math.atan2(player.getZ() - (gz + 0.5), player.getX() - (gx + 0.5))) - 90.0f;
-        OpenGate gate = new OpenGate(UUID.randomUUID(), gx + 0.5, gy, gz + 0.5, yaw, overworld.getGameTime());
+        OpenGate gate = new OpenGate(UUID.randomUUID(), gx + 0.5, gy, gz + 0.5, yaw, overworld.getGameTime(), ignoreCooldown);
         OPEN_OVERWORLD_GATES.add(gate);
+        persistState(overworld.getServer());
 
         for (ServerPlayer sp : overworld.players()) {
             if (sp.distanceToSqr(gate.x, gate.y, gate.z) <= 96.0 * 96.0 || sp == player) {
@@ -237,22 +544,36 @@ public final class AbyssalDomainManager {
     /** Main server tick: manages rare Overworld gate spawns, seamless entry/exit, 10s grace timer, and 20-mob spawning! */
     public static void tick(MinecraftServer server) {
         if (server == null) return;
+        ensureStateLoaded(server);
         ServerLevel overworld = server.overworld();
         ServerLevel arena = server.getLevel(ABYSSAL_DOMAIN_KEY);
         long time = overworld.getGameTime();
         long dayTime = overworld.getOverworldClockTime();
         GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
 
-        // 1. If global 3-night cooldown is active, ensure ALL Overworld gates stay closed!
+        // 1. If global 3-night cooldown is active, close natural Overworld gates (forced command gates stay until beaten!)
         if (!worldData.isAbyssalDomainOffCooldown(dayTime)) {
-            if (!OPEN_OVERWORLD_GATES.isEmpty()) {
-                OPEN_OVERWORLD_GATES.clear();
+            if (OPEN_OVERWORLD_GATES.removeIf(g -> !g.forced)) {
+                persistState(server);
                 SandstormAndRimegrassManager.syncWorldZones(overworld);
             }
         } else {
-            // Expire old untouched gates after 10 minutes (12,000 ticks)
-            boolean removedOld = OPEN_OVERWORLD_GATES.removeIf(g -> time - g.spawnedTick > 12_000L);
-            if (removedOld) SandstormAndRimegrassManager.syncWorldZones(overworld);
+            // Rebase gate spawn tick if world gameTime ever rolled back, and expire untouched natural gates after 1 Minecraft day
+            boolean changedGates = false;
+            for (int i = 0; i < OPEN_OVERWORLD_GATES.size(); i++) {
+                OpenGate g = OPEN_OVERWORLD_GATES.get(i);
+                if (g.spawnedTick > time) {
+                    OPEN_OVERWORLD_GATES.set(i, new OpenGate(g.id, g.x, g.y, g.z, g.yawDeg, time, g.forced));
+                    changedGates = true;
+                }
+            }
+            if (!runActive && OPEN_OVERWORLD_GATES.removeIf(g -> !g.forced && (time - g.spawnedTick) > GATE_EXPIRE_TICKS)) {
+                changedGates = true;
+            }
+            if (changedGates) {
+                persistState(server);
+                SandstormAndRimegrassManager.syncWorldZones(overworld);
+            }
 
             // Rare natural Overworld spawn (~0.6% every 200 ticks when off cooldown & no open gate nearby)
             if (time % 200 == 60 && OPEN_OVERWORLD_GATES.isEmpty() && !runActive) {
@@ -290,6 +611,7 @@ public final class AbyssalDomainManager {
         // 3. Tick active Abyssal Domain dimension
         if (arena == null) return;
         List<ServerPlayer> insidePlayers = new ArrayList<>(arena.players());
+        int totalOnlinePlayers = server.getPlayerList().getPlayerCount();
 
         // Ambient exit gate particles inside the arena
         if (!insidePlayers.isEmpty() && time % 6 == 0) {
@@ -298,10 +620,28 @@ public final class AbyssalDomainManager {
                     RETURN_GATE_X, RETURN_GATE_Y + 1.0, RETURN_GATE_Z, 4, 0.6, 0.85, 0.35, 0.02);
         }
 
-        // If all players left/died while a run was active -> clean up arena!
+        // Recover an active run from older pre-persistence saves if players are in an arena with live mobs or sealed gate
+        if (!runActive && !insidePlayers.isEmpty() && time % 10 == 0) {
+            tryRecoverLegacyActiveRun(arena, insidePlayers);
+        }
+
+        // Pause cleanly when nobody is online (disconnect / shutdown / startup); ONLY abort when online players left/died!
         if (runActive && insidePlayers.isEmpty()) {
-            abortAndResetArena(arena);
+            if (totalOnlinePlayers <= 0) {
+                return;
+            }
+            emptyArenaTicks++;
+            if (shouldAbortActiveRun(runActive, 0, totalOnlinePlayers, emptyArenaTicks)) {
+                abortAndResetArena(arena);
+                persistState(server);
+            }
             return;
+        }
+        emptyArenaTicks = 0;
+
+        // Always keep Boss Bar synced to ALL players inside the arena (grace timer, sealed gauntlet, AND victory!)
+        if (runActive && !insidePlayers.isEmpty()) {
+            ensureBossBarSynced(insidePlayers);
         }
 
         // Check stepping back through the OPEN return gate (during 10s grace timer OR after 200 kills victory!)
@@ -324,14 +664,7 @@ public final class AbyssalDomainManager {
 
             if (!gateSealed) {
                 graceTicksLeft--;
-                if (domainBossBar != null) {
-                    float sec = graceTicksLeft / 20.0f;
-                    domainBossBar.setName(Component.literal(String.format(
-                            "⚠ DANGER: ABYSSAL DOMAIN — Exit Gate seals in %.1fs! (200 Mobs · 10× HP/DMG)", Math.max(0f, sec)))
-                            .withStyle(s -> s.withColor(0xFF7755)));
-                    domainBossBar.setProgress(Math.max(0f, graceTicksLeft / (float) GRACE_TIMER_TICKS));
-                    domainBossBar.setColor(BossEvent.BossBarColor.RED);
-                }
+                updateBossBarAppearance();
                 if (graceTicksLeft == 100 || graceTicksLeft == 60 || graceTicksLeft == 40 || graceTicksLeft == 20) {
                     arena.playSound(null, mainPlayer.getX(), mainPlayer.getY(), mainPlayer.getZ(),
                             SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.HOSTILE, 0.9f, 0.85f);
@@ -340,8 +673,14 @@ public final class AbyssalDomainManager {
                     sealGateAndStartGauntlet(arena, insidePlayers);
                 }
             } else {
-                // Prune any arena mobs that somehow despawned/fell into void and immediately top up to 20!
-                if (time % 10 == 0) {
+                if (rehydrateGraceTicks > 0) {
+                    rehydrateGraceTicks--;
+                    if (rehydrateGraceTicks % 5 == 0) {
+                        scanLiveArenaMobs(arena);
+                    }
+                } else if (time % 10 == 0) {
+                    // Ensure all live tagged arena mobs are tracked, prune missing/dead, and top up cleanly without soft-lock!
+                    scanLiveArenaMobs(arena);
                     Iterator<UUID> it = ACTIVE_ARENA_MOBS.iterator();
                     while (it.hasNext()) {
                         Entity e = arena.getEntity(it.next());
@@ -349,12 +688,13 @@ public final class AbyssalDomainManager {
                             it.remove();
                         }
                     }
+                    totalSpawned = Math.min(GOAL_KILLS, kills + ACTIVE_ARENA_MOBS.size());
                     topUpArenaMobs(arena, mainPlayer);
+                    updateBossBarAppearance();
                 }
-                // Keep Boss Bar synced to players in arena
-                if (domainBossBar != null) {
-                    for (ServerPlayer sp : insidePlayers) domainBossBar.addPlayer(sp);
-                }
+            }
+            if (time % 20 == 0) {
+                persistState(server);
             }
         }
     }
@@ -388,6 +728,9 @@ public final class AbyssalDomainManager {
                     BossEvent.BossBarOverlay.PROGRESS
             );
             setArenaReturnGateSeal(arena, false);
+            emptyArenaTicks = 0;
+            rehydrateGraceTicks = 0;
+            persistState(server);
         }
 
         // Seamless teleport straight onto the expanded Abyssal Arena facing the center (+Z)!
@@ -428,18 +771,14 @@ public final class AbyssalDomainManager {
         }
         if (arena.players().isEmpty()) {
             abortAndResetArena(arena);
+            persistState(server);
         }
     }
 
     private static void sealGateAndStartGauntlet(ServerLevel arena, List<ServerPlayer> players) {
         gateSealed = true;
         setArenaReturnGateSeal(arena, true);
-        if (domainBossBar != null) {
-            domainBossBar.setName(Component.literal("⚔ ABYSSAL DOMAIN: 0 / " + GOAL_KILLS + " Enemies Defeated (20 Active)")
-                    .withStyle(s -> s.withColor(0xCC88FF)));
-            domainBossBar.setColor(BossEvent.BossBarColor.PURPLE);
-            domainBossBar.setProgress(0.0f);
-        }
+        ensureBossBarSynced(players);
         for (ServerPlayer sp : players) {
             arena.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.85f, 0.85f);
             sp.sendSystemMessage(Component.literal("✦ THE ABYSSAL GATE HAS SEALED! Defeat 200 Empowered Enemies to unlock the exit & claim 3× Sanctifying Elixirs + 1× Abyss Core + Random Bundles!")
@@ -448,23 +787,22 @@ public final class AbyssalDomainManager {
         if (!players.isEmpty()) {
             topUpArenaMobs(arena, players.get(0));
         }
+        persistState(arena.getServer());
         SandstormAndRimegrassManager.syncWorldZones(arena);
     }
 
     /** Called immediately on mob death (`ServerLivingEntityEvents.AFTER_DEATH`) -> instant far-away replacement spawn! */
     public static void onMobKilled(ServerLevel world, LivingEntity deadMob, ServerPlayer killer) {
-        if (!runActive || !gateSealed || runCompleted || !isAbyssalDomain(world)) return;
+        if (!isAbyssalDomain(world)) return;
+        ensureStateLoaded(world.getServer());
+        if (!runActive || !gateSealed || runCompleted) return;
         // Strictly ignore summons (Vexes, Replicas, Slime splits, etc.) — ONLY tagged spawned arena enemies count!
-        if (!ACTIVE_ARENA_MOBS.remove(deadMob.getUUID())) {
+        boolean tracked = ACTIVE_ARENA_MOBS.remove(deadMob.getUUID());
+        if (!tracked && !deadMob.entityTags().contains(ARENA_MOB_TAG)) {
             return;
         }
         kills++;
-        if (domainBossBar != null) {
-            domainBossBar.setName(Component.literal("⚔ ABYSSAL DOMAIN: " + kills + " / " + GOAL_KILLS
-                    + " Enemies Defeated (" + Math.min(MAX_CONCURRENT_MOBS, GOAL_KILLS - kills) + " Active)")
-                    .withStyle(s -> s.withColor(0xCC88FF)));
-            domainBossBar.setProgress(Math.min(1.0f, kills / (float) GOAL_KILLS));
-        }
+        updateBossBarAppearance();
 
         if (kills >= GOAL_KILLS) {
             completeChallenge(world, killer);
@@ -473,9 +811,10 @@ public final class AbyssalDomainManager {
 
         // INSTANTLY spawn the next random enemy far away across the arena!
         ServerPlayer targetPlayer = killer != null ? killer : (world.players().isEmpty() ? null : world.players().get(0));
-        if (targetPlayer != null && totalSpawned < GOAL_KILLS && ACTIVE_ARENA_MOBS.size() < MAX_CONCURRENT_MOBS) {
+        if (targetPlayer != null && (kills + ACTIVE_ARENA_MOBS.size()) < GOAL_KILLS && ACTIVE_ARENA_MOBS.size() < MAX_CONCURRENT_MOBS) {
             spawnOneEmpoweredEnemyFarAway(world, targetPlayer);
         }
+        persistState(world.getServer());
     }
 
     private static void completeChallenge(ServerLevel arena, ServerPlayer killer) {
@@ -492,6 +831,7 @@ public final class AbyssalDomainManager {
         // Enforce 3-night global cooldown: close ALL other open gates immediately & prevent spawning for 3 nights!
         worldData.setAbyssalDomainCooldownUntilDayTime(overworld.getOverworldClockTime() + THREE_NIGHTS_TICKS);
         OPEN_OVERWORLD_GATES.clear();
+        persistState(server);
         SandstormAndRimegrassManager.syncWorldZones(overworld);
         SandstormAndRimegrassManager.syncWorldZones(arena);
 
@@ -537,7 +877,7 @@ public final class AbyssalDomainManager {
 
     private static void topUpArenaMobs(ServerLevel arena, ServerPlayer player) {
         int safety = 0;
-        while (totalSpawned < GOAL_KILLS && ACTIVE_ARENA_MOBS.size() < MAX_CONCURRENT_MOBS && safety++ < 25) {
+        while ((kills + ACTIVE_ARENA_MOBS.size()) < GOAL_KILLS && ACTIVE_ARENA_MOBS.size() < MAX_CONCURRENT_MOBS && safety++ < 25) {
             spawnOneEmpoweredEnemyFarAway(arena, player);
         }
     }
@@ -860,9 +1200,12 @@ public final class AbyssalDomainManager {
         kills = 0;
         totalSpawned = 0;
         challengerUuid = null;
+        emptyArenaTicks = 0;
+        rehydrateGraceTicks = 0;
         if (arenaBuilt) {
             setArenaReturnGateSeal(arena, false);
         }
+        persistState(arena.getServer());
     }
 
     private static boolean isOnTeleportCooldown(UUID uuid, long time) {
@@ -895,6 +1238,9 @@ public final class AbyssalDomainManager {
     }
 
     public static void clearAll(MinecraftServer server) {
+        if (server != null && stateLoaded) {
+            persistState(server);
+        }
         OPEN_OVERWORLD_GATES.clear();
         TELEPORT_COOLDOWN.clear();
         ACTIVE_ARENA_MOBS.clear();
@@ -902,9 +1248,19 @@ public final class AbyssalDomainManager {
             domainBossBar.removeAllPlayers();
             domainBossBar = null;
         }
+        stateLoaded = false;
+        emptyArenaTicks = 0;
+        rehydrateGraceTicks = 0;
         runActive = false;
         gateSealed = false;
         runCompleted = false;
+        graceTicksLeft = 0;
+        kills = 0;
+        totalSpawned = 0;
+        challengerUuid = null;
+        returnDim = null;
+        returnPos = new Vec3(0.0, 80.0, 0.0);
+        returnYaw = 0.0f;
         arenaBuilt = false;
         cachedModdedHostilePool = null;
     }

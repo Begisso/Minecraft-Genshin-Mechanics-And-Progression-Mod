@@ -11,6 +11,9 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -71,6 +74,7 @@ public final class StygianDomainManager {
     public static final long THREE_NIGHTS_TICKS = AbyssalDomainManager.THREE_NIGHTS_TICKS;
     public static final int ABYSS_CORE_REWARD_COUNT = 1;   // Exactly 1x Abyss Core!
     public static final int RANDOM_BUNDLE_REWARD_COUNT = 6; // Bunch of 6 random treasure bundles!
+    public static final long GATE_EXPIRE_TICKS = AbyssalDomainManager.GATE_EXPIRE_TICKS;
 
     private static final double RETURN_GATE_X = 0.0;
     private static final double RETURN_GATE_Y = ARENA_FLOOR_Y;
@@ -78,12 +82,19 @@ public final class StygianDomainManager {
 
     private static final Random RNG = new Random();
 
-    public record OpenGate(UUID id, double x, double y, double z, float yawDeg, long spawnedTick) {}
+    public record OpenGate(UUID id, double x, double y, double z, float yawDeg, long spawnedTick, boolean forced) {
+        public OpenGate(UUID id, double x, double y, double z, float yawDeg, long spawnedTick) {
+            this(id, x, y, z, yawDeg, spawnedTick, false);
+        }
+    }
 
     private static final List<OpenGate> OPEN_OVERWORLD_GATES = new ArrayList<>();
     private static final Map<UUID, Long> TELEPORT_COOLDOWN = new ConcurrentHashMap<>();
 
-    // Active Stygian Boss Rush state
+    // Active Stygian Boss Rush state (persisted in GenshinWorldData across save/reload!)
+    private static boolean stateLoaded = false;
+    private static int emptyArenaTicks = 0;
+    private static int rehydrateGraceTicks = 0;
     private static boolean arenaBuilt = false;
     private static boolean runActive = false;
     private static boolean gateSealed = false;
@@ -137,6 +148,322 @@ public final class StygianDomainManager {
         return kills;
     }
 
+    /** Adjusts the active Stygian Domain defeated boss count (helpful for restoring progress from pre-persistence saves). */
+    public static boolean setCurrentKills(ServerLevel arena, ServerPlayer player, int newKills) {
+        if (!isStygianDomain(arena)) return false;
+        ensureStateLoaded(arena.getServer());
+        if (!runActive) {
+            tryRecoverLegacyActiveRun(arena, arena.players());
+        }
+        if (!runActive) return false;
+        int clamped = Math.max(0, Math.min(GOAL_BOSSES, newKills));
+        kills = clamped;
+        scanLiveArenaBosses(arena);
+        totalSpawned = Math.min(GOAL_BOSSES, kills + getActiveBossCount());
+        ensureBossBarSynced(arena.players());
+        if (kills >= GOAL_BOSSES && !runCompleted) {
+            completeChallenge(arena, player);
+        } else {
+            persistState(arena.getServer());
+        }
+        return true;
+    }
+
+    public static boolean isChallengeActive() {
+        return runActive;
+    }
+
+    public static List<OpenGate> getOpenOverworldGates() {
+        return List.copyOf(OPEN_OVERWORLD_GATES);
+    }
+
+    /** Serializes all open Overworld Stygian Gates and active boss-rush challenge progress to NBT. */
+    public static CompoundTag saveStateToNbt() {
+        CompoundTag nbt = new CompoundTag();
+        ListTag gateList = new ListTag();
+        for (OpenGate g : OPEN_OVERWORLD_GATES) {
+            CompoundTag gt = new CompoundTag();
+            gt.putString("id", g.id.toString());
+            gt.putDouble("x", g.x);
+            gt.putDouble("y", g.y);
+            gt.putDouble("z", g.z);
+            gt.putFloat("yaw", g.yawDeg);
+            gt.putLong("tick", g.spawnedTick);
+            gt.putBoolean("forced", g.forced);
+            gateList.add(gt);
+        }
+        nbt.put("openGates", gateList);
+        nbt.putBoolean("arenaBuilt", arenaBuilt);
+        nbt.putBoolean("runActive", runActive);
+        nbt.putBoolean("gateSealed", gateSealed);
+        nbt.putBoolean("runCompleted", runCompleted);
+        nbt.putInt("graceTicksLeft", graceTicksLeft);
+        nbt.putInt("kills", kills);
+        nbt.putInt("totalSpawned", totalSpawned);
+        if (returnDim != null) nbt.putString("returnDim", returnDim.identifier().toString());
+        nbt.putDouble("returnX", returnPos.x);
+        nbt.putDouble("returnY", returnPos.y);
+        nbt.putDouble("returnZ", returnPos.z);
+        nbt.putFloat("returnYaw", returnYaw);
+
+        ListTag legList = new ListTag();
+        for (UUID id : ACTIVE_LEGEND_ENCOUNTERS) {
+            legList.add(StringTag.valueOf(id.toString()));
+        }
+        nbt.put("activeLegends", legList);
+
+        ListTag modList = new ListTag();
+        for (UUID id : ACTIVE_MODDED_BOSSES) {
+            modList.add(StringTag.valueOf(id.toString()));
+        }
+        nbt.put("activeModdedBosses", modList);
+
+        ListTag recList = new ListTag();
+        for (LocalLegendManager.LegendType lt : RECENT_LEGENDS) {
+            if (lt != null) recList.add(StringTag.valueOf(lt.id));
+        }
+        nbt.put("recentLegends", recList);
+        return nbt;
+    }
+
+    /** Restores open Overworld Stygian Gates and active boss-rush state from persisted NBT. */
+    public static void loadStateFromNbt(CompoundTag nbt) {
+        OPEN_OVERWORLD_GATES.clear();
+        ACTIVE_LEGEND_ENCOUNTERS.clear();
+        ACTIVE_MODDED_BOSSES.clear();
+        RECENT_LEGENDS.clear();
+        emptyArenaTicks = 0;
+        if (nbt == null || nbt.isEmpty()) {
+            arenaBuilt = false;
+            runActive = false;
+            gateSealed = false;
+            runCompleted = false;
+            graceTicksLeft = 0;
+            kills = 0;
+            totalSpawned = 0;
+            returnDim = null;
+            returnPos = new Vec3(0.0, 80.0, 0.0);
+            returnYaw = 0.0f;
+            rehydrateGraceTicks = 0;
+            return;
+        }
+
+        ListTag gateList = nbt.getListOrEmpty("openGates");
+        for (int i = 0; i < gateList.size(); i++) {
+            CompoundTag gt = gateList.getCompoundOrEmpty(i);
+            UUID gid;
+            try { gid = UUID.fromString(gt.getStringOr("id", "")); }
+            catch (Exception e) { gid = UUID.randomUUID(); }
+            OPEN_OVERWORLD_GATES.add(new OpenGate(
+                    gid,
+                    gt.getDoubleOr("x", 0.5),
+                    gt.getDoubleOr("y", 64.0),
+                    gt.getDoubleOr("z", 0.5),
+                    gt.getFloatOr("yaw", 0.0f),
+                    gt.getLongOr("tick", 0L),
+                    gt.getBooleanOr("forced", false)
+            ));
+        }
+
+        arenaBuilt = nbt.getBooleanOr("arenaBuilt", false);
+        runActive = nbt.getBooleanOr("runActive", false);
+        gateSealed = nbt.getBooleanOr("gateSealed", false);
+        runCompleted = nbt.getBooleanOr("runCompleted", false);
+        graceTicksLeft = Math.max(0, nbt.getIntOr("graceTicksLeft", 0));
+        kills = Math.max(0, nbt.getIntOr("kills", 0));
+        totalSpawned = Math.max(kills, nbt.getIntOr("totalSpawned", kills));
+
+        String rDimStr = nbt.getStringOr("returnDim", "");
+        returnDim = null;
+        if (!rDimStr.isEmpty()) {
+            Identifier id = Identifier.tryParse(rDimStr);
+            if (id != null) returnDim = ResourceKey.create(Registries.DIMENSION, id);
+        }
+        returnPos = new Vec3(
+                nbt.getDoubleOr("returnX", 0.0),
+                nbt.getDoubleOr("returnY", 80.0),
+                nbt.getDoubleOr("returnZ", 0.0));
+        returnYaw = nbt.getFloatOr("returnYaw", 0.0f);
+
+        ListTag legList = nbt.getListOrEmpty("activeLegends");
+        for (int i = 0; i < legList.size(); i++) {
+            String raw = legList.getStringOr(i, "");
+            if (!raw.isEmpty()) {
+                try { ACTIVE_LEGEND_ENCOUNTERS.add(UUID.fromString(raw)); } catch (Exception ignored) {}
+            }
+        }
+        ListTag modList = nbt.getListOrEmpty("activeModdedBosses");
+        for (int i = 0; i < modList.size(); i++) {
+            String raw = modList.getStringOr(i, "");
+            if (!raw.isEmpty()) {
+                try { ACTIVE_MODDED_BOSSES.add(UUID.fromString(raw)); } catch (Exception ignored) {}
+            }
+        }
+        ListTag recList = nbt.getListOrEmpty("recentLegends");
+        for (int i = 0; i < recList.size(); i++) {
+            LocalLegendManager.LegendType lt = LocalLegendManager.LegendType.fromId(recList.getStringOr(i, ""));
+            if (lt != null) RECENT_LEGENDS.add(lt);
+        }
+        rehydrateGraceTicks = runActive ? 40 : 0;
+    }
+
+    private static void ensureStateLoaded(MinecraftServer server) {
+        if (stateLoaded || server == null) return;
+        GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
+        loadStateFromNbt(worldData.getStygianDomainState());
+        stateLoaded = true;
+        if (runActive) {
+            ServerLevel arena = server.getLevel(STYGIAN_DOMAIN_KEY);
+            ensureBossBarSynced(arena != null ? arena.players() : List.of());
+        }
+    }
+
+    private static void persistState(MinecraftServer server) {
+        if (server == null || !stateLoaded) return;
+        GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
+        worldData.setStygianDomainState(saveStateToNbt());
+        GenshinAttachments.markWorldDataDirty(server);
+    }
+
+    public static void onServerStarted(MinecraftServer server) {
+        ensureStateLoaded(server);
+    }
+
+    public static void onPlayerJoin(MinecraftServer server, ServerPlayer player) {
+        if (server == null || player == null) return;
+        ensureStateLoaded(server);
+        if (isStygianDomain(player.level())) {
+            ServerLevel arena = player.level();
+            emptyArenaTicks = 0;
+            rehydrateGraceTicks = Math.max(rehydrateGraceTicks, 40);
+            if (!runActive) {
+                tryRecoverLegacyActiveRun(arena, List.of(player));
+            }
+            if (runActive) {
+                scanLiveArenaBosses(arena);
+                ensureBossBarSynced(arena.players());
+                if (domainBossBar != null) domainBossBar.addPlayer(player);
+            }
+        }
+        SandstormAndRimegrassManager.syncWorldZones(player.level());
+    }
+
+    public static void onEntityLoaded(ServerLevel world, Entity entity) {
+        if (!isStygianDomain(world) || !(entity instanceof LivingEntity le) || !le.isAlive()) return;
+        ensureStateLoaded(world.getServer());
+        if (!runActive || !gateSealed || runCompleted) return;
+        UUID encId = LocalLegendManager.getEncounterIdForMob(le);
+        if (encId != null) {
+            ACTIVE_LEGEND_ENCOUNTERS.add(encId);
+        } else if (le.entityTags().contains(STYGIAN_BOSS_TAG)) {
+            ACTIVE_MODDED_BOSSES.add(le.getUUID());
+        }
+    }
+
+    private static void ensureBossBarSynced(List<ServerPlayer> insidePlayers) {
+        if (!runActive) return;
+        if (domainBossBar == null) {
+            domainBossBar = new ServerBossEvent(
+                    UUID.randomUUID(),
+                    Component.literal("⚔ STYGIAN DOMAIN"),
+                    BossEvent.BossBarColor.RED,
+                    BossEvent.BossBarOverlay.PROGRESS
+            );
+        }
+        updateBossBarAppearance();
+        if (insidePlayers != null) {
+            for (ServerPlayer sp : insidePlayers) {
+                domainBossBar.addPlayer(sp);
+            }
+        }
+    }
+
+    private static void updateBossBarAppearance() {
+        if (domainBossBar == null) return;
+        if (runCompleted) {
+            domainBossBar.setName(Component.literal("★ STYGIAN DOMAIN CONQUERED (" + GOAL_BOSSES + "/" + GOAL_BOSSES + ")! Exit Gate Open ★")
+                    .withStyle(s -> s.withColor(0xFFD740)));
+            domainBossBar.setColor(BossEvent.BossBarColor.YELLOW);
+            domainBossBar.setProgress(1.0f);
+        } else if (!gateSealed) {
+            float sec = graceTicksLeft / 20.0f;
+            domainBossBar.setName(Component.literal(String.format(
+                    "⚠ DANGER: STYGIAN DOMAIN — Exit Gate seals in %.1fs! (" + GOAL_BOSSES + " Bosses · Max " + MAX_CONCURRENT_BOSSES + " Active)", Math.max(0f, sec)))
+                    .withStyle(s -> s.withColor(0xFF7755)));
+            domainBossBar.setColor(BossEvent.BossBarColor.RED);
+            domainBossBar.setProgress(Math.max(0f, Math.min(1f, graceTicksLeft / (float) GRACE_TIMER_TICKS)));
+        } else {
+            updateBossBarTitle();
+            domainBossBar.setColor(BossEvent.BossBarColor.RED);
+            domainBossBar.setProgress(Math.min(1.0f, kills / (float) GOAL_BOSSES));
+        }
+    }
+
+    private static int scanLiveArenaBosses(ServerLevel arena) {
+        int found = 0;
+        for (UUID encId : LocalLegendManager.getActiveEncounterIdsInDimension(arena)) {
+            ACTIVE_LEGEND_ENCOUNTERS.add(encId);
+            found++;
+        }
+        AABB box = new AABB(-ARENA_RADIUS - 10, ARENA_FLOOR_Y - 10, -ARENA_RADIUS - 10,
+                ARENA_RADIUS + 10, ARENA_FLOOR_Y + 40, ARENA_RADIUS + 10);
+        for (Entity e : arena.getEntities((Entity) null, box, ent -> ent instanceof LivingEntity le && le.isAlive())) {
+            UUID encId = LocalLegendManager.getEncounterIdForMob(e);
+            if (encId != null) {
+                ACTIVE_LEGEND_ENCOUNTERS.add(encId);
+                found++;
+            } else if (e.entityTags().contains(STYGIAN_BOSS_TAG)) {
+                ACTIVE_MODDED_BOSSES.add(e.getUUID());
+                found++;
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Auto-recovers an already-in-progress Stygian Domain boss rush loaded from an older save created
+     * before full NBT persistence was added (detecting live Local Legends / modded bosses or a sealed exit gate).
+     */
+    private static void tryRecoverLegacyActiveRun(ServerLevel arena, List<ServerPlayer> insidePlayers) {
+        if (runActive || arena == null || insidePlayers == null || insidePlayers.isEmpty()) return;
+        int found = scanLiveArenaBosses(arena);
+        boolean gateBlockSealed = arena.getBlockState(new BlockPos(0, ARENA_FLOOR_Y, (int) RETURN_GATE_Z)).is(Blocks.TINTED_GLASS);
+        if (found <= 0 && !gateBlockSealed) return;
+
+        arenaBuilt = true;
+        runActive = true;
+        gateSealed = true;
+        runCompleted = false;
+        graceTicksLeft = 0;
+        emptyArenaTicks = 0;
+        rehydrateGraceTicks = 40;
+        totalSpawned = Math.max(totalSpawned, kills + getActiveBossCount());
+        if (returnDim == null) {
+            returnDim = Level.OVERWORLD;
+            returnPos = computeSafeOverworldReturnPos(arena.getServer());
+        }
+        ensureBossBarSynced(insidePlayers);
+        persistState(arena.getServer());
+        SandstormAndRimegrassManager.syncWorldZones(arena);
+        for (ServerPlayer sp : insidePlayers) {
+            sp.sendSystemMessage(Component.literal("✦ Resumed active Stygian Domain Boss Rush ("
+                    + kills + " / " + GOAL_BOSSES + " defeated)!").withStyle(s -> s.withColor(0xFF8855)));
+        }
+    }
+
+    private static Vec3 computeSafeOverworldReturnPos(MinecraftServer server) {
+        if (server == null) return new Vec3(0.0, 80.0, 0.0);
+        if (!OPEN_OVERWORLD_GATES.isEmpty()) {
+            OpenGate g = OPEN_OVERWORLD_GATES.get(OPEN_OVERWORLD_GATES.size() - 1);
+            return new Vec3(g.x, g.y + 0.2, g.z + 2.5);
+        }
+        ServerLevel overworld = server.overworld();
+        if (overworld == null) return new Vec3(0.0, 80.0, 0.0);
+        int y = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0);
+        if (y <= overworld.getMinY() + 2) y = 80;
+        return new Vec3(0.5, y + 0.5, 0.5);
+    }
+
     /**
      * Pure eligibility check for third-party modded Bosses inside the Stygian Domain:
      * matches non-vanilla, non-GenshinCraft summonable hostile/boss entities whose registry path
@@ -175,12 +502,13 @@ public final class StygianDomainManager {
     /** Spawns a rare 2-block-tall see-through Stygian Gate near {@code player} in the Overworld. */
     public static OpenGate spawnGateNear(ServerLevel overworld, ServerPlayer player, boolean ignoreCooldown) {
         if (overworld == null || player == null) return null;
+        ensureStateLoaded(overworld.getServer());
         GenshinWorldData worldData = GenshinAttachments.getWorldData(overworld.getServer());
         long dayTime = overworld.getOverworldClockTime();
         if (!ignoreCooldown && !worldData.isStygianDomainOffCooldown(dayTime)) {
             return null;
         }
-        if (OPEN_OVERWORLD_GATES.size() >= 2) {
+        if (OPEN_OVERWORLD_GATES.size() >= 4) {
             OPEN_OVERWORLD_GATES.remove(0);
         }
 
@@ -194,8 +522,9 @@ public final class StygianDomainManager {
             gy = (int) Math.floor(player.getY());
         }
         float yaw = (float) Math.toDegrees(Math.atan2(player.getZ() - (gz + 0.5), player.getX() - (gx + 0.5))) - 90.0f;
-        OpenGate gate = new OpenGate(UUID.randomUUID(), gx + 0.5, gy, gz + 0.5, yaw, overworld.getGameTime());
+        OpenGate gate = new OpenGate(UUID.randomUUID(), gx + 0.5, gy, gz + 0.5, yaw, overworld.getGameTime(), ignoreCooldown);
         OPEN_OVERWORLD_GATES.add(gate);
+        persistState(overworld.getServer());
 
         for (ServerPlayer sp : overworld.players()) {
             if (sp.distanceToSqr(gate.x, gate.y, gate.z) <= 96.0 * 96.0 || sp == player) {
@@ -208,9 +537,10 @@ public final class StygianDomainManager {
         return gate;
     }
 
-    /** Main server tick: manages rare Overworld Stygian gate spawns, seamless entry/exit, 10s grace timer, and max-3 Boss Rush! */
+    /** Main server tick: manages rare Overworld Stygian gate spawns, seamless entry/exit, 10s grace timer, and max-4 Boss Rush! */
     public static void tick(MinecraftServer server) {
         if (server == null) return;
+        ensureStateLoaded(server);
         ServerLevel overworld = server.overworld();
         ServerLevel arena = server.getLevel(STYGIAN_DOMAIN_KEY);
         long time = overworld.getGameTime();
@@ -219,13 +549,26 @@ public final class StygianDomainManager {
 
         // 1. Global 3-night cooldown
         if (!worldData.isStygianDomainOffCooldown(dayTime)) {
-            if (!OPEN_OVERWORLD_GATES.isEmpty()) {
-                OPEN_OVERWORLD_GATES.clear();
+            if (OPEN_OVERWORLD_GATES.removeIf(g -> !g.forced)) {
+                persistState(server);
                 SandstormAndRimegrassManager.syncWorldZones(overworld);
             }
         } else {
-            boolean removedOld = OPEN_OVERWORLD_GATES.removeIf(g -> time - g.spawnedTick > 12_000L);
-            if (removedOld) SandstormAndRimegrassManager.syncWorldZones(overworld);
+            boolean changedGates = false;
+            for (int i = 0; i < OPEN_OVERWORLD_GATES.size(); i++) {
+                OpenGate g = OPEN_OVERWORLD_GATES.get(i);
+                if (g.spawnedTick > time) {
+                    OPEN_OVERWORLD_GATES.set(i, new OpenGate(g.id, g.x, g.y, g.z, g.yawDeg, time, g.forced));
+                    changedGates = true;
+                }
+            }
+            if (!runActive && OPEN_OVERWORLD_GATES.removeIf(g -> !g.forced && (time - g.spawnedTick) > GATE_EXPIRE_TICKS)) {
+                changedGates = true;
+            }
+            if (changedGates) {
+                persistState(server);
+                SandstormAndRimegrassManager.syncWorldZones(overworld);
+            }
 
             // Exact same rare natural Overworld spawn rate as Abyssal Domain (~0.6% every 200 ticks!)
             if (time % 200 == 160 && OPEN_OVERWORLD_GATES.isEmpty() && !runActive) {
@@ -262,6 +605,7 @@ public final class StygianDomainManager {
         // 3. Tick active Stygian Domain dimension
         if (arena == null) return;
         List<ServerPlayer> insidePlayers = new ArrayList<>(arena.players());
+        int totalOnlinePlayers = server.getPlayerList().getPlayerCount();
 
         if (!insidePlayers.isEmpty() && time % 6 == 0) {
             int pCol = gateSealed ? 0xFF2838 : 0xFF9640;
@@ -269,9 +613,28 @@ public final class StygianDomainManager {
                     RETURN_GATE_X, RETURN_GATE_Y + 1.0, RETURN_GATE_Z, 4, 0.6, 0.85, 0.35, 0.02);
         }
 
+        // Recover an active run from older pre-persistence saves if players are in an arena with live bosses or sealed gate
+        if (!runActive && !insidePlayers.isEmpty() && time % 10 == 0) {
+            tryRecoverLegacyActiveRun(arena, insidePlayers);
+        }
+
+        // Pause cleanly when nobody is online (disconnect / shutdown / startup); ONLY abort when online players left/died!
         if (runActive && insidePlayers.isEmpty()) {
-            abortAndResetArena(arena);
+            if (totalOnlinePlayers <= 0) {
+                return;
+            }
+            emptyArenaTicks++;
+            if (AbyssalDomainManager.shouldAbortActiveRun(runActive, 0, totalOnlinePlayers, emptyArenaTicks)) {
+                abortAndResetArena(arena);
+                persistState(server);
+            }
             return;
+        }
+        emptyArenaTicks = 0;
+
+        // Always keep Boss Bar synced to ALL players inside the arena (grace timer, sealed gauntlet, AND victory!)
+        if (runActive && !insidePlayers.isEmpty()) {
+            ensureBossBarSynced(insidePlayers);
         }
 
         if (!gateSealed) {
@@ -292,14 +655,7 @@ public final class StygianDomainManager {
 
             if (!gateSealed) {
                 graceTicksLeft--;
-                if (domainBossBar != null) {
-                    float sec = graceTicksLeft / 20.0f;
-                    domainBossBar.setName(Component.literal(String.format(
-                            "⚠ DANGER: STYGIAN DOMAIN — Exit Gate seals in %.1fs! (" + GOAL_BOSSES + " Bosses · Max " + MAX_CONCURRENT_BOSSES + " Active)", Math.max(0f, sec)))
-                            .withStyle(s -> s.withColor(0xFF7755)));
-                    domainBossBar.setProgress(Math.max(0f, graceTicksLeft / (float) GRACE_TIMER_TICKS));
-                    domainBossBar.setColor(BossEvent.BossBarColor.RED);
-                }
+                updateBossBarAppearance();
                 if (graceTicksLeft == 100 || graceTicksLeft == 60 || graceTicksLeft == 40 || graceTicksLeft == 20) {
                     arena.playSound(null, mainPlayer.getX(), mainPlayer.getY(), mainPlayer.getZ(),
                             SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.HOSTILE, 0.9f, 0.78f);
@@ -308,7 +664,14 @@ public final class StygianDomainManager {
                     sealGateAndStartGauntlet(arena, insidePlayers);
                 }
             } else {
-                if (time % 20 == 0) {
+                if (rehydrateGraceTicks > 0) {
+                    rehydrateGraceTicks--;
+                    if (rehydrateGraceTicks % 5 == 0) {
+                        scanLiveArenaBosses(arena);
+                    }
+                } else if (time % 20 == 0) {
+                    scanLiveArenaBosses(arena);
+                    ACTIVE_LEGEND_ENCOUNTERS.removeIf(encId -> !LocalLegendManager.hasActiveEncounter(encId));
                     Iterator<UUID> it = ACTIVE_MODDED_BOSSES.iterator();
                     while (it.hasNext()) {
                         Entity e = arena.getEntity(it.next());
@@ -316,11 +679,13 @@ public final class StygianDomainManager {
                             it.remove();
                         }
                     }
+                    totalSpawned = Math.min(GOAL_BOSSES, kills + getActiveBossCount());
                     topUpArenaBosses(arena, mainPlayer);
+                    updateBossBarAppearance();
                 }
-                if (domainBossBar != null) {
-                    for (ServerPlayer sp : insidePlayers) domainBossBar.addPlayer(sp);
-                }
+            }
+            if (time % 20 == 0) {
+                persistState(server);
             }
         }
     }
@@ -354,6 +719,9 @@ public final class StygianDomainManager {
                     BossEvent.BossBarOverlay.PROGRESS
             );
             setArenaReturnGateSeal(arena, false);
+            emptyArenaTicks = 0;
+            rehydrateGraceTicks = 0;
+            persistState(server);
         }
 
         Vec3 entryPos = new Vec3(0.0, ARENA_FLOOR_Y + 0.1, -26.5);
@@ -393,17 +761,14 @@ public final class StygianDomainManager {
         }
         if (arena.players().isEmpty()) {
             abortAndResetArena(arena);
+            persistState(server);
         }
     }
 
     private static void sealGateAndStartGauntlet(ServerLevel arena, List<ServerPlayer> players) {
         gateSealed = true;
         setArenaReturnGateSeal(arena, true);
-        updateBossBarTitle();
-        if (domainBossBar != null) {
-            domainBossBar.setColor(BossEvent.BossBarColor.RED);
-            domainBossBar.setProgress(0.0f);
-        }
+        ensureBossBarSynced(players);
         for (ServerPlayer sp : players) {
             arena.playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.9f, 0.72f);
             sp.sendSystemMessage(Component.literal("✦ THE STYGIAN GATE HAS SEALED! Defeat " + GOAL_BOSSES + " Bosses (Max " + MAX_CONCURRENT_BOSSES + " Active) to unlock the exit & claim 1× Abyss Core + Random Bundles!")
@@ -412,38 +777,42 @@ public final class StygianDomainManager {
         if (!players.isEmpty()) {
             topUpArenaBosses(arena, players.get(0));
         }
+        persistState(arena.getServer());
         SandstormAndRimegrassManager.syncWorldZones(arena);
     }
 
     /** Called by LocalLegendManager the instant a unified Local Legend encounter inside Stygian Domain is completely defeated! */
     public static void onLegendEncounterDefeated(ServerLevel world, UUID encounterId, ServerPlayer killer) {
-        if (!runActive || !gateSealed || runCompleted || !isStygianDomain(world)) return;
-        if (!ACTIVE_LEGEND_ENCOUNTERS.remove(encounterId)) return;
+        if (!isStygianDomain(world)) return;
+        ensureStateLoaded(world.getServer());
+        if (!runActive || !gateSealed || runCompleted) return;
+        ACTIVE_LEGEND_ENCOUNTERS.remove(encounterId);
         recordBossDefeated(world, killer);
     }
 
     /** Called from ServerLivingEntityEvents.AFTER_DEATH for any non-Local-Legend modded Boss slain inside Stygian Domain! */
     public static void onMobKilled(ServerLevel world, LivingEntity deadMob, ServerPlayer killer) {
-        if (!runActive || !gateSealed || runCompleted || !isStygianDomain(world)) return;
-        if (!ACTIVE_MODDED_BOSSES.remove(deadMob.getUUID())) return;
+        if (!isStygianDomain(world)) return;
+        ensureStateLoaded(world.getServer());
+        if (!runActive || !gateSealed || runCompleted) return;
+        boolean tracked = ACTIVE_MODDED_BOSSES.remove(deadMob.getUUID());
+        if (!tracked && !deadMob.entityTags().contains(STYGIAN_BOSS_TAG)) return;
         recordBossDefeated(world, killer);
     }
 
     private static void recordBossDefeated(ServerLevel world, ServerPlayer killer) {
         kills++;
-        updateBossBarTitle();
-        if (domainBossBar != null) {
-            domainBossBar.setProgress(Math.min(1.0f, kills / (float) GOAL_BOSSES));
-        }
+        updateBossBarAppearance();
         if (kills >= GOAL_BOSSES) {
             completeChallenge(world, killer);
             return;
         }
         // INSTANTLY spawn the next boss far away across the arena!
         ServerPlayer targetPlayer = killer != null ? killer : (world.players().isEmpty() ? null : world.players().get(0));
-        if (targetPlayer != null && totalSpawned < GOAL_BOSSES && getActiveBossCount() < MAX_CONCURRENT_BOSSES) {
+        if (targetPlayer != null && (kills + getActiveBossCount()) < GOAL_BOSSES && getActiveBossCount() < MAX_CONCURRENT_BOSSES) {
             spawnOneBossFarAway(world, targetPlayer);
         }
+        persistState(world.getServer());
     }
 
     private static void updateBossBarTitle() {
@@ -467,6 +836,7 @@ public final class StygianDomainManager {
 
         worldData.setStygianDomainCooldownUntilDayTime(overworld.getOverworldClockTime() + THREE_NIGHTS_TICKS);
         OPEN_OVERWORLD_GATES.clear();
+        persistState(server);
         SandstormAndRimegrassManager.syncWorldZones(overworld);
         SandstormAndRimegrassManager.syncWorldZones(arena);
 
@@ -505,7 +875,7 @@ public final class StygianDomainManager {
 
     private static void topUpArenaBosses(ServerLevel arena, ServerPlayer player) {
         int safety = 0;
-        while (totalSpawned < GOAL_BOSSES && getActiveBossCount() < MAX_CONCURRENT_BOSSES && safety++ < 8) {
+        while ((kills + getActiveBossCount()) < GOAL_BOSSES && getActiveBossCount() < MAX_CONCURRENT_BOSSES && safety++ < 8) {
             spawnOneBossFarAway(arena, player);
         }
     }
@@ -705,9 +1075,12 @@ public final class StygianDomainManager {
         graceTicksLeft = 0;
         kills = 0;
         totalSpawned = 0;
+        emptyArenaTicks = 0;
+        rehydrateGraceTicks = 0;
         if (arenaBuilt) {
             setArenaReturnGateSeal(arena, false);
         }
+        persistState(arena.getServer());
     }
 
     private static boolean isOnTeleportCooldown(UUID uuid, long time) {
@@ -739,6 +1112,9 @@ public final class StygianDomainManager {
     }
 
     public static void clearAll(MinecraftServer server) {
+        if (server != null && stateLoaded) {
+            persistState(server);
+        }
         OPEN_OVERWORLD_GATES.clear();
         TELEPORT_COOLDOWN.clear();
         ACTIVE_LEGEND_ENCOUNTERS.clear();
@@ -748,9 +1124,18 @@ public final class StygianDomainManager {
             domainBossBar.removeAllPlayers();
             domainBossBar = null;
         }
+        stateLoaded = false;
+        emptyArenaTicks = 0;
+        rehydrateGraceTicks = 0;
         runActive = false;
         gateSealed = false;
         runCompleted = false;
+        graceTicksLeft = 0;
+        kills = 0;
+        totalSpawned = 0;
+        returnDim = null;
+        returnPos = new Vec3(0.0, 80.0, 0.0);
+        returnYaw = 0.0f;
         arenaBuilt = false;
         cachedModdedBossPool = null;
     }

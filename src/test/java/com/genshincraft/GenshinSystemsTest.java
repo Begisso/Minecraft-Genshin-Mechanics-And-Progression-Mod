@@ -5237,4 +5237,115 @@ public class GenshinSystemsTest {
         assertEquals(20, com.genshincraft.world.NightEventManager.COPPER_INGOT_COST);
         assertEquals("minecraft:copper_ingot", com.genshincraft.world.NightEventManager.ARTIFACT_TREE_COST_ITEM_ID);
     }
+
+    @Test
+    void testDomainGateAndChallengePersistenceAcrossWorldReload() {
+        // 1. Disconnecting / shutting down / starting up (0 online players) MUST NEVER abort an active domain run!
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.shouldAbortActiveRun(true, 0, 0, 0));
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.shouldAbortActiveRun(true, 0, 0, 500));
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.shouldAbortActiveRun(true, 1, 1, 500));
+        assertFalse(com.genshincraft.world.AbyssalDomainManager.shouldAbortActiveRun(true, 0, 1, 10));
+        assertTrue(com.genshincraft.world.AbyssalDomainManager.shouldAbortActiveRun(
+                true, 0, 1, com.genshincraft.world.AbyssalDomainManager.EMPTY_ARENA_ABORT_TICKS));
+
+        try {
+            // 2. Abyssal Domain: open Overworld gates + active challenge progress persist through GenshinWorldData NBT!
+            com.genshincraft.world.AbyssalDomainManager.clearAll(null);
+            net.minecraft.nbt.CompoundTag abyssIn = new net.minecraft.nbt.CompoundTag();
+            net.minecraft.nbt.ListTag aGates = new net.minecraft.nbt.ListTag();
+            net.minecraft.nbt.CompoundTag g1 = new net.minecraft.nbt.CompoundTag();
+            java.util.UUID g1Id = java.util.UUID.randomUUID();
+            g1.putString("id", g1Id.toString());
+            g1.putDouble("x", 128.5);
+            g1.putDouble("y", 71.0);
+            g1.putDouble("z", -240.5);
+            g1.putFloat("yaw", 45.0f);
+            g1.putLong("tick", 54321L);
+            g1.putBoolean("forced", true);
+            aGates.add(g1);
+            abyssIn.put("openGates", aGates);
+            abyssIn.putBoolean("arenaBuilt", true);
+            abyssIn.putBoolean("runActive", true);
+            abyssIn.putBoolean("gateSealed", true);
+            abyssIn.putBoolean("runCompleted", false);
+            abyssIn.putInt("graceTicksLeft", 0);
+            abyssIn.putInt("kills", 87);
+            abyssIn.putInt("totalSpawned", 107);
+            abyssIn.putString("returnDim", "minecraft:overworld");
+            abyssIn.putDouble("returnX", 130.0);
+            abyssIn.putDouble("returnY", 71.2);
+            abyssIn.putDouble("returnZ", -242.0);
+            abyssIn.putFloat("returnYaw", 45.0f);
+
+            com.genshincraft.world.AbyssalDomainManager.loadStateFromNbt(abyssIn);
+            com.genshincraft.data.GenshinWorldData wd = new com.genshincraft.data.GenshinWorldData();
+            wd.setAbyssalDomainState(com.genshincraft.world.AbyssalDomainManager.saveStateToNbt());
+
+            // 3. Stygian Domain: open Overworld gates + active Boss Rush progress persist through GenshinWorldData NBT!
+            com.genshincraft.world.StygianDomainManager.clearAll(null);
+            net.minecraft.nbt.CompoundTag stygIn = new net.minecraft.nbt.CompoundTag();
+            net.minecraft.nbt.ListTag sGates = new net.minecraft.nbt.ListTag();
+            net.minecraft.nbt.CompoundTag sg1 = new net.minecraft.nbt.CompoundTag();
+            java.util.UUID sg1Id = java.util.UUID.randomUUID();
+            sg1.putString("id", sg1Id.toString());
+            sg1.putDouble("x", -512.5);
+            sg1.putDouble("y", 68.0);
+            sg1.putDouble("z", 910.5);
+            sg1.putFloat("yaw", -90.0f);
+            sg1.putLong("tick", 77777L);
+            sg1.putBoolean("forced", false);
+            sGates.add(sg1);
+            stygIn.put("openGates", sGates);
+            stygIn.putBoolean("arenaBuilt", true);
+            stygIn.putBoolean("runActive", true);
+            stygIn.putBoolean("gateSealed", true);
+            stygIn.putBoolean("runCompleted", false);
+            stygIn.putInt("kills", 7);
+            stygIn.putInt("totalSpawned", 11);
+            net.minecraft.nbt.ListTag legIds = new net.minecraft.nbt.ListTag();
+            legIds.add(net.minecraft.nbt.StringTag.valueOf(java.util.UUID.randomUUID().toString()));
+            legIds.add(net.minecraft.nbt.StringTag.valueOf(java.util.UUID.randomUUID().toString()));
+            stygIn.put("activeLegends", legIds);
+
+            com.genshincraft.world.StygianDomainManager.loadStateFromNbt(stygIn);
+            wd.setStygianDomainState(com.genshincraft.world.StygianDomainManager.saveStateToNbt());
+
+            // Simulate world exit (clearAll wipes static memory) + world reload via GenshinWorldData NBT round-trip!
+            net.minecraft.nbt.CompoundTag worldTag = wd.toNbt();
+            com.genshincraft.world.AbyssalDomainManager.clearAll(null);
+            com.genshincraft.world.StygianDomainManager.clearAll(null);
+            assertFalse(com.genshincraft.world.AbyssalDomainManager.isChallengeActive());
+            assertTrue(com.genshincraft.world.AbyssalDomainManager.getOpenOverworldGates().isEmpty());
+            assertFalse(com.genshincraft.world.StygianDomainManager.isChallengeActive());
+            assertTrue(com.genshincraft.world.StygianDomainManager.getOpenOverworldGates().isEmpty());
+
+            com.genshincraft.data.GenshinWorldData reloaded = com.genshincraft.data.GenshinWorldData.fromNbt(worldTag);
+            com.genshincraft.world.AbyssalDomainManager.loadStateFromNbt(reloaded.getAbyssalDomainState());
+            com.genshincraft.world.StygianDomainManager.loadStateFromNbt(reloaded.getStygianDomainState());
+
+            // Verify Abyssal Domain fully restored!
+            assertTrue(com.genshincraft.world.AbyssalDomainManager.isChallengeActive());
+            assertEquals(87, com.genshincraft.world.AbyssalDomainManager.getCurrentKills());
+            assertEquals(1, com.genshincraft.world.AbyssalDomainManager.getOpenOverworldGates().size());
+            var restoredAbyssGate = com.genshincraft.world.AbyssalDomainManager.getOpenOverworldGates().get(0);
+            assertEquals(g1Id, restoredAbyssGate.id());
+            assertEquals(128.5, restoredAbyssGate.x(), 0.001);
+            assertEquals(-240.5, restoredAbyssGate.z(), 0.001);
+            assertTrue(restoredAbyssGate.forced());
+
+            // Verify Stygian Domain fully restored!
+            assertTrue(com.genshincraft.world.StygianDomainManager.isChallengeActive());
+            assertEquals(7, com.genshincraft.world.StygianDomainManager.getCurrentKills());
+            assertEquals(2, com.genshincraft.world.StygianDomainManager.getActiveBossCount());
+            assertEquals(1, com.genshincraft.world.StygianDomainManager.getOpenOverworldGates().size());
+            var restoredStygGate = com.genshincraft.world.StygianDomainManager.getOpenOverworldGates().get(0);
+            assertEquals(sg1Id, restoredStygGate.id());
+            assertEquals(-512.5, restoredStygGate.x(), 0.001);
+            assertEquals(910.5, restoredStygGate.z(), 0.001);
+            assertFalse(restoredStygGate.forced());
+        } finally {
+            com.genshincraft.world.AbyssalDomainManager.clearAll(null);
+            com.genshincraft.world.StygianDomainManager.clearAll(null);
+        }
+    }
 }

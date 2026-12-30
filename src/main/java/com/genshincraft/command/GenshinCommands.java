@@ -194,6 +194,30 @@ public final class GenshinCommands {
                                 com.genshincraft.world.StygianDomainManager.spawnGateNear(p.level().getServer().overworld(), p, true);
                                 return 1;
                             }))
+                    .then(Commands.literal("domainkills")
+                            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                            .then(Commands.argument("count", IntegerArgument.integer(0, 200))
+                                    .executes(ctx -> {
+                                        ServerPlayer p = ctx.getSource().getPlayerOrException();
+                                        int count = IntegerArgument.getInteger(ctx, "count");
+                                        if (com.genshincraft.world.AbyssalDomainManager.setCurrentKills(p.level(), p, count)) {
+                                            p.sendSystemMessage(Component.literal("✦ Abyssal Domain progress set to "
+                                                    + com.genshincraft.world.AbyssalDomainManager.getCurrentKills() + " / "
+                                                    + com.genshincraft.world.AbyssalDomainManager.GOAL_KILLS + "!")
+                                                    .withStyle(s -> s.withColor(0xCC88FF)));
+                                            return 1;
+                                        }
+                                        if (com.genshincraft.world.StygianDomainManager.setCurrentKills(p.level(), p, count)) {
+                                            p.sendSystemMessage(Component.literal("✦ Stygian Domain progress set to "
+                                                    + com.genshincraft.world.StygianDomainManager.getCurrentKills() + " / "
+                                                    + com.genshincraft.world.StygianDomainManager.GOAL_BOSSES + "!")
+                                                    .withStyle(s -> s.withColor(0xFF8855)));
+                                            return 1;
+                                        }
+                                        p.sendSystemMessage(Component.literal("Stand inside an active Abyssal or Stygian Domain to adjust its enemy count!")
+                                                .withStyle(s -> s.withColor(0xFF7766)));
+                                        return 0;
+                                    })))
                     .then(Commands.literal("elixir")
                             .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                             .executes(ctx -> {

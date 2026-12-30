@@ -59,4 +59,11 @@ public final class GenshinAttachments {
     public static GenshinWorldData getWorldData(MinecraftServer server) {
         return server.overworld().getAttachedOrCreate(WORLD_DATA);
     }
+
+    /** Explicitly re-attaches {@link GenshinWorldData} so Fabric marks the Overworld persistent state dirty immediately. */
+    public static void markWorldDataDirty(MinecraftServer server) {
+        if (server == null || server.overworld() == null) return;
+        GenshinWorldData data = server.overworld().getAttachedOrCreate(WORLD_DATA);
+        server.overworld().setAttached(WORLD_DATA, data);
+    }
 }

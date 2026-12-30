@@ -2478,6 +2478,37 @@ public final class LocalLegendManager {
         return true;
     }
 
+    /** True if {@code encounterId} is currently tracked as an active, undefeated Local Legend encounter. */
+    public static boolean hasActiveEncounter(UUID encounterId) {
+        if (encounterId == null) return false;
+        ActiveLegend leg = ACTIVE_LEGENDS.get(encounterId);
+        return leg != null && !leg.rewardsGranted;
+    }
+
+    /** Returns the unified Local Legend encounterId for {@code entity}, or {@code null} if not a tracked Local Legend member. */
+    public static UUID getEncounterIdForMob(Entity entity) {
+        if (entity == null) return null;
+        UUID enc = MEMBER_TO_ENCOUNTER.get(entity.getUUID());
+        if (enc != null) return enc;
+        if (entity instanceof LivingEntity le && le.entityTags().contains(LEGEND_TAG)) {
+            return parseGroupTag(le.entityTags());
+        }
+        return null;
+    }
+
+    /** Returns all active undefeated Local Legend encounterIds currently tracked in {@code world}'s dimension. */
+    public static List<UUID> getActiveEncounterIdsInDimension(ServerLevel world) {
+        List<UUID> ids = new ArrayList<>();
+        if (world == null) return ids;
+        String dimId = world.dimension().identifier().toString();
+        for (ActiveLegend leg : ACTIVE_LEGENDS.values()) {
+            if (!leg.rewardsGranted && dimId.equals(leg.dimId)) {
+                ids.add(leg.encounterId);
+            }
+        }
+        return ids;
+    }
+
     /** Cleanly removes a Local Legend encounter (and all its live members/summons & BossBar) by encounterId (used on Stygian arena reset). */
     public static void removeEncounterById(ServerLevel world, UUID encounterId) {
         if (encounterId == null) return;

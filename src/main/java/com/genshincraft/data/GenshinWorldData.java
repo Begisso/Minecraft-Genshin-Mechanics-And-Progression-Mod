@@ -112,6 +112,24 @@ public final class GenshinWorldData {
     private final java.util.LinkedHashSet<String> playerPlacedChests = new java.util.LinkedHashSet<>();
     private long abyssalDomainCooldownUntilDayTime = 0L;
     private long stygianDomainCooldownUntilDayTime = 0L;
+    private CompoundTag abyssalDomainState = new CompoundTag();
+    private CompoundTag stygianDomainState = new CompoundTag();
+
+    public CompoundTag getAbyssalDomainState() {
+        return abyssalDomainState == null ? new CompoundTag() : abyssalDomainState.copy();
+    }
+
+    public void setAbyssalDomainState(CompoundTag tag) {
+        this.abyssalDomainState = tag == null ? new CompoundTag() : tag.copy();
+    }
+
+    public CompoundTag getStygianDomainState() {
+        return stygianDomainState == null ? new CompoundTag() : stygianDomainState.copy();
+    }
+
+    public void setStygianDomainState(CompoundTag tag) {
+        this.stygianDomainState = tag == null ? new CompoundTag() : tag.copy();
+    }
 
     public long getAbyssalDomainCooldownUntilDayTime() {
         return abyssalDomainCooldownUntilDayTime;
@@ -324,6 +342,12 @@ public final class GenshinWorldData {
         nbt.put("placedChests", placedChestsList);
         nbt.putLong("abyssDomainCd", abyssalDomainCooldownUntilDayTime);
         nbt.putLong("stygianDomainCd", stygianDomainCooldownUntilDayTime);
+        if (abyssalDomainState != null && !abyssalDomainState.isEmpty()) {
+            nbt.put("abyssalDomainState", abyssalDomainState.copy());
+        }
+        if (stygianDomainState != null && !stygianDomainState.isEmpty()) {
+            nbt.put("stygianDomainState", stygianDomainState.copy());
+        }
         return nbt;
     }
 
@@ -354,6 +378,8 @@ public final class GenshinWorldData {
         }
         data.abyssalDomainCooldownUntilDayTime = Math.max(0L, nbt.getLongOr("abyssDomainCd", 0L));
         data.stygianDomainCooldownUntilDayTime = Math.max(0L, nbt.getLongOr("stygianDomainCd", 0L));
+        data.abyssalDomainState = nbt.getCompoundOrEmpty("abyssalDomainState").copy();
+        data.stygianDomainState = nbt.getCompoundOrEmpty("stygianDomainState").copy();
         return data;
     }
 }
