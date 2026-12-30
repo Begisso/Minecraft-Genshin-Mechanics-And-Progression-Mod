@@ -5348,4 +5348,63 @@ public class GenshinSystemsTest {
             com.genshincraft.world.StygianDomainManager.clearAll(null);
         }
     }
+
+    @Test
+    void testPhantomNoPhotoAuraDomainDescentNoDomainOculiHudSpacingAndReplicaNoItems() throws Exception {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+
+        // 1. Phantoms MUST NOT carry a permanent innate Photo aura!
+        String mobRulesSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/element/MobElementalDamageRules.java"));
+        int innateIdx = mobRulesSrc.indexOf("innateAuraOf(");
+        assertTrue(innateIdx > 0);
+        String innateBody = mobRulesSrc.substring(innateIdx);
+        assertFalse(innateBody.contains("instanceof Phantom"),
+                "Phantom must NOT carry a permanent innate Photo aura in innateAuraOf!");
+
+        // 2. Domain / Local Legend / Artifact Tree Phantoms actively descend into combat range instead of sky-camping!
+        assertFalse(com.genshincraft.entity.PhantomArenaTetherAccess.isInActiveDescentPhase(10));
+        assertTrue(com.genshincraft.entity.PhantomArenaTetherAccess.isInActiveDescentPhase(50));
+        net.minecraft.world.phys.Vec3 playerPos = new net.minecraft.world.phys.Vec3(8.0, 64.0, -6.0);
+        net.minecraft.world.phys.Vec3 divePt = com.genshincraft.entity.PhantomArenaTetherAccess.computeDomainCombatPoint(
+                playerPos, 0.0, 0.0, 33.0, 64.35, 69.5, 50);
+        assertEquals(64.85, divePt.y, 0.05, "Domain Phantom must dive straight down to player height during active descent phase!");
+        net.minecraft.world.phys.Vec3 orbitPt = com.genshincraft.entity.PhantomArenaTetherAccess.computeDomainCombatPoint(
+                playerPos, 0.0, 0.0, 33.0, 64.35, 69.5, 10);
+        assertTrue(orbitPt.y <= 69.5 && orbitPt.y >= 66.0, "Domain Phantom orbit must stay low and reachable (never +20..40 sky-camping)!");
+
+        // 3. Oculi MUST NEVER spawn or persist inside Abyssal Domain or Stygian Domain!
+        assertTrue(com.genshincraft.world.OculusWorldManager.isOculusSpawningAllowed(net.minecraft.world.level.Level.OVERWORLD));
+        assertTrue(com.genshincraft.world.OculusWorldManager.isOculusSpawningAllowed(net.minecraft.world.level.Level.NETHER));
+        assertFalse(com.genshincraft.world.OculusWorldManager.isOculusSpawningAllowed(com.genshincraft.world.AbyssalDomainManager.ABYSSAL_DOMAIN_KEY));
+        assertFalse(com.genshincraft.world.OculusWorldManager.isOculusSpawningAllowed(com.genshincraft.world.StygianDomainManager.STYGIAN_DOMAIN_KEY));
+        com.genshincraft.data.GenshinWorldData wd = new com.genshincraft.data.GenshinWorldData();
+        assertNull(wd.addOculus("genshincraft:abyssal_domain", new net.minecraft.core.BlockPos(0, 66, 0), Element.ANEMO));
+        assertNull(wd.addOculus("genshincraft:stygian_domain", new net.minecraft.core.BlockPos(0, 66, 0), Element.GEO));
+        assertNotNull(wd.addOculus("minecraft:overworld", new net.minecraft.core.BlockPos(10, 70, 10), Element.HYDRO));
+
+        // 4. Local Legend multi-bar Boss HUD shifts cleanly below Stygian Domain enemy count bar (zero overlap!)
+        assertEquals(6, com.genshincraft.world.StygianDomainManager.computeLocalLegendHudTopY(0, false));
+        assertEquals(20, com.genshincraft.world.StygianDomainManager.computeLocalLegendHudTopY(0, true));
+        int stygianLegendY = com.genshincraft.world.StygianDomainManager.computeLocalLegendHudTopY(1, false);
+        assertTrue(stygianLegendY >= 24, "Local Legend Boss HUD must sit below the 1-bar Stygian Domain enemy bar (got y=" + stygianLegendY + ")!");
+        int stygianMoonLegendY = com.genshincraft.world.StygianDomainManager.computeLocalLegendHudTopY(1, true);
+        assertTrue(stygianMoonLegendY > com.genshincraft.world.StygianDomainManager.computeAbyssalMoonBannerTopY(1) + 12,
+                "Local Legend Boss HUD must sit below both Stygian Domain bar and Abyssal Moon banner!");
+
+        // 5. Player Replicas NEVER own/copy ANY player items (no Totem of Undying, armor, or weapons!), and NO Replica copies Totems!
+        assertFalse(com.genshincraft.entity.ReplicaEntity.shouldCopyEquipmentToReplica(true, false, true));
+        assertFalse(com.genshincraft.entity.ReplicaEntity.shouldCopyEquipmentToReplica(true, false, false));
+        assertFalse(com.genshincraft.entity.ReplicaEntity.shouldCopyEquipmentToReplica(false, true, false));
+        assertFalse(com.genshincraft.entity.ReplicaEntity.shouldCopyEquipmentToReplica(false, false, true));
+        assertTrue(com.genshincraft.entity.ReplicaEntity.shouldCopyEquipmentToReplica(false, false, false));
+        assertFalse(com.genshincraft.entity.ReplicaEntity.shouldCopyEquipmentToReplica(true, net.minecraft.world.item.ItemStack.EMPTY));
+        String replicaSrc = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/com/genshincraft/entity/ReplicaEntity.java"));
+        assertTrue(replicaSrc.contains("this.setItemSlot(slot, ItemStack.EMPTY)"),
+                "Player Replicas must explicitly clear all EquipmentSlots to ItemStack.EMPTY!");
+        assertTrue(replicaSrc.contains("Items.TOTEM_OF_UNDYING") && replicaSrc.contains("DataComponents.DEATH_PROTECTION"),
+                "Mob Replicas must also strip Totem of Undying / death-protection items!");
+    }
 }

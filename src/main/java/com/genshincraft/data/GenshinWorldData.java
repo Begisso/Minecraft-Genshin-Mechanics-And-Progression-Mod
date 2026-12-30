@@ -260,6 +260,9 @@ public final class GenshinWorldData {
     }
 
     public OculusRecord addOculus(String dimensionId, BlockPos pos, Element element) {
+        if (!com.genshincraft.world.OculusWorldManager.isOculusSpawningAllowedDimId(dimensionId)) {
+            return null;
+        }
         OculusRecord rec = new OculusRecord(UUID.randomUUID(), dimensionId, pos.getX(), pos.getY(), pos.getZ(), element);
         oculi.add(rec);
         // Cap global stored list cleanly at 600 uncollected oculi so saves stay tiny forever
@@ -267,6 +270,11 @@ public final class GenshinWorldData {
             oculi.remove(0);
         }
         return rec;
+    }
+
+    public boolean removeOculiInDimension(String dimensionId) {
+        if (dimensionId == null || dimensionId.isEmpty()) return false;
+        return oculi.removeIf(o -> dimensionId.equals(o.dimensionId()));
     }
 
     public boolean removeOculus(UUID id) {
@@ -359,7 +367,10 @@ public final class GenshinWorldData {
         }
         ListTag oList = nbt.getListOrEmpty("oculi");
         for (int i = 0; i < oList.size(); i++) {
-            data.oculi.add(OculusRecord.fromNbt(oList.getCompoundOrEmpty(i)));
+            OculusRecord rec = OculusRecord.fromNbt(oList.getCompoundOrEmpty(i));
+            if (com.genshincraft.world.OculusWorldManager.isOculusSpawningAllowedDimId(rec.dimensionId())) {
+                data.oculi.add(rec);
+            }
         }
         ListTag placedList = nbt.getListOrEmpty("placedPlants");
         for (int i = 0; i < placedList.size(); i++) {

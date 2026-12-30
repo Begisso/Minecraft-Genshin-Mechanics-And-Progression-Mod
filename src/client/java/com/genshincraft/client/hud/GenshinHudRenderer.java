@@ -52,13 +52,15 @@ public final class GenshinHudRenderer {
         }
 
         // === 0. ATMOSPHERIC SKY & AIM OVERLAYS (Lisa Hold E purple storm sky, Keqing Q dark night sky, Weekly Abyssal Moon across all dimensions, Mika Hold E crossbow reticle!) ===
-        if (ClientGenshinState.abyssalMoonActive && client.level != null
-                && com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(client.level.dimension())) {
+        int activeVanillaBossBars = countActiveVanillaBossBars(client);
+        boolean abyssalMoonBannerVisible = ClientGenshinState.abyssalMoonActive && client.level != null
+                && com.genshincraft.world.AbyssalMoonManager.isDimensionAffectedByAbyssalMoon(client.level.dimension());
+        if (abyssalMoonBannerVisible) {
             g.fill(0, 0, w, h, 0x16240640);
             String moonTxt = "☾ ABYSSAL MOON  ·  10× Rate · 4× HP · 2× DMG · Elite Gear · 2× Tree Guards · 5× Tree Loot · All Realms";
             int mw = font.width(moonTxt) + 12;
             int mx = (w - mw) / 2;
-            int my = 4;
+            int my = com.genshincraft.world.StygianDomainManager.computeAbyssalMoonBannerTopY(activeVanillaBossBars);
             g.fill(mx, my, mx + mw, my + 12, 0xCC18082C);
             g.outline(mx, my, mw, 12, 0xFFAE52FF);
             g.text(font, moonTxt, mx + 6, my + 2, 0xFFD898FF, true);
@@ -841,7 +843,7 @@ public final class GenshinHudRenderer {
 
         // === 6. LIVE OCULI COMPASS DIRECTIONAL BEACON (top-center!) ===
         // === 5C. LOCAL LEGEND MULTI-BAR BOSS HUD (HP + WILD HUNT GRAY HP + SHIELD/WARD + MECHANIC BAR!) ===
-        int legendHudBottomY = renderLocalLegendBossHud(g, font, w);
+        int legendHudBottomY = renderLocalLegendBossHud(g, font, w, activeVanillaBossBars, abyssalMoonBannerVisible);
 
         String curDimId = client.player.level().dimension().identifier().toString();
         if (ClientGenshinState.hasActiveCompassTarget(curDimId)) {
@@ -881,18 +883,31 @@ public final class GenshinHudRenderer {
         com.genshincraft.client.ui.InlineIconTextRenderer.renderSystemToasts(g, font);
     }
 
+    private static int countActiveVanillaBossBars(Minecraft client) {
+        if (client == null || client.gui == null || client.gui.hud == null) return 0;
+        var overlay = client.gui.hud.getBossOverlay();
+        if (overlay instanceof com.genshincraft.mixin.client.BossHealthOverlayAccessor acc) {
+            var events = acc.genshincraft$getEvents();
+            return events == null ? 0 : events.size();
+        }
+        return 0;
+    }
+
     /**
      * Renders the rich Genshin-style multi-bar Boss HUD at top-center for nearby Local Legends:
+     * - Automatically shifts below any active vanilla / Stygian Domain / Abyssal Domain boss bars!
      * - Main HP bar + authentic Nod-Krai Wild Hunt Silver-Gray Max-HP bar (Grief-Stricken recovery cap!)
      * - Elemental Shield / Reflection Shell / Nightsoul Void Ward bar with Element icon
      * - Live Special Mechanic / Charge / Adaptation / Stun progress bar + 1-line counterplay tip!
      * Returns bottom Y coordinate used.
      */
-    private static int renderLocalLegendBossHud(GuiGraphicsExtractor g, Font font, int screenW) {
+    private static int renderLocalLegendBossHud(GuiGraphicsExtractor g, Font font, int screenW,
+                                                int activeVanillaBossBars, boolean abyssalMoonBannerVisible) {
         var legends = ClientGenshinState.NEARBY_LEGENDS;
         if (legends == null || legends.isEmpty()) return 0;
 
-        int curY = ClientGenshinState.abyssalMoonActive ? 20 : 6;
+        int curY = com.genshincraft.world.StygianDomainManager.computeLocalLegendHudTopY(
+                activeVanillaBossBars, abyssalMoonBannerVisible);
         int panelW = Math.min(276, Math.max(180, screenW - 140));
         int leftX = (screenW - panelW) / 2;
 

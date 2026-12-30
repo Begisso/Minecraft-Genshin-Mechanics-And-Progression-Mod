@@ -9,6 +9,7 @@
     "AbstractRecipeBookScreenMixin",
     "AnvilScreenMixin",
     "AvatarRendererMixin",
+    "BossHealthOverlayAccessor",
     "CameraMixin",
     "ChatBackgroundGraphicsAccessMixin",
     "ChatFocusedGraphicsAccessMixin",

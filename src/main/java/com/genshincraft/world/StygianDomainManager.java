@@ -144,6 +144,29 @@ public final class StygianDomainManager {
         return ACTIVE_LEGEND_ENCOUNTERS.size() + ACTIVE_MODDED_BOSSES.size();
     }
 
+    /** Pure HUD layout helper: bottom Y occupied by {@code vanillaBossBarCount} vanilla BossHealthOverlay bars (19px each). */
+    public static int computeVanillaBossBarsBottomY(int vanillaBossBarCount) {
+        if (vanillaBossBarCount <= 0) return 0;
+        return 4 + Math.min(vanillaBossBarCount, 4) * 19;
+    }
+
+    /** Pure HUD layout helper: top Y for the Abyssal Moon top-center banner so it never overlaps domain/vanilla boss bars. */
+    public static int computeAbyssalMoonBannerTopY(int vanillaBossBarCount) {
+        int bossBottom = computeVanillaBossBarsBottomY(vanillaBossBarCount);
+        return bossBottom > 0 ? (bossBottom + 2) : 4;
+    }
+
+    /** Pure HUD layout helper: top Y for the Local Legend multi-bar Boss HUD so it never overlaps Stygian Domain enemy bar or Abyssal Moon banner. */
+    public static int computeLocalLegendHudTopY(int vanillaBossBarCount, boolean abyssalMoonBannerVisible) {
+        int bossBottom = computeVanillaBossBarsBottomY(vanillaBossBarCount);
+        int base = bossBottom > 0 ? (bossBottom + 4) : 6;
+        if (abyssalMoonBannerVisible) {
+            int moonBottom = computeAbyssalMoonBannerTopY(vanillaBossBarCount) + 12;
+            return Math.max(base, moonBottom + 4);
+        }
+        return base;
+    }
+
     public static int getCurrentKills() {
         return kills;
     }

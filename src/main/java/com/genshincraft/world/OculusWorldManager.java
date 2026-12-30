@@ -7,11 +7,13 @@ import com.genshincraft.entity.ModEntities;
 import com.genshincraft.entity.OculusEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -50,6 +52,20 @@ public final class OculusWorldManager {
 
     private OculusWorldManager() {}
 
+    /** Pure check: Oculi are NEVER allowed to spawn inside pocket Domain arenas (Abyssal Domain & Stygian Domain). */
+    public static boolean isOculusSpawningAllowed(ResourceKey<Level> dimension) {
+        if (dimension == null) return false;
+        return !AbyssalDomainManager.ABYSSAL_DOMAIN_KEY.equals(dimension)
+                && !StygianDomainManager.STYGIAN_DOMAIN_KEY.equals(dimension);
+    }
+
+    /** Pure string-ID check: Oculi are NEVER allowed in pocket Domain dimensions. */
+    public static boolean isOculusSpawningAllowedDimId(String dimensionId) {
+        if (dimensionId == null || dimensionId.isEmpty()) return false;
+        return !AbyssalDomainManager.ABYSSAL_DOMAIN_KEY.identifier().toString().equals(dimensionId)
+                && !StygianDomainManager.STYGIAN_DOMAIN_KEY.identifier().toString().equals(dimensionId);
+    }
+
     public static void tick(MinecraftServer server) {
         tickCounter++;
         // Run every 3 seconds (60 ticks) for near-zero server overhead
@@ -63,6 +79,21 @@ public final class OculusWorldManager {
             if (player.isSpectator()) continue;
             ServerLevel level = player.level();
             String dimId = level.dimension().identifier().toString();
+
+            // Never allow Oculi inside Abyssal or Stygian Domain arenas — and purge any legacy domain Oculi!
+            if (!isOculusSpawningAllowed(level.dimension())) {
+                if (worldData.removeOculiInDimension(dimId)) {
+                    GenshinAttachments.markWorldDataDirty(server);
+                }
+                AABB arenaBox = new AABB(-AbyssalDomainManager.ARENA_RADIUS - 24, AbyssalDomainManager.ARENA_FLOOR_Y - 16,
+                        -AbyssalDomainManager.ARENA_RADIUS - 24,
+                        AbyssalDomainManager.ARENA_RADIUS + 24, AbyssalDomainManager.ARENA_FLOOR_Y + 64,
+                        AbyssalDomainManager.ARENA_RADIUS + 24);
+                for (OculusEntity stale : level.getEntitiesOfClass(OculusEntity.class, arenaBox)) {
+                    stale.discard();
+                }
+                continue;
+            }
 
             // 1. Ensure any persisted OculusRecord whose chunk is now loaded near this player has a live entity!
             for (GenshinWorldData.OculusRecord rec : worldData.getOculi()) {
@@ -97,6 +128,7 @@ public final class OculusWorldManager {
      */
     public static GenshinWorldData.OculusRecord locateOrManifestClosestOculus(ServerPlayer player) {
         ServerLevel level = player.level();
+        if (!isOculusSpawningAllowed(level.dimension())) return null;
         MinecraftServer server = level.getServer();
         if (server == null) return null;
         GenshinWorldData worldData = GenshinAttachments.getWorldData(server);
@@ -120,6 +152,7 @@ public final class OculusWorldManager {
 
     public static GenshinWorldData.OculusRecord trySpawnOculusNear(ServerLevel level, GenshinWorldData worldData,
                                                                    ServerPlayer player, double minDist, double maxDist) {
+        if (level == null || !isOculusSpawningAllowed(level.dimension())) return null;
         String dimId = level.dimension().identifier().toString();
         for (int attempt = 0; attempt < 12; attempt++) {
             double angle = RNG.nextDouble() * Math.PI * 2.0;

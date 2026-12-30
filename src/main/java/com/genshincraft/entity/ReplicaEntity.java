@@ -10,8 +10,11 @@ import com.genshincraft.element.ElementalCombatEngine;
 import com.genshincraft.element.ReactionCalculator;
 import com.genshincraft.network.GenshinNetworking;
 import com.genshincraft.sound.GenshinSounds;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -40,8 +43,8 @@ import java.util.UUID;
  * - Hydro-elemental (continuously holds Hydro aura, NOT immune to Hydro!).
  * - Deals (25% + 0.02%*EM) of original entity's damage.
  * - Enemy Replica ALWAYS chases and attacks the original enemy it was cloned from!
- * - Player Replica wears the player's gear & active Genshin character, and casts their Normal Attacks,
- *   Elemental Skill, and Elemental Burst!
+ * - Player Replica clones the player's active Genshin character & casts their Normal Attacks,
+ *   Elemental Skill, and Elemental Burst — without owning or copying any of the player's items (no Totems, armor, or weapons!).
  */
 public class ReplicaEntity extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> IS_PLAYER_REPLICA =
@@ -142,6 +145,20 @@ public class ReplicaEntity extends PathfinderMob {
                 || original.isNoGravity();
     }
 
+    /**
+     * Pure equipment policy: Player Replicas NEVER own or copy any player items (no Totems of Undying,
+     * armor, shields, or weapons!), and NO Replica of any kind may ever copy a Totem of Undying / death-protection item!
+     */
+    public static boolean shouldCopyEquipmentToReplica(boolean isPlayerReplica, boolean isEmpty, boolean isTotemOrDeathProtection) {
+        return !isPlayerReplica && !isEmpty && !isTotemOrDeathProtection;
+    }
+
+    public static boolean shouldCopyEquipmentToReplica(boolean isPlayerReplica, ItemStack stack) {
+        boolean empty = stack == null || stack.isEmpty();
+        boolean deathProt = !empty && (stack.is(Items.TOTEM_OF_UNDYING) || stack.has(DataComponents.DEATH_PROTECTION));
+        return shouldCopyEquipmentToReplica(isPlayerReplica, empty, deathProt);
+    }
+
     public void configureFromTarget(LivingEntity original, ServerPlayer creator, double creatorEm) {
         this.originalEntityUuid = original.getUUID();
         this.creatorPlayerUuid = creator != null ? creator.getUUID() : null;
@@ -173,8 +190,9 @@ public class ReplicaEntity extends PathfinderMob {
             } else {
                 this.baseDamage = 6.0;
             }
+            // Player Replicas NEVER own or copy any player items (prevents copied Totem of Undying / armor / gear!)
             for (EquipmentSlot slot : EquipmentSlot.values()) {
-                this.setItemSlot(slot, sp.getItemBySlot(slot).copy());
+                this.setItemSlot(slot, ItemStack.EMPTY);
                 this.setDropChance(slot, 0.0f);
             }
         } else {
@@ -184,7 +202,8 @@ public class ReplicaEntity extends PathfinderMob {
             var atkAttr = original.getAttribute(Attributes.ATTACK_DAMAGE);
             this.baseDamage = atkAttr != null ? Math.max(2.5, atkAttr.getValue()) : Math.max(3.5, original.getMaxHealth() * 0.12);
             for (EquipmentSlot slot : EquipmentSlot.values()) {
-                this.setItemSlot(slot, original.getItemBySlot(slot).copy());
+                ItemStack origItem = original.getItemBySlot(slot);
+                this.setItemSlot(slot, shouldCopyEquipmentToReplica(false, origItem) ? origItem.copy() : ItemStack.EMPTY);
                 this.setDropChance(slot, 0.0f);
             }
         }

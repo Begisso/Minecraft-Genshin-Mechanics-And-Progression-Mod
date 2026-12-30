@@ -101,8 +101,8 @@ public final class ArchiveCatalog {
         mob("shulker", "Shulker", Element.PHOTO, "Photo Levitation Bullets", "Innate Photo",
                 "Fires homing Photo bullets that inflict Levitation (great setup for Plunge Attacks!). High armor while shell is closed.",
                 "Shulker Shells, Artifacts, Gems", 0xFFE688);
-        mob("phantom", "Phantom", Element.PHOTO, "Photo Swoop Dive", "Innate Photo",
-                "Nocturnal aerial hunter that dives with Photo damage. Can also appear as an Abyssal Moon or Artifact Tree guardian.",
+        mob("phantom", "Phantom", Element.PHOTO, "Photo Swoop Dive", "None",
+                "Nocturnal aerial hunter that dives with Photo damage (no passive Photo aura). Actively swoops down during domain and Artifact Tree challenges.",
                 "Phantom Membranes (Elytra repair), Artifacts", 0xDCE8FF);
         mob("guardian", "Guardian", Element.PHOTO, "Photo Beam / Hydro Spikes", "Innate Photo",
                 "Charges a piercing Photo laser beam at range while its defensive spikes retaliate with Hydro thorns damage.",

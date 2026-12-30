@@ -43,6 +43,11 @@ public class OculiCompassItem extends Item {
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!level.isClientSide() && player instanceof ServerPlayer sp && level instanceof ServerLevel sw) {
+            if (!OculusWorldManager.isOculusSpawningAllowed(sw.dimension())) {
+                sp.sendOverlayMessage(Component.literal("Oculi cannot spawn inside Domain arenas!")
+                        .withStyle(s -> s.withColor(0xFFAA66)));
+                return InteractionResult.FAIL;
+            }
             GenshinWorldData.OculusRecord target = OculusWorldManager.locateOrManifestClosestOculus(sp);
             if (target == null) {
                 sp.sendOverlayMessage(Component.literal("No Oculi resonated in this dimension yet — explore further!")

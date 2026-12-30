@@ -53,7 +53,7 @@ import net.minecraft.world.entity.projectile.EvokerFangs;
  * - Abyss: Ender Dragon, Enderman, Warden, Endermite, Evoker (and Witch magic)
  * - Direct Wither Reaction (Abyss+Dendro): Wither Boss, Wither Skeleton
  * - Direct Overload Reaction: Creeper
- * - Photo: Stray, Shulker, Phantom, Guardian / Elder Guardian beam (innate Photo aura!)
+ * - Photo: Stray, Shulker, Guardian / Elder Guardian beam (innate Photo aura; Phantom deals Photo on dive without innate Photo aura!)
  * - Hydro: Guardian / Elder Guardian spikes (Thorns), Drowned, Replica clones
  * - Pyro: Ghast, Blaze, Magma Cube
  * - Cryo: Frostbite, Snow Golem
@@ -217,8 +217,8 @@ public final class MobElementalDamageRules {
         if (entity instanceof Slime slime && slime instanceof ElementalSlimeAccess acc) {
             return acc.genshincraft$getSlimeElement();
         }
-        // Photo-elemental enemies (can receive reverse Purify when hit by Abyss!)
-        if (entity instanceof Stray || entity instanceof Shulker || entity instanceof Phantom
+        // Photo-elemental enemies with innate Photo aura (Phantoms do NOT carry an innate Photo aura!)
+        if (entity instanceof Stray || entity instanceof Shulker
                 || entity instanceof Guardian || entity instanceof ElderGuardian) {
             return Element.PHOTO;
         }
