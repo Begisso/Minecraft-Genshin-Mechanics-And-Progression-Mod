@@ -1,5 +1,7 @@
 # GenshinCraft — Genshin Impact Mechanics & Progression for Minecraft 26.4.1 (Fabric)
 
+> **Download Mod JAR:** Grab the latest pre-built **`genshincraft-0.2.0-26.4.1.jar`** from [**GitHub Releases**](https://github.com/Begisso/Minecraft-Genshin-Mechanics-And-Progression-Mod/releases/latest) (hosted via Releases because the 3D character models & textures JAR is ~218 MB, above GitHub's 100 MB git-blob limit).
+
 A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impact combat, elemental reactions (including Nod-Krai Lunar reactions), 3D character, weapon, and 70 3D SkillObj models, 48 Blender 5.2 3D VFX sprites, a craftable Training DPS Dummy, default vanilla Minecraft audio, exploration-driven wishing, Statues of the Seven, Oculi progression, Genshin cooking, and vanilla-balanced survival progression.
 
 ## Core Highlights
@@ -40,7 +42,7 @@ A **Minecraft 26.4.1** (Java 25, Fabric) mod implementing authentic Genshin Impa
   - **Individual Character & Weapon Banners:** Craft **Intertwined Fates** (5 Diamonds in a `+` cross). Find individual 5★ Character & Weapon Banners (each with randomized 4★ rate-ups; craftable Prototypes excluded from weapon gacha!) with authentic Genshin pity & C6 refunds (5★ C6 dupes grant Nether Stars).
   - **Vanilla-Friendly Progression:**
     - **Gold = Mora** (`1 Gold Nugget = 10,000 Mora`), **Nether Quartz = Hero's Wit** (`20,000` Character EXP), plus **Minecraft XP** levels characters independently (calibrated so vanilla Lv.70 total XP equals Lv.1→90 Genshin EXP without modifying vanilla XP).
-    - **Monumental Night Petrified Artifact Trees** (30 glowing guardians with 128-block aggro, opened with **Copper Nuggets**), **all 55 `gcsim` Artifact Sets** (including Nod-Krai & Hexerei sets with full event-driven 2pc/4pc combat hooks, a scrollable rarity-framed **Artifact Bag Grid** with hover substat inspection, and a **Creative Mode Full 55-Set Artifact Picker**), **60 Weapons** with authentic event-driven `gcsim` R1–R5 passives (TTDS, Widsith, Favonius, Sacrificial, Prototype Amber, Mistsplitter, Staff of Homa, Engulfing Lightning, Redhorn, Freedom-Sworn, etc.), 4-tier Elemental Ascension Gems (Grains/Shards/Stones/Gems + Dust of Azoth conversion), and **Boss Prototype Billets** from the Wither & Ender Dragon.
+    - **Monumental Night Petrified Artifact Trees** (30 glowing guardians with 128-block aggro, opened with **20 Copper Ingots**), **all 55 `gcsim` Artifact Sets** (including Nod-Krai & Hexerei sets with full event-driven 2pc/4pc combat hooks, a scrollable rarity-framed **Artifact Bag Grid** with hover substat inspection, and a **Creative Mode Full 55-Set Artifact Picker**), **60 Weapons** with authentic event-driven `gcsim` R1–R5 passives (TTDS, Widsith, Favonius, Sacrificial, Prototype Amber, Mistsplitter, Staff of Homa, Engulfing Lightning, Redhorn, Freedom-Sworn, etc.), 4-tier Elemental Ascension Gems (Grains/Shards/Stones/Gems + Dust of Azoth conversion), and **Boss Prototype Billets** from the Wither & Ender Dragon.
 
 ## Controls
 | Input | Action |

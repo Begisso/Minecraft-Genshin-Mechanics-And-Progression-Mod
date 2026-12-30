@@ -24,3 +24,20 @@ run/
 ~$*.xlsx
 ~$*.docx
 
+# Local reference media, spreadsheets, scratch prompts, session logs & offline asset scripts
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.mp4
+/*.xlsx
+/*.docx
+/Prompts.txt
+/Proooompts/
+/previews/
+/HISTORY.md
+/SKILLS.md
+/run-gradle.cmd
+/run-gradle.ps1
+/tools/
+
