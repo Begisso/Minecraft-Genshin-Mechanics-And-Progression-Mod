@@ -5600,5 +5600,21 @@ public class GenshinSystemsTest {
         assertTrue(mixinsJson.contains("ChestBlockEntityMixin") && mixinsJson.contains("ChestMenuMixin"));
         String clientMixinsJson = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
         assertTrue(clientMixinsJson.contains("ContainerScreenMixin"));
+
+        // 7. Hover Tooltip Enchantment Descriptions on Gear & Enchanted Books (all 55 custom MC + vanilla enchantments!)
+        for (String id : all55) {
+            String d1 = com.genshincraft.enchantment.EnchantmentDescriptions.describe("genshincraft", id, 1);
+            String d5 = com.genshincraft.enchantment.EnchantmentDescriptions.describe("genshincraft", id, 5);
+            assertFalse(d1.isBlank(), "Missing hover tooltip description for genshincraft:" + id);
+            assertFalse(d5.isBlank(), "Missing level-5 tooltip description for genshincraft:" + id);
+            assertFalse(d5.contains("..."), "Tooltip description must not contain ellipsis for genshincraft:" + id);
+        }
+        for (String vId : List.of("sharpness", "protection", "efficiency", "fortune", "silk_touch", "mending", "power", "infinity", "density", "breach", "lunge")) {
+            assertFalse(com.genshincraft.enchantment.EnchantmentDescriptions.describe("minecraft", vId, 5).isBlank(),
+                    "Missing hover tooltip description for minecraft:" + vId);
+        }
+        assertTrue(com.genshincraft.enchantment.EnchantmentDescriptions.describe("genshincraft", "vein_miner", 5).contains("24"));
+        assertTrue(com.genshincraft.enchantment.EnchantmentDescriptions.describe("genshincraft", "vitality", 5).contains("+10 Max HP"));
+        assertTrue(mixinsJson.contains("ItemEnchantmentsMixin"), "ItemEnchantmentsMixin must be registered in genshincraft.mixins.json!");
     }
 }

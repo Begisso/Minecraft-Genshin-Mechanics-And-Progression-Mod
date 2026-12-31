@@ -18,6 +18,7 @@
     "EnchantmentMenuMixin",
     "FurnaceBlockEntityMixin",
     "InventoryMenuMixin",
+    "ItemEnchantmentsMixin",
     "ItemEntityMixin",
     "ItemInstanceMixin",
     "ItemStackMixin",

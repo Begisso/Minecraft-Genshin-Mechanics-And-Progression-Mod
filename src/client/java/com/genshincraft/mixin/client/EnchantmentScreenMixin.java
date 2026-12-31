@@ -217,55 +217,74 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
     @Inject(method = "getClue", at = @At("RETURN"), cancellable = true)
     private void genshincraft$showDualEnchantmentCluesInTooltip(int slot, CallbackInfoReturnable<Component> cir) {
         if (!(this.menu instanceof EnchantmentTableAccess acc)) return;
-        if (!EnchantingTableRules.canChooseTwoEnchantments(acc.genshincraft$getBookshelfCount())) return;
         if (this.minecraft == null || this.minecraft.level == null) return;
         if (this.menu.costs[slot] <= 0) return;
 
         int id1 = this.menu.enchantClue[slot];
         int lvl1 = this.menu.levelClue[slot];
-        int id2 = acc.genshincraft$getSecondEnchantClue(slot);
-        int lvl2 = acc.genshincraft$getSecondLevelClue(slot);
         if (id1 < 0 || lvl1 <= 0) return;
 
         Registry<Enchantment> reg = this.minecraft.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
         Optional<Holder.Reference<Enchantment>> opt1 = reg.get(id1);
         if (opt1.isEmpty()) return;
 
-        boolean upgradeMode = acc.genshincraft$isTierUpgradeMode();
-        if (upgradeMode) {
-            Component line1 = Component.literal("↑ ").withStyle(ChatFormatting.GOLD)
-                    .append(Enchantment.getFullname(opt1.get(), lvl1).copy().withStyle(ChatFormatting.YELLOW));
-            if (id2 >= 0 && lvl2 > 0) {
-                Optional<Holder.Reference<Enchantment>> opt2 = reg.get(id2);
-                if (opt2.isPresent()) {
-                    Component line2 = Component.literal("↑ ").withStyle(ChatFormatting.AQUA)
-                            .append(Enchantment.getFullname(opt2.get(), lvl2).copy().withStyle(ChatFormatting.AQUA));
-                    Component suffix = slot >= 2
-                            ? Component.literal("+3rd Tier Upgrade if available").withStyle(ChatFormatting.GRAY)
-                            : Component.literal("Preserves all other enchants").withStyle(ChatFormatting.GRAY);
-                    cir.setReturnValue(CommonComponents.joinLines(line1, line2, suffix));
-                    return;
-                }
+        if (!EnchantingTableRules.canChooseTwoEnchantments(acc.genshincraft$getBookshelfCount())) {
+            Component d1 = com.genshincraft.enchantment.EnchantmentDescriptions.formatTooltipLine(opt1.get(), lvl1);
+            if (d1 != null && cir.getReturnValue() != null) {
+                cir.setReturnValue(CommonComponents.joinLines(cir.getReturnValue(), d1));
             }
-            cir.setReturnValue(CommonComponents.joinLines(line1,
-                    Component.literal("Preserves all other enchants").withStyle(ChatFormatting.GRAY)));
             return;
         }
 
-        Component line1 = Component.literal("1. ").withStyle(ChatFormatting.GOLD)
-                .append(Enchantment.getFullname(opt1.get(), lvl1).copy().withStyle(ChatFormatting.WHITE));
+        int id2 = acc.genshincraft$getSecondEnchantClue(slot);
+        int lvl2 = acc.genshincraft$getSecondLevelClue(slot);
+
+        boolean upgradeMode = acc.genshincraft$isTierUpgradeMode();
+        List<Component> lines = new ArrayList<>();
+        if (upgradeMode) {
+            lines.add(Component.literal("↑ ").withStyle(ChatFormatting.GOLD)
+                    .append(Enchantment.getFullname(opt1.get(), lvl1).copy().withStyle(ChatFormatting.YELLOW)));
+            Component d1 = com.genshincraft.enchantment.EnchantmentDescriptions.formatTooltipLine(opt1.get(), lvl1);
+            if (d1 != null) lines.add(d1);
+
+            if (id2 >= 0 && lvl2 > 0) {
+                Optional<Holder.Reference<Enchantment>> opt2 = reg.get(id2);
+                if (opt2.isPresent()) {
+                    lines.add(Component.literal("↑ ").withStyle(ChatFormatting.AQUA)
+                            .append(Enchantment.getFullname(opt2.get(), lvl2).copy().withStyle(ChatFormatting.AQUA)));
+                    Component d2 = com.genshincraft.enchantment.EnchantmentDescriptions.formatTooltipLine(opt2.get(), lvl2);
+                    if (d2 != null) lines.add(d2);
+                    lines.add(slot >= 2
+                            ? Component.literal("+3rd Tier Upgrade if available").withStyle(ChatFormatting.GRAY)
+                            : Component.literal("Preserves all other enchants").withStyle(ChatFormatting.GRAY));
+                    cir.setReturnValue(CommonComponents.joinLines(lines));
+                    return;
+                }
+            }
+            lines.add(Component.literal("Preserves all other enchants").withStyle(ChatFormatting.GRAY));
+            cir.setReturnValue(CommonComponents.joinLines(lines));
+            return;
+        }
+
+        lines.add(Component.literal("1. ").withStyle(ChatFormatting.GOLD)
+                .append(Enchantment.getFullname(opt1.get(), lvl1).copy().withStyle(ChatFormatting.WHITE)));
+        Component d1 = com.genshincraft.enchantment.EnchantmentDescriptions.formatTooltipLine(opt1.get(), lvl1);
+        if (d1 != null) lines.add(d1);
 
         if (id2 >= 0 && lvl2 > 0) {
             Optional<Holder.Reference<Enchantment>> opt2 = reg.get(id2);
             if (opt2.isPresent()) {
-                Component line2 = Component.literal("2. ").withStyle(ChatFormatting.LIGHT_PURPLE)
-                        .append(Enchantment.getFullname(opt2.get(), lvl2).copy().withStyle(ChatFormatting.AQUA));
-                Component suffix = Component.literal("+ Bonus Enchants?").withStyle(ChatFormatting.GRAY);
-                cir.setReturnValue(CommonComponents.joinLines(line1, line2, suffix));
+                lines.add(Component.literal("2. ").withStyle(ChatFormatting.LIGHT_PURPLE)
+                        .append(Enchantment.getFullname(opt2.get(), lvl2).copy().withStyle(ChatFormatting.AQUA)));
+                Component d2 = com.genshincraft.enchantment.EnchantmentDescriptions.formatTooltipLine(opt2.get(), lvl2);
+                if (d2 != null) lines.add(d2);
+                lines.add(Component.literal("+ Bonus Enchants?").withStyle(ChatFormatting.GRAY));
+                cir.setReturnValue(CommonComponents.joinLines(lines));
                 return;
             }
         }
-        cir.setReturnValue(CommonComponents.joinLines(line1, Component.literal("+ Bonus Enchants?").withStyle(ChatFormatting.GRAY)));
+        lines.add(Component.literal("+ Bonus Enchants?").withStyle(ChatFormatting.GRAY));
+        cir.setReturnValue(CommonComponents.joinLines(lines));
     }
 
     /** Enable Enchanting Table buttons using flat XP POINTS instead of XP levels! */
