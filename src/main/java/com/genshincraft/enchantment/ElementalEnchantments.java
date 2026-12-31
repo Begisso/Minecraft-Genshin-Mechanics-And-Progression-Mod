@@ -201,7 +201,7 @@ public final class ElementalEnchantments {
 
                 if (el == Element.ABYSS || el == Element.ELECTRO) {
                     com.genshincraft.world.SandstormAndRimegrassManager.tryPairAbsorbEntities(
-                            world, spVictim, attacker, srcLevel, 0.0, 0.0);
+                            world, victim, attacker, srcLevel, 0.0, 0.0);
                 }
                 if (el == Element.PYRO || el == Element.ELECTRO) {
                     ElementalCombatEngine.triggerNearbyDendroCores(world, spVictim, attacker.position(), el, 3.8, srcLevel, 0.0, 0.0);
@@ -397,7 +397,7 @@ public final class ElementalEnchantments {
         ServerPlayer sp = attacker instanceof ServerPlayer p ? p : null;
         if (el == Element.ABYSS || el == Element.ELECTRO) {
             com.genshincraft.world.SandstormAndRimegrassManager.tryPairAbsorbEntities(
-                    world, sp, target, srcLevel, 0.0, 0.0);
+                    world, attacker, target, srcLevel, 0.0, 0.0);
         }
         if (el == Element.PYRO || el == Element.ELECTRO) {
             ElementalCombatEngine.triggerNearbyDendroCores(world, sp, target.position(), el, 3.8, srcLevel, 0.0, 0.0);

@@ -200,8 +200,8 @@ final class LocalLegendBossProfiles {
                 "Apply continuous Pyro to Overheat its core -> Cooling Shutdown (-300 HP & Stun)!",
                 SpecialBarKind.RAGE_GAUGE, false, false, 0, Element.CRYO, 340f);
         put(out, LegendType.WHISPERER_OF_NIGHTMARES, "Stygian Onslaught · Hidden Depths Horror",
-                "Stygian Form! Wild Hunt Gray Max-HP + Deep-Dark Shield + Abyssal Angler summons!",
-                "Lunar DMG / Moonwheel shreds Gray HP & Deep-Dark Shield 3×; slay Anglers to chunk shield!",
+                "Stygian Form! Wild Hunt Gray Max-HP (right-to-left Grief-Stricken) + Deep-Dark Shield + Abyssal Anglers!",
+                "Ascendant Gleam / Lunar inflicts Grief-Stricken directly (90% Max-HP shred); slay Anglers to chunk shield!",
                 SpecialBarKind.WILD_HUNT_GRAY_HP, true, false, 0, Element.ABYSS, 380f);
         put(out, LegendType.RADIANT_MOONGECKO, "Stygian Onslaught · Silver-Moon Reptile",
                 "Stygian Form! Moon-Crystal Geo Carapace + Radiant Cocoon lunar tail whips & silver leaps",

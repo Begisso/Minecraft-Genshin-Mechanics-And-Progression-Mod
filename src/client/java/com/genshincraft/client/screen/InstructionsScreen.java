@@ -292,7 +292,7 @@ public class InstructionsScreen extends Screen {
                 {"Photo Reactions (Light):", "0xFFFFF2A6",
                         "Hydro=Dispersion (6-el Swirl L->R) · Pyro=Infrared (3x 1s 3xBurn AoE) · Electro=Ultraviolet (UV glow +30%+0.03%EM el DMG) · Dendro=Photosynthesis (3s 10% DMG) / Bloom Growth (+50% vol/DMG) · Cryo=Luminescence (pacify; only Transformative DMG +50%) · Geo Crystal=Diffraction · Abyss=Purify (1.5x)!"},
                 {"Abyss Reactions (Void):", "0xFF9C66FF",
-                        "Pyro=Corrupt (purple scorch 3x Burn dur) · Electro=Absorb (2-mob chain <=2m + Overload collision) · Dendro=Wither (0.5x Burn, 2x dur, infectious) · Cryo=Disrupt (+60% taken, CC-immune, +100% Cryo dealt) · Hydro=Replica (purple Hydro clone) · Geo/Anemo=Crystallize/Swirl!"},
+                        "Pyro=Corrupt (purple scorch 3x Burn dur) · Electro=Absorb (chains 2 foes with BOTH Abyss+Electro <=2m, never pulls causer) · Dendro=Wither (0.5x Burn, 2x dur, infectious) · Cryo=Disrupt (+60% taken, CC-immune, +100% Cryo dealt) · Hydro=Replica (purple Hydro clone) · Geo/Anemo=Crystallize/Swirl!"},
                 {"Sandstorm (Anemo + Geo Crystal):", "0xFFE8B94A",
                         "Anemo near Geo Crystallize shards turns crystals into a static Geo tornado dealing periodical Geo DMG!"},
                 {"Rimegrass (Dendro + Cryo):", "0xFF76F5DA",

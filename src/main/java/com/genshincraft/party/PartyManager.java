@@ -278,29 +278,39 @@ public final class PartyManager {
         return true;
     }
 
+    /**
+     * Pure HP restoration helper when swapping to or applying stats for {@code active}:
+     * preserves {@code savedCurrentHp} faithfully without ever clobbering it with the previous character's HP!
+     */
+    public static float resolveTargetSwapHp(float savedCurrentHp, boolean ko, float effectiveMaxHp) {
+        float safeMax = Math.max(6.0f, effectiveMaxHp);
+        float hp = savedCurrentHp;
+        if (hp <= 0.05f && !ko) {
+            hp = safeMax;
+        }
+        return Math.max(0.5f, Math.min(safeMax, hp));
+    }
+
     public static void applyActiveCharacterStatsToPlayer(ServerPlayer player, PlayerGenshinData data, CharacterInstance active) {
         ComputedStats stats = data.computeStats(active);
         float maxHp = Math.max(6.0f, (float) stats.maxHp());
 
-        // Push Genshin sync FIRST so client immediately suppresses LocalPlayer.hurtTo() damage shake on character/team swap!
-        syncToClient(player);
-
         AttributeInstance attr = player.getAttribute(Attributes.MAX_HEALTH);
-        if (attr != null) {
-            if (Math.abs(attr.getBaseValue() - maxHp) > 0.01) {
-                attr.setBaseValue(maxHp);
-            }
-            // Immediately push MAX_HEALTH attribute packet so HUD heart containers update on the exact swap tick!
-            if (player.connection != null) {
-                player.connection.send(new ClientboundUpdateAttributesPacket(player.getId(), java.util.List.of(attr)));
-            }
+        if (attr != null && Math.abs(attr.getBaseValue() - maxHp) > 0.01) {
+            attr.setBaseValue(maxHp);
         }
+
         float effectiveMaxHp = Math.max(maxHp, player.getMaxHealth());
-        if (active.currentHp <= 0.05f && !active.ko) {
-            active.currentHp = effectiveMaxHp;
+        float nextHp = resolveTargetSwapHp(active.currentHp, active.ko, effectiveMaxHp);
+        active.currentHp = nextHp;
+
+        // Push Genshin sync FIRST (WITHOUT overwriting active.currentHp from old player.getHealth()!)
+        // so client immediately suppresses LocalPlayer.hurtTo() damage shake on character/team swap!
+        syncToClientInternal(player, false);
+
+        if (attr != null && player.connection != null) {
+            player.connection.send(new ClientboundUpdateAttributesPacket(player.getId(), java.util.List.of(attr)));
         }
-        active.currentHp = Math.min(effectiveMaxHp, active.currentHp);
-        float nextHp = Math.max(0.5f, active.currentHp);
         player.setHealth(nextHp);
         player.hurtTime = 0;
         if (player.connection != null) {
@@ -639,6 +649,10 @@ public final class PartyManager {
     }
 
     public static void syncToClient(ServerPlayer player) {
+        syncToClientInternal(player, true);
+    }
+
+    private static void syncToClientInternal(ServerPlayer player, boolean refreshActiveHpFromPlayer) {
         if (player == null) return;
         long now = player.level().getGameTime();
         java.util.UUID uid = player.getUUID();
@@ -647,7 +661,7 @@ public final class PartyManager {
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
         com.genshincraft.progression.WorldLevelProgression.syncAndNotifyWorldLevel(player, data);
         CharacterInstance active = data.getActiveCharacter();
-        if (!active.ko && player.isAlive()) {
+        if (refreshActiveHpFromPlayer && !active.ko && player.isAlive()) {
             active.currentHp = player.getHealth();
         }
         AuraState aura = GenshinAttachments.getAura(player);

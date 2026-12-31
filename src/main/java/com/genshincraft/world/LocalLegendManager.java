@@ -364,8 +364,9 @@ public final class LocalLegendManager {
         int parryWindowTicks = 0;    // Active Parry / Deflect window (Iron Viscount, Reji, Atlatl)
         int sonarStealthTicks = 0;   // Active Sonar Stealth window (Dobharcu, Fading Veteran)
         boolean hasOrbitingOrbs = false; // Visible orbiting orbs (Crab Tsar Hermit Seeds, Chimalli Hydro Orbs, Chassanion Bubbles, Mandragora Spores)
-        float wildHuntGrayMaxHp = 0f;    // Authentic Nod-Krai Wild Hunt Gray Max-HP bar (Sigurd & Homesick Lone Wolf!)
-        int griefStrickenTicks = 0;      // Countdown before Wild Hunt legend recovers up to remaining Gray Max-HP!
+        float wildHuntGrayMaxHp = -1f;   // Remaining Max-HP for Wild Hunt legends (starts at full maxHp; gray locked segment = maxHp - wildHuntGrayMaxHp!)
+        int griefStrickenTicks = 0;      // Active Grief-Stricken timer (0-HP paralyzed recovery OR Ascendant-Gleam direct vulnerability!)
+        boolean griefStrickenParalyzed = false; // True ONLY when Red HP hit 0 (paralyzed 10s recovery window)
         int griefStrickenMaxTicks = GRIEF_STRICKEN_DURATION_TICKS;
         boolean usedRevivePhase = false; // Chizhang Rulers twin resurrection phase
         int duoChargeWindowTicks = 0;    // Battlegoat & Ironclaw collision window during twin charge
@@ -385,7 +386,7 @@ public final class LocalLegendManager {
             this.despawnAtDayTime = despawnAtDayTime;
             var profile = LocalLegendCatalog.profileFor(type);
             if (profile.wildHuntGrayHp()) {
-                this.wildHuntGrayMaxHp = (float) LOCAL_LEGEND_MAX_HP;
+                this.wildHuntGrayMaxHp = -1f; // Lazily initialized to actual leader.getMaxHealth() so 0% gray is locked at spawn!
             }
             if (profile.hitCountWard()) {
                 this.wardHitsMax = profile.wardHitCount();
@@ -447,17 +448,32 @@ public final class LocalLegendManager {
         return Math.max(LOCAL_LEGEND_MIN_AGGRO_RANGE, Math.max(16.0, baseFollowRange) * LOCAL_LEGEND_AGGRO_MULTIPLIER);
     }
 
+    /** Authentic Genshin Wild Hunt Max-HP reduction ratios while Grief-Stricken (65% normal, 90% Ascendant Gleam / Lunar). */
+    public static final float WILD_HUNT_BASE_GRIEF_RATIO = 0.65f;
+    public static final float WILD_HUNT_GLEAM_GRIEF_RATIO = 0.90f;
+
     /**
-     * Pure helper: authentic Nod-Krai Wild Hunt Gray Max-HP shred formula.
-     * - While red HP > 0: Lunar / Ascendant Gleam / Moonwheel attacks ALSO shred 45% directly off Gray Max-HP.
-     * - While Grief-Stricken (red HP pinned at 1): Lunar/Gleam shreds 125% (3.3x), regular hits shred 38%.
+     * Pure helper: authentic Nod-Krai Wild Hunt Max-HP reduction (grows the right-to-left Gray locked bar!).
+     * - Outside Grief-Stricken (normal hits while Red HP > 0): 0% Max-HP reduction (must drain Red HP to 0 first, OR apply Ascendant Gleam!).
+     * - Moonsign: Ascendant Gleam / Lunar hits directly inflict Grief-Stricken & reduce Max HP by 90% of damage dealt!
+     * - During Grief-Stricken: regular hits reduce Max HP by 65% of damage dealt; Ascendant Gleam / Lunar hits reduce Max HP by 90%!
      */
     public static float computeWildHuntGrayDamage(float incomingDamage, boolean isLunarOrAscendantGleam, boolean isGriefStricken) {
         if (incomingDamage <= 0f) return 0f;
         if (!isGriefStricken) {
-            return isLunarOrAscendantGleam ? (incomingDamage * 0.45f) : 0f;
+            return isLunarOrAscendantGleam ? (incomingDamage * WILD_HUNT_GLEAM_GRIEF_RATIO) : 0f;
         }
-        return incomingDamage * (isLunarOrAscendantGleam ? 1.25f : 0.38f);
+        return incomingDamage * (isLunarOrAscendantGleam ? WILD_HUNT_GLEAM_GRIEF_RATIO : WILD_HUNT_BASE_GRIEF_RATIO);
+    }
+
+    /**
+     * Pure helper: computes the right-to-left Gray locked bar fraction in [0.0, 1.0]:
+     * 0.0 = full Max HP (no gray bar), 1.0 = Max HP fully reduced to 0 (defeated!).
+     */
+    public static float computeWildHuntLockedGrayFraction(float remainingMaxHp, float originalMaxHp) {
+        if (originalMaxHp <= 0.01f) return 0f;
+        float clampedRemain = Math.max(0f, Math.min(originalMaxHp, remainingMaxHp));
+        return Math.max(0f, Math.min(1f, 1.0f - (clampedRemain / originalMaxHp)));
     }
 
     /** Pure helper: authentic Genshin elemental shield counter effectiveness multiplier for Local Legend shields. */
@@ -513,17 +529,28 @@ public final class LocalLegendManager {
             return amount * 0.15f;
         }
 
-        // 2. Nod-Krai Wild Hunt Gray Max-HP Bar (Sigurd & Homesick Lone Wolf)
+        // 2. Authentic Nod-Krai Wild Hunt Gray Max-HP Bar (Sigurd, Homesick Lone Wolf, Whisperer of Nightmares):
+        //    - Depleting Red HP to 0 enters paralyzed Grief-Stricken (10s): damage reduces Max HP by 65% (90% w/ Ascendant Gleam),
+        //      filling the Gray locked segment from RIGHT to LEFT! If timer ends, Red HP heals ONLY up to remaining Max HP.
+        //    - Moonsign: Ascendant Gleam / Lunar hits directly inflict/refresh Grief-Stricken while Red HP > 0, simultaneously
+        //      reducing both Red HP and Max HP (90% / 65%)! Defeated immediately once remaining Max HP hits 0!
         if (!LocalLegendCatalog.isWildHuntLegend(leg.type) || victim.entityTags().contains(SUMMON_TAG)) {
             return amount;
         }
+        float origMax = Math.max(1.0f, victim.getMaxHealth());
+        if (leg.wildHuntGrayMaxHp < 0f) {
+            leg.wildHuntGrayMaxHp = origMax;
+        }
         boolean lunar = isLunarOrGleamAttack(attacker);
-        if (leg.griefStrickenTicks > 0) {
-            float grayShred = computeWildHuntGrayDamage(amount, lunar, true);
-            leg.wildHuntGrayMaxHp = Math.max(0f, leg.wildHuntGrayMaxHp - grayShred);
+
+        // Case A: Already paralyzed at 0 Red HP (1 engine HP) in Grief-Stricken recovery countdown!
+        if (leg.griefStrickenParalyzed && leg.griefStrickenTicks > 0) {
+            float maxHpReduction = computeWildHuntGrayDamage(amount, lunar, true);
+            leg.wildHuntGrayMaxHp = Math.max(0f, leg.wildHuntGrayMaxHp - maxHpReduction);
             if (leg.wildHuntGrayMaxHp <= 0.5f) {
                 leg.wildHuntGrayMaxHp = 0f;
                 leg.griefStrickenTicks = 0;
+                leg.griefStrickenParalyzed = false;
                 GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + victim.getBbHeight() + 0.8, victim.getZ(),
                         "★ WILD HUNT PURGED!", 0xFF98FFEE, true, true);
                 return victim.getHealth() + 25.0f;
@@ -531,46 +558,83 @@ public final class LocalLegendManager {
             victim.setHealth(1.0f);
             if (world.getGameTime() % 6 == 0) {
                 GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + victim.getBbHeight() + 0.6, victim.getZ(),
-                        (lunar ? "☽ LUNAR GRAY -" : "GRAY -") + Math.round(grayShred),
-                        lunar ? 0xFF98FFEE : 0xFFBBBBCC, lunar, true);
+                        (lunar ? "☽ MAX HP -" : "MAX HP -") + Math.round(maxHpReduction),
+                        lunar ? 0xFF98FFEE : 0xFFCACAD8, lunar, true);
             }
             return 0f;
         }
 
-        // Normal red HP phase: Lunar / Ascendant Gleam hits ALSO shave Gray Max-HP directly!
-        float directGray = computeWildHuntGrayDamage(amount, lunar, false);
-        if (directGray > 0f) {
-            leg.wildHuntGrayMaxHp = Math.max(1f, leg.wildHuntGrayMaxHp - directGray);
+        // Case B: Walking with Red HP > 0 — Moonsign: Ascendant Gleam / Lunar directly inflicts/refreshes Grief-Stricken!
+        if (lunar) {
+            boolean newlyApplied = leg.griefStrickenTicks <= 0;
+            leg.griefStrickenTicks = leg.griefStrickenMaxTicks;
+            if (newlyApplied) {
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + victim.getBbHeight() + 0.9, victim.getZ(),
+                        "☽ ASCENDANT GLEAM: GRIEF-STRICKEN!", 0xFF98FFEE, true, true);
+            }
+        }
+        if (leg.griefStrickenTicks > 0) {
+            float directReduction = computeWildHuntGrayDamage(amount, lunar, true);
+            if (directReduction > 0f) {
+                leg.wildHuntGrayMaxHp = Math.max(0f, leg.wildHuntGrayMaxHp - directReduction);
+                if (leg.wildHuntGrayMaxHp <= 0.5f) {
+                    leg.wildHuntGrayMaxHp = 0f;
+                    leg.griefStrickenTicks = 0;
+                    leg.griefStrickenParalyzed = false;
+                    GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + victim.getBbHeight() + 0.8, victim.getZ(),
+                            "★ WILD HUNT PURGED!", 0xFF98FFEE, true, true);
+                    return victim.getHealth() + 25.0f;
+                }
+            }
         }
 
-        // Entering Grief-Stricken state when Red HP hits 0 while Gray Max-HP still remains!
-        if (victim.getHealth() - amount <= 1.0f && leg.wildHuntGrayMaxHp > 1.0f) {
+        // Case C: Red HP hits 0 while remaining Max HP > 0 -> enter 10s Paralyzed Grief-Stricken recovery window!
+        if (victim.getHealth() - amount <= 1.0f && leg.wildHuntGrayMaxHp > 0.5f) {
             float overflow = Math.max(0f, amount - Math.max(0f, victim.getHealth() - 1.0f));
             leg.griefStrickenTicks = leg.griefStrickenMaxTicks;
-            float overflowShred = computeWildHuntGrayDamage(overflow, lunar, true);
-            leg.wildHuntGrayMaxHp = Math.max(1f, leg.wildHuntGrayMaxHp - overflowShred);
+            leg.griefStrickenParalyzed = true;
+            float overflowReduction = computeWildHuntGrayDamage(overflow, lunar, true);
+            leg.wildHuntGrayMaxHp = Math.max(0f, leg.wildHuntGrayMaxHp - overflowReduction);
+            if (leg.wildHuntGrayMaxHp <= 0.5f) {
+                leg.wildHuntGrayMaxHp = 0f;
+                leg.griefStrickenTicks = 0;
+                leg.griefStrickenParalyzed = false;
+                GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + victim.getBbHeight() + 0.8, victim.getZ(),
+                        "★ WILD HUNT PURGED!", 0xFF98FFEE, true, true);
+                return victim.getHealth() + 25.0f;
+            }
             victim.setHealth(1.0f);
             world.playSound(null, victim.getX(), victim.getY(), victim.getZ(), SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 0.9f, 1.35f);
             AbilityVfxEngine.playShockwave(world, victim.getX(), victim.getY() + 0.4, victim.getZ(), Element.ABYSS, 6.5f, 0.55f);
             GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + victim.getBbHeight() + 0.9, victim.getZ(),
-                    "💀 GRIEF-STRICKEN! Shred Gray HP (Lunar 3×)!", 0xFFD0C8EE, true, true);
+                    "💀 GRIEF-STRICKEN! Reduce Max HP (65% / 90% Gleam)!", 0xFFD0C8EE, true, true);
             return 0f;
+        }
+
+        // Keep Red HP clamped <= remaining Max HP when Ascendant Gleam reduces Max HP directly!
+        if (victim.getHealth() - amount > leg.wildHuntGrayMaxHp && leg.wildHuntGrayMaxHp > 1.0f) {
+            return Math.max(amount, victim.getHealth() - leg.wildHuntGrayMaxHp);
         }
         return amount;
     }
 
-    /** Directly shreds a Wild Hunt Local Legend's Gray Max-HP bar (called by Moonwheel Resonator gadget & Lunar bursts!). */
+    /** Directly reduces a Wild Hunt Local Legend's remaining Max HP (called by Moonwheel Resonator gadget!). */
     public static boolean shredWildHuntGrayHp(ServerLevel world, LivingEntity victim, float amount) {
         ActiveLegend leg = findEncounterForMob(victim);
-        if (leg == null || !LocalLegendCatalog.isWildHuntLegend(leg.type) || leg.wildHuntGrayMaxHp <= 0f) return false;
+        if (leg == null || !LocalLegendCatalog.isWildHuntLegend(leg.type)) return false;
+        if (leg.wildHuntGrayMaxHp < 0f) leg.wildHuntGrayMaxHp = Math.max(1.0f, victim.getMaxHealth());
+        if (leg.wildHuntGrayMaxHp <= 0f) return false;
         leg.wildHuntGrayMaxHp = Math.max(0f, leg.wildHuntGrayMaxHp - amount);
+        leg.griefStrickenTicks = Math.max(leg.griefStrickenTicks, leg.griefStrickenMaxTicks);
         if (victim.getHealth() > Math.max(1f, leg.wildHuntGrayMaxHp)) {
             victim.setHealth(Math.max(1f, leg.wildHuntGrayMaxHp));
         }
         GenshinNetworking.broadcastPopup(world, victim.getX(), victim.getY() + victim.getBbHeight() + 0.8, victim.getZ(),
-                "☽ LUNAR SHRED -" + Math.round(amount) + " GRAY HP!", 0xFF98FFEE, true, true);
-        if (leg.wildHuntGrayMaxHp <= 0.5f && leg.griefStrickenTicks > 0) {
+                "☽ MOONWHEEL MAX HP -" + Math.round(amount) + "!", 0xFF98FFEE, true, true);
+        if (leg.wildHuntGrayMaxHp <= 0.5f) {
+            leg.wildHuntGrayMaxHp = 0f;
             leg.griefStrickenTicks = 0;
+            leg.griefStrickenParalyzed = false;
             victim.hurtServer(world, world.damageSources().magic(), victim.getHealth() + 25.0f);
         }
         return true;
@@ -1093,36 +1157,50 @@ public final class LocalLegendManager {
             // Keep vanilla ServerBossEvent hidden from players so our rich multi-bar GenshinCraft Boss HUD never double-stacks!
             leg.bossBar.removeAllPlayers();
 
-            // Tick Wild Hunt Grief-Stricken countdown -> recovers HP up to remaining Gray Max-HP if not purged in time!
+            // Lazily sync Wild Hunt remaining Max-HP to leader's real Max HP so 0% gray is locked at spawn!
+            if (LocalLegendCatalog.isWildHuntLegend(leg.type) && leg.wildHuntGrayMaxHp < 0f) {
+                leg.wildHuntGrayMaxHp = Math.max(1.0f, leader.getMaxHealth());
+            }
+
+            // Tick Wild Hunt Grief-Stricken countdown:
+            // - Paralyzed (0 Red HP): immobilized for 10s, then heals Red HP ONLY up to remaining Max HP (unblocked by right-to-left Gray bar)!
+            // - Non-paralyzed (Ascendant Gleam inflicted while Red HP > 0): keeps fighting while taking simultaneous Max-HP reduction!
             if (leg.griefStrickenTicks > 0) {
                 leg.griefStrickenTicks--;
-                leader.setHealth(1.0f);
-                leader.getNavigation().stop();
-                leader.setDeltaMovement(0, Math.min(0, leader.getDeltaMovement().y), 0);
                 if (time % 5 == 0) {
                     world.sendParticles(new DustParticleOptions(0xC2B8D8, 1.8f),
                             leader.getX(), leader.getY() + 0.9, leader.getZ(), 8, 0.65, 0.6, 0.65, 0.04);
                 }
-                if (leg.griefStrickenTicks == 0 && leg.wildHuntGrayMaxHp > 0.5f) {
-                    // Sigurd absorbs surviving Mourning Echoes to replenish Gray Max-HP!
-                    if (leg.type == LegendType.SIGURD) {
-                        for (Mob m : new ArrayList<>(aliveLoaded)) {
-                            if (m != leader && m.entityTags().contains(SUMMON_TAG)) {
-                                leg.wildHuntGrayMaxHp = Math.min((float) LOCAL_LEGEND_MAX_HP, leg.wildHuntGrayMaxHp + 350f);
-                                m.discard();
-                                leg.memberUuids.remove(m.getUUID());
-                                MEMBER_TO_ENCOUNTER.remove(m.getUUID());
+                if (leg.griefStrickenParalyzed) {
+                    leader.setHealth(1.0f);
+                    leader.getNavigation().stop();
+                    leader.setDeltaMovement(0, Math.min(0, leader.getDeltaMovement().y), 0);
+                    if (leg.griefStrickenTicks == 0) {
+                        leg.griefStrickenParalyzed = false;
+                        if (leg.wildHuntGrayMaxHp > 0.5f) {
+                            // Sigurd absorbs surviving Mourning Echoes to recover part of his Max HP!
+                            if (leg.type == LegendType.SIGURD) {
+                                for (Mob m : new ArrayList<>(aliveLoaded)) {
+                                    if (m != leader && m.entityTags().contains(SUMMON_TAG)) {
+                                        leg.wildHuntGrayMaxHp = Math.min(leader.getMaxHealth(), leg.wildHuntGrayMaxHp + 350f);
+                                        m.discard();
+                                        leg.memberUuids.remove(m.getUUID());
+                                        MEMBER_TO_ENCOUNTER.remove(m.getUUID());
+                                    }
+                                }
                             }
+                            float recovered = Math.min(leader.getMaxHealth(), Math.max(1.0f, leg.wildHuntGrayMaxHp));
+                            leader.setHealth(recovered);
+                            AbilityVfxEngine.playShockwave(world, leader.getX(), leader.getY() + 0.5, leader.getZ(), Element.ABYSS, 7.5f, 0.55f);
+                            world.playSound(null, leader.getX(), leader.getY(), leader.getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.9f, 1.2f);
+                            GenshinNetworking.broadcastPopup(world, leader.getX(), leader.getY() + leader.getBbHeight() + 0.9, leader.getZ(),
+                                    "⚠ WILD HUNT RECOVERED (" + Math.round(recovered) + " HP)!", 0xFFD488FF, true, true);
                         }
                     }
-                    float recovered = Math.min(leader.getMaxHealth(), Math.max(100f, leg.wildHuntGrayMaxHp));
-                    leader.setHealth(recovered);
-                    AbilityVfxEngine.playShockwave(world, leader.getX(), leader.getY() + 0.5, leader.getZ(), Element.ABYSS, 7.5f, 0.55f);
-                    world.playSound(null, leader.getX(), leader.getY(), leader.getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 0.9f, 1.2f);
-                    GenshinNetworking.broadcastPopup(world, leader.getX(), leader.getY() + leader.getBbHeight() + 0.9, leader.getZ(),
-                            "⚠ WILD HUNT RECOVERED (" + Math.round(recovered) + " HP)!", 0xFFD488FF, true, true);
+                    continue;
+                } else if (leg.wildHuntGrayMaxHp > 0.5f && leader.getHealth() > leg.wildHuntGrayMaxHp) {
+                    leader.setHealth(Math.max(1.0f, leg.wildHuntGrayMaxHp));
                 }
-                continue;
             }
 
             if (leg.parryWindowTicks > 0) leg.parryWindowTicks--;
@@ -3136,9 +3214,11 @@ public final class LocalLegendManager {
                 int mechRgb = leg.type.rgb;
 
                 if (leg.griefStrickenTicks > 0) {
-                    mechLabel = String.format("💀 GRIEF-STRICKEN — Recovering in %.1fs (Lunar Shred 3×!)", leg.griefStrickenTicks / 20.0);
+                    mechLabel = leg.griefStrickenParalyzed
+                            ? String.format("💀 GRIEF-STRICKEN — Recovers in %.1fs (65%% / 90%% Gleam Max-HP Shred!)", leg.griefStrickenTicks / 20.0)
+                            : String.format("☽ ASCENDANT GRIEF-STRICKEN — Direct Max-HP Shred (%.1fs)", leg.griefStrickenTicks / 20.0);
                     mechProg = leg.griefStrickenTicks / (float) Math.max(1, leg.griefStrickenMaxTicks);
-                    mechRgb = 0xC8B8EE;
+                    mechRgb = leg.griefStrickenParalyzed ? 0xC8B8EE : 0x8AF5E8;
                 } else if (leg.symphonyRevivalTicks > 0) {
                     mechLabel = String.format("⚠ SYMPHONY REVIVAL — Break Shield in %.1fs!", leg.symphonyRevivalTicks / 20.0);
                     mechProg = leg.symphonyRevivalTicks / 140.0f;
@@ -3206,12 +3286,16 @@ public final class LocalLegendManager {
 
                 com.genshincraft.archive.ArchiveCatalog.recordLocalLegendDiscovery(
                         sp, GenshinAttachments.getPlayerData(sp), leg.type.id, leg.type.displayName, true);
+                float syncedHp = (LocalLegendCatalog.isWildHuntLegend(leg.type) && leg.griefStrickenParalyzed) ? 0f : sumHp;
+                float syncedRemainMax = LocalLegendCatalog.isWildHuntLegend(leg.type)
+                        ? (leg.wildHuntGrayMaxHp < 0f ? Math.max(1f, sumMax) : leg.wildHuntGrayMaxHp)
+                        : 0f;
                 entries.add(new GenshinNetworking.LegendHudEntry(
                         leader.getId(), memberIds,
                         leg.type.id, leg.type.displayName, leg.type.region, profile.archetype(),
                         leg.type.rgb,
-                        sumHp, Math.max(1f, sumMax),
-                        LocalLegendCatalog.isWildHuntLegend(leg.type) ? leg.wildHuntGrayMaxHp : 0f,
+                        syncedHp, Math.max(1f, sumMax),
+                        syncedRemainMax,
                         leg.griefStrickenTicks, leg.griefStrickenMaxTicks,
                         shieldEl, bestShieldHp, bestShieldMax,
                         leg.wardHitsLeft, leg.wardHitsMax,

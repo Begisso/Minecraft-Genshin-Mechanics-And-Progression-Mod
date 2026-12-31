@@ -869,7 +869,7 @@ public class ArchiveScreen extends Screen {
 
     private static String formatBarKind(LocalLegendCatalog.LegendProfile prof) {
         return switch (prof.barKind()) {
-            case WILD_HUNT_GRAY_HP -> "Wild Hunt Gray Max-HP Bar (Grief-Stricken recovery — Lunar / Moonwheel shreds 3×!)";
+            case WILD_HUNT_GRAY_HP -> "Wild Hunt Gray Max-HP Bar (fills right-to-left in Grief-Stricken: 65% base / 90% Ascendant Gleam)";
             case HIT_SHIELD -> prof.wardHitCount() + "-Hit Elemental Reflection Shell";
             case VOID_WARD -> prof.wardHitCount() + "-Hit Nightsoul Void Ward Barrier";
             case ELEMENTAL_SHIELD -> (prof.initialShieldElement() != null ? prof.initialShieldElement().displayName() : "Elemental")

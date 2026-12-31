@@ -2981,21 +2981,21 @@ public final class WorldOverlayRenderer {
             float fullW = halfW * 2.0f;
             float hpH = 0.14f;
             float maxHp = Math.max(1f, leg.maxHp());
-            float hpRatio = Math.max(0f, Math.min(1f, leg.hp() / maxHp));
+            boolean isWildHunt = leg.grayMaxHp() > 0.01f || leg.griefStrickenTicks() > 0;
+            float remainRatio = isWildHunt ? Math.max(0f, Math.min(1f, leg.grayMaxHp() / maxHp)) : 1.0f;
+            float hpRatio = Math.max(0f, Math.min(remainRatio, leg.hp() / maxHp));
 
             // 1. Main HP track (dark navy)
             emitUiQuad(vc, pose, -halfW - 0.03f, -0.03f, halfW + 0.03f, hpH + 0.03f, 0.0f, 14, 18, 30, 210);
-            // 1B. Wild Hunt Silver-Gray Max-HP bar behind red HP!
-            if (leg.grayMaxHp() > 0.5f) {
-                float grayRatio = Math.max(0f, Math.min(1f, leg.grayMaxHp() / maxHp));
-                emitUiQuad(vc, pose, -halfW, 0f, -halfW + fullW * grayRatio, hpH, 0.002f, 178, 174, 194, 240);
-            }
-            // 1C. Crimson HP fill
+            // 1B. Crimson current HP fill on LEFT (0 -> hpRatio)
             if (hpRatio > 0.001f) {
-                int hr = leg.griefStrickenTicks() > 0 ? 128 : 235;
-                int hg = leg.griefStrickenTicks() > 0 ? 102 : 62;
-                int hb = leg.griefStrickenTicks() > 0 ? 168 : 74;
-                emitUiQuad(vc, pose, -halfW, 0f, -halfW + fullW * hpRatio, hpH, 0.004f, hr, hg, hb, 245);
+                emitUiQuad(vc, pose, -halfW, 0f, -halfW + fullW * hpRatio, hpH, 0.003f, 235, 62, 74, 245);
+            }
+            // 1C. Authentic Wild Hunt Silver-Gray locked Max-HP segment filling from RIGHT to LEFT!
+            if (isWildHunt && remainRatio < 0.999f) {
+                float grayX0 = -halfW + fullW * remainRatio;
+                emitUiQuad(vc, pose, grayX0, 0f, halfW, hpH, 0.004f, 158, 154, 174, 245);
+                emitUiQuad(vc, pose, grayX0 - 0.018f, -0.01f, grayX0 + 0.018f, hpH + 0.01f, 0.005f, 255, 255, 255, 255);
             }
 
             float stackY = hpH + 0.06f;

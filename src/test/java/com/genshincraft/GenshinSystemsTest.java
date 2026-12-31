@@ -4996,23 +4996,28 @@ public class GenshinSystemsTest {
             assertFalse(p.counterTip().isBlank(), lt + " missing counterTip");
         }
 
-        // 3. Nod-Krai Wild Hunt Gray Max-HP Bar mechanics (Sigurd & Homesick Lone Wolf)
+        // 3. Authentic Nod-Krai Wild Hunt Gray Max-HP Bar mechanics (right-to-left gray lock: 65% base / 90% Ascendant Gleam!)
         assertTrue(com.genshincraft.world.LocalLegendCatalog.isWildHuntLegend(com.genshincraft.world.LocalLegendManager.LegendType.SIGURD));
         assertTrue(com.genshincraft.world.LocalLegendCatalog.isWildHuntLegend(com.genshincraft.world.LocalLegendManager.LegendType.HOMESICK_WOLF));
         assertFalse(com.genshincraft.world.LocalLegendCatalog.isWildHuntLegend(com.genshincraft.world.LocalLegendManager.LegendType.COCIJO));
         assertEquals(0f, com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, false, false), 0.01f);
-        assertEquals(45f, com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, true, false), 0.01f);
-        float normalGrief = com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, false, true);
-        float lunarGrief = com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, true, true);
-        assertTrue(lunarGrief > normalGrief * 3.0f, "Lunar/Ascendant Gleam must shred Wild Hunt Gray HP >3x faster!");
+        assertEquals(90f, com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, true, false), 0.01f,
+                "Ascendant Gleam / Lunar hits directly reduce Wild Hunt Max HP by 90%!");
+        assertEquals(65f, com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, false, true), 0.01f,
+                "Normal hits during Grief-Stricken reduce Wild Hunt Max HP by 65%!");
+        assertEquals(90f, com.genshincraft.world.LocalLegendManager.computeWildHuntGrayDamage(100f, true, true), 0.01f,
+                "Ascendant Gleam / Lunar hits during Grief-Stricken reduce Wild Hunt Max HP by 90%!");
+        assertEquals(0.0f, com.genshincraft.world.LocalLegendManager.computeWildHuntLockedGrayFraction(5000f, 5000f), 0.001f);
+        assertEquals(0.40f, com.genshincraft.world.LocalLegendManager.computeWildHuntLockedGrayFraction(3000f, 5000f), 0.001f);
+        assertEquals(1.0f, com.genshincraft.world.LocalLegendManager.computeWildHuntLockedGrayFraction(0f, 5000f), 0.001f);
 
         // 4. Elemental Shield counter multipliers & Visible 3D Shields / Special HUD Bars
         assertTrue(com.genshincraft.world.LocalLegendManager.computeElementalShieldDamageMultiplier(Element.PYRO, Element.HYDRO, false) >= 2.5f);
         assertTrue(com.genshincraft.world.LocalLegendManager.computeElementalShieldDamageMultiplier(Element.CRYO, Element.PYRO, false) >= 2.5f);
         assertTrue(com.genshincraft.world.LocalLegendManager.computeElementalShieldDamageMultiplier(Element.PHOTO, Element.ABYSS, false) >= 3.0f);
         String hudSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/hud/GenshinHudRenderer.java"));
-        assertTrue(hudSrc.contains("renderLocalLegendBossHud") && hudSrc.contains("Gray Cap:"),
-                "GenshinHudRenderer must render multi-bar Local Legend HUD including Wild Hunt Gray HP bar!");
+        assertTrue(hudSrc.contains("renderLocalLegendBossHud") && hudSrc.contains("Gray -%d%%"),
+                "GenshinHudRenderer must render multi-bar Local Legend HUD including right-to-left Wild Hunt Gray HP bar!");
         String shieldRenSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/java/com/genshincraft/client/render/GenshinShieldRenderer.java"));
         assertTrue(shieldRenSrc.contains("renderMobElementalShield") && shieldRenSrc.contains("renderWildHuntGriefAura"),
                 "GenshinShieldRenderer must render 3D mob elemental shields and Wild Hunt Grief-Stricken aura!");
@@ -5616,5 +5621,31 @@ public class GenshinSystemsTest {
         assertTrue(com.genshincraft.enchantment.EnchantmentDescriptions.describe("genshincraft", "vein_miner", 5).contains("24"));
         assertTrue(com.genshincraft.enchantment.EnchantmentDescriptions.describe("genshincraft", "vitality", 5).contains("+10 Max HP"));
         assertTrue(mixinsJson.contains("ItemEnchantmentsMixin"), "ItemEnchantmentsMixin must be registered in genshincraft.mixins.json!");
+
+        // 8. Absorb strict dual-aura + causer exclusion AND Character Swap HP preservation!
+        assertFalse(com.genshincraft.world.SandstormAndRimegrassManager.canEntitiesFormAbsorbChain(true, false, false, true, false, false),
+                "Absorb must NOT pull enemies that only have Abyss or only Electro!");
+        assertFalse(com.genshincraft.world.SandstormAndRimegrassManager.canEntitiesFormAbsorbChain(true, true, true, false, false, false),
+                "Absorb must NOT pull partner missing Electro aura!");
+        assertFalse(com.genshincraft.world.SandstormAndRimegrassManager.canEntitiesFormAbsorbChain(true, true, true, true, true, false),
+                "Absorb must NEVER pull the source if it caused the reaction!");
+        assertFalse(com.genshincraft.world.SandstormAndRimegrassManager.canEntitiesFormAbsorbChain(true, true, true, true, false, true),
+                "Absorb must NEVER pull the entity/player who caused the reaction!");
+        assertTrue(com.genshincraft.world.SandstormAndRimegrassManager.canEntitiesFormAbsorbChain(true, true, true, true, false, false),
+                "Absorb must chain two non-causer enemies that BOTH have Abyss & Electro auras!");
+
+        AuraState onlyAbyss = new AuraState();
+        onlyAbyss.setAura(Element.ABYSS, 1.0f, 0.1f);
+        assertFalse(com.genshincraft.world.SandstormAndRimegrassManager.hasBothAbyssAndElectro(onlyAbyss));
+        onlyAbyss.setAura(Element.ELECTRO, 1.0f, 0.1f);
+        assertTrue(com.genshincraft.world.SandstormAndRimegrassManager.hasBothAbyssAndElectro(onlyAbyss));
+
+        // Character swap HP preservation: incoming higher-HP character retains full HP & never gets clobbered by previous character's HP!
+        assertEquals(42.0f, com.genshincraft.party.PartyManager.resolveTargetSwapHp(42.0f, false, 42.0f), 0.001f);
+        assertEquals(35.0f, com.genshincraft.party.PartyManager.resolveTargetSwapHp(35.0f, false, 50.0f), 0.001f);
+        assertEquals(50.0f, com.genshincraft.party.PartyManager.resolveTargetSwapHp(0.0f, false, 50.0f), 0.001f);
+        String partyMgrSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/party/PartyManager.java"));
+        assertTrue(partyMgrSrc.contains("syncToClientInternal(player, false)"),
+                "applyActiveCharacterStatsToPlayer must NEVER overwrite incoming active.currentHp with old player.getHealth() during pre-swap sync!");
     }
 }

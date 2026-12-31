@@ -145,14 +145,16 @@ public final class SandstormAndRimegrassManager {
         final int maxTicks;
         boolean collidedOnce = false;
         final UUID ownerUuid;
+        final UUID causerUuid;
         final int level;
         final double em;
         final double reactionBonus;
 
-        AbsorbChain(int a, int b, int duration, UUID ownerUuid, int level, double em, double reactionBonus) {
+        AbsorbChain(int a, int b, int duration, UUID ownerUuid, UUID causerUuid, int level, double em, double reactionBonus) {
             this.entityAId = a; this.entityBId = b;
             this.remainingTicks = duration; this.maxTicks = Math.max(1, duration);
             this.ownerUuid = ownerUuid;
+            this.causerUuid = causerUuid;
             this.level = Math.max(1, level); this.em = Math.max(0.0, em); this.reactionBonus = Math.max(0.0, reactionBonus);
         }
     }
@@ -389,19 +391,40 @@ public final class SandstormAndRimegrassManager {
         syncWorldZones(world);
     }
 
-    /**
-     * Abyss + Electro (Absorb): when two nearby enemies carry Abyss and Electro (one has Abyss, the other has Electro),
-     * chains them together for 6 + 0.01*EM seconds, pulling them within 2 blocks & dealing Overload DMG once on collision!
-     */
+    /** Pure eligibility helper for Absorb (Abyss + Electro) chaining & pulling. */
+    public static boolean canEntitiesFormAbsorbChain(boolean srcHasAbyss, boolean srcHasElectro,
+                                                     boolean candHasAbyss, boolean candHasElectro,
+                                                     boolean srcIsCauser, boolean candIsCauser) {
+        if (srcIsCauser || candIsCauser) return false;
+        return srcHasAbyss && srcHasElectro && candHasAbyss && candHasElectro;
+    }
+
+    public static boolean hasBothAbyssAndElectro(AuraState aura) {
+        return aura != null && !aura.isDisrupted()
+                && aura.hasAura(Element.ABYSS)
+                && aura.hasAura(Element.ELECTRO);
+    }
+
+    /** Convenience overload for player-triggered Absorb checks. */
     public static void tryPairAbsorbEntities(ServerLevel world, ServerPlayer attacker, LivingEntity source,
                                              int level, double em, double reactionBonus) {
-        if (world == null || source == null || !source.isAlive()) return;
-        AuraState srcAura = GenshinAttachments.getAuraIfPresent(source);
-        if (srcAura == null || srcAura.isDisrupted()) return;
-        boolean srcHasAbyss = srcAura.hasAura(Element.ABYSS);
-        boolean srcHasElectro = srcAura.hasAura(Element.ELECTRO);
-        if (!srcHasAbyss && !srcHasElectro) return;
+        tryPairAbsorbEntities(world, (LivingEntity) attacker, source, level, em, reactionBonus);
+    }
 
+    /**
+     * Abyss + Electro (Absorb):
+     * - ONLY pulls & chains enemies that EACH carry BOTH Abyss AND Electro auras!
+     * - NEVER pulls the entity/player who caused the reaction ({@code causer})!
+     * Chains the eligible pair for 6 + 0.01*EM seconds, pulling them within 2 blocks & dealing Overload DMG once on collision.
+     */
+    public static void tryPairAbsorbEntities(ServerLevel world, LivingEntity causer, LivingEntity source,
+                                             int level, double em, double reactionBonus) {
+        if (world == null || source == null || !source.isAlive()) return;
+        if (causer != null && source == causer) return;
+        AuraState srcAura = GenshinAttachments.getAuraIfPresent(source);
+        if (!hasBothAbyssAndElectro(srcAura)) return;
+
+        ServerPlayer spAttacker = causer instanceof ServerPlayer sp ? sp : null;
         String key = dimKey(world);
         List<AbsorbChain> chains = ABSORB_CHAINS.computeIfAbsent(key, k -> new ArrayList<>());
         if (chains.size() >= 6) return; // Cap active Absorb chains per dimension to prevent crowd-scan lag spikes!
@@ -412,16 +435,20 @@ public final class SandstormAndRimegrassManager {
 
         AABB search = source.getBoundingBox().inflate(10.0, 4.5, 10.0);
         List<LivingEntity> candidates = world.getEntitiesOfClass(LivingEntity.class, search,
-                e -> e != source && e.isAlive() && !ElementalCombatEngine.isProtectedTamedDog(e)
-                        && !(e instanceof ServerPlayer && attacker != null && !attacker.canHarmPlayer((ServerPlayer) e)));
+                e -> e != source && e != causer && e.isAlive() && !ElementalCombatEngine.isProtectedTamedDog(e)
+                        && !(e instanceof ServerPlayer && spAttacker != null && !spAttacker.canHarmPlayer((ServerPlayer) e)));
         LivingEntity bestPartner = null;
         double bestDistSq = Double.MAX_VALUE;
         for (LivingEntity cand : candidates) {
             AuraState ca = GenshinAttachments.getAuraIfPresent(cand);
-            if (ca == null || ca.isDisrupted()) continue;
-            boolean complementary = (srcHasAbyss && ca.hasAura(Element.ELECTRO))
-                    || (srcHasElectro && ca.hasAura(Element.ABYSS));
-            if (!complementary) continue;
+            if (!canEntitiesFormAbsorbChain(
+                    true, true,
+                    ca != null && !ca.isDisrupted() && ca.hasAura(Element.ABYSS),
+                    ca != null && !ca.isDisrupted() && ca.hasAura(Element.ELECTRO),
+                    false,
+                    causer != null && cand == causer)) {
+                continue;
+            }
             boolean alreadyChained = false;
             for (AbsorbChain c : chains) {
                 if (c.entityAId == cand.getId() || c.entityBId == cand.getId()) { alreadyChained = true; break; }
@@ -437,7 +464,9 @@ public final class SandstormAndRimegrassManager {
 
         int dur = ReactionCalculator.computeAbsorbDurationTicks(em);
         chains.add(new AbsorbChain(source.getId(), bestPartner.getId(), dur,
-                attacker != null ? attacker.getUUID() : null, level, em, reactionBonus));
+                spAttacker != null ? spAttacker.getUUID() : null,
+                causer != null ? causer.getUUID() : null,
+                level, em, reactionBonus));
         GenshinSounds.playReaction(world, source.position(), ReactionType.ABSORB, Element.ELECTRO);
         GenshinNetworking.broadcastPopup(world, source.getX(), source.getY() + source.getBbHeight() + 1.0, source.getZ(),
                 "⚡ ABSORB CHAIN!", ReactionType.ABSORB.argbColor(), true, true);
@@ -724,7 +753,8 @@ public final class SandstormAndRimegrassManager {
                     }
                     AuraState aa = GenshinAttachments.getAuraIfPresent(a);
                     AuraState ba = GenshinAttachments.getAuraIfPresent(b);
-                    if ((aa != null && aa.isDisrupted()) || (ba != null && ba.isDisrupted())) {
+                    if (!hasBothAbyssAndElectro(aa) || !hasBothAbyssAndElectro(ba)
+                            || (c.causerUuid != null && (c.causerUuid.equals(a.getUUID()) || c.causerUuid.equals(b.getUUID())))) {
                         it.remove(); changed = true; continue;
                     }
                     Vec3 diff = b.position().subtract(a.position());

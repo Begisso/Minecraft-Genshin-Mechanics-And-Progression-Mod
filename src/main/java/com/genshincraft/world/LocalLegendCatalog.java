@@ -226,8 +226,8 @@ public final class LocalLegendCatalog {
 
         // === NOD-KRAI (6.0 - 6.3) : 6 Legends ===
         put(LegendType.SIGURD, "Wild Hunt Wraith · Bell of Mourning",
-                "Wild Hunt Gray Max-HP Bar! Enters Grief-Stricken recovery at 0 HP + summons Echoes",
-                "Lunar DMG / Ascendant Gleam / Moonwheel Gadget shreds Gray HP Bar 3×!",
+                "Wild Hunt Gray Max-HP Bar! Enters Grief-Stricken at 0 HP (gray fills right-to-left) + summons Echoes",
+                "Reduce Max HP during Grief-Stricken (65% base, 90% w/ Ascendant Gleam / Lunar)!",
                 SpecialBarKind.WILD_HUNT_GRAY_HP, true, false, 0, null, 0f);
         put(LegendType.CRAB_TSAR, "Mirror Sovereign Armored Crab",
                 "Projects Hydro Mirror Shield & orbits explosive Hermit Seeds",
@@ -246,8 +246,8 @@ public final class LocalLegendCatalog {
                 "Pyro / Melt resets Frost-Gale bar & shatters her Cryo armor!",
                 SpecialBarKind.RAGE_GAUGE, false, false, 0, Element.CRYO, 260f);
         put(LegendType.HOMESICK_WOLF, "Wild Hunt Night-Realm Lupus",
-                "Wild Hunt Gray Max-HP Bar! Relentless Abyssal corrosion rushes & Grief-Stricken revival",
-                "Lunar DMG / Ascendant Gleam / Moonwheel Gadget shreds Gray HP Bar 3×!",
+                "Wild Hunt Gray Max-HP Bar! Enters Grief-Stricken at 0 HP (gray fills right-to-left) & revives to remaining Max HP",
+                "Reduce Max HP during Grief-Stricken (65% base, 90% w/ Ascendant Gleam / Lunar)!",
                 SpecialBarKind.WILD_HUNT_GRAY_HP, true, false, 0, null, 0f);
 
         // === MONDSTADT / TEMPLE OF SPACE (6.5) : 2 Legends ===

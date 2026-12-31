@@ -934,33 +934,55 @@ public final class GenshinHudRenderer {
         int rightW = innerW - leftMaxW - 6;
         com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, font, rightTag, innerX + leftMaxW + 6, curY + 4, rightW, 0xFFB8C8E0, false);
 
-        // Bar 1: Main HP + Wild Hunt Silver-Gray Max-HP Bar!
+        // Bar 1: Main HP + Authentic Nod-Krai Wild Hunt Right-to-Left Gray Locked Max-HP Segment!
         int hpY = curY + 15;
         int hpH = 9;
         float maxHp = Math.max(1f, primary.maxHp());
-        float hpRatio = Math.max(0f, Math.min(1f, primary.hp() / maxHp));
+        boolean isWildHunt = primary.grayMaxHp() > 0.01f || primary.griefStrickenTicks() > 0;
+        float remainMaxHp = isWildHunt ? Math.max(0f, Math.min(maxHp, primary.grayMaxHp())) : maxHp;
+        float remainRatio = Math.max(0f, Math.min(1f, remainMaxHp / maxHp));
+        float hpRatio = Math.max(0f, Math.min(remainRatio, primary.hp() / maxHp));
+
+        // Dark empty HP track (unblocked recoverable HP zone)
         g.fill(innerX, hpY, innerX + innerW, hpY + hpH, 0xFF1A1D28);
-        if (primary.grayMaxHp() > 0.5f) {
-            float grayRatio = Math.max(0f, Math.min(1f, primary.grayMaxHp() / maxHp));
-            int grayW = (int) (innerW * grayRatio);
-            // Authentic Nod-Krai Wild Hunt Gray Max-HP cap bar!
-            g.fill(innerX, hpY, innerX + grayW, hpY + hpH, 0xFF9C9AA8);
-            g.fill(innerX, hpY, innerX + grayW, hpY + 2, 0xFFD4D2E4);
-            if (grayW > 1 && grayW < innerW) {
-                g.fill(innerX + grayW - 1, hpY - 1, innerX + grayW + 1, hpY + hpH + 1, 0xFFFFFFFF);
+
+        // Red current HP bar on the LEFT (0 -> hpRatio; 0px when downed in 0-HP Paralyzed Grief-Stricken!)
+        int hpFillW = (int) (innerW * hpRatio);
+        if (hpFillW > 0) {
+            g.fill(innerX, hpY, innerX + hpFillW, hpY + hpH, 0xFFE63946);
+            g.fill(innerX, hpY, innerX + hpFillW, hpY + 2, 0xFFFF707A);
+        }
+
+        // Authentic Wild Hunt Gray Segment filling from RIGHT to LEFT as Max HP is permanently reduced!
+        if (isWildHunt && remainRatio < 0.999f) {
+            int grayStartX = innerX + (int) (innerW * remainRatio);
+            int grayEndX = innerX + innerW;
+            if (grayEndX > grayStartX) {
+                g.fill(grayStartX, hpY, grayEndX, hpY + hpH, 0xFF8E8C9C);
+                g.fill(grayStartX, hpY, grayEndX, hpY + 2, 0xFFC8C6D8);
+                // Crisp subtle vertical hatch stripes inside the locked gray segment so it reads unmistakably as blocked Max HP!
+                for (int hx = grayStartX + 3; hx < grayEndX - 1; hx += 6) {
+                    g.fill(hx, hpY + 2, hx + 1, hpY + hpH - 1, 0x66403E4E);
+                }
+                // Bright white Max-HP cap divider line at the left edge of the gray segment!
+                g.fill(grayStartX - 1, hpY - 1, grayStartX + 1, hpY + hpH + 1, 0xFFFFFFFF);
             }
         }
-        int hpFillW = (int) (innerW * hpRatio);
-        int hpBarCol = primary.griefStrickenTicks() > 0 ? 0xFF6B5880 : 0xFFE63946;
-        int hpHiCol = primary.griefStrickenTicks() > 0 ? 0xFF9A84B8 : 0xFFFF707A;
-        if (hpFillW > 0) {
-            g.fill(innerX, hpY, innerX + hpFillW, hpY + hpH, hpBarCol);
-            g.fill(innerX, hpY, innerX + hpFillW, hpY + 2, hpHiCol);
+        g.outline(innerX, hpY, innerW, hpH, primary.griefStrickenTicks() > 0 ? 0xFFD4C8FF : 0x88FFFFFF);
+
+        String hpTxt;
+        if (isWildHunt) {
+            int lockedPct = Math.round((1.0f - remainRatio) * 100.0f);
+            if (primary.hp() <= 0.5f && primary.griefStrickenTicks() > 0) {
+                hpTxt = String.format("0 / %,d Max HP  ·  Gray -%d%%", Math.round(remainMaxHp), lockedPct);
+            } else if (lockedPct > 0) {
+                hpTxt = String.format("%,d / %,d Max HP  ·  Gray -%d%%", Math.round(primary.hp()), Math.round(remainMaxHp), lockedPct);
+            } else {
+                hpTxt = String.format("%,d / %,d HP  ·  Wild Hunt", Math.round(primary.hp()), Math.round(maxHp));
+            }
+        } else {
+            hpTxt = String.format("%,d / %,d HP", Math.round(primary.hp()), Math.round(maxHp));
         }
-        g.outline(innerX, hpY, innerW, hpH, 0x88FFFFFF);
-        String hpTxt = primary.grayMaxHp() > 0.5f
-                ? String.format("%,d / %,d HP  ·  Gray Cap: %,d", Math.round(primary.hp()), Math.round(maxHp), Math.round(primary.grayMaxHp()))
-                : String.format("%,d / %,d HP", Math.round(primary.hp()), Math.round(maxHp));
         com.genshincraft.client.ui.MenuTextRenderer.drawCenteredFit(g, font, hpTxt, innerX + 2, hpY + 1, innerW - 4, 0xFFFFFFFF, true);
 
         int rowY = hpY + hpH + 3;

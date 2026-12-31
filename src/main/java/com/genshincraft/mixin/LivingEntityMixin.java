@@ -229,7 +229,7 @@ public abstract class LivingEntityMixin extends Entity {
                         level, self, causer, incomingEl, 1.0f, srcLv, icdKey);
                 if (incomingEl == Element.ABYSS || incomingEl == Element.ELECTRO) {
                     com.genshincraft.world.SandstormAndRimegrassManager.tryPairAbsorbEntities(
-                            level, null, self, srcLv, 0.0, 0.0);
+                            level, causer, self, srcLv, 0.0, 0.0);
                 }
                 double amp = appRes.totalAmplifyingMultiplier();
                 if (amp > 1.0) {

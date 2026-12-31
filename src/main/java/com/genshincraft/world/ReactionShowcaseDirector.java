@@ -752,8 +752,12 @@ public final class ReactionShowcaseDirector {
             Mob a2 = spawnShowcaseHusk(sw, active.stageX + 3.5, active.stageY, active.stageZ + 1.5, 120.0);
             Mob b2 = spawnShowcaseHusk(sw, active.stageX - 3.5, active.stageY, active.stageZ + 1.5, 120.0);
             primeAura(sw, a1, Element.ABYSS);
+            primeAura(sw, a1, Element.ELECTRO);
+            primeAura(sw, b1, Element.ABYSS);
             primeAura(sw, b1, Element.ELECTRO);
             primeAura(sw, a2, Element.ABYSS);
+            primeAura(sw, a2, Element.ELECTRO);
+            primeAura(sw, b2, Element.ABYSS);
             primeAura(sw, b2, Element.ELECTRO);
         }
         if (t == 24) {
