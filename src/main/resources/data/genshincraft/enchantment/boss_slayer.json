@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.boss_slayer"
+                    },
+    "max_cost":  {
+                     "base":  48,
+                     "per_level_above_first":  10
+                 },
+    "max_level":  5,
+    "min_cost":  {
+                     "base":  15,
+                     "per_level_above_first":  10
+                 },
+    "primary_items":  "#minecraft:enchantable/melee_weapon",
+    "slots":  [
+                  "mainhand"
+              ],
+    "supported_items":  "#minecraft:enchantable/weapon",
+    "weight":  3
+}

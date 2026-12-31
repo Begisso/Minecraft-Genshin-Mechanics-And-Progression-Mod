@@ -52,6 +52,10 @@ public final class ClientGenshinState {
     }
     public static volatile com.genshincraft.network.GenshinNetworking.ShowcaseBannerPayload showcaseBanner = null;
     public static volatile boolean abyssalMoonActive = false;
+    public static volatile int inventoryCurrentPage = 0;
+    public static volatile int inventoryTotalPages = 1;
+    public static volatile long backgroundPageMora = 0L;
+    public static volatile int backgroundPageCopperIngots = 0;
     /** Suppresses vanilla LocalPlayer.hurtTo() damage camera shake & red flash during character/team swaps! */
     public static volatile long suppressHealthShakeUntilMs = 0L;
     public static volatile String lastSyncedActiveCharId = "";
@@ -426,5 +430,9 @@ public final class ClientGenshinState {
         worldStatues = new com.genshincraft.data.GenshinWorldData();
         compassTargetActive = false;
         lastWishResult = null;
+        inventoryCurrentPage = 0;
+        inventoryTotalPages = 1;
+        backgroundPageMora = 0L;
+        backgroundPageCopperIngots = 0;
     }
 }

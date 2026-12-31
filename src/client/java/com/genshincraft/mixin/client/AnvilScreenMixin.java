@@ -78,6 +78,13 @@ public abstract class AnvilScreenMixin extends ItemCombinerScreen<AnvilMenu> {
             }
         }
 
+        int wl = com.genshincraft.progression.WorldLevelProgression.getWorldLevel(this.player);
+        if (wl > 0) {
+            String wlBadge = "WL " + wl + " (+" + wl + " Cap)";
+            int bw = this.font.width(wlBadge);
+            g.text(this.font, wlBadge, this.imageWidth - 8 - bw, 6, 0xFF7B24D8, false);
+        }
+
         ci.cancel();
     }
 }

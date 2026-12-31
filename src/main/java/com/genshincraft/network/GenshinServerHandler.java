@@ -137,6 +137,20 @@ public final class GenshinServerHandler {
                 }
             });
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(GenshinNetworking.SwitchInventoryPagePayload.TYPE, (payload, ctx) -> {
+            ServerPlayer player = ctx.player();
+            ctx.server().execute(() -> {
+                if (player.getInventory() instanceof com.genshincraft.inventory.ExpandedInventoryAccess exp) {
+                    exp.genshincraft$setCurrentPage(payload.targetPage());
+                    player.inventoryMenu.broadcastFullState();
+                    if (player.containerMenu != null && player.containerMenu != player.inventoryMenu) {
+                        player.containerMenu.broadcastFullState();
+                    }
+                    GenshinNetworking.syncInventoryPage(player);
+                }
+            });
+        });
     }
 
     private static void handleWish(ServerPlayer player, String bannerId, String targetFiveStarId, int requestedCount) {
@@ -727,6 +741,134 @@ public final class GenshinServerHandler {
                             .withStyle(s -> s.withColor(0xFFD966)));
                 } catch (IllegalArgumentException ignored) {}
             }
+            case "ENCHANT_GENSHIN_WEAPON" -> {
+                String raw = payload.extraId();
+                int sep = raw == null ? -1 : raw.indexOf('|');
+                if (sep <= 0 || sep >= raw.length() - 1) return;
+                try {
+                    UUID wUuid = UUID.fromString(raw.substring(0, sep));
+                    String enchId = raw.substring(sep + 1);
+                    WeaponInstance w = data.weapons.get(wUuid);
+                    var ench = com.genshincraft.enchantment.GenshinWeaponEnchantment.fromId(enchId);
+                    if (w == null || ench == null) return;
+
+                    int wl = data.getWorldLevel();
+                    int maxCap = ench.maxLevelForWorldLevel(wl);
+                    int curLv = w.getEnchantmentLevel(ench);
+                    if (curLv >= maxCap) {
+                        player.sendOverlayMessage(Component.literal(ench.displayName + " is already at Max Lv." + maxCap
+                                + " (Raise World Level for higher cap!)").withStyle(s -> s.withColor(0xFFFFBB66)));
+                        return;
+                    }
+                    int nextLv = curLv + 1;
+                    int xpCost = com.genshincraft.enchantment.GenshinWeaponEnchantment.xpPointCostForNextLevel(nextLv);
+                    int lapisCost = com.genshincraft.enchantment.GenshinWeaponEnchantment.lapisCostForNextLevel(nextLv);
+                    long moraCost = com.genshincraft.enchantment.GenshinWeaponEnchantment.moraCostForNextLevel(nextLv);
+
+                    if (!player.isCreative()) {
+                        int haveXp = com.genshincraft.enchantment.AnvilAndXpRules.getPlayerCurrentXp(player);
+                        int haveLapis = countItem(player.getInventory(), Items.LAPIS_LAZULI);
+                        long haveMora = GoldMoraEconomy.getTotalMora(player.getInventory());
+                        if (haveXp < xpCost) {
+                            player.sendOverlayMessage(Component.literal("Need " + xpCost + " XP (have " + haveXp + " XP)!")
+                                    .withStyle(s -> s.withColor(0xFFFF6666)));
+                            return;
+                        }
+                        if (haveLapis < lapisCost) {
+                            player.sendOverlayMessage(Component.literal("Need " + lapisCost + " Lapis Lazuli (have " + haveLapis + ")!")
+                                    .withStyle(s -> s.withColor(0xFF77BBFF)));
+                            return;
+                        }
+                        if (haveMora < moraCost) {
+                            player.sendOverlayMessage(Component.literal("Need " + GoldMoraEconomy.formatMora(moraCost) + " Mora!")
+                                    .withStyle(s -> s.withColor(0xFFFFD740)));
+                            return;
+                        }
+                        com.genshincraft.enchantment.AnvilAndXpRules.consumePlayerXpPoints(player, xpCost);
+                        consumeItem(player.getInventory(), Items.LAPIS_LAZULI, lapisCost);
+                        GoldMoraEconomy.spendMora(player, moraCost);
+                    }
+
+                    int appliedLv = w.applyOrUpgradeEnchantment(ench, maxCap);
+                    if (appliedLv > 0) {
+                        sendSuccessSound(player, "forge");
+                        player.sendOverlayMessage(Component.literal("✦ Enchanted " + w.def().displayName()
+                                + ": " + ench.formatNameWithLevel(appliedLv) + " (Max " + maxCap + ")!")
+                                .withStyle(s -> s.withColor(ench.argbColor & 0xFFFFFF)));
+                        com.genshincraft.progression.WorldLevelProgression.syncAndNotifyWorldLevel(player, data);
+                        PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "REMOVE_GENSHIN_WEAPON_ENCHANT" -> {
+                String raw = payload.extraId();
+                int sep = raw == null ? -1 : raw.indexOf('|');
+                if (sep <= 0 || sep >= raw.length() - 1) return;
+                try {
+                    UUID wUuid = UUID.fromString(raw.substring(0, sep));
+                    String enchId = raw.substring(sep + 1);
+                    WeaponInstance w = data.weapons.get(wUuid);
+                    var ench = com.genshincraft.enchantment.GenshinWeaponEnchantment.fromId(enchId);
+                    if (w != null && ench != null && w.removeEnchantment(ench)) {
+                        sendSuccessSound(player, "artifact_equip");
+                        player.sendOverlayMessage(Component.literal("Removed " + ench.displayName + " from " + w.def().displayName() + ".")
+                                .withStyle(s -> s.withColor(0xFFCCCCCC)));
+                        PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "FEED_WEAPON_FODDER" -> {
+                String raw = payload.extraId();
+                int sep = raw == null ? -1 : raw.indexOf('|');
+                if (sep <= 0 || sep >= raw.length() - 1) return;
+                try {
+                    UUID targetUuid = UUID.fromString(raw.substring(0, sep));
+                    UUID fodderUuid = UUID.fromString(raw.substring(sep + 1));
+                    WeaponInstance target = data.weapons.get(targetUuid);
+                    WeaponInstance fodder = data.weapons.get(fodderUuid);
+                    if (target == null || fodder == null) return;
+                    if (fodder.def().rarity() >= 5) {
+                        player.sendOverlayMessage(Component.literal("✖ 5★ weapons cannot be used as fodder!")
+                                .withStyle(s -> s.withColor(0xFFFF5555)));
+                        return;
+                    }
+                    int gained = data.feedWeaponFodder(targetUuid, fodderUuid);
+                    if (gained > 0) {
+                        sendSuccessSound(player, "forge");
+                        player.sendOverlayMessage(Component.literal("✦ Fed fodder weapon -> " + target.def().displayName()
+                                + " Lv." + target.level + " (+" + gained + " Lv)!").withStyle(s -> s.withColor(0xFF88FF99)));
+                        com.genshincraft.progression.WorldLevelProgression.syncAndNotifyWorldLevel(player, data);
+                        PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                    }
+                } catch (IllegalArgumentException ignored) {}
+            }
+            case "AUTO_FEED_WEAPON_FODDER" -> {
+                try {
+                    UUID targetUuid = UUID.fromString(payload.extraId());
+                    WeaponInstance target = data.weapons.get(targetUuid);
+                    if (target == null) return;
+                    if (target.level >= target.maxLevelForAscension()) {
+                        player.sendOverlayMessage(Component.literal(target.canAscend()
+                                ? "Ascend this weapon first before leveling further!"
+                                : "Weapon is already at max level!").withStyle(s -> s.withColor(0xFFFFCC66)));
+                        return;
+                    }
+                    int maxRarity = Math.min(4, Math.max(1, payload.value() <= 0 ? 4 : payload.value()));
+                    int beforeLv = target.level;
+                    int fed = data.autoFeedWeaponFodder(targetUuid, maxRarity, 5);
+                    if (fed <= 0) {
+                        player.sendOverlayMessage(Component.literal("No unequipped 3★-4★ fodder weapons available (5★ weapons are protected)!")
+                                .withStyle(s -> s.withColor(0xFFFFAA66)));
+                        return;
+                    }
+                    sendSuccessSound(player, "forge");
+                    player.sendOverlayMessage(Component.literal("✦ Fed " + fed + " 3★-4★ weapon(s) -> " + target.def().displayName()
+                            + " Lv." + target.level + " (+" + (target.level - beforeLv) + " Lv)!")
+                            .withStyle(s -> s.withColor(0xFF88FF99)));
+                    com.genshincraft.progression.WorldLevelProgression.syncAndNotifyWorldLevel(player, data);
+                    PartyManager.applyActiveCharacterStatsToPlayer(player, data, data.getActiveCharacter());
+                } catch (IllegalArgumentException ignored) {}
+            }
             case "EQUIP_ARTIFACT" -> {
                 if (ci == null) return;
                 if (data.combatSwapLockTicks > 0 && !player.isCreative()) {
@@ -1251,7 +1393,22 @@ public final class GenshinServerHandler {
     }
 
     public static int countItem(Inventory inv, Item item) {
+        if (inv == null || item == null) return 0;
         int total = 0;
+        if (inv instanceof com.genshincraft.inventory.ExpandedInventoryAccess exp) {
+            for (int i = 0; i < com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOT_INDEX_START; i++) {
+                ItemStack st = inv.getItem(i);
+                if (st.is(item)) total += st.getCount();
+            }
+            for (var page : exp.genshincraft$getAllPages()) {
+                for (ItemStack st : page) {
+                    if (st.is(item)) total += st.getCount();
+                }
+            }
+            ItemStack elytra = exp.genshincraft$getElytraItem();
+            if (elytra.is(item)) total += elytra.getCount();
+            return total;
+        }
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack st = inv.getItem(i);
             if (st.is(item)) total += st.getCount();
@@ -1260,7 +1417,48 @@ public final class GenshinServerHandler {
     }
 
     public static void consumeItem(Inventory inv, Item item, int count) {
+        if (inv == null || item == null || count <= 0) return;
         int remaining = count;
+        if (inv instanceof com.genshincraft.inventory.ExpandedInventoryAccess exp) {
+            for (int i = 0; i < com.genshincraft.inventory.ExpandedInventoryRules.EXTRA_SLOT_INDEX_START && remaining > 0; i++) {
+                ItemStack st = inv.getItem(i);
+                if (st.is(item)) {
+                    int take = Math.min(remaining, st.getCount());
+                    st.shrink(take);
+                    remaining -= take;
+                }
+            }
+            boolean touchedBg = false;
+            var allPages = exp.genshincraft$getAllPages();
+            int curPage = exp.genshincraft$getCurrentPage();
+            for (int p = 0; p < allPages.size() && remaining > 0; p++) {
+                var page = allPages.get(p);
+                for (int i = 0; i < page.size() && remaining > 0; i++) {
+                    ItemStack st = page.get(i);
+                    if (st.is(item)) {
+                        int take = Math.min(remaining, st.getCount());
+                        st.shrink(take);
+                        if (st.isEmpty()) page.set(i, ItemStack.EMPTY);
+                        remaining -= take;
+                        if (p != curPage) touchedBg = true;
+                    }
+                }
+            }
+            if (remaining > 0) {
+                ItemStack elytra = exp.genshincraft$getElytraItem();
+                if (elytra.is(item)) {
+                    int take = Math.min(remaining, elytra.getCount());
+                    elytra.shrink(take);
+                    if (elytra.isEmpty()) exp.genshincraft$setElytraItem(ItemStack.EMPTY);
+                    remaining -= take;
+                }
+            }
+            inv.setChanged();
+            if (touchedBg && inv.player instanceof ServerPlayer sp) {
+                GenshinNetworking.syncInventoryPage(sp);
+            }
+            return;
+        }
         for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
             ItemStack st = inv.getItem(i);
             if (st.is(item)) {

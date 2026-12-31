@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.saturation_blessing"
+                    },
+    "max_cost":  {
+                     "base":  52,
+                     "per_level_above_first":  12
+                 },
+    "max_level":  3,
+    "min_cost":  {
+                     "base":  16,
+                     "per_level_above_first":  12
+                 },
+    "primary_items":  "#minecraft:enchantable/head_armor",
+    "slots":  [
+                  "head"
+              ],
+    "supported_items":  "#minecraft:enchantable/head_armor",
+    "weight":  3
+}

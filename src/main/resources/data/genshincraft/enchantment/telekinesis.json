@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.telekinesis"
+                    },
+    "max_cost":  {
+                     "base":  50,
+                     "per_level_above_first":  0
+                 },
+    "max_level":  1,
+    "min_cost":  {
+                     "base":  15,
+                     "per_level_above_first":  0
+                 },
+    "primary_items":  "#minecraft:enchantable/mining",
+    "slots":  [
+                  "mainhand"
+              ],
+    "supported_items":  "#minecraft:enchantable/durability",
+    "weight":  4
+}

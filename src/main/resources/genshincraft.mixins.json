@@ -9,6 +9,8 @@
     "AnvilMenuMixin",
     "BlockItemMixin",
     "BundleItemMixin",
+    "ChestBlockEntityMixin",
+    "ChestMenuMixin",
     "ContainerMixin",
     "DataComponentsMixin",
     "EnchantingTableBlockMixin",

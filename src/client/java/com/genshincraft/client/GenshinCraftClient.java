@@ -83,6 +83,9 @@ public class GenshinCraftClient implements ClientModInitializer {
         KEY_BAG_INVENTORY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.genshincraft.bag", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, KEY_CATEGORY));
 
+        com.genshincraft.progression.WorldLevelProgression.clientWorldLevelResolver =
+                player -> ClientGenshinState.playerData != null ? ClientGenshinState.playerData.getWorldLevel() : 0;
+
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.DENDRO_CORE,
                 DendroCoreRenderer::new);
         EntityRenderers.register(BuiltInClientRegistries.ENTITY_RENDERER, ModEntities.CRYSTALLIZE_SHARD,
@@ -292,6 +295,15 @@ public class GenshinCraftClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.AbyssalMoonPayload.TYPE, (payload, ctx) -> {
             ctx.client().execute(() -> ClientGenshinState.abyssalMoonActive = payload.active());
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(GenshinNetworking.SyncInventoryPagePayload.TYPE, (payload, ctx) -> {
+            ctx.client().execute(() -> {
+                ClientGenshinState.inventoryCurrentPage = Math.max(0, payload.currentPage());
+                ClientGenshinState.inventoryTotalPages = Math.max(1, payload.totalPages());
+                ClientGenshinState.backgroundPageMora = Math.max(0L, payload.backgroundMora());
+                ClientGenshinState.backgroundPageCopperIngots = Math.max(0, payload.backgroundCopperIngots());
+            });
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

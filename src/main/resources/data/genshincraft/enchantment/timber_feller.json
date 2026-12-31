@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.timber_feller"
+                    },
+    "max_cost":  {
+                     "base":  50,
+                     "per_level_above_first":  12
+                 },
+    "max_level":  3,
+    "min_cost":  {
+                     "base":  14,
+                     "per_level_above_first":  12
+                 },
+    "primary_items":  "#minecraft:axes",
+    "slots":  [
+                  "mainhand"
+              ],
+    "supported_items":  "#minecraft:axes",
+    "weight":  4
+}

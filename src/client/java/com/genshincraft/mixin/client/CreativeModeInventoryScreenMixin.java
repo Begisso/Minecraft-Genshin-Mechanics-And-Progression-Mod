@@ -8,6 +8,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
@@ -116,6 +117,24 @@ public abstract class CreativeModeInventoryScreenMixin extends AbstractContainer
             if (layout != null && layout.containsPoint(mx, my)) {
                 cir.setReturnValue(false);
             }
+        }
+    }
+
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$creativeWingPageClick(MouseButtonEvent event, boolean doubleClick,
+                                                    CallbackInfoReturnable<Boolean> cir) {
+        if (event.isLeftMouse() && this instanceof ExpandedClientBridges.ExpandedScreenBridge bridge
+                && bridge.genshincraft$handleWingHeaderClick(event.x(), event.y(), event.modifiers())) {
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$creativeWingPageScroll(double mx, double my, double scrollX, double scrollY,
+                                                     CallbackInfoReturnable<Boolean> cir) {
+        if (this instanceof ExpandedClientBridges.ExpandedScreenBridge bridge
+                && bridge.genshincraft$handleWingHeaderScroll(mx, my, scrollY)) {
+            cir.setReturnValue(true);
         }
     }
 

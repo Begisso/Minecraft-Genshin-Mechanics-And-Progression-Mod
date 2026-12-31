@@ -1,0 +1,14 @@
+{
+    "replace":  false,
+    "values":  [
+                   "minecraft:shield",
+                   "genshincraft:pyro_shield",
+                   "genshincraft:hydro_shield",
+                   "genshincraft:cryo_shield",
+                   "genshincraft:electro_shield",
+                   "genshincraft:anemo_shield",
+                   "genshincraft:geo_shield",
+                   "genshincraft:photo_shield",
+                   "genshincraft:abyssal_shield"
+               ]
+}

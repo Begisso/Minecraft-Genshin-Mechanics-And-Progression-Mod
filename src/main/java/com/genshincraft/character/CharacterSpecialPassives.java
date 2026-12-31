@@ -63,7 +63,15 @@ public final class CharacterSpecialPassives {
         boolean isSwimming = player.isSwimming() || player.isInWater();
         boolean isClimbing = player.onClimbable();
         boolean isAirborne = !player.onGround() && !isSwimming;
-        return computeHungerExhaustionMultiplier(data, isSprinting, isSwimming, isClimbing, isAirborne, hasDionaShield);
+        float mult = computeHungerExhaustionMultiplier(data, isSprinting, isSwimming, isClimbing, isAirborne, hasDionaShield);
+        if (isSprinting) {
+            int windLv = com.genshincraft.enchantment.GenshinCustomEnchantments.getLevel(
+                    player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.LEGS), "wind_step");
+            if (windLv > 0) {
+                mult *= (float) Math.max(0.35, 1.0 - 0.06 * windLv);
+            }
+        }
+        return mult;
     }
 
     /** Pure testable computation of Genshin Stamina-to-Hunger exhaustion reduction multiplier. */
@@ -126,6 +134,16 @@ public final class CharacterSpecialPassives {
             reduction += data.foodStaminaReduction;
         }
 
+        // 4. Skyward Momentum Genshin Weapon Enchantment (-6% Hunger Drain/lv)
+        CharacterInstance active = data.getActiveCharacter();
+        com.genshincraft.weapon.WeaponInstance eqWep = data.getEquippedWeapon(active);
+        if (eqWep != null) {
+            int skyLv = eqWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SKYWARD_MOMENTUM);
+            if (skyLv > 0) {
+                reduction += 0.06 * skyLv;
+            }
+        }
+
         double clamped = Math.min(0.80, Math.max(0.0, reduction));
         return (float) (1.0 - clamped);
     }
@@ -138,26 +156,38 @@ public final class CharacterSpecialPassives {
      * Applied as chance to skip each 1-second Elytra durability tick (stacks multiplicatively with Unbreaking!).
      */
     public static double computeElytraDurabilityReduction(PlayerGenshinData data) {
-        if (data == null) return 0.0;
-        Set<String> party = data.getPartyMemberIds();
+        return computeElytraDurabilityReduction(null, data);
+    }
+
+    public static double computeElytraDurabilityReduction(Player player, PlayerGenshinData data) {
+        if (data == null && player == null) return 0.0;
         double reduction = 0.0;
-        for (String id : party) {
-            if (ELYTRA_DURABILITY_CHARS.contains(id)) {
-                reduction += 0.20;
-                break;
+        if (data != null) {
+            Set<String> party = data.getPartyMemberIds();
+            for (String id : party) {
+                if (ELYTRA_DURABILITY_CHARS.contains(id)) {
+                    reduction += 0.20;
+                    break;
+                }
+            }
+            long anemoCount = data.getPartyElements().stream().filter(e -> e == Element.ANEMO).count();
+            if (anemoCount >= 2) {
+                reduction += 0.15;
+            }
+            if (data.foodStaminaBuffTicks > 0 && data.foodStaminaReduction > 0.0) {
+                reduction += data.foodStaminaReduction;
+            }
+            if (data.gcsim.hasStatus("gadget_red_feather_fan")) {
+                reduction += 0.50;
             }
         }
-        long anemoCount = data.getPartyElements().stream().filter(e -> e == Element.ANEMO).count();
-        if (anemoCount >= 2) {
-            reduction += 0.15;
+        if (player != null) {
+            int soarLv = com.genshincraft.enchantment.GenshinCustomEnchantments.getSkySoarerLevel(player);
+            if (soarLv > 0) {
+                reduction += 0.10 * soarLv;
+            }
         }
-        if (data.foodStaminaBuffTicks > 0 && data.foodStaminaReduction > 0.0) {
-            reduction += data.foodStaminaReduction;
-        }
-        if (data.gcsim.hasStatus("gadget_red_feather_fan")) {
-            reduction += 0.50;
-        }
-        return Math.min(0.80, Math.max(0.0, reduction));
+        return Math.min(0.90, Math.max(0.0, reduction));
     }
 
     /**
@@ -167,26 +197,39 @@ public final class CharacterSpecialPassives {
      * - Double Anemo Resonance (Impetuous Winds): +10% Elytra gliding speed
      */
     public static double computeElytraSpeedBonus(PlayerGenshinData data) {
-        if (data == null) return 0.0;
-        Set<String> party = data.getPartyMemberIds();
+        return computeElytraSpeedBonus(null, data);
+    }
+
+    public static double computeElytraSpeedBonus(Player player, PlayerGenshinData data) {
+        if (data == null && player == null) return 0.0;
         double bonus = 0.0;
-        for (String id : party) {
-            if (ELYTRA_SPEED_CHARS.contains(id)) {
-                bonus += 0.15;
-                break;
+        if (data != null) {
+            Set<String> party = data.getPartyMemberIds();
+            for (String id : party) {
+                if (ELYTRA_SPEED_CHARS.contains(id)) {
+                    bonus += 0.15;
+                    break;
+                }
+            }
+            for (String id : party) {
+                if (ELYTRA_AERIAL_SPEED_CHARS.contains(id)) {
+                    bonus += 0.08;
+                    break;
+                }
+            }
+            long anemoCount = data.getPartyElements().stream().filter(e -> e == Element.ANEMO).count();
+            if (anemoCount >= 2) {
+                bonus += 0.10;
+            }
+            bonus = Math.min(0.30, bonus);
+        }
+        if (player != null) {
+            int soarLv = com.genshincraft.enchantment.GenshinCustomEnchantments.getSkySoarerLevel(player);
+            if (soarLv > 0) {
+                bonus += 0.08 * soarLv;
             }
         }
-        for (String id : party) {
-            if (ELYTRA_AERIAL_SPEED_CHARS.contains(id)) {
-                bonus += 0.08;
-                break;
-            }
-        }
-        long anemoCount = data.getPartyElements().stream().filter(e -> e == Element.ANEMO).count();
-        if (anemoCount >= 2) {
-            bonus += 0.10;
-        }
-        return Math.min(0.30, Math.max(0.0, bonus));
+        return Math.min(0.95, Math.max(0.0, bonus));
     }
 
     /**
@@ -199,13 +242,23 @@ public final class CharacterSpecialPassives {
      */
     public static float computeChargedAttackHungerCost(PlayerGenshinData data, CharacterInstance active) {
         if (active == null) return 2.0f;
+        float base;
         String id = active.characterId;
-        if ("hu_tao".equals(id) && active.constellation >= 1 && active.infusionTicks > 0) return 0.0f;
-        if ("ningguang".equals(id) || "wriothesley".equals(id) || "neuvillette".equals(id) || "itto".equals(id)) return 0.0f;
-        if ("columbina".equals(id) && data != null && data.verdantDewStacks > 0) return 0.0f;
-        if ("klee".equals(id) || "yanfei".equals(id)) return 1.0f;
-        if ("keqing".equals(id) || "ayaka".equals(id) || "ganyu".equals(id) || "arlecchino".equals(id)) return 1.4f;
-        return 2.0f;
+        if ("hu_tao".equals(id) && active.constellation >= 1 && active.infusionTicks > 0) base = 0.0f;
+        else if ("ningguang".equals(id) || "wriothesley".equals(id) || "neuvillette".equals(id) || "itto".equals(id)) base = 0.0f;
+        else if ("columbina".equals(id) && data != null && data.verdantDewStacks > 0) base = 0.0f;
+        else if ("klee".equals(id) || "yanfei".equals(id)) base = 1.0f;
+        else if ("keqing".equals(id) || "ayaka".equals(id) || "ganyu".equals(id) || "arlecchino".equals(id)) base = 1.4f;
+        else base = 2.0f;
+        if (base > 0.0f && data != null) {
+            com.genshincraft.weapon.WeaponInstance eqWep = data.getEquippedWeapon(active);
+            int oathLv = eqWep != null
+                    ? eqWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.OATHSWORN_CHARGE) : 0;
+            if (oathLv > 0) {
+                base *= (float) Math.max(0.15, 1.0 - 0.10 * oathLv);
+            }
+        }
+        return base;
     }
 
     /** Restores Minecraft Hunger & Saturation directly from a Genshin Stamina-restoring passive (e.g., Ayaka A4). */
@@ -337,11 +390,20 @@ public final class CharacterSpecialPassives {
         boolean isNight = world.isDarkOutside();
 
         // 1. Speed Exploration Passives (Rosaria Night Walk, Dehya/Gaming Sunlit Way, Chiori Tailor-Made)
+        //    + Weapon Mobility Enchantments (Vanguard Strike, Skyward Momentum, Chrono Haste)
         boolean speedBonus = party.contains("chiori")
                 || (isNight && party.contains("rosaria"))
                 || (!isNight && (party.contains("dehya") || party.contains("gaming")));
-        if (speedBonus) {
-            player.addEffect(new MobEffectInstance(MobEffects.SPEED, 35, 0, true, false));
+        int wepSpeedLv = 0;
+        com.genshincraft.weapon.WeaponInstance activeWep = data.getEquippedWeapon(data.getActiveCharacter());
+        if (activeWep != null) {
+            wepSpeedLv = Math.max(wepSpeedLv, activeWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.VANGUARD_STRIKE));
+            wepSpeedLv = Math.max(wepSpeedLv, activeWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SKYWARD_MOMENTUM));
+            wepSpeedLv = Math.max(wepSpeedLv, activeWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CHRONO_HASTE));
+        }
+        if (speedBonus || wepSpeedLv > 0) {
+            int amp = Math.min(3, (speedBonus ? 0 : -1) + (wepSpeedLv > 0 ? Math.min(3, (wepSpeedLv + 2) / 3) : 0));
+            player.addEffect(new MobEffectInstance(MobEffects.SPEED, 35, Math.max(0, amp), true, false));
         }
 
         // 2. Swimming & Diving Passives (All Fontaine characters + Kokomi + Vodyanitsa + Beidou + Mualani)

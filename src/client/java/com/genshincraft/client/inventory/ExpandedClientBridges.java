@@ -19,6 +19,8 @@ public final class ExpandedClientBridges {
     public interface ExpandedScreenBridge {
         ExpandedInventoryRules.WingLayout genshincraft$getWingLayout();
         int genshincraft$getImageWidth();
+        boolean genshincraft$handleWingHeaderClick(double mx, double my, int modifiers);
+        boolean genshincraft$handleWingHeaderScroll(double mx, double my, double scrollY);
     }
 
     public static ExpandedWingSlot unwrapWingSlot(Slot slot) {

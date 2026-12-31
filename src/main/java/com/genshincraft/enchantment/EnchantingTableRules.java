@@ -1,5 +1,7 @@
 package com.genshincraft.enchantment;
 
+import com.genshincraft.progression.WorldLevelProgression;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
@@ -10,26 +12,32 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantable;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EnchantingTableBlock;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Pure & live rules for GenshinCraft's expanded Enchanting Table:
  * - Bookshelf cap raised from 15 -> 30 (scaling max table level smoothly up to 60!).
- * - High enchanting levels (> 30) keep max-level enchantments eligible even above their vanilla maxCost
- *   (so Protection IV, Power V, Flame, Infinity, Feather Falling IV & all 8 Elemental Arrows stay rollable!).
- * - At 30 bookshelves, players unlock choosing the first 2 enchantments directly on the Enchanting Table,
- *   with automatic compatibility validation and vanilla bonus enchantments still rolling on top!
+ * - High enchanting levels (> 30) keep max-level enchantments eligible even above their vanilla maxCost.
+ * - At 30 bookshelves, players unlock TWO major abilities:
+ *   1) Fresh Enchanting: Choose the first 2 enchantments directly on the Enchanting Table, with vanilla bonuses rolling on top!
+ *   2) Tier Upgrading on Already-Enchanted Gear (and Enchanted Books!): Place already-enchanted items in the table at 30 books
+ *      to upgrade existing enchantment tiers up to {@code baseMaxLevel + World Level}, with full 1st & 2nd chooser targeting!
  */
 public final class EnchantingTableRules {
     private EnchantingTableRules() {}
@@ -37,7 +45,7 @@ public final class EnchantingTableRules {
     /** Raised from vanilla's 15 bookshelves to 30 bookshelves (max level 60). */
     public static final int MAX_BOOKSHELVES = 30;
 
-    /** Number of bookshelves required to unlock choosing the first 2 enchantments. */
+    /** Number of bookshelves required to unlock choosing the first 2 enchantments & tier upgrading. */
     public static final int DUAL_CHOICE_REQUIRED_BOOKSHELVES = 30;
 
     /** Pure cap helper for unit tests and live EnchantmentHelper/Menu logic. */
@@ -50,12 +58,34 @@ public final class EnchantingTableRules {
         return bookshelfCount >= DUAL_CHOICE_REQUIRED_BOOKSHELVES;
     }
 
+    /** Pure check: true when the player has unlocked 30-bookshelf tier upgrading on already-enchanted gear. */
+    public static boolean canUpgradeEnchantedGear(int bookshelfCount) {
+        return bookshelfCount >= DUAL_CHOICE_REQUIRED_BOOKSHELVES;
+    }
+
     /**
      * Pure expected max cost for enchanting slot 2 (bottom slot) given bookshelf count.
      * Matches vanilla's `Math.max(base, bookshelfCount * 2)` with cap lifted from 15 -> 30 (max 60!).
      */
     public static int maxSlot2LevelForBookshelves(int bookshelfCount) {
         return clampBookshelfCount(bookshelfCount) * 2;
+    }
+
+    /** Pure tier-upgrade next level calculation clamped to {@code effectiveVanillaEnchantMaxLevel(baseMax, worldLevel)}. */
+    public static int computeUpgradedTierLevel(int currentLevel, int baseMaxLevel, int worldLevel, int tierGain) {
+        int cap = WorldLevelProgression.effectiveVanillaEnchantMaxLevel(baseMaxLevel, worldLevel);
+        if (currentLevel >= cap) return currentLevel;
+        return Math.min(cap, Math.max(1, currentLevel) + Math.max(1, tierGain));
+    }
+
+    /** Pure enchanting power cost for tier-upgrade slot 0 (1 enchant +1), slot 1 (up to 2 enchants +1), slot 2 (2-3 enchants or +2 burst). */
+    public static int computeTierUpgradePowerCost(int slot, int averageCurrentLevel) {
+        int lv = Math.max(1, averageCurrentLevel);
+        return switch (slot) {
+            case 0 -> Math.min(60, 12 + lv * 3);
+            case 1 -> Math.min(60, 24 + lv * 4);
+            default -> Math.min(60, 38 + lv * 5);
+        };
     }
 
     /**
@@ -161,6 +191,113 @@ public final class EnchantingTableRules {
         Holder<Enchantment> holder = idMap.byId(registryId);
         if (holder == null || !tableTag.get().contains(holder)) return null;
         return isEligibleForItem(holder, stack) ? holder : null;
+    }
+
+    /**
+     * Returns true when {@code stack} already has enchantments (gear or Enchanted Book),
+     * the table has 30 bookshelves, and at least one existing enchantment is below its World-Level cap!
+     */
+    public static boolean isUpgradeableEnchantedGear(ItemStack stack, int bookshelfCount, int worldLevel) {
+        if (!canUpgradeEnchantedGear(bookshelfCount) || stack == null || stack.isEmpty()) return false;
+        return !getUpgradeableExistingEnchantments(stack, worldLevel).isEmpty();
+    }
+
+    /** Returns true when {@code stack} already carries at least 1 enchantment (even if maxed out). */
+    public static boolean hasAnyExistingEnchantments(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        ItemEnchantments existing = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+        return existing != null && !existing.isEmpty();
+    }
+
+    /** Lists all existing enchantments on {@code stack} whose current tier is below {@code baseMax + worldLevel}, sorted by name. */
+    public static List<Holder<Enchantment>> getUpgradeableExistingEnchantments(ItemStack stack, int worldLevel) {
+        List<Holder<Enchantment>> out = new ArrayList<>();
+        if (stack == null || stack.isEmpty()) return out;
+        ItemEnchantments existing = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+        if (existing == null || existing.isEmpty()) return out;
+        for (Object2IntMap.Entry<Holder<Enchantment>> entry : existing.entrySet()) {
+            Holder<Enchantment> holder = entry.getKey();
+            int cur = entry.getIntValue();
+            int cap = WorldLevelProgression.effectiveVanillaEnchantMaxLevel(holder.value().getMaxLevel(), worldLevel);
+            if (cur > 0 && cur < cap) {
+                out.add(holder);
+            }
+        }
+        out.sort(Comparator.comparing(h -> h.value().description().getString(), String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
+    /** Validates that {@code registryId} corresponds to an existing upgradeable enchantment on {@code stack}. */
+    public static Holder<Enchantment> resolveValidUpgradeChosenHolder(HolderGetter.Provider registries, ItemStack stack,
+                                                                      int worldLevel, int registryId) {
+        if (registryId < 0 || registries == null || stack == null || stack.isEmpty()) return null;
+        if (!(registries instanceof RegistryAccess ra)) return null;
+        Registry<Enchantment> reg = ra.lookupOrThrow(Registries.ENCHANTMENT);
+        Holder<Enchantment> holder = reg.asHolderIdMap().byId(registryId);
+        if (holder == null) return null;
+        ItemEnchantments existing = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+        int cur = existing.getLevel(holder);
+        int cap = WorldLevelProgression.effectiveVanillaEnchantMaxLevel(holder.value().getMaxLevel(), worldLevel);
+        return (cur > 0 && cur < cap) ? holder : null;
+    }
+
+    /**
+     * Builds the deterministic list of upgraded {@link EnchantmentInstance} targets for slot 0/1/2 on already-enchanted gear:
+     * - Slot 0 (1 Lapis): upgrades 1 enchantment by +1 tier (Chosen #1 if set).
+     * - Slot 1 (2 Lapis): upgrades up to 2 enchantments by +1 tier (Chosen #1 & #2 if set).
+     * - Slot 2 (3 Lapis): upgrades up to 3 enchantments by +1 tier (or if only 1 upgradeable exists and cap allows, +2 tiers!).
+     */
+    public static List<EnchantmentInstance> buildTierUpgradeResults(
+            HolderGetter.Provider registries,
+            ItemStack stack,
+            int slot,
+            int worldLevel,
+            int chosenId1,
+            int chosenId2,
+            RandomSource rng) {
+        List<Holder<Enchantment>> upgradeable = getUpgradeableExistingEnchantments(stack, worldLevel);
+        if (upgradeable.isEmpty()) return List.of();
+
+        ItemEnchantments existing = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+        int targetCount = (slot == 0) ? 1 : (slot == 1 ? 2 : 3);
+        Set<Holder<Enchantment>> ordered = new LinkedHashSet<>();
+
+        Holder<Enchantment> h1 = resolveValidUpgradeChosenHolder(registries, stack, worldLevel, chosenId1);
+        Holder<Enchantment> h2 = resolveValidUpgradeChosenHolder(registries, stack, worldLevel, chosenId2);
+        if (h1 != null) ordered.add(h1);
+        if (slot >= 1 && h2 != null && !h2.equals(h1)) ordered.add(h2);
+
+        List<Holder<Enchantment>> pool = new ArrayList<>();
+        for (Holder<Enchantment> h : upgradeable) {
+            if (!ordered.contains(h)) pool.add(h);
+        }
+        while (ordered.size() < targetCount && !pool.isEmpty()) {
+            int pickIdx = rng != null ? rng.nextInt(pool.size()) : 0;
+            ordered.add(pool.remove(pickIdx));
+        }
+
+        List<EnchantmentInstance> results = new ArrayList<>();
+        boolean singleSlot2DoubleJump = (slot >= 2 && ordered.size() == 1);
+        for (Holder<Enchantment> h : ordered) {
+            int cur = existing.getLevel(h);
+            int gain = singleSlot2DoubleJump ? 2 : 1;
+            int nextLv = computeUpgradedTierLevel(cur, h.value().getMaxLevel(), worldLevel, gain);
+            if (nextLv > cur) {
+                results.add(new EnchantmentInstance(h, nextLv));
+            }
+        }
+        return results;
+    }
+
+    /** Safely upgrades the specified enchantments on {@code stack} while preserving ALL other existing enchantments! */
+    public static void applyTierUpgrades(ItemStack stack, List<EnchantmentInstance> upgrades) {
+        if (stack == null || stack.isEmpty() || upgrades == null || upgrades.isEmpty()) return;
+        ItemEnchantments.Mutable mut = new ItemEnchantments.Mutable(EnchantmentHelper.getEnchantmentsForCrafting(stack));
+        for (EnchantmentInstance inst : upgrades) {
+            int cur = mut.getLevel(inst.enchantment());
+            mut.set(inst.enchantment(), Math.max(cur, inst.level()));
+        }
+        EnchantmentHelper.setEnchantments(stack, mut.toImmutable());
     }
 
     /**

@@ -2756,6 +2756,12 @@ public final class AbilityExecutor {
             if (ci.hasA1Passive()) cd = (int) (cd * 0.80);
             if (ci.hasA4Passive() && data.bennettFieldTicks > 0) cd = (int) (cd * 0.50);
         }
+        com.genshincraft.weapon.WeaponInstance eqWep = data.getEquippedWeapon(ci);
+        int chronoLv = eqWep != null
+                ? eqWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CHRONO_HASTE) : 0;
+        if (chronoLv > 0) {
+            cd = (int) Math.round(cd * Math.max(0.45, 1.0 - 0.04 * chronoLv));
+        }
         return Math.max(20, cd);
     }
 
@@ -2778,6 +2784,13 @@ public final class AbilityExecutor {
         String cid = activeCi.characterId;
         boolean isHeld = popupName != null && popupName.contains("Hold");
         com.genshincraft.gcsim.GcsimCombatBridge.onSkillCast(world, player, pData, activeCi, pData.computeStats(activeCi), isHeld);
+        com.genshincraft.weapon.WeaponInstance skillWep = pData.getEquippedWeapon(activeCi);
+        int sanctLv = skillWep != null
+                ? skillWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.GUARDIAN_SANCTUARY) : 0;
+        if (sanctLv > 0 && world.getGameTime() >= pData.sanctuaryEnchantCdTick) {
+            pData.sanctuaryEnchantCdTick = world.getGameTime() + 120L;
+            PartyManager.healEntireParty(player, 1.5f + 0.6f * sanctLv, false);
+        }
         // Broadcast authentic 3D SkillObj model on Skill cast (for characters without an already-active persistent deployable)!
         // Raiden's Chakra ring is rendered persistently directly behind the active player for the full 25s raidenEyeTicks!
         var skillObj = com.genshincraft.model3d.SkillObjRegistry.forSkill(cid);
@@ -2888,7 +2901,12 @@ public final class AbilityExecutor {
         }
 
         ci.currentEnergy = 0f;
-        ci.burstCooldownTicks = def.burstCooldownTicks();
+        com.genshincraft.weapon.WeaponInstance preBurstWep = data.getEquippedWeapon(ci);
+        int burstChronoLv = preBurstWep != null
+                ? preBurstWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CHRONO_HASTE) : 0;
+        ci.burstCooldownTicks = burstChronoLv > 0
+                ? Math.max(40, (int) Math.round(def.burstCooldownTicks() * Math.max(0.45, 1.0 - 0.04 * burstChronoLv)))
+                : def.burstCooldownTicks();
         data.burstAnimTicks = 0;
         data.activeChannelTicks = 0;
         data.activeSprintTicks = 0;
@@ -2908,6 +2926,16 @@ public final class AbilityExecutor {
             for (int i = 0; i < 4; i++) {
                 CharacterInstance ally = data.getPartyCharacter(i);
                 if (ally != ci) ally.addEnergy(6.0f, 1.0);
+            }
+        }
+        com.genshincraft.weapon.WeaponInstance burstWep = data.getEquippedWeapon(ci);
+        int archonLv = burstWep != null
+                ? burstWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ARCHON_RESONANCE) : 0;
+        if (archonLv > 0) {
+            float bonusEnergy = 3.0f + archonLv;
+            for (int i = 0; i < 4; i++) {
+                CharacterInstance ally = data.getPartyCharacter(i);
+                if (ally != null && !ally.ko) ally.addEnergy(bonusEnergy, 1.0);
             }
         }
         com.genshincraft.gcsim.GcsimCombatBridge.onBurstCast(world, player, data, ci, stats);

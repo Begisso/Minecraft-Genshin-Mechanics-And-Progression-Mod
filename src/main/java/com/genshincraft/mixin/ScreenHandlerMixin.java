@@ -210,6 +210,12 @@ public abstract class ScreenHandlerMixin implements ExpandedMenuAccess {
                 if (firstInv > 0) {
                     moved = genshincraft$moveIntoPlaceableRange(stack, 0, firstInv);
                 }
+                // Overflow into other pages of tripled Small Chests (81) & Double Chests (162)!
+                if (!stack.isEmpty() && self instanceof com.genshincraft.inventory.PagedChestMenuAccess pagedChest) {
+                    if (pagedChest.genshincraft$insertIntoOtherChestPages(stack)) {
+                        moved = true;
+                    }
+                }
                 // Also support GenshinCraft's 3 extra furnace culinary slots (39..42)
                 if (!moved && self instanceof AbstractFurnaceMenu && this.genshincraft$extraSlotStart >= 42) {
                     moved = genshincraft$moveIntoPlaceableRange(stack, 39, 42);
@@ -271,11 +277,39 @@ public abstract class ScreenHandlerMixin implements ExpandedMenuAccess {
                 boolean extraMoved = this.moveItemStackTo(stack, extraStart,
                         Math.min(this.slots.size(), extraStart + ExpandedInventoryRules.EXTRA_SLOTS_COUNT),
                         reverseDirection);
+                if (!stack.isEmpty() && extraStart < this.slots.size()
+                        && this.slots.get(extraStart).container instanceof com.genshincraft.inventory.ExpandedInventoryAccess exp) {
+                    if (exp.genshincraft$insertIntoBackgroundOrNewPages(stack)) {
+                        extraMoved = true;
+                    }
+                }
                 if (extraMoved && !cir.getReturnValue()) {
                     cir.setReturnValue(true);
                 }
             } finally {
                 this.genshincraft$inWingOverflow = false;
+            }
+        }
+    }
+
+    /** Handles vanilla button-click page switching for tripled Small Chests (81) & Double Chests (162)! */
+    @Inject(method = "clickMenuButton", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$handlePagedChestButtons(Player player, int buttonId, CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof com.genshincraft.inventory.PagedChestMenuAccess chest
+                && chest.genshincraft$getTotalChestPages() > 1) {
+            if (buttonId == com.genshincraft.inventory.TripleChestRules.BTN_PREV_PAGE) {
+                cir.setReturnValue(chest.genshincraft$setChestPage(chest.genshincraft$getChestPage() - 1));
+                return;
+            }
+            if (buttonId == com.genshincraft.inventory.TripleChestRules.BTN_NEXT_PAGE) {
+                cir.setReturnValue(chest.genshincraft$setChestPage(chest.genshincraft$getChestPage() + 1));
+                return;
+            }
+            if (buttonId >= com.genshincraft.inventory.TripleChestRules.BTN_JUMP_PAGE_BASE
+                    && buttonId < com.genshincraft.inventory.TripleChestRules.BTN_JUMP_PAGE_BASE + chest.genshincraft$getTotalChestPages()) {
+                cir.setReturnValue(chest.genshincraft$setChestPage(
+                        buttonId - com.genshincraft.inventory.TripleChestRules.BTN_JUMP_PAGE_BASE));
+                return;
             }
         }
     }

@@ -184,7 +184,22 @@ public class GenshinCraftMod implements ModInitializer {
                     data.talentBooks += 1;
                 }
 
-                double dropChance = maxHp >= 100f ? 1.0 : (maxHp >= 35f ? 0.65 : 0.38);
+                com.genshincraft.weapon.WeaponInstance killWep = data.getEquippedWeapon(data.getActiveCharacter());
+                int fortuneLv = killWep != null
+                        ? killWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.TEYVAT_FORTUNE) : 0;
+                if (fortuneLv > 0) {
+                    int bonusXp = Math.max(1, (int) Math.round(Math.min(40.0, maxHp * 0.25) * 0.15 * fortuneLv));
+                    player.giveExperiencePoints(bonusXp);
+                }
+                int reaperLv = killWep != null
+                        ? killWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.PHANTOM_REAPER) : 0;
+                if (reaperLv > 0 && activeKill != null && !activeKill.ko) {
+                    ComputedStats kSt = data.computeStats(activeKill);
+                    float healAmt = (float) (kSt.maxHp() * Math.min(0.45, 0.04 + 0.015 * reaperLv));
+                    PartyManager.healCharacter(player, activeKill, healAmt, false);
+                    activeKill.addEnergy(4.0f + 1.5f * reaperLv, 1.0);
+                }
+                double dropChance = Math.min(1.0, (maxHp >= 100f ? 1.0 : (maxHp >= 35f ? 0.65 : 0.38)) + 0.04 * fortuneLv);
                 if (RNG.nextDouble() < dropChance) {
                     boolean abyssMoon = com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonActive(world)
                             || com.genshincraft.world.AbyssalMoonManager.isAbyssalMoonMob(mob);
@@ -240,6 +255,7 @@ public class GenshinCraftMod implements ModInitializer {
                     com.genshincraft.item.GadgetEffectManager.tryDropRandomGadget(
                             world, player, mob.getX(), mob.getY() + 0.5, mob.getZ(), mob.getDisplayName().getString(), RNG);
                 }
+                com.genshincraft.enchantment.GenshinCustomEnchantments.onPlayerKilledMob(world, player, mob);
                 PartyManager.grantElementalParticles(player, Element.PHYSICAL, 2);
                 PartyManager.syncToClient(player);
             }
@@ -262,6 +278,7 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.StygianDomainManager.clearAll(server);
             com.genshincraft.world.AbyssalMoonManager.clearAll(server);
             com.genshincraft.item.GadgetEffectManager.clearAll();
+            com.genshincraft.enchantment.GenshinCustomEnchantments.clearAll();
             PartyManager.clearAllSyncTracking();
         });
 
@@ -269,6 +286,7 @@ public class GenshinCraftMod implements ModInitializer {
             com.genshincraft.world.AbyssalMoonManager.syncToPlayer(handler.player);
             com.genshincraft.world.AbyssalDomainManager.onPlayerJoin(server, handler.player);
             com.genshincraft.world.StygianDomainManager.onPlayerJoin(server, handler.player);
+            com.genshincraft.network.GenshinNetworking.syncInventoryPage(handler.player);
         });
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -293,6 +311,12 @@ public class GenshinCraftMod implements ModInitializer {
             return true;
         });
 
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+            if (world instanceof ServerLevel sw && player instanceof ServerPlayer sp) {
+                com.genshincraft.enchantment.GenshinCustomEnchantments.onPlayerBrokeBlock(sw, sp, pos, state);
+            }
+        });
+
         // Track right-click berry harvesting (Sweet Berry Bushes / Cave Vines) for Baizhu's once-per-world-gen-plant heal!
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (!world.isClientSide() && world instanceof ServerLevel sw) {
@@ -309,6 +333,7 @@ public class GenshinCraftMod implements ModInitializer {
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             BloomFlashManager.tick(server);
+            com.genshincraft.enchantment.GenshinCustomEnchantments.tickServer(server);
             com.genshincraft.world.SandstormAndRimegrassManager.tick(server);
             com.genshincraft.world.HyperbloomMissileManager.tick(server);
             com.genshincraft.world.ReactionShowcaseDirector.tick(server);
@@ -348,7 +373,8 @@ public class GenshinCraftMod implements ModInitializer {
                 CharacterInstance active = data.getActiveCharacter();
                 if (!active.ko && player.isAlive()) {
                     ComputedStats st = data.computeStats(active);
-                    active.currentHp = Math.min((float) st.maxHp(), player.getHealth());
+                    float effMax = Math.max((float) st.maxHp(), player.getMaxHealth());
+                    active.currentHp = Math.min(effMax, player.getHealth());
                     // Fontaine characters + Kokomi + Vodyanitsa breathe underwater indefinitely!
                     if (com.genshincraft.character.CharacterSpecialPassives.canBreatheAndHighJumpInWater(active.characterId)
                             && (player.isInWater() || player.isUnderWater())) {
@@ -364,6 +390,7 @@ public class GenshinCraftMod implements ModInitializer {
                 }
                 if (time % 20 == 0) {
                     com.genshincraft.character.CharacterSpecialPassives.tickPartyUtilityPassives(player, data);
+                    com.genshincraft.enchantment.GenshinCustomEnchantments.tickPlayerArmorEnchantments(player, data, time);
                 }
                 if (time % 40 == 0) {
                     com.genshincraft.archive.ArchiveCatalog.scanInventoryDiscoveries(player, data);

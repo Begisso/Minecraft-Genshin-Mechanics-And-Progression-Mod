@@ -563,8 +563,9 @@ public final class GenshinHudRenderer {
         }
 
         // === 4. COMPACT KEYBIND & GOLD MORA / COPPER INGOTS HEADER WITH ICONS ===
-        long mora = GoldMoraEconomy.getTotalMora(client.player.getInventory());
-        int copperIngots = GenshinServerHandler.countItem(client.player.getInventory(), Items.COPPER_INGOT);
+        long mora = GoldMoraEconomy.getTotalMora(client.player.getInventory()) + ClientGenshinState.backgroundPageMora;
+        int copperIngots = GenshinServerHandler.countItem(client.player.getInventory(), Items.COPPER_INGOT)
+                + ClientGenshinState.backgroundPageCopperIngots;
         String skKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_SKILL, "R");
         String brKey = GenshinCraftClient.getKeyLabel(GenshinCraftClient.KEY_BURST, "G");
         String keysPart = "[C] Chars  [J] Wish  [" + skKey + "/" + brKey + "] Skills  |";

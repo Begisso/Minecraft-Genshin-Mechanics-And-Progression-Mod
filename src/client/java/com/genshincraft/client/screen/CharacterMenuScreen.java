@@ -58,6 +58,7 @@ import java.util.UUID;
  */
 public class CharacterMenuScreen extends Screen {
     private enum Tab { OVERVIEW, WEAPONS, ARTIFACTS, TALENTS, CONSTELLATIONS, TEAMS }
+    private enum WeaponSubTab { EQUIP_UPGRADE, ENCHANT }
     private enum ArtifactSubTab { EQUIP, ENHANCE, STRONGBOX, SHAPER, CREATIVE }
 
     private static final int BAG_GRID_COLS = 6;
@@ -72,6 +73,9 @@ public class CharacterMenuScreen extends Screen {
 
     private String selectedCharId;
     private Tab activeTab = Tab.OVERVIEW;
+    private WeaponSubTab weaponSubTab = WeaponSubTab.EQUIP_UPGRADE;
+    private int weaponEnchantCatIdx = 0; // 0=All, 1=Core, 2=Flow, 3=Elem, 4=Tact
+    private int weaponEnchantScroll = 0;
     private ArtifactSubTab artifactSubTab = ArtifactSubTab.EQUIP;
     private int rosterPage = 0;
     private int elementFilterIdx = 0;
@@ -428,79 +432,176 @@ public class CharacterMenuScreen extends Screen {
             }
             case WEAPONS -> {
                 WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
-                if (eq != null) {
-                    int btnRowY = bodyY + 41;
-                    int gap = 3;
-                    int innerW = contentW - 6;
-                    int w1 = innerW * 24 / 100;
-                    int w2 = innerW * 25 / 100;
-                    int w3 = innerW * 27 / 100;
-                    int w4 = innerW - w1 - w2 - w3 - gap * 3;
+                int subGap = 4;
+                int subW = (contentW - subGap) / 2;
+                addRenderableWidget(Button.builder(Component.literal("1. Equip & Upgrade"), b -> {
+                    weaponSubTab = WeaponSubTab.EQUIP_UPGRADE;
+                    rebuildMenu();
+                }).bounds(contentX, bodyY, subW, 16).build());
+                addRenderableWidget(Button.builder(Component.literal("2. Enchant Weapon (40)"), b -> {
+                    weaponSubTab = WeaponSubTab.ENCHANT;
+                    rebuildMenu();
+                }).bounds(contentX + subW + subGap, bodyY, contentW - subW - subGap, 16).build());
 
-                    IconActionButton lvGlow = new IconActionButton(contentX + 3, btnRowY, w1, 17,
-                            "+5 Glow", Items.GLOWSTONE_DUST, null,
-                            () -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5));
-                    if (eq.level >= 90 || eq.canAscend()) lvGlow.active = false;
-                    addRenderableWidget(lvGlow);
+                int sy = bodyY + 20;
+                if (weaponSubTab == WeaponSubTab.EQUIP_UPGRADE) {
+                    if (eq != null) {
+                        int btnRowY = sy + 43;
+                        int gap = 2;
+                        int innerW = contentW - 6;
+                        int w1 = innerW * 19 / 100;
+                        int w2 = innerW * 20 / 100;
+                        int w3 = innerW * 21 / 100;
+                        int w4 = innerW * 20 / 100;
+                        int w5 = innerW - w1 - w2 - w3 - w4 - gap * 4;
 
-                    IconActionButton lvAmeth = new IconActionButton(contentX + 3 + w1 + gap, btnRowY, w2, 17,
-                            "+6 Ameth", Items.AMETHYST_SHARD, null,
-                            () -> sendAction("LEVEL_WEAPON_AMETHYST", selectedCharId, eq.uuid.toString(), 6));
-                    if (eq.level >= 90 || eq.canAscend()) lvAmeth.active = false;
-                    addRenderableWidget(lvAmeth);
+                        IconActionButton lvGlow = new IconActionButton(contentX + 3, btnRowY, w1, 17,
+                                "+5 Glow", Items.GLOWSTONE_DUST, null,
+                                () -> sendAction("LEVEL_WEAPON", selectedCharId, eq.uuid.toString(), 5));
+                        if (eq.level >= 90 || eq.canAscend()) lvGlow.active = false;
+                        addRenderableWidget(lvGlow);
 
-                    String ascLbl = eq.canAscend() ? "★ Ascend!" : ("Asc " + eq.ascension + "/6");
-                    IconActionButton ascBtn = new IconActionButton(contentX + 3 + w1 + gap + w2 + gap, btnRowY, w3, 17,
-                            ascLbl, MinecraftProgressionMaterials.weaponAscensionMetal(eq.ascension), null,
-                            () -> sendAction("ASCEND_WEAPON", selectedCharId, eq.uuid.toString(), 0));
-                    if (!eq.canAscend()) ascBtn.active = false;
-                    addRenderableWidget(ascBtn);
+                        IconActionButton lvAmeth = new IconActionButton(contentX + 3 + w1 + gap, btnRowY, w2, 17,
+                                "+6 Ameth", Items.AMETHYST_SHARD, null,
+                                () -> sendAction("LEVEL_WEAPON_AMETHYST", selectedCharId, eq.uuid.toString(), 6));
+                        if (eq.level >= 90 || eq.canAscend()) lvAmeth.active = false;
+                        addRenderableWidget(lvAmeth);
 
-                    int dupes = countUnequippedWeaponDupes(data, eq);
-                    String refLbl = eq.refinement >= 5 ? "Max R5" : ("R" + eq.refinement + "->" + (eq.refinement + 1) + " (" + dupes + ")");
-                    IconActionButton refBtn = new IconActionButton(contentX + 3 + w1 + gap + w2 + gap + w3 + gap, btnRowY, w4, 17,
-                            refLbl, null, CharacterSkinManager.getWeaponIcon(eq.weaponId),
-                            () -> sendAction("REFINE_WEAPON", selectedCharId, eq.uuid.toString(), 1));
-                    if (eq.refinement >= 5) refBtn.active = false;
-                    addRenderableWidget(refBtn);
-                }
+                        IconActionButton feedBtn = new IconActionButton(contentX + 3 + w1 + gap + w2 + gap, btnRowY, w3, 17,
+                                "Feed 3-4★", Items.ANVIL, null,
+                                () -> sendAction("AUTO_FEED_WEAPON_FODDER", selectedCharId, eq.uuid.toString(), 4));
+                        if (eq.level >= 90 || eq.canAscend()) feedBtn.active = false;
+                        addRenderableWidget(feedBtn);
 
-                List<WeaponInstance> compatible = sortedCompatibleWeapons(data, ci);
-                int rowY = bodyY + 77;
-                int rowStep = 19;
-                int visibleSlots = Math.max(3, Math.min(6, (assignY - 4 - rowY) / rowStep));
-                int maxShow = Math.min(visibleSlots, compatible.size());
-                int start = Math.max(0, Math.min(listScroll, Math.max(0, compatible.size() - visibleSlots)));
-                boolean needsScroll = compatible.size() > visibleSlots;
-                int listBtnX = contentX + 40; // Room for 19px weapon icon + 17px owner portrait badge!
-                int listBtnW = contentW - 40 - (needsScroll ? 22 : 0);
+                        String ascLbl = eq.canAscend() ? "★ Ascend!" : ("Asc " + eq.ascension + "/6");
+                        IconActionButton ascBtn = new IconActionButton(contentX + 3 + w1 + gap + w2 + gap + w3 + gap, btnRowY, w4, 17,
+                                ascLbl, MinecraftProgressionMaterials.weaponAscensionMetal(eq.ascension), null,
+                                () -> sendAction("ASCEND_WEAPON", selectedCharId, eq.uuid.toString(), 0));
+                        if (!eq.canAscend()) ascBtn.active = false;
+                        addRenderableWidget(ascBtn);
 
-                for (int i = 0; i < maxShow; i++) {
-                    WeaponInstance w = compatible.get(start + i);
-                    WeaponDef wDef = w.def();
-                    String ownerId = ownerIdOfWeapon(data, w.uuid);
-                    boolean equippedHere = ci.characterId.equals(ownerId);
-                    String ownerTag = ownerId.isEmpty() ? ""
-                            : (equippedHere ? "[EQ] " : "[" + shortCharName(CharacterRegistry.get(ownerId).displayName()) + "] ");
-                    String prefix = ownerTag + wDef.rarity() + "★ ";
-                    String suffix = " Lv." + w.level + "/" + w.maxLevelForAscension() + " R" + w.refinement;
-                    String btnTxt = prefix + wDef.displayName() + suffix;
-                    Button wBtn = Button.builder(Component.literal(btnTxt),
-                                    b -> sendAction("EQUIP_WEAPON", selectedCharId, w.uuid.toString(), 0))
-                            .bounds(listBtnX, rowY + i * rowStep, listBtnW, 17).build();
-                    if (equippedHere) wBtn.active = false;
-                    addRenderableWidget(wBtn);
-                }
-                if (needsScroll) {
-                    int scrollX = contentX + contentW - 20;
-                    addRenderableWidget(Button.builder(Component.literal("^"), b -> {
-                        listScroll = Math.max(0, listScroll - 3);
-                        rebuildMenu();
-                    }).bounds(scrollX, rowY, 20, 17).build());
-                    addRenderableWidget(Button.builder(Component.literal("v"), b -> {
-                        listScroll = Math.min(compatible.size() - 1, listScroll + 3);
-                        rebuildMenu();
-                    }).bounds(scrollX, rowY + (visibleSlots - 1) * rowStep, 20, 17).build());
+                        int dupes = countUnequippedWeaponDupes(data, eq);
+                        String refLbl = eq.refinement >= 5 ? "Max R5" : ("R" + eq.refinement + "->" + (eq.refinement + 1) + "(" + dupes + ")");
+                        IconActionButton refBtn = new IconActionButton(contentX + 3 + w1 + gap + w2 + gap + w3 + gap + w4 + gap, btnRowY, w5, 17,
+                                refLbl, null, CharacterSkinManager.getWeaponIcon(eq.weaponId),
+                                () -> sendAction("REFINE_WEAPON", selectedCharId, eq.uuid.toString(), 1));
+                        if (eq.refinement >= 5) refBtn.active = false;
+                        addRenderableWidget(refBtn);
+                    }
+
+                    List<WeaponInstance> compatible = sortedCompatibleWeapons(data, ci);
+                    int rowY = sy + 77;
+                    int rowStep = 19;
+                    int visibleSlots = Math.max(2, Math.min(5, (assignY - 4 - rowY) / rowStep));
+                    int maxShow = Math.min(visibleSlots, compatible.size());
+                    int start = Math.max(0, Math.min(listScroll, Math.max(0, compatible.size() - visibleSlots)));
+                    boolean needsScroll = compatible.size() > visibleSlots;
+                    int listBtnX = contentX + 40;
+                    int listBtnW = contentW - 40 - (needsScroll ? 22 : 0);
+
+                    for (int i = 0; i < maxShow; i++) {
+                        WeaponInstance w = compatible.get(start + i);
+                        WeaponDef wDef = w.def();
+                        String ownerId = ownerIdOfWeapon(data, w.uuid);
+                        boolean equippedHere = ci.characterId.equals(ownerId);
+                        String ownerTag = ownerId.isEmpty() ? ""
+                                : (equippedHere ? "[EQ] " : "[" + shortCharName(CharacterRegistry.get(ownerId).displayName()) + "] ");
+                        String enchTag = w.enchantments.isEmpty() ? "" : (" ✦" + w.enchantments.size());
+                        String btnTxt = ownerTag + wDef.rarity() + "★ " + wDef.displayName()
+                                + " Lv." + w.level + "/" + w.maxLevelForAscension() + " R" + w.refinement + enchTag;
+                        Button wBtn = Button.builder(Component.literal(btnTxt),
+                                        b -> sendAction("EQUIP_WEAPON", selectedCharId, w.uuid.toString(), 0))
+                                .bounds(listBtnX, rowY + i * rowStep, listBtnW, 17).build();
+                        if (equippedHere) wBtn.active = false;
+                        addRenderableWidget(wBtn);
+                    }
+                    if (needsScroll) {
+                        int scrollX = contentX + contentW - 20;
+                        addRenderableWidget(Button.builder(Component.literal("^"), b -> {
+                            listScroll = Math.max(0, listScroll - 3);
+                            rebuildMenu();
+                        }).bounds(scrollX, rowY, 20, 17).build());
+                        addRenderableWidget(Button.builder(Component.literal("v"), b -> {
+                            listScroll = Math.min(compatible.size() - 1, listScroll + 3);
+                            rebuildMenu();
+                        }).bounds(scrollX, rowY + (visibleSlots - 1) * rowStep, 20, 17).build());
+                    }
+                } else {
+                    // === WEAPON SUB-TAB 2: ENCHANT WEAPON (40 ENCHANTMENTS ACROSS 4 SLOTS) ===
+                    int wl = data.getWorldLevel();
+                    if (eq != null) {
+                        // 4 Active Category Slot remove buttons `[×]` along top summary bar
+                        var cats = com.genshincraft.enchantment.GenshinWeaponEnchantment.Category.values();
+                        int eSlotGap = 3;
+                        int eSlotW = (contentW - 6 - eSlotGap * 3) / 4;
+                        for (int cIdx = 0; cIdx < cats.length; cIdx++) {
+                            var cat = cats[cIdx];
+                            var activeEnch = findActiveEnchantInCategory(eq, cat);
+                            if (activeEnch != null) {
+                                int sx = contentX + 3 + cIdx * (eSlotW + eSlotGap);
+                                addRenderableWidget(Button.builder(Component.literal("×"), b ->
+                                        sendAction("REMOVE_GENSHIN_WEAPON_ENCHANT", selectedCharId,
+                                                eq.uuid.toString() + "|" + activeEnch.id, 0))
+                                        .bounds(sx + eSlotW - 14, sy + 20, 14, 14).build());
+                            }
+                        }
+                    }
+
+                    // 5 Category filter buttons: All / Core / Flow / Elem / Tact
+                    String[] catLabels = {"All(40)", "Core(10)", "Flow(10)", "Elem(10)", "Tact(10)"};
+                    int catY = sy + 39;
+                    int catGap = 2;
+                    int catW = (contentW - catGap * (catLabels.length - 1)) / catLabels.length;
+                    for (int i = 0; i < catLabels.length; i++) {
+                        final int idx = i;
+                        int cx = contentX + i * (catW + catGap);
+                        int cw = (i == catLabels.length - 1) ? (contentX + contentW - cx) : catW;
+                        Button cb = Button.builder(Component.literal(catLabels[i]), b -> {
+                            weaponEnchantCatIdx = idx;
+                            weaponEnchantScroll = 0;
+                            rebuildMenu();
+                        }).bounds(cx, catY, cw, 15).build();
+                        if (weaponEnchantCatIdx == idx) cb.active = false;
+                        addRenderableWidget(cb);
+                    }
+
+                    List<com.genshincraft.enchantment.GenshinWeaponEnchantment> filteredEnchs = filteredWeaponEnchantments();
+                    int eListY = sy + 57;
+                    int rowH = 26;
+                    int visibleRows = Math.max(2, Math.min(5, (assignY - 4 - eListY) / rowH));
+                    int maxScroll = Math.max(0, filteredEnchs.size() - visibleRows);
+                    weaponEnchantScroll = Math.max(0, Math.min(weaponEnchantScroll, maxScroll));
+                    boolean needsScroll = filteredEnchs.size() > visibleRows;
+                    int btnW = 58;
+                    int actBtnX = contentX + contentW - btnW - (needsScroll ? 22 : 2);
+
+                    for (int i = 0; i < Math.min(visibleRows, filteredEnchs.size()); i++) {
+                        var ench = filteredEnchs.get(weaponEnchantScroll + i);
+                        int ry = eListY + i * rowH;
+                        int curLv = eq != null ? eq.getEnchantmentLevel(ench) : 0;
+                        int cap = ench.maxLevelForWorldLevel(wl);
+                        String lbl = (eq == null) ? "No Wep"
+                                : (curLv >= cap ? "MAX" : (curLv == 0 ? "Apply Lv.1" : ("+1 -> Lv." + (curLv + 1))));
+                        Button applyBtn = Button.builder(Component.literal(lbl), b -> {
+                            if (eq != null) {
+                                sendAction("ENCHANT_GENSHIN_WEAPON", selectedCharId, eq.uuid.toString() + "|" + ench.id, 0);
+                            }
+                        }).bounds(actBtnX, ry + 4, btnW, 17).build();
+                        if (eq == null || curLv >= cap) applyBtn.active = false;
+                        addRenderableWidget(applyBtn);
+                    }
+
+                    if (needsScroll) {
+                        int scrollX = contentX + contentW - 20;
+                        addRenderableWidget(Button.builder(Component.literal("^"), b -> {
+                            weaponEnchantScroll = Math.max(0, weaponEnchantScroll - 2);
+                            rebuildMenu();
+                        }).bounds(scrollX, eListY, 20, 17).build());
+                        addRenderableWidget(Button.builder(Component.literal("v"), b -> {
+                            weaponEnchantScroll = Math.min(maxScroll, weaponEnchantScroll + 2);
+                            rebuildMenu();
+                        }).bounds(scrollX, eListY + Math.max(1, visibleRows - 1) * rowH + 4, 20, 17).build());
+                    }
                 }
             }
             case ARTIFACTS -> {
@@ -1149,7 +1250,9 @@ public class CharacterMenuScreen extends Screen {
             g.text(font, lockBanner, bx + 5, by + 2, 0xFFFF9977, true);
         }
 
-        MenuTextRenderer.drawFit(g, font, "Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ")",
+        int wlVal = data.getWorldLevel();
+        String rosterHdr = "Roster (" + data.roster.size() + "/" + CharacterRegistry.count() + ") · WL " + wlVal;
+        MenuTextRenderer.drawFit(g, font, rosterHdr,
                 left + 7, top + 7, SIDEBAR_CONTENT_W, 0xFFFFD966, true);
 
         // Element filter icon beside filter button when filtering by a specific Element
@@ -1333,27 +1436,62 @@ public class CharacterMenuScreen extends Screen {
         MenuTextRenderer.drawFit(g, font, resLine, x, my + 40, w, 0xFFFFD966, false);
     }
 
+    private List<com.genshincraft.enchantment.GenshinWeaponEnchantment> filteredWeaponEnchantments() {
+        if (weaponEnchantCatIdx <= 0) {
+            return com.genshincraft.enchantment.GenshinWeaponEnchantment.byCategory(null);
+        }
+        var cats = com.genshincraft.enchantment.GenshinWeaponEnchantment.Category.values();
+        int idx = Math.max(0, Math.min(cats.length - 1, weaponEnchantCatIdx - 1));
+        return com.genshincraft.enchantment.GenshinWeaponEnchantment.byCategory(cats[idx]);
+    }
+
+    private com.genshincraft.enchantment.GenshinWeaponEnchantment findActiveEnchantInCategory(
+            WeaponInstance eq, com.genshincraft.enchantment.GenshinWeaponEnchantment.Category cat) {
+        if (eq == null || cat == null) return null;
+        for (var e : eq.enchantments.entrySet()) {
+            if (e.getValue() == null || e.getValue() <= 0) continue;
+            var ge = com.genshincraft.enchantment.GenshinWeaponEnchantment.fromId(e.getKey());
+            if (ge != null && ge.category == cat) return ge;
+        }
+        return null;
+    }
+
     private void renderWeapons(GuiGraphicsExtractor g, int x, int y, int w, int assignY,
                                PlayerGenshinData data, CharacterInstance ci, CharacterDef def) {
+        // Sub-tab active indicator underline
+        int subGap = 4;
+        int subW = (w - subGap) / 2;
+        int activeSubX = (weaponSubTab == WeaponSubTab.EQUIP_UPGRADE) ? x : (x + subW + subGap);
+        int activeSubW = (weaponSubTab == WeaponSubTab.EQUIP_UPGRADE) ? subW : (w - subW - subGap);
+        g.fill(activeSubX, y + 16, activeSubX + activeSubW, y + 18, 0xFFFFD740);
+
+        int sy = y + 20;
         WeaponInstance eq = ci.equippedWeaponUuid == null ? null : data.weapons.get(ci.equippedWeaponUuid);
-        int cardH = 60;
+        int wl = data.getWorldLevel();
+
+        if (weaponSubTab == WeaponSubTab.ENCHANT) {
+            renderWeaponEnchantSubTab(g, x, sy, w, assignY, data, eq, wl);
+            return;
+        }
+
+        int cardH = 62;
         int rarCol = eq == null ? 0xFF666677
                 : (eq.def().rarity() == 5 ? 0xFFFFD740 : (eq.def().rarity() == 4 ? 0xFFC074FF : 0xFF55BBFF));
-        g.fill(x, y, x + w, y + cardH, 0xCC1A2134);
-        g.outline(x, y, w, cardH, rarCol);
+        g.fill(x, sy, x + w, sy + cardH, 0xCC1A2134);
+        g.outline(x, sy, w, cardH, rarCol);
 
         if (eq != null) {
             WeaponDef wDef = eq.def();
-            drawRarityIconFrame(g, x + 3, y + 2, 36, wDef.rarity(), CharacterSkinManager.getWeaponIcon(wDef.id()), rarCol);
+            drawRarityIconFrame(g, x + 3, sy + 2, 36, wDef.rarity(), CharacterSkinManager.getWeaponIcon(wDef.id()), rarCol);
 
             int textW = w - 46;
             MenuTextRenderer.drawFit(g, font, wDef.displayName() + " (" + wDef.rarity() + "★ " + wDef.weaponType().displayName() + ") · On " + shortCharName(def.displayName()),
-                    x + 43, y + 4, textW, rarCol, true);
+                    x + 43, sy + 3, textW, rarCol, true);
             MenuTextRenderer.drawFit(g, font, String.format("Lv.%d/%d (Asc %d/6) · R%d · ATK +%.1f · %s %s",
                     eq.level, eq.maxLevelForAscension(), eq.ascension, eq.refinement,
                     wDef.baseAtkAt(eq.level, eq.ascension),
                     wDef.secondaryStat().label(), wDef.secondaryStat().formatValue(wDef.secondaryAt(eq.level))),
-                    x + 43, y + 15, textW, 0xFFCCEEFF, false);
+                    x + 43, sy + 14, textW, 0xFFCCEEFF, false);
             if (eq.canAscend()) {
                 String ascReq = "★ Ascend: " + MinecraftProgressionMaterials.weaponAscensionMetalCost(eq.ascension) + " "
                         + MinecraftProgressionMaterials.weaponAscensionMetalName(eq.ascension) + " + "
@@ -1361,12 +1499,15 @@ public class CharacterMenuScreen extends Screen {
                         + MinecraftProgressionMaterials.weaponAscensionDropCost(eq.ascension) + " "
                         + MinecraftProgressionMaterials.weaponAscensionDropName(wDef.weaponType()) + " + "
                         + GoldMoraEconomy.formatMora(MinecraftProgressionMaterials.weaponAscensionMoraCost(eq.ascension)) + " Mora";
-                InlineIconTextRenderer.draw(g, font, ascReq, x + 43, y + 26, textW, 0xFFFFE066, true, 10);
+                InlineIconTextRenderer.draw(g, font, ascReq, x + 43, sy + 25, textW, 0xFFFFE066, true, 10);
+            } else if (!eq.enchantments.isEmpty()) {
+                MenuTextRenderer.drawFit(g, font, "✦ Enchants: " + eq.enchantmentsSummary(), x + 43, sy + 24, textW, 0xFFD9B8FF, false);
+                MenuTextRenderer.drawFit(g, font, "Passive: " + wDef.passiveDesc(), x + 43, sy + 33, textW, 0xFFB8C4D8, false);
             } else {
-                MenuTextRenderer.drawWrappedNoEllipsis(g, font, "Passive: " + wDef.passiveDesc(), x + 43, y + 25, textW, 2, 7, 0xFFB8C4D8, false);
+                MenuTextRenderer.drawWrappedNoEllipsis(g, font, "Passive: " + wDef.passiveDesc(), x + 43, sy + 24, textW, 2, 7, 0xFFB8C4D8, false);
             }
         } else {
-            g.text(font, "No weapon equipped — click one below to equip!", x + 6, y + 14, 0xFFFF8888, true);
+            g.text(font, "No weapon equipped — click one below to equip!", x + 6, sy + 14, 0xFFFF8888, true);
         }
 
         int glowCount = (this.minecraft != null && this.minecraft.player != null)
@@ -1376,17 +1517,17 @@ public class CharacterMenuScreen extends Screen {
         int emCount = (this.minecraft != null && this.minecraft.player != null)
                 ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.EMERALD) : 0;
         List<WeaponInstance> compatible = sortedCompatibleWeapons(data, ci);
-        String wepHdr = "Your " + def.weaponType().displayName() + "s (" + compatible.size() + ") — Equip:";
+        String wepHdr = "Your " + def.weaponType().displayName() + "s (" + compatible.size() + ") · 5★ Fodder Protected:";
         int wepHdrMaxW = Math.max(85, w - 135);
-        MenuTextRenderer.drawFit(g, font, wepHdr, x, y + 65, wepHdrMaxW, 0xFFFFD966, true);
+        MenuTextRenderer.drawFit(g, font, wepHdr, x, sy + 66, wepHdrMaxW, 0xFFFFD966, true);
         int matX = x + Math.min(wepHdrMaxW, font.width(wepHdr)) + 6;
-        matX = drawItemMatChip(g, matX, y + 63, Items.GLOWSTONE_DUST, String.valueOf(glowCount), 0xFFFFE077, x + w);
-        matX = drawItemMatChip(g, matX, y + 63, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
-        drawItemMatChip(g, matX, y + 63, Items.EMERALD, String.valueOf(emCount), 0xFF55FF88, x + w);
+        matX = drawItemMatChip(g, matX, sy + 64, Items.GLOWSTONE_DUST, String.valueOf(glowCount), 0xFFFFE077, x + w);
+        matX = drawItemMatChip(g, matX, sy + 64, Items.AMETHYST_SHARD, String.valueOf(amCount), 0xFFD499FF, x + w);
+        drawItemMatChip(g, matX, sy + 64, Items.EMERALD, String.valueOf(emCount), 0xFF55FF88, x + w);
 
-        int rowY = y + 77;
+        int rowY = sy + 77;
         int rowStep = 19;
-        int visibleSlots = Math.max(3, Math.min(6, (assignY - 4 - rowY) / rowStep));
+        int visibleSlots = Math.max(2, Math.min(5, (assignY - 4 - rowY) / rowStep));
         int maxShow = Math.min(visibleSlots, compatible.size());
         int start = Math.max(0, Math.min(listScroll, Math.max(0, compatible.size() - visibleSlots)));
         for (int i = 0; i < maxShow; i++) {
@@ -1398,8 +1539,82 @@ public class CharacterMenuScreen extends Screen {
             drawRarityIconFrame(g, x, iconY - 1, 19, wep.def().rarity(),
                     CharacterSkinManager.getWeaponIcon(wep.weaponId),
                     eqHere ? 0xFF88FF99 : wCol);
-            // Crisp mini Character Portrait badge showing EXACTLY who equips this weapon!
             drawEquipOwnerBadge(g, x + 21, iconY, ownerId, eqHere);
+        }
+    }
+
+    private void renderWeaponEnchantSubTab(GuiGraphicsExtractor g, int x, int sy, int w, int assignY,
+                                           PlayerGenshinData data, WeaponInstance eq, int wl) {
+        int topH = 36;
+        int rarCol = eq == null ? 0xFF666677 : rarityBorderColor(eq.def().rarity());
+        g.fill(x, sy, x + w, sy + topH, 0xCC181B30);
+        g.outline(x, sy, w, topH, rarCol);
+
+        int playerXp = (this.minecraft != null && this.minecraft.player != null)
+                ? com.genshincraft.enchantment.AnvilAndXpRules.getPlayerCurrentXp(this.minecraft.player) : 0;
+        int lapisCount = (this.minecraft != null && this.minecraft.player != null)
+                ? GenshinServerHandler.countItem(this.minecraft.player.getInventory(), Items.LAPIS_LAZULI) : 0;
+        int maxCap = com.genshincraft.progression.WorldLevelProgression.effectiveGenshinWeaponEnchantMaxLevel(5, wl);
+
+        String topHdr = eq == null
+                ? "Equip a weapon first to enchant it!"
+                : ("✦ " + eq.def().displayName() + " · WL " + wl + " (Cap Lv." + maxCap + ") · XP: " + playerXp + " · Lapis: " + lapisCount);
+        MenuTextRenderer.drawFit(g, font, topHdr, x + 5, sy + 4, w - 10, eq == null ? 0xFFFF8888 : 0xFFFFE47A, true);
+
+        // 4 Category Active Slot Chips (Core / Flow / Elem / Tact)
+        var cats = com.genshincraft.enchantment.GenshinWeaponEnchantment.Category.values();
+        int slotGap = 3;
+        int slotW = (w - 6 - slotGap * 3) / 4;
+        for (int cIdx = 0; cIdx < cats.length; cIdx++) {
+            var cat = cats[cIdx];
+            int sx = x + 3 + cIdx * (slotW + slotGap);
+            var active = findActiveEnchantInCategory(eq, cat);
+            g.fill(sx, sy + 19, sx + slotW, sy + 34, active != null ? 0xCC241C3C : 0x99121622);
+            g.outline(sx, sy + 19, slotW, 15, active != null ? cat.argbColor : 0x55505A72);
+            String label = active != null
+                    ? (cat.shortLabel + ": " + active.formatNameWithLevel(eq.getEnchantmentLevel(active)))
+                    : (cat.shortLabel + ": Empty");
+            int textMaxW = active != null ? (slotW - 18) : (slotW - 6);
+            MenuTextRenderer.drawFit(g, font, label, sx + 3, sy + 23, textMaxW,
+                    active != null ? cat.argbColor : 0xFF8892AA, false);
+        }
+
+        // Render Scrollable List of 40 Genshin Weapon Enchantments
+        List<com.genshincraft.enchantment.GenshinWeaponEnchantment> filtered = filteredWeaponEnchantments();
+        int listY = sy + 57;
+        int rowH = 26;
+        int visibleRows = Math.max(2, Math.min(5, (assignY - 4 - listY) / rowH));
+        int maxScroll = Math.max(0, filtered.size() - visibleRows);
+        weaponEnchantScroll = Math.max(0, Math.min(weaponEnchantScroll, maxScroll));
+        boolean needsScroll = filtered.size() > visibleRows;
+        int rowW = w - (needsScroll ? 22 : 0);
+
+        for (int i = 0; i < Math.min(visibleRows, filtered.size()); i++) {
+            var ench = filtered.get(weaponEnchantScroll + i);
+            int ry = listY + i * rowH;
+            int curLv = eq != null ? eq.getEnchantmentLevel(ench) : 0;
+            int cap = ench.maxLevelForWorldLevel(wl);
+            boolean activeOnWep = curLv > 0;
+            g.fill(x, ry, x + rowW, ry + rowH - 2, activeOnWep ? 0xCC241C3A : 0xBB151A2B);
+            g.outline(x, ry, rowW, rowH - 2, activeOnWep ? ench.argbColor : 0x55445068);
+
+            // Category tag pill
+            g.fill(x + 2, ry + 3, x + 28, ry + 13, 0xCC101420);
+            g.outline(x + 2, ry + 3, 26, 10, ench.category.argbColor);
+            MenuTextRenderer.drawFit(g, font, ench.category.shortLabel, x + 4, ry + 5, 22, ench.category.argbColor, false);
+
+            int textX = x + 31;
+            int textW = rowW - 94;
+            int nextLv = Math.min(cap, curLv + 1);
+            String titleLine = ench.displayName + " [Lv." + curLv + "/" + cap + "]"
+                    + (curLv < cap
+                    ? (" · " + com.genshincraft.enchantment.GenshinWeaponEnchantment.xpPointCostForNextLevel(nextLv) + "XP "
+                    + com.genshincraft.enchantment.GenshinWeaponEnchantment.lapisCostForNextLevel(nextLv) + "L "
+                    + GoldMoraEconomy.formatMora(com.genshincraft.enchantment.GenshinWeaponEnchantment.moraCostForNextLevel(nextLv)) + "M")
+                    : " · MAXED");
+            MenuTextRenderer.drawFit(g, font, titleLine, textX, ry + 3, textW,
+                    activeOnWep ? ench.argbColor : 0xFFF0F4FF, true);
+            MenuTextRenderer.drawFit(g, font, ench.description, textX, ry + 14, textW, 0xFFB8C8DF, false);
         }
     }
 
@@ -2551,12 +2766,21 @@ public class CharacterMenuScreen extends Screen {
                     return true;
                 }
             } else if (activeTab == Tab.WEAPONS && data != null) {
-                CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
-                int count = sortedCompatibleWeapons(data, ci).size();
-                if (count > 3) {
-                    listScroll = Math.max(0, Math.min(count - 1, listScroll + dir));
-                    rebuildMenu();
-                    return true;
+                if (weaponSubTab == WeaponSubTab.ENCHANT) {
+                    int count = filteredWeaponEnchantments().size();
+                    if (count > 2) {
+                        weaponEnchantScroll = Math.max(0, Math.min(count - 1, weaponEnchantScroll + dir));
+                        rebuildMenu();
+                        return true;
+                    }
+                } else {
+                    CharacterInstance ci = data.roster.getOrDefault(selectedCharId, data.getActiveCharacter());
+                    int count = sortedCompatibleWeapons(data, ci).size();
+                    if (count > 2) {
+                        listScroll = Math.max(0, Math.min(count - 1, listScroll + dir));
+                        rebuildMenu();
+                        return true;
+                    }
                 }
             }
         }

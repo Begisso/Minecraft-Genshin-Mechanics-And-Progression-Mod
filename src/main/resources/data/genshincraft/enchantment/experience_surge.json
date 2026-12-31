@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.experience_surge"
+                    },
+    "max_cost":  {
+                     "base":  42,
+                     "per_level_above_first":  9
+                 },
+    "max_level":  5,
+    "min_cost":  {
+                     "base":  10,
+                     "per_level_above_first":  9
+                 },
+    "primary_items":  "#minecraft:enchantable/mining",
+    "slots":  [
+                  "mainhand"
+              ],
+    "supported_items":  "#minecraft:enchantable/durability",
+    "weight":  4
+}

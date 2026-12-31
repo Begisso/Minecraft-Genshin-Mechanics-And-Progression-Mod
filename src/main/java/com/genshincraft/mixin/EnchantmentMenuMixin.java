@@ -3,8 +3,8 @@ package com.genshincraft.mixin;
 import com.genshincraft.enchantment.AnvilAndXpRules;
 import com.genshincraft.enchantment.EnchantingTableRules;
 import com.genshincraft.enchantment.EnchantmentTableAccess;
+import com.genshincraft.progression.WorldLevelProgression;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.IdMap;
@@ -27,7 +27,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,9 +41,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 /**
- * Supports 30 bookshelves on the Enchanting Table and lets players choose the first 2 enchantments
- * once surrounded by 30 valid bookshelves, syncing bookshelf count, player choices, and dual clues
- * cleanly via vanilla {@code DataSlot}s!
+ * Supports 30 bookshelves on the Enchanting Table:
+ * - Fresh Enchanting: Choose the first 2 enchantments directly at 30 books, spending flat XP points!
+ * - Tier Upgrading (30 Books): Place ALREADY-ENCHANTED gear (or Enchanted Books) into the table to upgrade
+ *   existing enchantment tiers up to {@code baseMax + World Level}, preserving all other enchantments!
  */
 @Mixin(EnchantmentMenu.class)
 public abstract class EnchantmentMenuMixin extends AbstractContainerMenu implements EnchantmentTableAccess {
@@ -85,7 +86,16 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
     public abstract void slotsChanged(Container container);
 
     @Unique
+    private Player genshincraft$ownerPlayer;
+
+    @Unique
     private final DataSlot genshincraft$bookshelfCount = DataSlot.standalone();
+
+    @Unique
+    private final DataSlot genshincraft$worldLevel = DataSlot.standalone();
+
+    @Unique
+    private final DataSlot genshincraft$tierUpgradeMode = DataSlot.standalone();
 
     @Unique
     private final DataSlot genshincraft$chosenEnchant1 = DataSlot.standalone();
@@ -108,11 +118,16 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
             at = @At("TAIL")
     )
     private void genshincraft$registerDualChoiceDataSlots(int containerId, Inventory inv, ContainerLevelAccess access, CallbackInfo ci) {
+        this.genshincraft$ownerPlayer = inv.player;
         this.genshincraft$bookshelfCount.set(0);
+        this.genshincraft$worldLevel.set(WorldLevelProgression.getWorldLevel(inv.player));
+        this.genshincraft$tierUpgradeMode.set(0);
         this.genshincraft$chosenEnchant1.set(-1);
         this.genshincraft$chosenEnchant2.set(-1);
 
         this.addDataSlot(this.genshincraft$bookshelfCount);
+        this.addDataSlot(this.genshincraft$worldLevel);
+        this.addDataSlot(this.genshincraft$tierUpgradeMode);
         this.addDataSlot(this.genshincraft$chosenEnchant1);
         this.addDataSlot(this.genshincraft$chosenEnchant2);
         this.addDataSlot(DataSlot.shared(this.genshincraft$secondEnchantClue, 0));
@@ -122,14 +137,25 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
         this.addDataSlot(DataSlot.shared(this.genshincraft$secondLevelClue, 1));
         this.addDataSlot(DataSlot.shared(this.genshincraft$secondLevelClue, 2));
 
-        // Immediately count surrounding bookshelves so the 30-book badge & dual chooser appear as soon as the table opens!
-        this.access.execute((level, pos) -> this.genshincraft$bookshelfCount.set(
-                EnchantingTableRules.countValidBookshelves(level, pos)));
+        this.access.execute((level, pos) -> {
+            this.genshincraft$bookshelfCount.set(EnchantingTableRules.countValidBookshelves(level, pos));
+            this.genshincraft$worldLevel.set(WorldLevelProgression.getWorldLevel(this.genshincraft$ownerPlayer));
+        });
     }
 
     @Override
     public int genshincraft$getBookshelfCount() {
         return this.genshincraft$bookshelfCount.get();
+    }
+
+    @Override
+    public int genshincraft$getWorldLevel() {
+        return this.genshincraft$worldLevel.get();
+    }
+
+    @Override
+    public boolean genshincraft$isTierUpgradeMode() {
+        return this.genshincraft$tierUpgradeMode.get() != 0;
     }
 
     @Override
@@ -157,7 +183,9 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
         if (choiceSlot != 0 && choiceSlot != 1) return;
         this.access.execute((level, pos) -> {
             int books = EnchantingTableRules.countValidBookshelves(level, pos);
+            int wl = WorldLevelProgression.getWorldLevel(this.genshincraft$ownerPlayer);
             this.genshincraft$bookshelfCount.set(books);
+            this.genshincraft$worldLevel.set(wl);
             if (!EnchantingTableRules.canChooseTwoEnchantments(books)) {
                 this.genshincraft$chosenEnchant1.set(-1);
                 this.genshincraft$chosenEnchant2.set(-1);
@@ -165,32 +193,49 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
                 return;
             }
             ItemStack item = this.enchantSlots.getItem(0);
+            boolean upgradeMode = EnchantingTableRules.isUpgradeableEnchantedGear(item, books, wl);
             int validatedId = -1;
-            if (enchantRegistryId >= 0 && !item.isEmpty() && item.isEnchantable()) {
-                Holder<Enchantment> h = EnchantingTableRules.resolveValidChosenHolder(
-                        level.registryAccess(), item, enchantRegistryId);
-                if (h != null) {
-                    validatedId = enchantRegistryId;
+            if (enchantRegistryId >= 0 && !item.isEmpty()) {
+                if (upgradeMode) {
+                    if (EnchantingTableRules.resolveValidUpgradeChosenHolder(level.registryAccess(), item, wl, enchantRegistryId) != null) {
+                        validatedId = enchantRegistryId;
+                    }
+                } else if (item.isEnchantable()) {
+                    if (EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, enchantRegistryId) != null) {
+                        validatedId = enchantRegistryId;
+                    }
                 }
             }
+
             if (choiceSlot == 0) {
                 this.genshincraft$chosenEnchant1.set(validatedId);
-                // Clear choice #2 if now duplicate or mutually incompatible with new choice #1
                 int otherId = this.genshincraft$chosenEnchant2.get();
                 if (validatedId >= 0 && otherId >= 0) {
-                    Holder<Enchantment> h1 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, validatedId);
-                    Holder<Enchantment> h2 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, otherId);
-                    if (h1 == null || h2 == null || h1.equals(h2) || !Enchantment.areCompatible(h1, h2)) {
-                        this.genshincraft$chosenEnchant2.set(-1);
+                    if (upgradeMode) {
+                        if (validatedId == otherId) {
+                            this.genshincraft$chosenEnchant2.set(-1);
+                        }
+                    } else {
+                        Holder<Enchantment> h1 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, validatedId);
+                        Holder<Enchantment> h2 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, otherId);
+                        if (h1 == null || h2 == null || h1.equals(h2) || !Enchantment.areCompatible(h1, h2)) {
+                            this.genshincraft$chosenEnchant2.set(-1);
+                        }
                     }
                 }
             } else {
                 int firstId = this.genshincraft$chosenEnchant1.get();
                 if (validatedId >= 0 && firstId >= 0) {
-                    Holder<Enchantment> h1 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, firstId);
-                    Holder<Enchantment> h2 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, validatedId);
-                    if (h1 != null && h2 != null && (h1.equals(h2) || !Enchantment.areCompatible(h1, h2))) {
-                        validatedId = -1;
+                    if (upgradeMode) {
+                        if (validatedId == firstId) {
+                            validatedId = -1;
+                        }
+                    } else {
+                        Holder<Enchantment> h1 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, firstId);
+                        Holder<Enchantment> h2 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), item, validatedId);
+                        if (h1 != null && h2 != null && (h1.equals(h2) || !Enchantment.areCompatible(h1, h2))) {
+                            validatedId = -1;
+                        }
                     }
                 }
                 this.genshincraft$chosenEnchant2.set(validatedId);
@@ -199,89 +244,164 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
         });
     }
 
-    @Inject(method = "slotsChanged", at = @At("TAIL"))
-    private void genshincraft$resetSecondCluesOnEmptyOrUnenchantable(Container container, CallbackInfo ci) {
-        if (container != this.enchantSlots) return;
-        ItemStack stack = container.getItem(0);
-        if (stack.isEmpty() || !stack.isEnchantable()) {
-            for (int i = 0; i < 3; i++) {
-                this.genshincraft$secondEnchantClue[i] = -1;
-                this.genshincraft$secondLevelClue[i] = -1;
-            }
-            this.genshincraft$chosenEnchant1.set(-1);
-            this.genshincraft$chosenEnchant2.set(-1);
-            this.access.execute((level, pos) -> this.genshincraft$bookshelfCount.set(
-                    EnchantingTableRules.countValidBookshelves(level, pos)));
-            this.broadcastChanges();
+    @Unique
+    private void genshincraft$clearTableState() {
+        for (int i = 0; i < 3; i++) {
+            this.costs[i] = 0;
+            this.enchantClue[i] = -1;
+            this.levelClue[i] = -1;
+            this.genshincraft$secondEnchantClue[i] = -1;
+            this.genshincraft$secondLevelClue[i] = -1;
         }
+        this.genshincraft$tierUpgradeMode.set(0);
+        this.genshincraft$chosenEnchant1.set(-1);
+        this.genshincraft$chosenEnchant2.set(-1);
     }
 
-    @Inject(method = "lambda$slotsChanged$0", at = @At("HEAD"), cancellable = true)
-    private void genshincraft$compute30BookCostsAndDualClues(ItemStack stack, Level level, BlockPos pos, CallbackInfo ci) {
-        IdMap<Holder<Enchantment>> idMap = level.registryAccess()
-                .lookupOrThrow(Registries.ENCHANTMENT)
-                .asHolderIdMap();
+    /**
+     * Unified slotsChanged override handling BOTH:
+     * 1) Fresh Enchanting (with 30-bookshelf dual choice)
+     * 2) 30-Bookshelf Tier Upgrading on ALREADY-ENCHANTED gear & Enchanted Books (where vanilla isEnchantable() is false!)
+     */
+    @Inject(method = "slotsChanged", at = @At("HEAD"), cancellable = true)
+    private void genshincraft$handleFreshAndTierUpgradeSlotsChanged(Container container, CallbackInfo ci) {
+        if (container != this.enchantSlots) return;
+        ItemStack stack = container.getItem(0);
 
-        int books = EnchantingTableRules.countValidBookshelves(level, pos);
-        this.genshincraft$bookshelfCount.set(books);
+        if (stack.isEmpty()) {
+            genshincraft$clearTableState();
+            this.access.execute((level, pos) -> {
+                this.genshincraft$bookshelfCount.set(EnchantingTableRules.countValidBookshelves(level, pos));
+                this.genshincraft$worldLevel.set(WorldLevelProgression.getWorldLevel(this.genshincraft$ownerPlayer));
+            });
+            this.broadcastChanges();
+            ci.cancel();
+            return;
+        }
 
-        boolean dualMode = EnchantingTableRules.canChooseTwoEnchantments(books);
-        if (!dualMode) {
-            this.genshincraft$chosenEnchant1.set(-1);
-            this.genshincraft$chosenEnchant2.set(-1);
-        } else {
-            // Auto-prune any choice that is no longer valid for the newly inserted item (e.g. swapped Sword -> Bow)
-            int c1 = this.genshincraft$chosenEnchant1.get();
-            if (c1 >= 0 && EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), stack, c1) == null) {
-                this.genshincraft$chosenEnchant1.set(-1);
-                c1 = -1;
-            }
-            int c2 = this.genshincraft$chosenEnchant2.get();
-            if (c2 >= 0) {
-                Holder<Enchantment> h2 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), stack, c2);
-                Holder<Enchantment> h1 = c1 >= 0 ? EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), stack, c1) : null;
-                if (h2 == null || (h1 != null && (h1.equals(h2) || !Enchantment.areCompatible(h1, h2)))) {
-                    this.genshincraft$chosenEnchant2.set(-1);
+        this.access.execute((level, pos) -> {
+            IdMap<Holder<Enchantment>> idMap = level.registryAccess()
+                    .lookupOrThrow(Registries.ENCHANTMENT)
+                    .asHolderIdMap();
+
+            int books = EnchantingTableRules.countValidBookshelves(level, pos);
+            int wl = WorldLevelProgression.getWorldLevel(this.genshincraft$ownerPlayer);
+            this.genshincraft$bookshelfCount.set(books);
+            this.genshincraft$worldLevel.set(wl);
+
+            boolean dualMode = EnchantingTableRules.canChooseTwoEnchantments(books);
+            boolean upgradeMode = EnchantingTableRules.isUpgradeableEnchantedGear(stack, books, wl);
+
+            if (upgradeMode) {
+                this.genshincraft$tierUpgradeMode.set(1);
+                // Auto-prune invalid upgrade choices
+                int c1 = this.genshincraft$chosenEnchant1.get();
+                if (c1 >= 0 && EnchantingTableRules.resolveValidUpgradeChosenHolder(level.registryAccess(), stack, wl, c1) == null) {
+                    this.genshincraft$chosenEnchant1.set(-1);
+                    c1 = -1;
                 }
-            }
-        }
+                int c2 = this.genshincraft$chosenEnchant2.get();
+                if (c2 >= 0 && (c2 == c1 || EnchantingTableRules.resolveValidUpgradeChosenHolder(level.registryAccess(), stack, wl, c2) == null)) {
+                    this.genshincraft$chosenEnchant2.set(-1);
+                    c2 = -1;
+                }
 
-        this.random.setSeed(this.enchantmentSeed.get());
-        for (int slot = 0; slot < 3; slot++) {
-            this.costs[slot] = EnchantmentHelper.getEnchantmentCost(this.random, slot, books, stack);
-            this.enchantClue[slot] = -1;
-            this.levelClue[slot] = -1;
-            this.genshincraft$secondEnchantClue[slot] = -1;
-            this.genshincraft$secondLevelClue[slot] = -1;
-            if (this.costs[slot] < slot + 1) {
-                this.costs[slot] = 0;
-            }
-        }
+                ItemEnchantments existing = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+                List<Holder<Enchantment>> upgradeable = EnchantingTableRules.getUpgradeableExistingEnchantments(stack, wl);
+                int sumCur = 0;
+                for (Holder<Enchantment> h : upgradeable) sumCur += existing.getLevel(h);
+                int avgCur = Math.max(1, sumCur / Math.max(1, upgradeable.size()));
 
-        for (int slot = 0; slot < 3; slot++) {
-            if (this.costs[slot] > 0) {
-                List<EnchantmentInstance> list = this.getEnchantmentList(level.registryAccess(), stack, slot, this.costs[slot]);
-                if (list != null && !list.isEmpty()) {
-                    if (dualMode) {
-                        // At 30 bookshelves: always show exact 1st AND 2nd enchantments as clues!
-                        EnchantmentInstance first = list.get(0);
+                for (int slot = 0; slot < 3; slot++) {
+                    this.enchantClue[slot] = -1;
+                    this.levelClue[slot] = -1;
+                    this.genshincraft$secondEnchantClue[slot] = -1;
+                    this.genshincraft$secondLevelClue[slot] = -1;
+
+                    this.random.setSeed(this.enchantmentSeed.get() + slot * 31L);
+                    List<EnchantmentInstance> upList = EnchantingTableRules.buildTierUpgradeResults(
+                            level.registryAccess(), stack, slot, wl, c1, c2, this.random);
+                    if (upList.isEmpty()) {
+                        this.costs[slot] = 0;
+                    } else {
+                        this.costs[slot] = EnchantingTableRules.computeTierUpgradePowerCost(slot, avgCur);
+                        EnchantmentInstance first = upList.get(0);
                         this.enchantClue[slot] = idMap.getId(first.enchantment());
                         this.levelClue[slot] = first.level();
-                        if (list.size() >= 2) {
-                            EnchantmentInstance second = list.get(1);
+                        if (upList.size() >= 2) {
+                            EnchantmentInstance second = upList.get(1);
                             this.genshincraft$secondEnchantClue[slot] = idMap.getId(second.enchantment());
                             this.genshincraft$secondLevelClue[slot] = second.level();
                         }
-                    } else {
-                        EnchantmentInstance clue = list.get(this.random.nextInt(list.size()));
-                        this.enchantClue[slot] = idMap.getId(clue.enchantment());
-                        this.levelClue[slot] = clue.level();
+                    }
+                }
+                this.broadcastChanges();
+                return;
+            }
+
+            // === FRESH ENCHANTING MODE ===
+            this.genshincraft$tierUpgradeMode.set(0);
+            if (!stack.isEnchantable()) {
+                genshincraft$clearTableState();
+                this.broadcastChanges();
+                return;
+            }
+
+            if (!dualMode) {
+                this.genshincraft$chosenEnchant1.set(-1);
+                this.genshincraft$chosenEnchant2.set(-1);
+            } else {
+                int c1 = this.genshincraft$chosenEnchant1.get();
+                if (c1 >= 0 && EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), stack, c1) == null) {
+                    this.genshincraft$chosenEnchant1.set(-1);
+                    c1 = -1;
+                }
+                int c2 = this.genshincraft$chosenEnchant2.get();
+                if (c2 >= 0) {
+                    Holder<Enchantment> h2 = EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), stack, c2);
+                    Holder<Enchantment> h1 = c1 >= 0 ? EnchantingTableRules.resolveValidChosenHolder(level.registryAccess(), stack, c1) : null;
+                    if (h2 == null || (h1 != null && (h1.equals(h2) || !Enchantment.areCompatible(h1, h2)))) {
+                        this.genshincraft$chosenEnchant2.set(-1);
                     }
                 }
             }
-        }
 
-        this.broadcastChanges();
+            this.random.setSeed(this.enchantmentSeed.get());
+            for (int slot = 0; slot < 3; slot++) {
+                this.costs[slot] = EnchantmentHelper.getEnchantmentCost(this.random, slot, books, stack);
+                this.enchantClue[slot] = -1;
+                this.levelClue[slot] = -1;
+                this.genshincraft$secondEnchantClue[slot] = -1;
+                this.genshincraft$secondLevelClue[slot] = -1;
+                if (this.costs[slot] < slot + 1) {
+                    this.costs[slot] = 0;
+                }
+            }
+
+            for (int slot = 0; slot < 3; slot++) {
+                if (this.costs[slot] > 0) {
+                    List<EnchantmentInstance> list = this.getEnchantmentList(level.registryAccess(), stack, slot, this.costs[slot]);
+                    if (list != null && !list.isEmpty()) {
+                        if (dualMode) {
+                            EnchantmentInstance first = list.get(0);
+                            this.enchantClue[slot] = idMap.getId(first.enchantment());
+                            this.levelClue[slot] = first.level();
+                            if (list.size() >= 2) {
+                                EnchantmentInstance second = list.get(1);
+                                this.genshincraft$secondEnchantClue[slot] = idMap.getId(second.enchantment());
+                                this.genshincraft$secondLevelClue[slot] = second.level();
+                            }
+                        } else {
+                            EnchantmentInstance clue = list.get(this.random.nextInt(list.size()));
+                            this.enchantClue[slot] = idMap.getId(clue.enchantment());
+                            this.levelClue[slot] = clue.level();
+                        }
+                    }
+                }
+            }
+            this.broadcastChanges();
+        });
+
         ci.cancel();
     }
 
@@ -302,7 +422,7 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
         cir.setReturnValue(updated);
     }
 
-    /** Enchanting Table checks & spends flat XP POINTS instead of XP LEVELS! */
+    /** Enchanting Table checks & spends flat XP POINTS instead of XP LEVELS, supporting BOTH Fresh Enchanting & 30-Book Tier Upgrading! */
     @Inject(method = "clickMenuButton", at = @At("HEAD"), cancellable = true)
     private void genshincraft$enchantUsingXpPointsInsteadOfLevels(Player player, int id, CallbackInfoReturnable<Boolean> cir) {
         if (id < 0 || id >= this.costs.length) {
@@ -322,20 +442,39 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
                 && (player.hasInfiniteMaterials() || AnvilAndXpRules.getPlayerCurrentXp(player) >= xpPointCost)) {
             this.access.execute((level, pos) -> {
                 ItemStack target = item;
-                List<EnchantmentInstance> list = this.getEnchantmentList(level.registryAccess(), target, id, powerCost);
+                int books = EnchantingTableRules.countValidBookshelves(level, pos);
+                int wl = WorldLevelProgression.getWorldLevel(player);
+                boolean upgradeMode = EnchantingTableRules.isUpgradeableEnchantedGear(target, books, wl);
+
+                List<EnchantmentInstance> list;
+                if (upgradeMode) {
+                    this.random.setSeed(this.enchantmentSeed.get() + id * 31L);
+                    list = EnchantingTableRules.buildTierUpgradeResults(
+                            level.registryAccess(), target, id, wl,
+                            this.genshincraft$chosenEnchant1.get(),
+                            this.genshincraft$chosenEnchant2.get(),
+                            this.random);
+                } else {
+                    list = this.getEnchantmentList(level.registryAccess(), target, id, powerCost);
+                }
+
                 if (list != null && !list.isEmpty()) {
-                    // Spend flat XP points (0 levels!) and reroll enchantmentSeed cleanly
                     if (!player.hasInfiniteMaterials()) {
                         AnvilAndXpRules.consumePlayerXpPoints(player, xpPointCost);
                     }
                     player.onEnchantmentPerformed(target, 0);
 
-                    if (target.is(Items.BOOK)) {
-                        target = item.transmuteCopy(Items.ENCHANTED_BOOK);
+                    if (upgradeMode) {
+                        EnchantingTableRules.applyTierUpgrades(target, list);
                         this.enchantSlots.setItem(0, target);
-                    }
-                    for (EnchantmentInstance inst : list) {
-                        target.enchant(inst.enchantment(), inst.level());
+                    } else {
+                        if (target.is(Items.BOOK)) {
+                            target = item.transmuteCopy(Items.ENCHANTED_BOOK);
+                            this.enchantSlots.setItem(0, target);
+                        }
+                        for (EnchantmentInstance inst : list) {
+                            target.enchant(inst.enchantment(), inst.level());
+                        }
                     }
 
                     lapis.consume(lapisCost, player);
@@ -352,7 +491,7 @@ public abstract class EnchantmentMenuMixin extends AbstractContainerMenu impleme
                     this.enchantmentSeed.set(player.getEnchantmentSeed());
                     this.slotsChanged(this.enchantSlots);
                     level.playSound(null, pos, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS,
-                            1.0f, level.getRandom().nextFloat() * 0.1f + 0.9f);
+                            1.0f, level.getRandom().nextFloat() * 0.1f + (upgradeMode ? 1.08f : 0.9f));
                 }
             });
             cir.setReturnValue(true);

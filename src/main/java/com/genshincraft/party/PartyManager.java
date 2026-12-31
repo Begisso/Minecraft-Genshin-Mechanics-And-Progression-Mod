@@ -193,6 +193,20 @@ public final class PartyManager {
         data.counterHoldImmortalTicks = 0;
         data.plungingActive = false;
 
+        // Quickswap Cadence Genshin Weapon Enchantment: swapping in grants +7% All DMG/lv & +3% CRIT Rate/lv for 6s!
+        com.genshincraft.weapon.WeaponInstance swappedWep = data.getEquippedWeapon(target);
+        int qsLv = swappedWep != null
+                ? swappedWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.QUICKSWAP_CADENCE) : 0;
+        if (qsLv > 0) {
+            data.quickswapEnchantTicks = 120;
+            data.quickswapEnchantCharId = target.characterId;
+            data.quickswapEnchantLevel = qsLv;
+        } else {
+            data.quickswapEnchantTicks = 0;
+            data.quickswapEnchantCharId = "";
+            data.quickswapEnchantLevel = 0;
+        }
+
         applyActiveCharacterStatsToPlayer(player, data, target);
         com.genshincraft.gcsim.GcsimCombatBridge.onCharacterSwap(player, data, prev, target);
 
@@ -268,12 +282,6 @@ public final class PartyManager {
         ComputedStats stats = data.computeStats(active);
         float maxHp = Math.max(6.0f, (float) stats.maxHp());
 
-        if (active.currentHp <= 0.05f && !active.ko) {
-            active.currentHp = maxHp;
-        }
-        active.currentHp = Math.min(maxHp, active.currentHp);
-        float nextHp = Math.max(0.5f, active.currentHp);
-
         // Push Genshin sync FIRST so client immediately suppresses LocalPlayer.hurtTo() damage shake on character/team swap!
         syncToClient(player);
 
@@ -287,6 +295,12 @@ public final class PartyManager {
                 player.connection.send(new ClientboundUpdateAttributesPacket(player.getId(), java.util.List.of(attr)));
             }
         }
+        float effectiveMaxHp = Math.max(maxHp, player.getMaxHealth());
+        if (active.currentHp <= 0.05f && !active.ko) {
+            active.currentHp = effectiveMaxHp;
+        }
+        active.currentHp = Math.min(effectiveMaxHp, active.currentHp);
+        float nextHp = Math.max(0.5f, active.currentHp);
         player.setHealth(nextHp);
         player.hurtTime = 0;
         if (player.connection != null) {
@@ -587,6 +601,7 @@ public final class PartyManager {
     public static void syncPeriodicToClient(ServerPlayer player) {
         if (player == null) return;
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        com.genshincraft.progression.WorldLevelProgression.syncAndNotifyWorldLevel(player, data);
         CharacterInstance active = data.getActiveCharacter();
         if (!active.ko && player.isAlive()) {
             active.currentHp = player.getHealth();
@@ -630,6 +645,7 @@ public final class PartyManager {
         LAST_SYNC_TICK.put(uid, now);
         LAST_FULL_SYNC_TICK.put(uid, now);
         PlayerGenshinData data = GenshinAttachments.getPlayerData(player);
+        com.genshincraft.progression.WorldLevelProgression.syncAndNotifyWorldLevel(player, data);
         CharacterInstance active = data.getActiveCharacter();
         if (!active.ko && player.isAlive()) {
             active.currentHp = player.getHealth();
@@ -647,5 +663,6 @@ public final class PartyManager {
                 data.activePartyIndex,
                 sHp, sMax, sEl, sOwn
         ));
+        GenshinNetworking.syncInventoryPage(player);
     }
 }

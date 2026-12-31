@@ -69,12 +69,127 @@ public final class StatCalculator {
         // Ascension bonus stat
         addStat(sums, def.ascensionStat(), def.ascensionStatAt(inst.ascension));
 
-        // Weapon base ATK + secondary + passive
+        // Weapon base ATK + secondary + passive + all 40 Genshin Weapon Enchantments passive stats!
+        double wepEnchAllDmg = 0.0;
+        double wepEnchNormalDmg = 0.0;
+        double wepEnchBurstDmg = 0.0;
         if (weapon != null) {
             WeaponDef wDef = weapon.def();
-            baseAtk += wDef.baseAtkAt(weapon.level, weapon.ascension);
+            double wepBaseAtk = wDef.baseAtkAt(weapon.level, weapon.ascension);
+            int leylineLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.LEYLINE_EDGE);
+            if (leylineLv > 0) {
+                wepBaseAtk *= (1.0 + 0.05 * leylineLv);
+                wepEnchAllDmg += 0.04 * leylineLv;
+            }
+            baseAtk += wepBaseAtk;
             addStat(sums, wDef.secondaryStat(), wDef.secondaryAt(weapon.level));
             addStat(sums, wDef.passiveStat(), wDef.passiveValueAt(weapon.refinement));
+
+            int critEnchLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CELESTIAL_CRIT);
+            if (critEnchLv > 0) {
+                addStat(sums, StatType.CRIT_RATE, 0.025 * critEnchLv);
+                addStat(sums, StatType.CRIT_DMG, 0.06 * critEnchLv);
+            }
+            int vitalEnchLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.VITAL_SURGE);
+            if (vitalEnchLv > 0) {
+                addStat(sums, StatType.HP_PCT, 0.06 * vitalEnchLv);
+                addStat(sums, StatType.DEF_PCT, 0.05 * vitalEnchLv);
+                addStat(sums, StatType.HEALING_BONUS, 0.04 * vitalEnchLv);
+            }
+            int bastionLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.IRONCLAD_BASTION);
+            if (bastionLv > 0) {
+                addStat(sums, StatType.DEF_PCT, 0.09 * bastionLv);
+            }
+            int bloodLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.BLOODSTONE_OATH);
+            if (bloodLv > 0) {
+                addStat(sums, StatType.HP_PCT, 0.09 * bloodLv);
+            }
+            int scarletLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SCARLET_CRESCENDO);
+            if (scarletLv > 0) {
+                addStat(sums, StatType.CRIT_DMG, 0.10 * scarletLv);
+                wepEnchAllDmg += 0.03 * scarletLv;
+            }
+            int keenLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.KEEN_EYE);
+            if (keenLv > 0) {
+                addStat(sums, StatType.CRIT_RATE, 0.045 * keenLv);
+                addStat(sums, StatType.ATK_FLAT, 18.0 * keenLv);
+            }
+            int sovLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SOVEREIGN_MIGHT);
+            if (sovLv > 0) {
+                addStat(sums, StatType.ATK_PCT, 0.08 * sovLv);
+                wepEnchAllDmg += 0.035 * sovLv;
+            }
+            int favEnchLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.FAVONIAN_FLOW);
+            if (favEnchLv > 0) {
+                addStat(sums, StatType.ER_PCT, 0.07 * favEnchLv);
+            }
+            int sacLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SACRIFICIAL_ECHO);
+            if (sacLv > 0) {
+                addStat(sums, StatType.ER_PCT, 0.04 * sacLv);
+            }
+            int archonEnchLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ARCHON_RESONANCE);
+            if (archonEnchLv > 0) {
+                wepEnchBurstDmg += 0.06 * archonEnchLv;
+            }
+            int catacLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CATACLYSMIC_FINALE);
+            if (catacLv > 0) {
+                wepEnchBurstDmg += 0.09 * catacLv;
+            }
+            int vanEnchLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.VANGUARD_STRIKE);
+            if (vanEnchLv > 0) {
+                wepEnchNormalDmg += 0.06 * vanEnchLv;
+            }
+            int volleyLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ENDLESS_VOLLEY);
+            if (volleyLv > 0) {
+                wepEnchNormalDmg += 0.08 * volleyLv;
+            }
+            int masteryEnchLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ASTRAL_MASTERY);
+            if (masteryEnchLv > 0) {
+                addStat(sums, StatType.EM, 32.0 * masteryEnchLv);
+            }
+            int vaporLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.VAPOR_OVERDRIVE);
+            if (vaporLv > 0) {
+                addStat(sums, StatType.EM, 20.0 * vaporLv);
+            }
+            int sparkLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CATALYST_SPARK);
+            if (sparkLv > 0) {
+                addStat(sums, StatType.EM, 22.0 * sparkLv);
+            }
+            int lunarLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.LUNAR_CONVERGENCE);
+            if (lunarLv > 0) {
+                addStat(sums, StatType.EM, 24.0 * lunarLv);
+            }
+            int elemResLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ELEMENTAL_RESONATOR);
+            if (elemResLv > 0) {
+                int sameAlly = 0;
+                if (partyElements != null) {
+                    for (Element pe : partyElements) {
+                        if (pe == def.element()) sameAlly++;
+                    }
+                    sameAlly = Math.max(0, sameAlly - 1);
+                }
+                addStat(sums, StatType.dmgBonusFor(def.element()), (0.06 + 0.025 * sameAlly) * elemResLv);
+            }
+            int rainbowLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.RAINBOW_HARMONY);
+            if (rainbowLv > 0 && partyElements != null) {
+                EnumSet<Element> uniq = EnumSet.noneOf(Element.class);
+                for (Element pe : partyElements) {
+                    if (pe != null && pe != Element.PHYSICAL) uniq.add(pe);
+                }
+                int u = Math.max(1, uniq.size());
+                wepEnchAllDmg += 0.035 * u * rainbowLv;
+                addStat(sums, StatType.EM, 14.0 * u * rainbowLv);
+            }
+            int sanctLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.GUARDIAN_SANCTUARY);
+            if (sanctLv > 0) {
+                addStat(sums, StatType.HEALING_BONUS, 0.05 * sanctLv);
+            }
+            if (dataContext != null && dataContext.quickswapEnchantTicks > 0
+                    && def.id().equals(dataContext.quickswapEnchantCharId) && dataContext.quickswapEnchantLevel > 0) {
+                int qsLv = dataContext.quickswapEnchantLevel;
+                wepEnchAllDmg += 0.07 * qsLv;
+                addStat(sums, StatType.CRIT_RATE, 0.03 * qsLv);
+            }
         }
 
         // Artifacts main stats, substats, and set piece counts
@@ -272,8 +387,8 @@ public final class StatCalculator {
         addStat(sums, StatType.CRIT_DMG, gm.critDmg());
         addStat(sums, StatType.DEF_PCT, buffs.bonusDefPct() + gm.defPct());
         addStat(sums, StatType.HEALING_BONUS, buffs.bonusHealing() + gm.healingBonus());
-        normalDmgBonus += gm.normalDmg();
-        burstDmgBonus += gm.burstDmg();
+        normalDmgBonus += gm.normalDmg() + wepEnchNormalDmg;
+        burstDmgBonus += gm.burstDmg() + wepEnchBurstDmg;
 
         // Final aggregate totals (Character HP halved for sharper vanilla Minecraft survival pacing!)
         double maxHp = Math.max(6.0, (baseHp * (1.0 + sums.getOrDefault(StatType.HP_PCT, 0.0)) + sums.getOrDefault(StatType.HP_FLAT, 0.0)) * 0.50);
@@ -285,10 +400,30 @@ public final class StatCalculator {
                 : Math.min(1.0, Math.max(0.0, 0.05 + sums.getOrDefault(StatType.CRIT_RATE, 0.0)));
         double critDmg = Math.max(0.50, 0.50 + sums.getOrDefault(StatType.CRIT_DMG, 0.0));
         double healingBonus = sums.getOrDefault(StatType.HEALING_BONUS, 0.0);
-        double allDmgBonus = buffs.bonusAllDmg() + gm.allDmg();
+        double allDmgBonus = buffs.bonusAllDmg() + gm.allDmg() + wepEnchAllDmg;
 
         // Authentic gcsim Weapon stat conversions (Staff of Homa, Jade Cutter, Engulfing Lightning, Scarlet Sands, Harbinger of Dawn, Thousand Floating Dreams!)
         if (weapon != null) {
+            int bastionLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.IRONCLAD_BASTION);
+            if (bastionLv > 0) {
+                totalAtk += totalDef * 0.08 * bastionLv;
+            }
+            int bloodLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.BLOODSTONE_OATH);
+            if (bloodLv > 0) {
+                totalAtk += (maxHp * 2.0) * 0.012 * bloodLv * 0.25;
+            }
+            int wrathLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.UNYIELDING_WRATH);
+            if (wrathLv > 0) {
+                boolean below70 = inst.currentHp > 0.1f && inst.currentHp < maxHp * 0.70;
+                allDmgBonus += (below70 ? 0.07 : 0.03) * wrathLv;
+            }
+            int zenithLv = weapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.RADIANT_ZENITH);
+            if (zenithLv > 0 && (inst.currentHp <= 0.1f || inst.currentHp >= maxHp * 0.80)) {
+                allDmgBonus += 0.06 * zenithLv;
+                if (!"kokomi".equals(def.id())) {
+                    critRate = Math.min(1.0, critRate + 0.02 * zenithLv);
+                }
+            }
             int ref = Math.max(1, Math.min(5, weapon.refinement));
             switch (weapon.weaponId) {
                 case "staff_of_homa" -> {

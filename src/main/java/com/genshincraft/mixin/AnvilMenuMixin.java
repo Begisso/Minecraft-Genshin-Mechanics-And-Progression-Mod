@@ -227,7 +227,8 @@ public abstract class AnvilMenuMixin extends ItemCombinerMenu implements AnvilMe
                     }
                 }
 
-                // === ENCHANTMENT MERGING (Books or Same-Tool) — pure enchantment costs, ZERO prior-work scaling! ===
+                // === ENCHANTMENT MERGING (Books or Same-Tool) — pure enchantment costs, ZERO prior-work scaling, World-Level Cap Scaling! ===
+                int worldLevel = com.genshincraft.progression.WorldLevelProgression.getWorldLevel(this.player);
                 ItemEnchantments rightEnchs = EnchantmentHelper.getEnchantmentsForCrafting(right);
                 boolean anyApplied = false;
                 boolean anyIncompatible = false;
@@ -238,6 +239,8 @@ public abstract class AnvilMenuMixin extends ItemCombinerMenu implements AnvilMe
                     int addLvl = entry.getIntValue();
                     int finalLvl = (curLvl == addLvl) ? (addLvl + 1) : Math.max(addLvl, curLvl);
                     Enchantment ench = enchHolder.value();
+                    int effectiveMaxLevel = com.genshincraft.progression.WorldLevelProgression
+                            .effectiveVanillaEnchantMaxLevel(ench.getMaxLevel(), worldLevel);
 
                     boolean canApply = ench.canEnchant(left)
                             || this.player.hasInfiniteMaterials()
@@ -256,8 +259,8 @@ public abstract class AnvilMenuMixin extends ItemCombinerMenu implements AnvilMe
                     }
 
                     anyApplied = true;
-                    if (finalLvl > ench.getMaxLevel()) {
-                        finalLvl = ench.getMaxLevel();
+                    if (finalLvl > effectiveMaxLevel) {
+                        finalLvl = effectiveMaxLevel;
                     }
                     enchantments.set(enchHolder, finalLvl);
 

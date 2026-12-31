@@ -34,7 +34,7 @@ public abstract class LocalPlayerMixin {
     private void genshincraft$applyElytraGlidingSpeedPassives(CallbackInfo ci) {
         LocalPlayer self = (LocalPlayer) (Object) this;
         if (!self.isFallFlying() || ClientGenshinState.playerData == null) return;
-        double bonus = com.genshincraft.character.CharacterSpecialPassives.computeElytraSpeedBonus(ClientGenshinState.playerData);
+        double bonus = com.genshincraft.character.CharacterSpecialPassives.computeElytraSpeedBonus(self, ClientGenshinState.playerData);
         if (bonus <= 0.0) return;
 
         net.minecraft.world.phys.Vec3 vel = self.getDeltaMovement();

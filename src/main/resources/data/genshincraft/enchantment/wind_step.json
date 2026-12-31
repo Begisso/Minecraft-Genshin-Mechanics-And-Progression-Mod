@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.wind_step"
+                    },
+    "max_cost":  {
+                     "base":  42,
+                     "per_level_above_first":  9
+                 },
+    "max_level":  5,
+    "min_cost":  {
+                     "base":  10,
+                     "per_level_above_first":  9
+                 },
+    "primary_items":  "#minecraft:enchantable/leg_armor",
+    "slots":  [
+                  "legs"
+              ],
+    "supported_items":  "#minecraft:enchantable/leg_armor",
+    "weight":  4
+}

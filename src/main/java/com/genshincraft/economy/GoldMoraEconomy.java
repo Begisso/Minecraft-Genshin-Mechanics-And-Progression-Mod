@@ -101,23 +101,10 @@ public final class GoldMoraEconomy {
     }
 
     private static int count(Inventory inv, Item item) {
-        int total = 0;
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack st = inv.getItem(i);
-            if (st.is(item)) total += st.getCount();
-        }
-        return total;
+        return com.genshincraft.network.GenshinServerHandler.countItem(inv, item);
     }
 
     private static void remove(Inventory inv, Item item, int amount) {
-        int rem = amount;
-        for (int i = 0; i < inv.getContainerSize() && rem > 0; i++) {
-            ItemStack st = inv.getItem(i);
-            if (st.is(item)) {
-                int take = Math.min(rem, st.getCount());
-                st.shrink(take);
-                rem -= take;
-            }
-        }
+        com.genshincraft.network.GenshinServerHandler.consumeItem(inv, item, amount);
     }
 }

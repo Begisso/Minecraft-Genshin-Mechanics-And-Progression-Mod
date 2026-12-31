@@ -194,6 +194,13 @@ public final class ElementalCombatEngine {
         if (defData.isInParty("illuga")) {
             str += 0.20;
         }
+        com.genshincraft.weapon.WeaponInstance defWep = defData.getEquippedWeapon(defChar);
+        if (defWep != null) {
+            int siphLv = defWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CRIMSON_SIPHON);
+            if (siphLv > 0) str += 0.05 * siphLv;
+            int aegisWepLv = defWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CRYSTAL_AEGIS);
+            if (aegisWepLv > 0) str += 0.07 * aegisWepLv;
+        }
         return str;
     }
 
@@ -201,7 +208,8 @@ public final class ElementalCombatEngine {
         if (!(target instanceof ServerPlayer sp)) return 0.0;
         PlayerGenshinData defData = GenshinAttachments.getPlayerData(sp);
         CharacterInstance defChar = defData.getActiveCharacter();
-        return computePlayerShieldStrength(defData, defChar);
+        return computePlayerShieldStrength(defData, defChar)
+                + com.genshincraft.enchantment.GenshinCustomEnchantments.aegisWardShieldStrengthBonus(sp);
     }
 
     /**
@@ -428,15 +436,92 @@ public final class ElementalCombatEngine {
             }
         }
         PlayerGenshinData pDataBridge = attacker != null ? GenshinAttachments.getPlayerData(attacker) : null;
+        com.genshincraft.weapon.WeaponInstance eqWeapon = pDataBridge != null ? pDataBridge.getEquippedWeapon(charInst) : null;
         var gcsimKind = com.genshincraft.gcsim.GcsimCombatBridge.classifyAttack(icdKey, isNormal, isBurst);
         var gcsimHit = com.genshincraft.gcsim.GcsimCombatBridge.evaluateAllHitBonuses(
                 attacker, pDataBridge, charInst, stats, target, aura, element, gcsimKind);
 
-        double targetDefShred = aura.getTotalDefShred();
-        double effectiveDefReduction = Math.min(0.90, 1.0 - (1.0 - targetDefShred) * (1.0 - Math.min(0.85, defIgnore + gcsimHit.extraDefIgnore())));
+        // Genshin Weapon Enchantment live combat bonuses (all 40 enchants: DEF Ignore, Attack-type/Execute/Boss/First-Strike/Reaction DMG!)
+        double wepEnchDefIgnore = 0.0;
+        double wepEnchDmgBonus = 0.0;
+        double wepEnchCritRate = 0.0;
+        int breachLv = eqWeapon != null ? eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SHATTERING_BREACH) : 0;
+        if (breachLv > 0) {
+            wepEnchDefIgnore = Math.min(0.75, 0.04 * breachLv);
+        }
+        if (eqWeapon != null) {
+            int harmLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.HARMONIC_SKILL);
+            if (harmLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL) {
+                wepEnchDmgBonus += 0.06 * harmLv;
+            }
+            int oathLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.OATHSWORN_CHARGE);
+            if (oathLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.CHARGED) {
+                wepEnchDmgBonus += 0.09 * oathLv;
+            }
+            int starfallLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.STARFALL_PLUNGE);
+            if (starfallLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.PLUNGE) {
+                wepEnchDmgBonus += 0.14 * starfallLv;
+            }
+            int catacLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CATACLYSMIC_FINALE);
+            if (catacLv > 0 && isBurst) {
+                wepEnchCritRate += 0.03 * catacLv;
+            }
+            int skyLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SKYWARD_MOMENTUM);
+            if (skyLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.PLUNGE) {
+                wepEnchDmgBonus += 0.10 * skyLv;
+            }
+            int execLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ABYSSAL_EXECUTION);
+            if (execLv > 0) {
+                if (target.getHealth() < target.getMaxHealth() * 0.50f) {
+                    wepEnchDmgBonus += 0.08 * execLv;
+                }
+                if (isBossEntity(target) || com.genshincraft.world.LocalLegendManager.isLocalLegend(target)) {
+                    wepEnchDmgBonus += 0.05 * execLv;
+                }
+            }
+            int titanLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.TITAN_BANE);
+            if (titanLv > 0 && (isBossEntity(target)
+                    || com.genshincraft.world.LocalLegendManager.isLocalLegend(target)
+                    || com.genshincraft.world.AbyssalDomainManager.isArenaMob(target))) {
+                wepEnchDmgBonus += 0.09 * titanLv;
+            }
+            int firstLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.FIRST_STRIKE);
+            if (firstLv > 0 && target.getHealth() >= target.getMaxHealth() * 0.80f) {
+                wepEnchDmgBonus += 0.10 * firstLv;
+                wepEnchCritRate += 0.05 * firstLv;
+            }
+            int masteryLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ASTRAL_MASTERY);
+            if (masteryLv > 0) {
+                reactionDmgBonus += 0.06 * masteryLv;
+            }
+            int vaporLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.VAPOR_OVERDRIVE);
+            if (vaporLv > 0 && appResult.totalAmplifyingMultiplier() > 1.0) {
+                wepEnchDmgBonus += 0.08 * vaporLv;
+            }
+            int sparkLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CATALYST_SPARK);
+            if (sparkLv > 0) {
+                reactionDmgBonus += 0.09 * sparkLv;
+                if (appResult.totalAdditiveBonus() > 0.0) {
+                    wepEnchDmgBonus += 0.09 * sparkLv;
+                }
+            }
+            int lunarLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.LUNAR_CONVERGENCE);
+            if (lunarLv > 0 && (element == Element.PHOTO || element == Element.ABYSS
+                    || appResult.reactions().stream().anyMatch(r -> r.type().name().startsWith("LUNAR_")))) {
+                reactionDmgBonus += 0.10 * lunarLv;
+                wepEnchDmgBonus += 0.10 * lunarLv;
+            }
+            int rendLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.VIRIDESCENT_REND);
+            if (rendLv > 0 && element != Element.PHYSICAL) {
+                aura.applyNamedResShred("wep_viridescent_rend", element, Math.min(0.45, 0.03 * rendLv), 120);
+            }
+        }
 
-        double dmgBonus = stats.dmgBonusFor(element, isNormal, isBurst) + gcsimHit.extraDmgBonus();
-        double critRate = stats.critRate() + gcsimHit.extraCritRate();
+        double targetDefShred = aura.getTotalDefShred();
+        double effectiveDefReduction = Math.min(0.90, 1.0 - (1.0 - targetDefShred) * (1.0 - Math.min(0.85, defIgnore + gcsimHit.extraDefIgnore() + wepEnchDefIgnore)));
+
+        double dmgBonus = stats.dmgBonusFor(element, isNormal, isBurst) + gcsimHit.extraDmgBonus() + wepEnchDmgBonus;
+        double critRate = stats.critRate() + gcsimHit.extraCritRate() + wepEnchCritRate;
         double critDmg = stats.critDmg() + gcsimHit.extraCritDmg();
 
         // Authentic Genshin Bow Weakspot: hitting ANY enemy's head with a Bow shot guarantees a CRIT!
@@ -516,7 +601,8 @@ public final class ElementalCombatEngine {
             if (shieldSlot != null) {
                 ItemStack shieldStack = target.getItemBySlot(shieldSlot);
                 Element shieldEl = ElementalShieldItem.elementOf(shieldStack);
-                double breakMult = ElementalShieldItem.shieldBreakMultiplier(shieldEl, element, isBlunt);
+                double breakMult = ElementalShieldItem.shieldBreakMultiplier(shieldEl, element, isBlunt)
+                        * (1.0 + 0.12 * breachLv);
                 int durLoss = Math.max(14, (int) Math.round(finalDmg * 3.8 * breakMult));
                 int nextDmg = shieldStack.getDamageValue() + durLoss;
                 if (nextDmg >= shieldStack.getMaxDamage()) {
@@ -564,6 +650,92 @@ public final class ElementalCombatEngine {
         if (!targetLuminescent && pDataBridge != null) {
             com.genshincraft.gcsim.GcsimCombatBridge.onHitLanded(
                     world, attacker, pDataBridge, charInst, stats, target, aura, element, gcsimKind, roll.isCrit());
+
+            // Genshin Weapon Enchantment on-hit active procs (Favonian, Harmonic, Sacrificial, Endless Volley, Starfall, Detonator, Crystal Aegis, Siphon, Prismatic!)
+            if (attacker != null && eqWeapon != null) {
+                long enchTick = world.getGameTime();
+                int favLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.FAVONIAN_FLOW);
+                if (favLv > 0 && roll.isCrit() && enchTick >= pDataBridge.favonianEnchantCdTick) {
+                    if (RNG.nextDouble() < Math.min(0.95, 0.15 + 0.05 * favLv)) {
+                        pDataBridge.favonianEnchantCdTick = enchTick + 120L;
+                        com.genshincraft.party.PartyManager.grantElementalParticles(attacker, Element.PHYSICAL, 2);
+                    }
+                }
+                int harmLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.HARMONIC_SKILL);
+                if (harmLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL
+                        && enchTick >= pDataBridge.harmonicEnchantCdTick && charInst.skillCooldownTicks > 20) {
+                    if (RNG.nextDouble() < Math.min(0.90, 0.12 + 0.04 * harmLv)) {
+                        pDataBridge.harmonicEnchantCdTick = enchTick + 160L;
+                        charInst.skillCooldownTicks = (int) Math.max(0, Math.round(charInst.skillCooldownTicks * 0.75));
+                    }
+                }
+                int sacLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.SACRIFICIAL_ECHO);
+                if (sacLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.SKILL
+                        && enchTick >= pDataBridge.sacrificialEnchantCdTick && charInst.skillCooldownTicks > 20) {
+                    if (RNG.nextDouble() < Math.min(0.85, 0.08 + 0.04 * sacLv)) {
+                        pDataBridge.sacrificialEnchantCdTick = enchTick + 320L;
+                        charInst.skillCooldownTicks = 0;
+                        GenshinNetworking.broadcastPopup(world, attacker.getX(), attacker.getY() + 2.1, attacker.getZ(),
+                                "✦ SACRIFICIAL RESET!", 0xFF66B8FF, false, true);
+                    }
+                }
+                int volleyLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.ENDLESS_VOLLEY);
+                if (volleyLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.NORMAL
+                        && enchTick >= pDataBridge.volleyEnergyCdTick) {
+                    pDataBridge.volleyEnergyCdTick = enchTick + 60L;
+                    charInst.addEnergy((float) (0.8 + 0.4 * volleyLv), 1.0);
+                }
+                int starfallLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.STARFALL_PLUNGE);
+                if (starfallLv > 0 && gcsimKind == com.genshincraft.gcsim.GcsimBuffEngine.AttackKind.PLUNGE
+                        && !"starfall_plunge".equals(icdKey)) {
+                    double tremorDmg = stats.totalAtk() * (0.18 * starfallLv);
+                    com.genshincraft.character.AbilityVfxEngine.playShockwave(
+                            world, target.getX(), target.getY() + 0.25, target.getZ(), charInst.def().element(), 4.2f, 0.35f);
+                    for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class,
+                            target.getBoundingBox().inflate(4.2, 2.5, 4.2), e -> canAffectEntity(attacker, e))) {
+                        dealRawReactionDamage(world, attacker, near, tremorDmg, charInst.def().element(), null);
+                    }
+                }
+                int detLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.OVERLOAD_DETONATOR);
+                if (detLv > 0 && !appResult.reactions().isEmpty()
+                        && enchTick >= pDataBridge.detonatorEnchantCdTick && !"chain_detonator".equals(icdKey)) {
+                    pDataBridge.detonatorEnchantCdTick = enchTick + 70L;
+                    double blastDmg = stats.totalAtk() * (0.25 + 0.12 * detLv);
+                    com.genshincraft.character.AbilityVfxEngine.playShockwave(
+                            world, target.getX(), target.getY() + 0.45, target.getZ(), element, 4.8f, 0.38f);
+                    for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class,
+                            target.getBoundingBox().inflate(4.8, 2.6, 4.8), e -> canAffectEntity(attacker, e))) {
+                        dealRawReactionDamage(world, attacker, near, blastDmg, element, null);
+                    }
+                }
+                int crystalAegisLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CRYSTAL_AEGIS);
+                if (crystalAegisLv > 0 && !appResult.reactions().isEmpty() && enchTick >= pDataBridge.crystalAegisCdTick) {
+                    pDataBridge.crystalAegisCdTick = enchTick + 120L;
+                    float shieldHp = 5.0f + 2.5f * crystalAegisLv;
+                    GenshinAttachments.getAura(attacker).grantShield(charInst.def().element(), shieldHp, 200, charInst.characterId);
+                }
+                int siphLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CRIMSON_SIPHON);
+                if (siphLv > 0 && enchTick >= pDataBridge.siphonEnchantCdTick) {
+                    pDataBridge.siphonEnchantCdTick = enchTick + 50L;
+                    float healAmt = (float) (stats.maxHp() * Math.min(0.25, 0.01 + 0.005 * siphLv));
+                    com.genshincraft.party.PartyManager.healCharacter(attacker, charInst, healAmt, false);
+                }
+                int prisLv = eqWeapon.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.PRISMATIC_CONDUIT);
+                if (prisLv > 0 && enchTick >= pDataBridge.prismaticEnchantCdTick && !"prismatic_conduit".equals(icdKey)) {
+                    pDataBridge.prismaticEnchantCdTick = enchTick + 80L;
+                    Element waveEl = charInst.def().element();
+                    double waveDmg = stats.totalAtk() * (0.35 + 0.15 * prisLv);
+                    com.genshincraft.character.AbilityVfxEngine.playShockwave(
+                            world, target.getX(), target.getY() + 0.4, target.getZ(), waveEl, 4.5f, 0.35f);
+                    for (LivingEntity near : world.getEntitiesOfClass(LivingEntity.class,
+                            target.getBoundingBox().inflate(4.5, 2.5, 4.5), e -> canAffectEntity(attacker, e))) {
+                        dealRawReactionDamage(world, attacker, near, waveDmg, waveEl, null);
+                    }
+                }
+                if (breachLv > 0 && aura.hasShield()) {
+                    aura.absorbShieldDamage((float) (finalDmg * 0.12 * breachLv), element);
+                }
+            }
         }
 
         spawnElementParticles(world, target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(), element, 8);

@@ -1,15 +1,14 @@
 package com.genshincraft.inventory;
 
 /**
- * Pure constants & layout geometry for GenshinCraft's Tripled Player Inventory (3× vanilla = 108 slots):
- * - Vanilla slots 0..8   : Hotbar (9 slots; 0..3 are Genshin Party slots)
- * - Vanilla slots 9..35  : Center Main Inventory (27 slots) => 36 vanilla slots
+ * Pure constants & layout geometry for GenshinCraft's Infinite Paged Player Inventory:
+ * - Vanilla slots 0..8   : Hotbar (9 slots; 0..3 are locked Genshin Party slots)
+ * - Vanilla slots 9..35  : Center Main Inventory (27 slots)
  * - Vanilla slots 36..42 : Equipment (FEET, LEGS, CHEST, HEAD, OFFHAND, BODY, SADDLE) — untouched!
- * - Extra slots   43..78 : Left Wing  ("Bag II",  6×6 = 36 slots)
- * - Extra slots   79..114: Right Wing ("Bag III", 6×6 = 36 slots)
- * - Dedicated slot 115   : Elytra Equipment Slot (near Armor/Offhand in Survival Inventory!)
- * Total player storage = 36 + 36 + 36 = 108 slots (exact 3× of vanilla 36!) + dedicated Elytra slot.
- * Indices 43..115 fit natively inside vanilla ItemStackWithSlot's UNSIGNED_BYTE (0..255) codec!
+ * - Active Page 43..114  : Left Wing (6×6 = 36 slots) + Right Wing (6×6 = 36 slots) = 72 slots per page!
+ * - Dedicated slot 115   : Elytra Equipment Slot (always fixed across all pages!)
+ * Pages grow infinitely (Page 1, Page 2, Page 3, ... Page ∞): Page 1 persists in vanilla slots 43..114
+ * for 100% backwards compatibility, while Pages 2..∞ persist losslessly in Player NBT (`genshincraft_inv_pages`).
  */
 public final class ExpandedInventoryRules {
     private ExpandedInventoryRules() {}
@@ -24,11 +23,25 @@ public final class ExpandedInventoryRules {
     public static final int WING_COUNT = 2;
 
     public static final int EXTRA_SLOT_INDEX_START = 43;
-    public static final int EXTRA_SLOTS_COUNT = SLOTS_PER_WING * WING_COUNT; // 72
+    public static final int EXTRA_SLOTS_COUNT = SLOTS_PER_WING * WING_COUNT; // 72 slots per page!
+    public static final int SLOTS_PER_PAGE = EXTRA_SLOTS_COUNT;            // 72
+    public static final int MAX_TRAILING_EMPTY_PAGES = 5;                  // Free empty pages ahead of highest non-empty page
     public static final int EXTRA_SLOT_INDEX_END = EXTRA_SLOT_INDEX_START + EXTRA_SLOTS_COUNT; // 115 (exclusive)
     public static final int ELYTRA_SLOT_INDEX = EXTRA_SLOT_INDEX_END; // 115 (dedicated Elytra equipment slot!)
-    public static final int TOTAL_PLAYER_SLOTS = VANILLA_INVENTORY_SLOTS + EXTRA_SLOTS_COUNT; // 108 = 3 × 36!
+    public static final int TOTAL_PLAYER_SLOTS = VANILLA_INVENTORY_SLOTS + EXTRA_SLOTS_COUNT; // 108 visible at once!
     public static final int TOTAL_CONTAINER_SIZE = ELYTRA_SLOT_INDEX + 1; // 116 (fits UNSIGNED_BYTE 0..255!)
+
+    public static int computeMaxReachablePage(int highestNonEmptyPage) {
+        return Math.max(0, highestNonEmptyPage) + MAX_TRAILING_EMPTY_PAGES;
+    }
+
+    public static int clampTargetPage(int requestedPage, int highestNonEmptyPage) {
+        return Math.max(0, Math.min(requestedPage, computeMaxReachablePage(highestNonEmptyPage)));
+    }
+
+    public static int computeTotalDisplayPages(int currentPage, int highestNonEmptyPage) {
+        return Math.max(1, Math.max(Math.max(0, currentPage), Math.max(0, highestNonEmptyPage)) + 1);
+    }
 
     public static final int SLOT_SIZE = 18;
     public static final int PANEL_PAD_X = 7;
@@ -132,9 +145,66 @@ public final class ExpandedInventoryRules {
             if (!singleWingMode || (!showRightPanel && !showLeftPanel)) return false;
             int px = showRightPanel ? rightPanelX : leftPanelX;
             int py = showRightPanel ? rightPanelY : leftPanelY;
-            int bx = px + WING_PANEL_WIDTH - 46;
-            int by = py + 4;
-            return mx >= bx && mx < bx + 40 && my >= by && my < by + 12;
+            int bx = px + WING_PANEL_WIDTH - 36;
+            int by = py + 3;
+            return mx >= bx && mx < bx + 31 && my >= by && my < by + 12;
+        }
+
+        /** X coordinate of the [<] Prev Page button inside the active page-controls header. */
+        public int prevPageButtonX() {
+            if (!singleWingMode) {
+                return rightPanelX + WING_PANEL_WIDTH - 72;
+            }
+            int px = showRightPanel ? rightPanelX : leftPanelX;
+            return px + 5;
+        }
+
+        /** X coordinate of the [>] Next/New Page button inside the active page-controls header. */
+        public int nextPageButtonX() {
+            if (!singleWingMode) {
+                return rightPanelX + WING_PANEL_WIDTH - 19;
+            }
+            int px = showRightPanel ? rightPanelX : leftPanelX;
+            return px + 55;
+        }
+
+        public int pageButtonY() {
+            if (!singleWingMode) {
+                return rightPanelY + 3;
+            }
+            return (showRightPanel ? rightPanelY : leftPanelY) + 3;
+        }
+
+        public int pageButtonWidth() {
+            return singleWingMode ? 12 : 14;
+        }
+
+        public boolean isPrevPageButtonHit(double mx, double my) {
+            if (!showLeftPanel && !showRightPanel) return false;
+            int bx = prevPageButtonX();
+            int by = pageButtonY();
+            int bw = pageButtonWidth();
+            return mx >= bx && mx < bx + bw && my >= by && my < by + 12;
+        }
+
+        public boolean isNextPageButtonHit(double mx, double my) {
+            if (!showLeftPanel && !showRightPanel) return false;
+            int bx = nextPageButtonX();
+            int by = pageButtonY();
+            int bw = pageButtonWidth();
+            return mx >= bx && mx < bx + bw && my >= by && my < by + 12;
+        }
+
+        public boolean isHeaderHovered(double mx, double my) {
+            if (showLeftPanel && mx >= leftPanelX && mx < leftPanelX + WING_PANEL_WIDTH
+                    && my >= leftPanelY && my < leftPanelY + PANEL_HEADER_H) {
+                return true;
+            }
+            if (showRightPanel && mx >= rightPanelX && mx < rightPanelX + WING_PANEL_WIDTH
+                    && my >= rightPanelY && my < rightPanelY + PANEL_HEADER_H) {
+                return true;
+            }
+            return false;
         }
     }
 

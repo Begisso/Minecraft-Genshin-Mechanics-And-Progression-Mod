@@ -766,6 +766,7 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.clientboundPlay().register(ShowcaseBannerPayload.TYPE, ShowcaseBannerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(AbyssalMoonPayload.TYPE, AbyssalMoonPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SyncLegendStatusPayload.TYPE, SyncLegendStatusPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SyncInventoryPagePayload.TYPE, SyncInventoryPagePayload.CODEC);
 
         PayloadTypeRegistry.serverboundPlay().register(CastAbilityPayload.TYPE, CastAbilityPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ViewfinderSkillPayload.TYPE, ViewfinderSkillPayload.CODEC);
@@ -773,6 +774,47 @@ public final class GenshinNetworking {
         PayloadTypeRegistry.serverboundPlay().register(PerformWishPayload.TYPE, PerformWishPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CharacterActionPayload.TYPE, CharacterActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(SelectTableEnchantmentPayload.TYPE, SelectTableEnchantmentPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(SwitchInventoryPagePayload.TYPE, SwitchInventoryPagePayload.CODEC);
+    }
+
+    public record SwitchInventoryPagePayload(int targetPage) implements CustomPacketPayload {
+        public static final Type<SwitchInventoryPagePayload> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "switch_inv_page"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SwitchInventoryPagePayload> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, SwitchInventoryPagePayload::targetPage,
+                SwitchInventoryPagePayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public record SyncInventoryPagePayload(int currentPage, int totalPages,
+                                           long backgroundMora, int backgroundCopperIngots) implements CustomPacketPayload {
+        public static final Type<SyncInventoryPagePayload> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath(GenshinCraftMod.MOD_ID, "sync_inv_page"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncInventoryPagePayload> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, SyncInventoryPagePayload::currentPage,
+                ByteBufCodecs.VAR_INT, SyncInventoryPagePayload::totalPages,
+                ByteBufCodecs.VAR_LONG, SyncInventoryPagePayload::backgroundMora,
+                ByteBufCodecs.VAR_INT, SyncInventoryPagePayload::backgroundCopperIngots,
+                SyncInventoryPagePayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    public static void syncInventoryPage(ServerPlayer player) {
+        if (player == null || player.connection == null) return;
+        if (player.getInventory() instanceof com.genshincraft.inventory.ExpandedInventoryAccess exp) {
+            ServerPlayNetworking.send(player, new SyncInventoryPagePayload(
+                    exp.genshincraft$getCurrentPage(),
+                    exp.genshincraft$getTotalDisplayPages(),
+                    exp.genshincraft$countBackgroundPageMora(),
+                    exp.genshincraft$countBackgroundPageItem(net.minecraft.world.item.Items.COPPER_INGOT)
+            ));
+        }
     }
 
     public static void broadcastPopup(ServerLevel world, double x, double y, double z,

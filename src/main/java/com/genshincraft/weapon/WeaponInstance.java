@@ -1,11 +1,15 @@
 package com.genshincraft.weapon;
 
+import com.genshincraft.enchantment.GenshinWeaponEnchantment;
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * An owned weapon instance with level (1-90), ascension (0-6), and refinement (R1-R5).
+ * An owned weapon instance with level (1-90), ascension (0-6), refinement (R1-R5),
+ * and up to 3 Genshin Weapon Enchantments (scaled by World Level!).
  */
 public class WeaponInstance {
     public final UUID uuid;
@@ -13,6 +17,7 @@ public class WeaponInstance {
     public int level;
     public int ascension;
     public int refinement;
+    public final Map<String, Integer> enchantments = new LinkedHashMap<>();
 
     public WeaponInstance(UUID uuid, String weaponId, int level, int ascension, int refinement) {
         this.uuid = uuid;
@@ -73,6 +78,61 @@ public class WeaponInstance {
         return true;
     }
 
+    public int getEnchantmentLevel(GenshinWeaponEnchantment ench) {
+        if (ench == null) return 0;
+        return Math.max(0, enchantments.getOrDefault(ench.id, 0));
+    }
+
+    /**
+     * Applies {@code ench} at Lv.1 (replacing any existing enchantment in the same mutually exclusive category)
+     * or upgrades its existing level by +1 up to {@code maxLevelCap}. Returns the new level, or 0 if already maxed.
+     */
+    public int applyOrUpgradeEnchantment(GenshinWeaponEnchantment ench, int maxLevelCap) {
+        if (ench == null) return 0;
+        int cur = getEnchantmentLevel(ench);
+        int cap = Math.max(1, maxLevelCap);
+        if (cur >= cap) return 0;
+        if (cur == 0) {
+            // Mutually exclusive within the same category (Core Offense / Combat Flow / Elemental / Tactical)
+            enchantments.entrySet().removeIf(e -> {
+                GenshinWeaponEnchantment existing = GenshinWeaponEnchantment.fromId(e.getKey());
+                return existing != null && existing.category == ench.category;
+            });
+            enchantments.put(ench.id, 1);
+            return 1;
+        }
+        int next = cur + 1;
+        enchantments.put(ench.id, next);
+        return next;
+    }
+
+    public boolean removeEnchantment(GenshinWeaponEnchantment ench) {
+        if (ench == null) return false;
+        return enchantments.remove(ench.id) != null;
+    }
+
+    public int totalEnchantmentLevels() {
+        int sum = 0;
+        for (int lv : enchantments.values()) {
+            if (lv > 0) sum += lv;
+        }
+        return sum;
+    }
+
+    public String enchantmentsSummary() {
+        if (enchantments.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> entry : enchantments.entrySet()) {
+            GenshinWeaponEnchantment e = GenshinWeaponEnchantment.fromId(entry.getKey());
+            int lv = entry.getValue() == null ? 0 : entry.getValue();
+            if (e != null && lv > 0) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(e.formatNameWithLevel(lv));
+            }
+        }
+        return sb.toString();
+    }
+
     public CompoundTag toNbt() {
         CompoundTag nbt = new CompoundTag();
         nbt.putString("uuid", uuid.toString());
@@ -80,6 +140,15 @@ public class WeaponInstance {
         nbt.putInt("lv", level);
         nbt.putInt("asc", ascension);
         nbt.putInt("ref", refinement);
+        if (!enchantments.isEmpty()) {
+            CompoundTag enchTag = new CompoundTag();
+            for (Map.Entry<String, Integer> e : enchantments.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null && e.getValue() > 0) {
+                    enchTag.putInt(e.getKey(), e.getValue());
+                }
+            }
+            nbt.put("enchants", enchTag);
+        }
         return nbt;
     }
 
@@ -91,12 +160,21 @@ public class WeaponInstance {
         } catch (IllegalArgumentException e) {
             id = UUID.randomUUID();
         }
-        return new WeaponInstance(
+        WeaponInstance wi = new WeaponInstance(
                 id,
                 nbt.getStringOr("id", "dull_blade"),
                 Math.max(1, nbt.getIntOr("lv", 1)),
                 nbt.getIntOr("asc", 0),
                 Math.max(1, nbt.getIntOr("ref", 1))
         );
+        CompoundTag enchTag = nbt.getCompoundOrEmpty("enchants");
+        for (String key : enchTag.keySet()) {
+            GenshinWeaponEnchantment e = GenshinWeaponEnchantment.fromId(key);
+            int lv = enchTag.getIntOr(key, 0);
+            if (e != null && lv > 0) {
+                wi.enchantments.put(e.id, lv);
+            }
+        }
+        return wi;
     }
 }

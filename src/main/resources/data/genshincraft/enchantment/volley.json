@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  6,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.volley"
+                    },
+    "max_cost":  {
+                     "base":  55,
+                     "per_level_above_first":  14
+                 },
+    "max_level":  3,
+    "min_cost":  {
+                     "base":  18,
+                     "per_level_above_first":  14
+                 },
+    "primary_items":  "#minecraft:enchantable/bow",
+    "slots":  [
+                  "mainhand"
+              ],
+    "supported_items":  "#minecraft:enchantable/bow",
+    "weight":  3
+}

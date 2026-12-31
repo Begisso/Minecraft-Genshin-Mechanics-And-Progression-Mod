@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.spring_step"
+                    },
+    "max_cost":  {
+                     "base":  46,
+                     "per_level_above_first":  12
+                 },
+    "max_level":  3,
+    "min_cost":  {
+                     "base":  12,
+                     "per_level_above_first":  12
+                 },
+    "primary_items":  "#minecraft:enchantable/foot_armor",
+    "slots":  [
+                  "feet"
+              ],
+    "supported_items":  "#minecraft:enchantable/foot_armor",
+    "weight":  4
+}

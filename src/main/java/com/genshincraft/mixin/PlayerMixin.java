@@ -3,12 +3,15 @@ package com.genshincraft.mixin;
 import com.genshincraft.data.GenshinAttachments;
 import com.genshincraft.data.GenshinWorldData;
 import com.genshincraft.data.PlayerGenshinData;
+import com.genshincraft.inventory.ExpandedInventoryAccess;
 import com.genshincraft.progression.StatueKeepInventoryAccess;
 import com.genshincraft.progression.TravelerOculiProgression;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -54,6 +57,30 @@ public abstract class PlayerMixin {
         if ((sp instanceof StatueKeepInventoryAccess acc && acc.genshincraft$wasKeptInventoryByStatue())
                 || genshincraft$findProtectingStatue(sp, level) != null) {
             cir.setReturnValue(0);
+        }
+    }
+
+    @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
+    private void genshincraft$savePagedInventoryExtraPages(ValueOutput output, CallbackInfo ci) {
+        Player self = (Player) (Object) this;
+        if (self.getInventory() instanceof ExpandedInventoryAccess exp) {
+            exp.genshincraft$saveExtraPages(output);
+        }
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    private void genshincraft$loadPagedInventoryExtraPages(ValueInput input, CallbackInfo ci) {
+        Player self = (Player) (Object) this;
+        if (self.getInventory() instanceof ExpandedInventoryAccess exp) {
+            exp.genshincraft$loadExtraPages(input);
+        }
+    }
+
+    @Inject(method = "awardStat(Lnet/minecraft/stats/Stat;I)V", at = @At("TAIL"))
+    private void genshincraft$onFishCaughtAbyssalAngler(net.minecraft.stats.Stat<?> stat, int increment, CallbackInfo ci) {
+        if (increment > 0 && (Object) this instanceof ServerPlayer sp
+                && net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.FISH_CAUGHT).equals(stat)) {
+            com.genshincraft.enchantment.GenshinCustomEnchantments.onPlayerCaughtFish(sp);
         }
     }
 }

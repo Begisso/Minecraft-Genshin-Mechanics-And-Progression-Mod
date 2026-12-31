@@ -3,7 +3,9 @@ package com.genshincraft.mixin.client;
 import com.genshincraft.enchantment.AnvilAndXpRules;
 import com.genshincraft.enchantment.EnchantingTableRules;
 import com.genshincraft.enchantment.EnchantmentTableAccess;
+import com.genshincraft.enchantment.GenshinWeaponEnchantment;
 import com.genshincraft.network.GenshinNetworking;
+import com.genshincraft.progression.WorldLevelProgression;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +24,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -36,11 +40,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Enhances the Enchanting Table UI for the raised 30-bookshelf cap:
- * - Shows live bookshelf power (`Books: X/30` or `✦ 30/30`) on the table header.
- * - At 30 bookshelves, opens a clean "Choose 1st & 2nd Enchantment" selector bar directly above
- *   the Enchanting Table (with `<`/`>` arrows, scroll-wheel cycling, AND a clickable dropdown picker!).
- * - Previews BOTH guaranteed 1st & 2nd enchantments in each enchanting button's hover tooltip!
+ * Enhances the Enchanting Table UI for the raised 30-bookshelf cap + World Level cap scaling:
+ * - Shows live bookshelf power (`Books: X/30` or `✦ 30/30 · WL X`) on the table header.
+ * - At 30 bookshelves:
+ *   * Fresh Enchanting: Choose 1st & 2nd enchantments via arrows, scroll wheel, or dropdown picker!
+ *   * Already-Enchanted Gear / Books: Automatically switches to Tier Upgrade Mode so you can pick
+ *     up to 2 existing enchantments to upgrade (+1/+2 tiers up to baseMax + World Level)!
  */
 @Mixin(EnchantmentScreen.class)
 public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<EnchantmentMenu> {
@@ -90,12 +95,35 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
     }
 
     @Unique
+    private int genshincraft$getWorldLevel() {
+        if (this.menu instanceof EnchantmentTableAccess acc) {
+            return acc.genshincraft$getWorldLevel();
+        }
+        return this.minecraft != null ? WorldLevelProgression.getWorldLevel(this.minecraft.player) : 0;
+    }
+
+    @Unique
+    private boolean genshincraft$isUpgradeMode(ItemStack item) {
+        if (this.menu instanceof EnchantmentTableAccess acc) {
+            if (acc.genshincraft$isTierUpgradeMode()) return true;
+            return EnchantingTableRules.isUpgradeableEnchantedGear(item, acc.genshincraft$getBookshelfCount(), acc.genshincraft$getWorldLevel());
+        }
+        return false;
+    }
+
+    @Unique
+    private boolean genshincraft$isItemInteractive(ItemStack item) {
+        if (item == null || item.isEmpty()) return false;
+        return item.isEnchantable() || genshincraft$isUpgradeMode(item);
+    }
+
+    @Unique
     private List<Integer> genshincraft$buildOptionIdsForSlot(int choiceSlot) {
         List<Integer> ids = new ArrayList<>();
         ids.add(-1); // Auto (Random)
         if (this.minecraft == null || this.minecraft.level == null) return ids;
         ItemStack item = this.menu.getSlot(0).getItem();
-        if (item.isEmpty() || !item.isEnchantable()) return ids;
+        if (!genshincraft$isItemInteractive(item)) return ids;
 
         var regAccess = this.minecraft.level.registryAccess();
         Registry<Enchantment> reg = regAccess.lookupOrThrow(Registries.ENCHANTMENT);
@@ -108,6 +136,16 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
                     : acc.genshincraft$getChosenEnchantment1();
         }
         Holder<Enchantment> otherHolder = otherChosenId >= 0 ? idMap.byId(otherChosenId) : null;
+
+        if (genshincraft$isUpgradeMode(item)) {
+            int wl = genshincraft$getWorldLevel();
+            for (Holder<Enchantment> h : EnchantingTableRules.getUpgradeableExistingEnchantments(item, wl)) {
+                if (otherHolder != null && otherHolder.equals(h)) continue;
+                int id = idMap.getId(h);
+                if (id >= 0) ids.add(id);
+            }
+            return ids;
+        }
 
         for (Holder<Enchantment> h : EnchantingTableRules.getEligibleTableEnchantments(regAccess, item)) {
             if (otherHolder != null && (otherHolder.equals(h) || !Enchantment.areCompatible(otherHolder, h))) {
@@ -122,12 +160,23 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
     }
 
     @Unique
-    private String genshincraft$displayNameForId(int enchantId) {
-        if (enchantId < 0) return "Auto (Random)";
+    private String genshincraft$displayNameForId(int enchantId, ItemStack item, boolean upgradeMode) {
+        if (enchantId < 0) return upgradeMode ? "Auto (Upgrade)" : "Auto (Random)";
         if (this.minecraft == null || this.minecraft.level == null) return "#" + enchantId;
         Registry<Enchantment> reg = this.minecraft.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
         Optional<Holder.Reference<Enchantment>> opt = reg.get(enchantId);
-        return opt.map(h -> h.value().description().getString()).orElse("Auto (Random)");
+        if (opt.isEmpty()) return upgradeMode ? "Auto (Upgrade)" : "Auto (Random)";
+        Holder<Enchantment> holder = opt.get();
+        String base = holder.value().description().getString();
+        if (upgradeMode && item != null && !item.isEmpty()) {
+            ItemEnchantments curMap = EnchantmentHelper.getEnchantmentsForCrafting(item);
+            int curLv = curMap.getLevel(holder);
+            int nextLv = EnchantingTableRules.computeUpgradedTierLevel(curLv, holder.value().getMaxLevel(), genshincraft$getWorldLevel(), 1);
+            if (curLv > 0 && nextLv > curLv) {
+                return base + " " + GenshinWeaponEnchantment.toRoman(curLv) + " -> " + GenshinWeaponEnchantment.toRoman(nextLv);
+            }
+        }
+        return base;
     }
 
     @Unique
@@ -154,8 +203,11 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
     private void genshincraft$drawBookshelfBadge(GuiGraphicsExtractor g, CallbackInfo ci) {
         if (!(this.menu instanceof EnchantmentTableAccess acc)) return;
         int books = acc.genshincraft$getBookshelfCount();
+        int wl = acc.genshincraft$getWorldLevel();
         boolean full = EnchantingTableRules.canChooseTwoEnchantments(books);
-        String badge = full ? ("✦ " + books + "/30") : ("Books: " + books + "/30");
+        String badge = full
+                ? (wl > 0 ? ("✦ 30/30 · WL " + wl) : "✦ 30/30")
+                : ("Books: " + books + "/30");
         int w = this.font.width(badge);
         int bx = this.leftPos + this.imageWidth - 7 - w;
         int by = this.topPos + 6;
@@ -179,6 +231,27 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
         Optional<Holder.Reference<Enchantment>> opt1 = reg.get(id1);
         if (opt1.isEmpty()) return;
 
+        boolean upgradeMode = acc.genshincraft$isTierUpgradeMode();
+        if (upgradeMode) {
+            Component line1 = Component.literal("↑ ").withStyle(ChatFormatting.GOLD)
+                    .append(Enchantment.getFullname(opt1.get(), lvl1).copy().withStyle(ChatFormatting.YELLOW));
+            if (id2 >= 0 && lvl2 > 0) {
+                Optional<Holder.Reference<Enchantment>> opt2 = reg.get(id2);
+                if (opt2.isPresent()) {
+                    Component line2 = Component.literal("↑ ").withStyle(ChatFormatting.AQUA)
+                            .append(Enchantment.getFullname(opt2.get(), lvl2).copy().withStyle(ChatFormatting.AQUA));
+                    Component suffix = slot >= 2
+                            ? Component.literal("+3rd Tier Upgrade if available").withStyle(ChatFormatting.GRAY)
+                            : Component.literal("Preserves all other enchants").withStyle(ChatFormatting.GRAY);
+                    cir.setReturnValue(CommonComponents.joinLines(line1, line2, suffix));
+                    return;
+                }
+            }
+            cir.setReturnValue(CommonComponents.joinLines(line1,
+                    Component.literal("Preserves all other enchants").withStyle(ChatFormatting.GRAY)));
+            return;
+        }
+
         Component line1 = Component.literal("1. ").withStyle(ChatFormatting.GOLD)
                 .append(Enchantment.getFullname(opt1.get(), lvl1).copy().withStyle(ChatFormatting.WHITE));
 
@@ -187,12 +260,12 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
             if (opt2.isPresent()) {
                 Component line2 = Component.literal("2. ").withStyle(ChatFormatting.LIGHT_PURPLE)
                         .append(Enchantment.getFullname(opt2.get(), lvl2).copy().withStyle(ChatFormatting.AQUA));
-                Component suffix = Component.literal("... ?").withStyle(ChatFormatting.GRAY);
+                Component suffix = Component.literal("+ Bonus Enchants?").withStyle(ChatFormatting.GRAY);
                 cir.setReturnValue(CommonComponents.joinLines(line1, line2, suffix));
                 return;
             }
         }
-        cir.setReturnValue(CommonComponents.joinLines(line1, Component.literal("... ?").withStyle(ChatFormatting.GRAY)));
+        cir.setReturnValue(CommonComponents.joinLines(line1, Component.literal("+ Bonus Enchants?").withStyle(ChatFormatting.GRAY)));
     }
 
     /** Enable Enchanting Table buttons using flat XP POINTS instead of XP levels! */
@@ -269,11 +342,18 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
         g.fill(px + 2, py + ph - 2, px + pw - 1, py + ph - 1, 0xFF555555);
         g.fill(px + pw - 2, py + 2, px + pw - 1, py + ph - 1, 0xFF555555);
 
-        g.text(this.font, "✦ Choose First 2 Enchantments", px + 6, py + 4, 0xFF6B1EC2, false);
-
         ItemStack item = this.menu.getSlot(0).getItem();
-        boolean hasItem = !item.isEmpty() && item.isEnchantable();
+        boolean upgradeMode = genshincraft$isUpgradeMode(item);
+        boolean hasItem = genshincraft$isItemInteractive(item);
+        boolean alreadyMaxed = !hasItem && EnchantingTableRules.hasAnyExistingEnchantments(item);
+        int wl = genshincraft$getWorldLevel();
         EnchantmentTableAccess acc = (EnchantmentTableAccess) this.menu;
+
+        String headerText = upgradeMode
+                ? ("✦ Upgrade Tiers (WL " + wl + " · +" + wl + " Cap)")
+                : (alreadyMaxed ? ("✦ All Enchants Maxed (WL " + wl + ")") : "✦ Choose First 2 Enchantments");
+        int headerCol = upgradeMode ? 0xFF0F6E52 : (alreadyMaxed ? 0xFF8C5200 : 0xFF6B1EC2);
+        com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, this.font, headerText, px + 6, py + 4, pw - 12, headerCol, false);
 
         for (int row = 0; row < 2; row++) {
             int ry = genshincraft$rowY(row);
@@ -289,34 +369,33 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
             boolean hoverR = hasItem && mx >= rightBtnX && mx < rightBtnX + 12 && my >= ry && my < ry + 12;
             boolean hoverPill = hasItem && mx >= pillX && mx < pillX + pillW && my >= ry && my < ry + 12;
 
-            // Left `<` button
             g.fill(leftBtnX, ry, leftBtnX + 12, ry + 12, hoverL ? 0xFF7B4AC8 : (hasItem ? 0xFF555555 : 0xFF888888));
             g.fill(leftBtnX + 1, ry + 1, leftBtnX + 11, ry + 11, hoverL ? 0xFFB084F5 : (hasItem ? 0xFFA4A4A4 : 0xFFB5B5B5));
             g.text(this.font, "<", leftBtnX + 3, ry + 2, hasItem ? 0xFF202020 : 0xFF777777, false);
 
-            // Center clickable pill
             int chosenId = (row == 0) ? acc.genshincraft$getChosenEnchantment1() : acc.genshincraft$getChosenEnchantment2();
             boolean isOpen = this.genshincraft$openDropdownSlot == row;
             int borderCol = isOpen ? 0xFF7B24D8 : (hoverPill ? 0xFF6B42A8 : 0xFF373737);
-            int fillCol = !hasItem ? 0xFFA5A5A5 : (chosenId >= 0 ? 0xFF2A1844 : 0xFF222228);
+            int fillCol = !hasItem ? 0xFFA5A5A5
+                    : (upgradeMode ? (chosenId >= 0 ? 0xFF143B34 : 0xFF1B272B) : (chosenId >= 0 ? 0xFF2A1844 : 0xFF222228));
             g.fill(pillX, ry, pillX + pillW, ry + 12, borderCol);
             g.fill(pillX + 1, ry + 1, pillX + pillW - 1, ry + 11, fillCol);
 
-            String text = !hasItem ? "Place item in table" : genshincraft$displayNameForId(chosenId);
+            String text = !hasItem
+                    ? (alreadyMaxed ? "Raise World Level for higher cap" : "Place gear or enchanted item")
+                    : genshincraft$displayNameForId(chosenId, item, upgradeMode);
             int maxTextW = pillW - 14;
-            int textCol = !hasItem ? 0xFF555555 : (chosenId >= 0 ? (row == 0 ? 0xFFFFE066 : 0xFFD89EFF) : 0xFFCCCCCC);
+            int textCol = !hasItem ? 0xFF555555 : (chosenId >= 0 ? (row == 0 ? 0xFFFFE066 : 0xFF8AF5D8) : 0xFFCCCCCC);
             com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, this.font, text, pillX + 4, ry + 2, maxTextW, textCol, false);
             if (hasItem) {
                 g.text(this.font, isOpen ? "▲" : "▼", pillX + pillW - 9, ry + 2, 0xFFBBBBCC, false);
             }
 
-            // Right `>` button
             g.fill(rightBtnX, ry, rightBtnX + 12, ry + 12, hoverR ? 0xFF7B4AC8 : (hasItem ? 0xFF555555 : 0xFF888888));
             g.fill(rightBtnX + 1, ry + 1, rightBtnX + 11, ry + 11, hoverR ? 0xFFB084F5 : (hasItem ? 0xFFA4A4A4 : 0xFFB5B5B5));
             g.text(this.font, ">", rightBtnX + 4, ry + 2, hasItem ? 0xFF202020 : 0xFF777777, false);
         }
 
-        // Render open dropdown picker cleanly on top if active!
         if (this.genshincraft$openDropdownSlot >= 0) {
             if (!hasItem) {
                 this.genshincraft$openDropdownSlot = -1;
@@ -333,7 +412,7 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
             int dy = genshincraft$rowY(slot) + 13;
             int dh = visible * GC_DROPDOWN_ROW_H + 4;
 
-            g.fill(dx - 1, dy - 1, dx + dw + 1, dy + dh + 1, 0xFF9C52FF);
+            g.fill(dx - 1, dy - 1, dx + dw + 1, dy + dh + 1, upgradeMode ? 0xFF42D6A4 : 0xFF9C52FF);
             g.fill(dx, dy, dx + dw, dy + dh, 0xF0181026);
 
             int curChosen = (slot == 0) ? acc.genshincraft$getChosenEnchantment1() : acc.genshincraft$getChosenEnchantment2();
@@ -344,11 +423,11 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
                 boolean hovered = mx >= dx && mx < dx + dw && my >= oy && my < oy + GC_DROPDOWN_ROW_H;
                 boolean selected = (id == curChosen);
                 if (hovered) {
-                    g.fill(dx + 1, oy, dx + dw - 1, oy + GC_DROPDOWN_ROW_H, 0xFF562898);
+                    g.fill(dx + 1, oy, dx + dw - 1, oy + GC_DROPDOWN_ROW_H, upgradeMode ? 0xFF1F6E58 : 0xFF562898);
                 } else if (selected) {
-                    g.fill(dx + 1, oy, dx + dw - 1, oy + GC_DROPDOWN_ROW_H, 0xFF33185A);
+                    g.fill(dx + 1, oy, dx + dw - 1, oy + GC_DROPDOWN_ROW_H, upgradeMode ? 0xFF14463A : 0xFF33185A);
                 }
-                String label = genshincraft$displayNameForId(id);
+                String label = genshincraft$displayNameForId(id, item, upgradeMode);
                 int maxW = dw - 12;
                 int col = id < 0 ? 0xFFCCCCCC : (selected ? 0xFFFFE878 : 0xFFEEE4FF);
                 com.genshincraft.client.ui.MenuTextRenderer.drawFit(g, this.font, label, dx + 4, oy + 2, maxW, col, false);
@@ -391,7 +470,6 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
             int px = genshincraft$panelX();
             int pw = this.imageWidth;
 
-            // 1. Click inside open dropdown list?
             if (this.genshincraft$openDropdownSlot >= 0) {
                 int slot = this.genshincraft$openDropdownSlot;
                 List<Integer> opts = genshincraft$buildOptionIdsForSlot(slot);
@@ -411,11 +489,10 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
                 }
             }
 
-            // 2. Click inside the 2-row selector panel?
             int py = genshincraft$panelY();
             if (mx >= px && mx < px + pw && my >= py && my < py + GC_PANEL_HEIGHT) {
                 ItemStack item = this.menu.getSlot(0).getItem();
-                if (!item.isEmpty() && item.isEnchantable()) {
+                if (genshincraft$isItemInteractive(item)) {
                     int leftBtnX = px + 20;
                     int pillX = px + 34;
                     int pillW = pw - 54;
@@ -449,7 +526,6 @@ public abstract class EnchantmentScreenMixin extends AbstractContainerScreen<Enc
                 return true;
             }
 
-            // Clicking outside closes open dropdown cleanly
             if (this.genshincraft$openDropdownSlot >= 0) {
                 this.genshincraft$openDropdownSlot = -1;
             }

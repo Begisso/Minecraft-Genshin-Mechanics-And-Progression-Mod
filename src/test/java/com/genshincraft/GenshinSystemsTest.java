@@ -5407,4 +5407,198 @@ public class GenshinSystemsTest {
         assertTrue(replicaSrc.contains("Items.TOTEM_OF_UNDYING") && replicaSrc.contains("DataComponents.DEATH_PROTECTION"),
                 "Mob Replicas must also strip Totem of Undying / death-protection items!");
     }
+
+    @Test
+    void testInfinitePagedInventoryRulesLayoutAndPersistenceWiring() throws Exception {
+        // 1. Infinite page growth & clamping: always allows flipping past the highest non-empty page
+        assertEquals(72, com.genshincraft.inventory.ExpandedInventoryRules.SLOTS_PER_PAGE);
+        assertEquals(0, com.genshincraft.inventory.ExpandedInventoryRules.clampTargetPage(-5, 0));
+        assertEquals(1, com.genshincraft.inventory.ExpandedInventoryRules.clampTargetPage(1, 0));
+        assertEquals(5, com.genshincraft.inventory.ExpandedInventoryRules.clampTargetPage(99, 0));
+        assertEquals(55, com.genshincraft.inventory.ExpandedInventoryRules.clampTargetPage(55, 50));
+        assertEquals(501, com.genshincraft.inventory.ExpandedInventoryRules.computeTotalDisplayPages(500, 499));
+        assertEquals(12, com.genshincraft.inventory.ExpandedInventoryRules.computeTotalDisplayPages(2, 11));
+
+        // 2. Dual-Wing & Single-Wing page button hitboxes (< Prev, >/+ Next, L|R Toggle, Header Scroll)
+        var dual = com.genshincraft.inventory.ExpandedInventoryRules.computeLayout(640, 360, 232, 97, 176, 166, false, 0);
+        assertFalse(dual.singleWingMode());
+        assertTrue(dual.isPrevPageButtonHit(dual.prevPageButtonX() + 2, dual.pageButtonY() + 2));
+        assertTrue(dual.isNextPageButtonHit(dual.nextPageButtonX() + 2, dual.pageButtonY() + 2));
+        assertFalse(dual.isPrevPageButtonHit(dual.nextPageButtonX() + 2, dual.pageButtonY() + 2));
+        assertTrue(dual.isHeaderHovered(dual.leftPanelX() + 10, dual.leftPanelY() + 6));
+        assertTrue(dual.isHeaderHovered(dual.rightPanelX() + 10, dual.rightPanelY() + 6));
+
+        var single = com.genshincraft.inventory.ExpandedInventoryRules.computeLayout(420, 360, 122, 97, 176, 166, true, 0);
+        assertTrue(single.singleWingMode());
+        assertTrue(single.isPrevPageButtonHit(single.prevPageButtonX() + 2, single.pageButtonY() + 2));
+        assertTrue(single.isNextPageButtonHit(single.nextPageButtonX() + 2, single.pageButtonY() + 2));
+        assertTrue(single.isToggleButtonHit(single.rightPanelX() + com.genshincraft.inventory.ExpandedInventoryRules.WING_PANEL_WIDTH - 20,
+                single.rightPanelY() + 6));
+
+        // 3. Persistence & multi-page integration hooks wired cleanly across PlayerMixin, PlayerInventoryMixin, ScreenHandlerMixin, and Networking
+        String invMixin = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/PlayerInventoryMixin.java"));
+        assertTrue(invMixin.contains("genshincraft_inv_pages") && invMixin.contains("genshincraft_inv_cur_page"));
+        assertTrue(invMixin.contains("replaceWith") && invMixin.contains("genshincraft$insertIntoBackgroundOrNewPages"));
+        String playerMixin = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/PlayerMixin.java"));
+        assertTrue(playerMixin.contains("genshincraft$saveExtraPages") && playerMixin.contains("genshincraft$loadExtraPages"));
+        String netSrc = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/network/GenshinNetworking.java"));
+        assertTrue(netSrc.contains("SwitchInventoryPagePayload") && netSrc.contains("SyncInventoryPagePayload"));
+    }
+
+    @Test
+    void testWorldLevelCaps95Enchantments5StarFodderGuardAnd30BookTierUpgrades() throws Exception {
+        // 1. World Level Progression: pulling characters, constellations, signature weapons (+pair bonus), levels, talents, enchants
+        PlayerGenshinData data = new PlayerGenshinData();
+        data.ensureInitialized();
+        long exp0 = com.genshincraft.progression.WorldLevelProgression.getEffectiveWorldLevelExp(data);
+        int wl0 = data.getWorldLevel();
+        assertEquals(0, wl0, "Fresh starter roster should begin at WL 0!");
+
+        // Pull 5* character + constellations + 5* signature weapon + level + enchant
+        data.applyGachaReward(true, "raiden", 5);
+        long expAfterPull = com.genshincraft.progression.WorldLevelProgression.getEffectiveWorldLevelExp(data);
+        assertTrue(expAfterPull > exp0, "Pulling a 5★ character must increase World Level EXP!");
+
+        data.applyGachaReward(true, "raiden", 5); // C1
+        data.applyGachaReward(true, "raiden", 5); // C2
+        long expAfterConst = com.genshincraft.progression.WorldLevelProgression.getEffectiveWorldLevelExp(data);
+        assertTrue(expAfterConst > expAfterPull, "Pulling constellations must increase World Level EXP!");
+
+        data.applyGachaReward(false, "engulfing_lightning", 5); // Raiden's signature weapon!
+        long expAfterSig = com.genshincraft.progression.WorldLevelProgression.getEffectiveWorldLevelExp(data);
+        assertTrue(expAfterSig >= expAfterConst + 130L, "Pulling a paired 5★ signature weapon must award signature + pair bonus EXP!");
+
+        CharacterInstance raiden = data.roster.get("raiden");
+        raiden.level = 90;
+        raiden.ascension = 6;
+        raiden.burstTalent = 10;
+        int wlAfterBuild = data.getWorldLevel();
+        assertTrue(wlAfterBuild >= 2, "Building Raiden + C2 + Signature Weapon must raise World Level (got WL " + wlAfterBuild + ")!");
+
+        // Monotonic peak World Level EXP never decreases even if a non-5* weapon is removed!
+        long peakBefore = data.peakWorldLevelExp;
+        data.weapons.values().removeIf(w -> w.def().rarity() < 5);
+        assertEquals(peakBefore, com.genshincraft.progression.WorldLevelProgression.getEffectiveWorldLevelExp(data),
+                "World Level EXP must be monotonic and never drop on weapon/artifact consumption!");
+
+        // Enchantment cap scaling: single-tier boolean enchants stay Lv.1; multi-tier enchants gain +WL!
+        assertEquals(1, com.genshincraft.progression.WorldLevelProgression.effectiveVanillaEnchantMaxLevel(1, 5));
+        assertEquals(10, com.genshincraft.progression.WorldLevelProgression.effectiveVanillaEnchantMaxLevel(5, 5));
+        assertEquals(10, com.genshincraft.progression.WorldLevelProgression.effectiveGenshinWeaponEnchantMaxLevel(5, 5));
+
+        // 2. All 40 Genshin Weapon Enchantments across 4 categories (10 each), up to 4 per weapon, NBT round-trip, & StatCalculator wiring!
+        var allWepEnchs = com.genshincraft.enchantment.GenshinWeaponEnchantment.values();
+        assertEquals(40, allWepEnchs.length, "Must have exactly 40 Genshin Weapon Enchantments!");
+        assertEquals(4, com.genshincraft.enchantment.GenshinWeaponEnchantment.MAX_ENCHANTS_PER_WEAPON);
+        for (var cat : com.genshincraft.enchantment.GenshinWeaponEnchantment.Category.values()) {
+            assertEquals(10, com.genshincraft.enchantment.GenshinWeaponEnchantment.byCategory(cat).size(),
+                    "Category " + cat + " must contain 10 Genshin Weapon Enchantments!");
+        }
+        WeaponInstance testWep = WeaponInstance.createNew("engulfing_lightning");
+        int capWl3 = com.genshincraft.enchantment.GenshinWeaponEnchantment.LEYLINE_EDGE.maxLevelForWorldLevel(3);
+        assertEquals(8, capWl3);
+        assertEquals(1, testWep.applyOrUpgradeEnchantment(com.genshincraft.enchantment.GenshinWeaponEnchantment.LEYLINE_EDGE, capWl3));
+        assertEquals(2, testWep.applyOrUpgradeEnchantment(com.genshincraft.enchantment.GenshinWeaponEnchantment.LEYLINE_EDGE, capWl3));
+        assertEquals(1, testWep.applyOrUpgradeEnchantment(com.genshincraft.enchantment.GenshinWeaponEnchantment.FAVONIAN_FLOW, capWl3));
+        assertEquals(1, testWep.applyOrUpgradeEnchantment(com.genshincraft.enchantment.GenshinWeaponEnchantment.ASTRAL_MASTERY, capWl3));
+        assertEquals(1, testWep.applyOrUpgradeEnchantment(com.genshincraft.enchantment.GenshinWeaponEnchantment.SHATTERING_BREACH, capWl3));
+        assertEquals(4, testWep.enchantments.size(), "Weapon must hold 1 enchantment from each of the 4 categories!");
+        // Replacing same-category enchant swaps cleanly instead of exceeding 4!
+        assertEquals(1, testWep.applyOrUpgradeEnchantment(com.genshincraft.enchantment.GenshinWeaponEnchantment.CELESTIAL_CRIT, capWl3));
+        assertEquals(0, testWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.LEYLINE_EDGE));
+        assertEquals(1, testWep.getEnchantmentLevel(com.genshincraft.enchantment.GenshinWeaponEnchantment.CELESTIAL_CRIT));
+        assertEquals(4, testWep.enchantments.size());
+
+        WeaponInstance roundTripWep = WeaponInstance.fromNbt(testWep.toNbt());
+        assertEquals(testWep.enchantments, roundTripWep.enchantments, "Weapon enchantments must persist cleanly in NBT!");
+
+        ComputedStats beforeStats = StatCalculator.compute(raiden, WeaponInstance.createNew("engulfing_lightning"), List.of(), List.of(Element.ELECTRO, Element.PYRO, Element.HYDRO, Element.ANEMO), StatCalculator.ActiveTeamBuffs.NONE);
+        ComputedStats afterStats = StatCalculator.compute(raiden, testWep, List.of(), List.of(Element.ELECTRO, Element.PYRO, Element.HYDRO, Element.ANEMO), StatCalculator.ActiveTeamBuffs.NONE);
+        assertTrue(afterStats.critRate() > beforeStats.critRate() && afterStats.em() > beforeStats.em() && afterStats.er() > beforeStats.er(),
+                "Genshin Weapon Enchantments must actively boost live ComputedStats!");
+
+        // 3. Strict 5★ Weapon Fodder Guard (5★ weapons can NEVER be consumed as fodder!)
+        PlayerGenshinData fodderData = new PlayerGenshinData();
+        fodderData.ensureInitialized();
+        WeaponInstance targetWep = WeaponInstance.createNew("staff_of_homa");
+        WeaponInstance fiveStarFodder = WeaponInstance.createNew("engulfing_lightning");
+        WeaponInstance fourStarFodder = WeaponInstance.createNew("favonius_lance");
+        WeaponInstance threeStarFodder = WeaponInstance.createNew("white_tassel");
+        fodderData.weapons.put(targetWep.uuid, targetWep);
+        fodderData.weapons.put(fiveStarFodder.uuid, fiveStarFodder);
+        fodderData.weapons.put(fourStarFodder.uuid, fourStarFodder);
+        fodderData.weapons.put(threeStarFodder.uuid, threeStarFodder);
+
+        assertFalse(PlayerGenshinData.isWeaponConsumableFodder(fiveStarFodder, java.util.Set.of(), targetWep.uuid),
+                "5★ weapon must NEVER be consumable fodder!");
+        assertEquals(0, PlayerGenshinData.weaponFodderLevelGain(fiveStarFodder));
+        assertEquals(0, fodderData.feedWeaponFodder(targetWep.uuid, fiveStarFodder.uuid),
+                "feedWeaponFodder must reject 5★ weapons!");
+        assertTrue(fodderData.weapons.containsKey(fiveStarFodder.uuid), "5★ weapon must remain intact in inventory!");
+
+        int fed = fodderData.autoFeedWeaponFodder(targetWep.uuid, 5, 10); // Even requesting maxRarity=5 MUST protect 5★!
+        assertEquals(2, fed, "autoFeedWeaponFodder must consume only the two 3★-4★ unequipped weapons!");
+        assertTrue(fodderData.weapons.containsKey(fiveStarFodder.uuid), "5★ weapon must NEVER be auto-fed even if maxRarity=5!");
+        assertTrue(targetWep.level > 1, "Target weapon must level up from consumed 3★-4★ fodder!");
+
+        // 4. 30-Bookshelf Enchanting Table Tier Upgrading Pure Rules
+        assertFalse(com.genshincraft.enchantment.EnchantingTableRules.canUpgradeEnchantedGear(29));
+        assertTrue(com.genshincraft.enchantment.EnchantingTableRules.canUpgradeEnchantedGear(30));
+        assertEquals(6, com.genshincraft.enchantment.EnchantingTableRules.computeUpgradedTierLevel(5, 5, 3, 1));
+        assertEquals(7, com.genshincraft.enchantment.EnchantingTableRules.computeUpgradedTierLevel(5, 5, 3, 2));
+        assertEquals(8, com.genshincraft.enchantment.EnchantingTableRules.computeUpgradedTierLevel(8, 5, 3, 1));
+        assertEquals(1, com.genshincraft.enchantment.EnchantingTableRules.computeUpgradedTierLevel(1, 1, 5, 1));
+        assertTrue(com.genshincraft.enchantment.EnchantingTableRules.computeTierUpgradePowerCost(2, 5)
+                > com.genshincraft.enchantment.EnchantingTableRules.computeTierUpgradePowerCost(0, 5));
+
+        // 5. All 55 Custom Minecraft Enchantments (25 Elemental + 30 New Custom!) datapack JSON, non_treasure tag & en_us.json integrity!
+        assertEquals(30, com.genshincraft.enchantment.GenshinCustomEnchantments.ALL_NEW_CUSTOM_IDS.size());
+        String nonTreasureJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/data/minecraft/tags/enchantment/non_treasure.json"));
+        String langJson = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/assets/genshincraft/lang/en_us.json"));
+        List<String> all55 = new java.util.ArrayList<>();
+        all55.addAll(com.genshincraft.enchantment.ElementalEnchantments.ALL_ASPECT_IDS);
+        all55.addAll(com.genshincraft.enchantment.ElementalEnchantments.ALL_ARROW_IDS);
+        all55.addAll(com.genshincraft.enchantment.ElementalEnchantments.ALL_THORNS_IDS);
+        all55.addAll(com.genshincraft.enchantment.GenshinCustomEnchantments.ALL_NEW_CUSTOM_IDS);
+        assertEquals(55, all55.size(), "Expected 55 custom Minecraft enchantments (25 elemental + 30 new)!");
+        for (String id : all55) {
+            java.nio.file.Path jsonPath = java.nio.file.Path.of("src/main/resources/data/genshincraft/enchantment/" + id + ".json");
+            assertTrue(java.nio.file.Files.exists(jsonPath), "Missing enchantment JSON: " + id);
+            assertTrue(nonTreasureJson.contains("\"genshincraft:" + id + "\""), "Missing from non_treasure.json: " + id);
+            assertTrue(langJson.contains("\"enchantment.genshincraft." + id + "\""), "Missing en_us.json translation: " + id);
+        }
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/tags/item/enchantable/shields.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/tags/item/enchantable/elytra.json")));
+        assertTrue(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/data/genshincraft/tags/item/enchantable/ranged.json")));
+        assertEquals(24, com.genshincraft.enchantment.GenshinCustomEnchantments.veinMinerBlockLimit(5));
+        assertEquals(32, com.genshincraft.enchantment.GenshinCustomEnchantments.timberFellerBlockLimit(3));
+        assertTrue(com.genshincraft.enchantment.GenshinCustomEnchantments.sniperDamageMultiplier(5, 24.0) > 1.49f);
+
+        // 6. Tripled Small Chest (81 slots = 3×27) & Double Chest (162 slots = 2×81 = 3×54) Rules & Wiring!
+        assertEquals(81, com.genshincraft.inventory.TripleChestRules.SMALL_CHEST_SLOTS);
+        assertEquals(162, com.genshincraft.inventory.TripleChestRules.DOUBLE_CHEST_SLOTS);
+        assertEquals(3, com.genshincraft.inventory.TripleChestRules.computeTotalPages(81, 27));
+        assertEquals(3, com.genshincraft.inventory.TripleChestRules.computeTotalPages(162, 54));
+        assertEquals(1, com.genshincraft.inventory.TripleChestRules.computeTotalPages(27, 27)); // Barrels/Ender Chests stay 1 page!
+        assertEquals(0, com.genshincraft.inventory.TripleChestRules.mapSlotIndex(0, 0, 27, 81));
+        assertEquals(27, com.genshincraft.inventory.TripleChestRules.mapSlotIndex(0, 1, 27, 81));
+        assertEquals(80, com.genshincraft.inventory.TripleChestRules.mapSlotIndex(26, 2, 27, 81));
+        assertEquals(161, com.genshincraft.inventory.TripleChestRules.mapSlotIndex(53, 2, 54, 162));
+        int t0x = com.genshincraft.inventory.TripleChestRules.pageTabX(100, 176, 3, 0);
+        int t2x = com.genshincraft.inventory.TripleChestRules.pageTabX(100, 176, 3, 2);
+        int ty = com.genshincraft.inventory.TripleChestRules.pageTabY(50);
+        assertEquals(0, com.genshincraft.inventory.TripleChestRules.hitPageTab(t0x + 3, ty + 3, 100, 50, 176, 3));
+        assertEquals(2, com.genshincraft.inventory.TripleChestRules.hitPageTab(t2x + 3, ty + 3, 100, 50, 176, 3));
+        assertTrue(com.genshincraft.inventory.TripleChestRules.isPageOccupied(0b101, 0));
+        assertFalse(com.genshincraft.inventory.TripleChestRules.isPageOccupied(0b101, 1));
+        assertTrue(com.genshincraft.inventory.TripleChestRules.isPageOccupied(0b101, 2));
+        String chestBeMixin = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/genshincraft/mixin/ChestBlockEntityMixin.java"));
+        assertTrue(chestBeMixin.contains("TripleChestRules.SMALL_CHEST_SLOTS"));
+        String mixinsJson = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/genshincraft.mixins.json"));
+        assertTrue(mixinsJson.contains("ChestBlockEntityMixin") && mixinsJson.contains("ChestMenuMixin"));
+        String clientMixinsJson = java.nio.file.Files.readString(java.nio.file.Path.of("src/client/resources/genshincraft.client.mixins.json"));
+        assertTrue(clientMixinsJson.contains("ContainerScreenMixin"));
+    }
 }

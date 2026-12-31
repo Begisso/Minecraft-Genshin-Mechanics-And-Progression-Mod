@@ -15,6 +15,7 @@
     "ChatFocusedGraphicsAccessMixin",
     "ChatListenerMixin",
     "ClientLevelMixin",
+    "ContainerScreenMixin",
     "CraftingScreenMixin",
     "CreativeModeInventoryScreenMixin",
     "DrawContextMixin",

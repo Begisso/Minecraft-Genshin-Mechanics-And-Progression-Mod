@@ -1,0 +1,21 @@
+{
+    "anvil_cost":  4,
+    "description":  {
+                        "translate":  "enchantment.genshincraft.vein_miner"
+                    },
+    "max_cost":  {
+                     "base":  48,
+                     "per_level_above_first":  10
+                 },
+    "max_level":  5,
+    "min_cost":  {
+                     "base":  14,
+                     "per_level_above_first":  10
+                 },
+    "primary_items":  "#minecraft:enchantable/mining",
+    "slots":  [
+                  "mainhand"
+              ],
+    "supported_items":  "#minecraft:enchantable/mining",
+    "weight":  4
+}

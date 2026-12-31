@@ -87,6 +87,97 @@ public class PlayerGenshinData {
 
     public boolean discoverWeapon(String id) { return id != null && !id.isBlank() && discoveredWeapons.add(id.toLowerCase(java.util.Locale.ROOT)); }
     public boolean discoverArtifactSet(String id) { return id != null && !id.isBlank() && discoveredArtifactSets.add(id.toLowerCase(java.util.Locale.ROOT)); }
+    public long peakWorldLevelExp = 0L;
+    public int lastNotifiedWorldLevel = 0;
+    public transient long favonianEnchantCdTick = 0L;
+    public transient long harmonicEnchantCdTick = 0L;
+    public transient long sacrificialEnchantCdTick = 0L;
+    public transient long siphonEnchantCdTick = 0L;
+    public transient long prismaticEnchantCdTick = 0L;
+    public transient long volleyEnergyCdTick = 0L;
+    public transient long detonatorEnchantCdTick = 0L;
+    public transient long crystalAegisCdTick = 0L;
+    public transient long sanctuaryEnchantCdTick = 0L;
+    public transient int quickswapEnchantTicks = 0;
+    public transient String quickswapEnchantCharId = "";
+    public transient int quickswapEnchantLevel = 0;
+
+    public int getWorldLevel() {
+        return com.genshincraft.progression.WorldLevelProgression.computeWorldLevel(this);
+    }
+
+    public WeaponInstance getEquippedWeapon(CharacterInstance ci) {
+        if (ci == null || ci.equippedWeaponUuid == null) return null;
+        return weapons.get(ci.equippedWeaponUuid);
+    }
+
+    public Set<UUID> getAllEquippedWeaponUuids() {
+        Set<UUID> equipped = new LinkedHashSet<>();
+        for (CharacterInstance ci : roster.values()) {
+            if (ci != null && ci.equippedWeaponUuid != null) {
+                equipped.add(ci.equippedWeaponUuid);
+            }
+        }
+        return equipped;
+    }
+
+    /**
+     * Strict weapon fodder eligibility rule:
+     * 5★ weapons can NEVER be consumed as leveling fodder! Also protects equipped weapons and the target itself.
+     */
+    public static boolean isWeaponConsumableFodder(WeaponInstance weapon, Set<UUID> equippedWeapons, UUID excludeTargetUuid) {
+        if (weapon == null) return false;
+        if (weapon.def().rarity() >= 5) return false;
+        if (weapon.uuid.equals(excludeTargetUuid)) return false;
+        return equippedWeapons == null || !equippedWeapons.contains(weapon.uuid);
+    }
+
+    public static int weaponFodderLevelGain(WeaponInstance fodder) {
+        if (fodder == null || fodder.def().rarity() >= 5) return 0;
+        int rar = fodder.def().rarity();
+        return rar >= 4 ? (8 + fodder.level / 8) : (4 + fodder.level / 10);
+    }
+
+    /** Consumes one eligible 1★-4★ weapon as fodder to level {@code targetUuid}. Strictly blocks 5★ weapons! */
+    public int feedWeaponFodder(UUID targetUuid, UUID fodderUuid) {
+        if (targetUuid == null || fodderUuid == null) return 0;
+        WeaponInstance target = weapons.get(targetUuid);
+        WeaponInstance fodder = weapons.get(fodderUuid);
+        if (target == null || fodder == null || target.level >= target.maxLevelForAscension()) return 0;
+        if (!isWeaponConsumableFodder(fodder, getAllEquippedWeaponUuids(), targetUuid)) return 0;
+        int gain = weaponFodderLevelGain(fodder);
+        int before = target.level;
+        if (!target.levelUp(gain)) return 0;
+        weapons.remove(fodderUuid);
+        return target.level - before;
+    }
+
+    /** Auto-feeds up to {@code maxPieces} unequipped 1★-4★ weapons (strictly clamped <= 4★ — NEVER 5★!). */
+    public int autoFeedWeaponFodder(UUID targetUuid, int maxRarity, int maxPieces) {
+        WeaponInstance target = weapons.get(targetUuid);
+        if (target == null || target.level >= target.maxLevelForAscension()) return 0;
+        int safeMaxRarity = Math.min(4, Math.max(1, maxRarity));
+        Set<UUID> equipped = getAllEquippedWeaponUuids();
+        List<WeaponInstance> candidates = new ArrayList<>();
+        for (WeaponInstance w : weapons.values()) {
+            if (isWeaponConsumableFodder(w, equipped, targetUuid) && w.def().rarity() <= safeMaxRarity) {
+                candidates.add(w);
+            }
+        }
+        candidates.sort((a, b) -> {
+            int cmp = Integer.compare(a.def().rarity(), b.def().rarity());
+            return cmp != 0 ? cmp : Integer.compare(a.level, b.level);
+        });
+        int fed = 0;
+        for (WeaponInstance fodder : candidates) {
+            if (fed >= maxPieces || target.level >= target.maxLevelForAscension()) break;
+            if (feedWeaponFodder(targetUuid, fodder.uuid) > 0) {
+                fed++;
+            }
+        }
+        return fed;
+    }
+
     public boolean discoverGadget(String id) { return id != null && !id.isBlank() && discoveredGadgets.add(id.toLowerCase(java.util.Locale.ROOT)); }
     public boolean discoverMob(String id) { return id != null && !id.isBlank() && discoveredMobs.add(id.toLowerCase(java.util.Locale.ROOT)); }
     public boolean discoverBoss(String id) { return id != null && !id.isBlank() && discoveredBosses.add(id.toLowerCase(java.util.Locale.ROOT)); }
@@ -1461,6 +1552,13 @@ public class PlayerGenshinData {
 
     public void tickTimers() {
         if (swapCooldownTicks > 0) swapCooldownTicks--;
+        if (quickswapEnchantTicks > 0) {
+            quickswapEnchantTicks--;
+            if (quickswapEnchantTicks == 0) {
+                quickswapEnchantCharId = "";
+                quickswapEnchantLevel = 0;
+            }
+        }
         if (combatSwapLockTicks > 0) combatSwapLockTicks--;
         if (barbaraC6CooldownTicks > 0) barbaraC6CooldownTicks--;
         if (burstAnimTicks > 0) burstAnimTicks--;
@@ -1810,6 +1908,9 @@ public class PlayerGenshinData {
         archiveTag.put("legends", stringSetToListTag(discoveredLocalLegends));
         archiveTag.put("shields", stringSetToListTag(discoveredShields));
         nbt.put("archive", archiveTag);
+        nbt.putLong("peakWlExp", Math.max(peakWorldLevelExp,
+                com.genshincraft.progression.WorldLevelProgression.computeLiveWorldLevelExp(this)));
+        nbt.putInt("notifiedWl", lastNotifiedWorldLevel);
         return nbt;
     }
 
@@ -1941,6 +2042,11 @@ public class PlayerGenshinData {
 
         data.ensureInitialized();
         data.syncOwnedCollectionDiscoveries();
+        data.peakWorldLevelExp = Math.max(0L, nbt.getLongOr("peakWlExp", 0L));
+        long liveWlExp = com.genshincraft.progression.WorldLevelProgression.computeLiveWorldLevelExp(data);
+        if (liveWlExp > data.peakWorldLevelExp) data.peakWorldLevelExp = liveWlExp;
+        data.lastNotifiedWorldLevel = Math.max(0, nbt.getIntOr("notifiedWl",
+                com.genshincraft.progression.WorldLevelProgression.worldLevelForExp(data.peakWorldLevelExp)));
         return data;
     }
 
@@ -2019,9 +2125,14 @@ public class PlayerGenshinData {
             wh = wh * 31L + w.level;
             wh = wh * 31L + w.ascension;
             wh = wh * 31L + w.refinement;
+            for (Map.Entry<String, Integer> en : w.enchantments.entrySet()) {
+                wh = wh * 31L + (en.getKey() == null ? 0 : en.getKey().hashCode());
+                wh = wh * 31L + (en.getValue() == null ? 0 : en.getValue());
+            }
             wepMix ^= Long.rotateLeft(wh * 0x94D049BB133111EBL, 11);
         }
         h ^= wepMix;
+        h = h * 31L + data.peakWorldLevelExp;
 
         long artMix = 0L;
         for (ArtifactInstance a : data.artifacts.values()) {

@@ -193,14 +193,16 @@ public abstract class LivingEntityMixin extends Entity {
                     ElementalCombatEngine.applyExternalElement(level, attacker, sp, shieldEl, 1.0f, 50, "shield_reflect");
                 }
             }
+            com.genshincraft.enchantment.GenshinCustomEnchantments.onShieldBlockedHit(level, sp, blocking, source);
         }
 
         // Apply Mob Elemental Damage Types (including Photo, Abyss, Wither Boss/Skeleton Wither reaction, Creeper Overload!)
         // Skip ReplicaEntity here because ReplicaEntity.dealReplicaHit applies its own exact character/Hydro element cleanly (and never triggers Replica!)
         LivingEntity causer = source.getEntity() instanceof LivingEntity le ? le : null;
-        // Apply Melee Elemental Aspect & Bow Elemental Arrow enchantments (amplifying Melt/Vaporize & reactions!)
+        // Apply Melee Elemental Aspect, Bow Elemental Arrow, AND Custom Combat Enchantments!
         if (!blockedByShield) {
             amount = com.genshincraft.enchantment.ElementalEnchantments.processEnchantedDamageHit(level, source, self, amount);
+            amount = com.genshincraft.enchantment.GenshinCustomEnchantments.processCombatHit(level, source, self, amount);
         }
         if (!(causer instanceof ServerPlayer) && !(causer instanceof com.genshincraft.entity.ReplicaEntity) && !blockedByShield) {
             if (profile.kind() == com.genshincraft.element.MobElementalDamageRules.AttackKind.WITHER_REACTION) {
@@ -670,7 +672,7 @@ public abstract class LivingEntityMixin extends Entity {
                 if ((nextTicks / 10) % 2 == 0) {
                     double durReduction = (player instanceof ServerPlayer sp)
                             ? com.genshincraft.character.CharacterSpecialPassives.computeElytraDurabilityReduction(
-                                    GenshinAttachments.getPlayerData(sp))
+                                    sp, GenshinAttachments.getPlayerData(sp))
                             : 0.0;
                     if (self.getRandom().nextDouble() >= durReduction) {
                         ItemStack dedicated = player.getInventory().getItem(
